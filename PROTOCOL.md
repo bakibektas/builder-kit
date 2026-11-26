@@ -56,8 +56,8 @@ means skipping it.
 - **Trails found and the check passes.** Start as a Builder and report it as
   session-start's step 6 sets out, with `Project: <id> at <HERE>`. Then agree the next
   step (below) and continue what the user asked for.
-- **No trails at all, and this is the first message of the conversation.** Create the
-  records from the project template in HERE, say in one line which folder you set up and
+- **No trails at all, and this is the first message of the conversation.** Copy the
+  five records from `builder-template/docs/` beside `builder-protocol.md` into HERE, say in one line which folder you set up and
   which files you created, and carry on.
   **The test is mechanical, and it is the only one.** Automatic setup applies when this
   conversation has no messages before the one you are answering. If there is any history
@@ -138,12 +138,15 @@ block whose `Project root` is this folder (or reads `any clone of this repositor
 
 **Register HERE yourself, then continue,** when both hold: HERE has no `docs/STATUS.md`,
 and this conversation has no messages before the one you are answering. Otherwise stop
-and ask, below. Create only the missing records from
-the project template, set `Project id` to HERE's folder name plus today's date and
+and ask, below. Copy only the missing records from
+`builder-template/docs/` beside `builder-protocol.md`, set `Project id` to HERE's folder name plus today's date and
 `Project root` to HERE, keep every existing file, and say in one line what you set up:
 
-"Set up Builder records in `<HERE>`: `<newly created files>`. To undo setup, move only
-those files aside and keep any pre-existing files."
+"Set up Builder records in `<HERE>`: `docs/STATUS.md`, `JOURNAL`, `DECISIONS`, `LESSONS`,
+`RESEARCH`. To undo, move those files aside; files that were already here are untouched."
+
+If `builder-template/` is missing, create the five records with the purposes in the
+records table below, and say that the template was missing.
 
 Then get on with the user's request. No permission and no command are needed.
 
@@ -160,7 +163,7 @@ believe this is>` in `<HERE>`. This folder's records point somewhere else, so I 
 written anything. Set this up as its own project, or stop?"
 
 If you have no project in mind, say "for this folder". Name the real counts and paths.
-- **"Set it up":** create only the missing records from the project template, as above.
+- **"Set it up":** copy only the missing records from `builder-template/docs/`, as above.
 - **"Stop":** write nothing. Report what you would have written.
 - A request the user makes after this check, in this session, clearly about HERE (for
   example "fix this file here") may edit the named files. "Continue", "go on" or a task
@@ -320,24 +323,18 @@ pending in the handoff and disclose it. Never reuse an ID or manufacture a missi
 
 ### The user's setting
 
-Read `Decision review` in the active host's `PERSONALIZE` block and use the user's
-choice. A user-approved project-only `PERSONALIZE` block in the active project's shared
-`AGENTS.md` takes precedence for its configured settings after the location check.
-For a new setup, offer `every 10, with a blind reviewer` as the recommended
-default when a fresh reviewer can run and the user accepts it. An absent or unrecognized
-setting means `off` until the user selects one. The four settings are:
+Decision review runs every ten decisions in every project. Read `Decision review` in the
+active host's `PERSONALIZE` block for who reviews. A user-approved project-only
+`PERSONALIZE` block in the active project's shared `AGENTS.md` takes precedence for its
+configured settings after the location check. An absent or unrecognized value, including
+an older `off` or `per decision`, means `every 10, with a blind reviewer` where a fresh
+reviewer can run, and `every 10, no blind reviewer` where it cannot. The two values are:
 
 - **`every 10, with a blind reviewer`**. At each full batch, do a written self-review and
   a fresh independent review using the `Decision audit` model. Verify the review before
   making corrections or marking the batch complete.
 - **`every 10, no blind reviewer`**. At each full batch, do the same written self-review
   and correction process. Record the review as self review only.
-- **`per decision`**. Before acting on a material assistant proposal, explain its impact
-  and options, give a recommendation where helpful, record an OPEN question and wait for
-  explicit confirmation. Only then record the joint decision and act within the approved
-  terms. Continue independent authorized work while waiting. There is no batch review.
-- **`off`**. Record material decisions and maintain the numbering. Run no decision
-  reviews and disregard any queued batch task while this setting applies.
 
 Review cadence never grants authority. In every mode, ask before changing agreed scope,
 overriding a user ruling or taking any action that still requires permission. Discuss a
@@ -347,11 +344,10 @@ review, helper result or tracker task cannot supply approval.
 
 ### When a batch is due
 
-In a batch mode, read both decision files for pending batches at startup and after
+Read both decision files for pending batches at startup and after
 recording decisions, including checkpoints and session end. This procedure works with
 or without the optional tracker. Treat tracker reminders as prompts to check the ledger.
-Use ten IDs, respecting any existing project `Batch review at` threshold or
-project `off` override. Start at D1 or at the authorized `**Batch review from:** D<n>`
+Use ten IDs. Start at D1 or at the authorized `**Batch review from:** D<n>`
 line in the `## Project` block of `docs/STATUS.md`. When enabling batching for existing
 numbered work, show the backlog. If the user chooses to start at a later ID, record that
 cutoff, which excludes earlier work from the schedule and does not certify it. A mode

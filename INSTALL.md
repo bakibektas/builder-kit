@@ -35,15 +35,14 @@ preferences together. Here is what can come up and why.
 
 | It asks | Because |
 |---|---|
+| Are you talking to me in Claude Code, Codex or Antigravity CLI on your computer? | The kit is files on your computer. A chat window in a browser or phone app cannot install it. |
 | What should I call you? | So it speaks to you by name, and never has to ask again. |
 | What do you do, and how should I talk to you (tone, language)? | So it speaks to you in the language and level of detail you prefer. |
 | Which plans or tiers do you use, and which models should work in each role? | So it can propose a setup that fits your hosts and allowance. You can skip the plan names and let each host use its defaults. |
 | One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
-| How often should we review recorded decisions? | So you choose the review effort and whether to include a fresh, independent assessment. |
 | Enable the local Trail HTML dashboard? | Off by default. Enable it if you want `trail-map.html` and a local overview of your projects. |
 | Which assistants should I set up: Claude Code, Codex, Antigravity CLI, or a combination? | They keep their instructions in different folders. |
-| Everywhere, or just one project? | These habits can be your default for all your work, or stay inside a single folder; your answer decides where the files go. |
-| Which project folder? | It never guesses a folder; your notes go where you say and nowhere else. |
+| Which project folder, if you want one set up now? | It never guesses a folder; your notes go where you say and nowhere else. |
 | You already have instructions of your own here: merge, keep separate, or skip? | So it does not quietly paint over something you wrote yourself. |
 | Which folders hold your older projects? | Projects set up by an older version are missing the line that tells a project apart from a copy of it, and it can only add that line to folders you point it at. |
 | Which of these folders is the original? | Two folders with identical notes are usually one copied from the other, and getting this right is what stops an old chat editing the copy by mistake. |
@@ -67,12 +66,18 @@ session to check, that part is unverified: ask it to say so plainly.
 The user's first message is usually a question, not an order: "learn about the Builder Kit
 at `<address>` and tell me what it would do if we installed it." Treat it as a question.
 
-**First check where you are.** If this host gives you no way to read and write files on
+**First check where you are, and ask.** The kit installs only from a coding assistant that
+runs on the user's computer with access to its files: Claude Code, Codex or Antigravity
+CLI. Check your own tools first. If this host gives you no way to read and write files on
 the user's computer (a chat window in an app or a browser, a phone app), say so in one
 line and do not walk through an install you cannot perform: "I can't open folders on your
 computer from here, so the kit can't be installed in this window. Open Claude Code,
 Codex, or Antigravity CLI on your computer and ask me again there." You may still explain
-what the kit does.
+what the kit does. Never offer files to copy and paste as a substitute install. If you can
+write files, still ask the user in your first answer which of the three they are using,
+with its reason: "The kit lives in files on your computer, so it needs one of these." A
+chat window with a file tool of its own can look like a local host; the user's answer
+settles it.
 
 1. Fetch the kit yourself from the repository address the user gave, with the tools this
    host actually exposes: clone it, or read its files over the network. Put the copy in a
@@ -113,9 +118,12 @@ identify the setup. Do not install `agy`, change its sign-in, add an API key or 
 paid overages as part of this install.
 Ask only for missing choices that affect the installation, and give each question a
 one-line reason as you ask it; the reasons are listed at the top of this file.
-A user-wide (global) installation applies across projects; a project-only installation
-applies in one chosen folder. Determine which the user wants, or whether they want both user-wide defaults and
-project setup. Do not invent a project path. Inspect existing instructions first.
+Always make the user-wide (global) installation, so the kit works in every project the
+user opens. Set up a project folder on top only when the user names one. There is no
+project-only installation: in every other project the assistant would have no Builder
+instructions at all. If the user asks for one project only, explain this in one line and
+make the user-wide installation. Do not invent a project path. Inspect existing
+instructions first.
 
 - For standalone setup, use the paths below. Run `claude --version`, `codex --version`,
   or `agy --version` for each selected host. If a command is unavailable, report that
@@ -128,6 +136,7 @@ project setup. Do not invent a project path. Inspect existing instructions first
 |---|---|---|---|
 | Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` |
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
+| Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
 | Seven default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
 
 User instructions and skills apply across the user's projects; project instructions and
@@ -166,17 +175,17 @@ Report any instructions or skills that the current trust setting prevents it fro
 loading.
 
 For a manual install, follow this target mapping and the conflict checks below: copy the
-personalized instruction file, PROTOCOL.md as builder-protocol.md, and the seven default
-skill folders into one chosen user or project location. Copy the project template only to a
-project the user chooses. Leave the fetched copy unchanged while you install from it; it
+personalized instruction file, PROTOCOL.md as builder-protocol.md, the project template as
+`builder-template/` beside it, and the seven default skill folders into the user-wide
+locations. The assistant copies records from `builder-template/` when it sets up a new
+folder. Copy the template into a project folder only when the user names one. Leave the fetched copy unchanged while you install from it; it
 is a scratch source, not a folder the user keeps working in.
 
 On Windows resolve `~` from the user's profile directory. Use PowerShell literal paths;
 do not repurpose HOME, CODEX_HOME or another system variable. Honor an existing custom
-Claude configuration directory if the environment supplies one. For project-only skills,
-use the target project's skill directory from the table above. Choose one discovery
-location per host, either user-wide or project-only. Check any older Codex skill
-locations before adding another copy.
+Claude configuration directory if the environment supplies one. Install skills in the
+user-wide location for each host. Check any older Codex skill locations and any
+project-only copies before adding another copy.
 
 ## 2. Prepare a reviewable change
 
@@ -251,17 +260,10 @@ the coordinator and Sonnet, Sol, Gemini Argon or Gemini Flash for a helper are e
 only where the host exposes those model choices. A reviewer can use the same model as the original assistant if it has the
 fresh context required for a blind review.
 
-Explain the decision review choices and store the selected value as listed here.
-
-| Option | Saved value | Tradeoff |
-|---|---|---|
-| 1 | `every 10, with a blind reviewer` | Batches ten decisions and adds a fresh, independent assessment. Requires a host that can actually launch a reviewer in fresh context and consumes additional allowance. |
-| 2 | `every 10, no blind reviewer` | Batches ten decisions for the current assistant to review. Keeps the batch cadence with less overhead. |
-| 3 | `per decision` | Brings each material proposed decision to you for approval before acting on it. Gives you the most immediate oversight and interrupts work more often. |
-| 4 | `off` | Disables planned decision reviews. Decisions are still recorded. This is the fallback if no mode is selected. |
-
-Suggest option 1 if the host can run a fresh reviewer and the user wants the extra
-assessment. In solo mode, options 2 to 4 need no separate assistant.
+Decision review is part of the kit, not a question: every ten decisions the assistant
+reviews them. Save `every 10, with a blind reviewer` when the host can start a reviewer in
+fresh context, and `every 10, no blind reviewer` when it cannot or the user works solo.
+Tell the user in one line which one you saved and why.
 
 Translate this reply template into the user's language. Include one role line for each
 relevant host. `unknown` and `skip` are valid for plans. For each role accept a model
@@ -278,7 +280,6 @@ Claude Code families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Op
 Codex families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Astra latest or Sol latest): …
 Antigravity CLI families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Gemini Neon latest or Gemini Flash latest): …
 Helpers (orchestrator with helpers / work solo): …
-Decision review (1 / 2 / 3 / 4): …
 Enable local Trail HTML? (yes / no, off if skipped): …
 ```
 
@@ -301,7 +302,7 @@ host with default values.
 ```text
 - Plans: Codex=unknown
 - Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
-- Decision review: off
+- Decision review: every 10, with a blind reviewer
 - Trail HTML: off
 ```
 
@@ -314,7 +315,6 @@ Use the same shape with `Claude Code` or `Antigravity CLI` as the host where app
 An explicit `Helpers: work solo` takes precedence over role model choices. Recording a
 model preference does not switch the running model or change host settings.
 
-For a project-only setup, keep project preferences in the block described in section 6.
 In a shared project, omit subscription tiers unless the user asks to record them there.
 An existing or separately requested user-wide install can keep those details private to
 the user's local instructions.
@@ -426,7 +426,8 @@ copies": the identity makes a mistake visible to the assistant, it does not prev
 
 ## 6. Copy the files and set up an optional project
 
-Copy the chosen instruction file, shared protocol and the seven default skill folders,
+Copy the chosen instruction file, shared protocol, the project template as
+`builder-template/` beside them, and the seven default skill folders,
 each containing SKILL.md: checkpoint, log-lesson, next-task, premortem, research-method,
 session-end and session-start. Copy only the files reviewed for this install.
 The core install is offline once you have the source files. Python and hooks belong to
@@ -442,21 +443,11 @@ Fill the `## Project` block in `docs/STATUS.md` with a new Project id and the pr
 absolute path as Project root. The assistant needs that block to identify this project
 before writing records there.
 
-For a project-only setup with no global Builder protocol, put PROTOCOL.md in the project
-as `builder-protocol.md`. Add this startup instruction and the agreed PERSONALIZE block
-to shared `AGENTS.md`.
-
-> At every session start or resume, load `builder-protocol.md` from this project's root
-> beside `AGENTS.md`. Apply the PERSONALIZE settings in this file. Use the protocol's
-> codename and reply opening, location check and write gate. Read `docs/STATUS.md` in the
-> folder identified by that check before other project records. Follow the protocol for
-> project memory, checkpoints and reviews. Use the installed Builder skills by name,
-> starting with `session-start` once the protocol is loaded.
-
 When Claude Code is selected, keep `@./AGENTS.md` in its project wrapper.
-In this project-only setup, also add `@./builder-protocol.md` to the wrapper so the host
-can load the project copy directly. Verify that both imports load. In Codex and
-Antigravity CLI, verify the root `AGENTS.md` directs it to this project's protocol.
+
+An earlier version could install the kit for one project only. When an update finds such
+a setup, make the user-wide installation as above, keep the project's files, and offer
+to remove the project's own copy of the protocol once the user-wide one loads.
 
 Some retained template headers use older guidance: save lessons only at session end,
 put project rules in CLAUDE.md or always give a confidence percentage. Follow PROTOCOL.md:
@@ -468,8 +459,8 @@ existing records and do not rewrite historical entries during installation.
 
 - Add [full-audit](skills/full-audit/SKILL.md) only when the user explicitly selects it.
   Use the same target mapping, discovery checks, backups and conflict handling as for
-  the default skills. Include its SKILL.md in the target list and confirm the intended
-  user-wide or project-only scope. On updates, include Full audit when its installation
+  the default skills. Include its SKILL.md in the target list and use the user-wide skills
+  location. On updates, include Full audit when its installation
   is known or the user requests it.
 - When the user chooses the [Design guide](editions/design/README.md) for a specific
   project, review its relevant instructions and proposed
@@ -481,7 +472,7 @@ existing records and do not rewrite historical entries during installation.
 ### Job-search research
 
 Add [job-search-research](skills/job-search-research/SKILL.md) when the user
-selects it. Use the same user-wide or project-only skills location, discovery checks,
+selects it. Use the same user-wide skills location, discovery checks,
 backups and conflict handling as for the default skills. Copy the whole skill folder,
 including `reference/` and `templates/`. Include the individual files in the target
 list. On updates, include the skill when its installation is known or the user requests

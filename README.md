@@ -16,8 +16,8 @@ yours to change.
   and review in each host, or work solo.
 - **[A partner](#a-partner):** it pushes back when it thinks you are wrong, and logs every
   decision.
-- **[Decision reviews](#decision-reviews):** choose whether to review each decision or
-  review them in batches, with an option for an independent assessment.
+- **[Decision reviews](#decision-reviews):** every ten decisions your assistant reviews
+  them, with an independent reviewer where your assistant can start one.
 - **[You stay in charge](#you-stay-in-charge):** it shows you what it will do and waits for
   your yes.
 
@@ -119,13 +119,11 @@ A partner, not a servant.
 
 ### Decision reviews
 
-You can approve each material proposed decision before your assistant acts on it or
-review decisions in batches of ten. A batch can include a blind reviewer if the host
-can launch one in fresh context. The reviewer sees the decision statements and underlying
-evidence. The original reasoning, recommendations and self-review are withheld. Batching
-keeps the working session moving. Per-decision approval gives you immediate oversight.
-If you skip this choice, scheduled review is off and decisions are still logged.
-[Review settings](INSTALL.md#personal-preferences)
+Every ten decisions, your assistant stops and reviews them: what to keep, what to improve
+and what to change, with the evidence for each. Where your assistant can start a second
+one in a fresh chat, that second assistant reviews them blind: it sees the decisions and
+the evidence, but not the reasoning behind them. Changes that need your yes come to you
+as questions.
 
 ---
 
@@ -181,7 +179,9 @@ where it can pay back.
 
 ## How to install
 
-To install the core, open your assistant and type:
+Open Claude Code, Codex or Antigravity CLI on your computer. A chat window in a browser
+or phone app cannot install the kit, because the kit is files on your computer. Then
+type:
 
 > **Learn about the Builder Kit at https://github.com/bakibektas/builder-kit and tell me
 > what it would do if we installed it.**
@@ -194,8 +194,8 @@ When you are satisfied, say so:
 
 > **Go ahead and install it.**
 
-It asks for your personal preferences, models, optional plan names and decision review
-choice in your language. It also asks whether to enable the local Trail HTML dashboard,
+It asks for your personal preferences, models and optional plan names in your language,
+and sets the kit up for all your projects. It also asks whether to enable the local Trail HTML dashboard,
 which is off by default. It shows you the list of files it wants to write and waits for
 your yes. At the end it
 offers to write a short version of these habits for the assistant you use in a browser or

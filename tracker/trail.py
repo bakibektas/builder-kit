@@ -1384,7 +1384,9 @@ REVIEW_HEAD = re.compile(
 ASK_NUM = re.compile(r"\*\*\s*Ask\s+(\d{1,4})\b\s*[-–—:]?\s*([^*]*)\*\*", re.I)
 REVIEW_BLIND = "every 10, with a blind reviewer"
 REVIEW_SELF = "every 10, no blind reviewer"
-REVIEW_MODES = (REVIEW_BLIND, REVIEW_SELF, "per decision", "off")
+REVIEW_MODES = (REVIEW_BLIND, REVIEW_SELF)
+# Review every ten decisions is always on; a missing, older or conflicting value gets this one.
+REVIEW_DEFAULT = REVIEW_BLIND
 PERSONALIZE = re.compile(r"^ {0,3}<!--\s*PERSONALIZE\b[^\r\n]*?-->\s*$", re.I)
 PERSONALIZE_END = re.compile(r"^ {0,3}<!--\s*/PERSONALIZE\s*-->\s*$", re.I)
 REVIEW_PREFERENCE = re.compile(r"^ {0,3}[-*+]\s+[*_]*Decision review[*_]*:\s*[*_]*\s*(.*)$", re.I)
@@ -1510,7 +1512,7 @@ def decision_ledger(root):
 
 
 def read_review_preference(text):
-    """Read a single active PERSONALIZE preference. An explicit ambiguous choice is off."""
+    """Read a single active PERSONALIZE preference. None without one; an unclear value is the default."""
     values = []
     block = None
     for line in markdown_record_lines(text, preserve_personalize=True):
@@ -1525,7 +1527,7 @@ def read_review_preference(text):
             if m:
                 block.append(_norm(m[1]).rstrip("."))
     if values:
-        return values[0] if len(set(values)) == 1 and values[0] in REVIEW_MODES else "off"
+        return values[0] if len(set(values)) == 1 and values[0] in REVIEW_MODES else REVIEW_DEFAULT
 
 
 def instruction_names(project_scope):
@@ -1564,12 +1566,12 @@ def builder_instructions(root):
 
 
 def review_setting(instructions):
-    """Prefer a project choice to a global choice. Conflicting entries at one scope are off."""
+    """Prefer a project choice to a global choice. Conflicting entries at one scope get the default."""
     for files in reversed(instructions):
         values = {read_review_preference(text) for text in files.values()} - {None}
         if values:
-            return values.pop() if len(values) == 1 else "off"
-    return "off"
+            return values.pop() if len(values) == 1 else REVIEW_DEFAULT
+    return REVIEW_DEFAULT
 
 
 # ---------------------------------------------------------------- cost guardrails
@@ -4466,17 +4468,10 @@ def batch_window(ledger, at):
 def batch_maint(root, ledger, setting, write=False):
     """Evaluate the reminder on every render. Only an opted-in Claude Stop hook can write it."""
     info = {"since": ledger["since"], "setting": setting, "at": None, "due": False,
-            "blocked": [], "open": False, "inserted": False, "format": "", "project_off": False}
-    if setting not in (REVIEW_BLIND, REVIEW_SELF):
-        return info
+            "blocked": [], "open": False, "inserted": False, "format": ""}
     sp = project_path(root, "docs", "STATUS.md")
     text = read_raw(sp)
-    pv = project_block("\n".join(markdown_record_lines(text))).get("batch review at", "").lower()
-    if re.match(r"^off\b", pv):
-        info["project_off"] = True
-        return info
-    at = re.match(r"([1-9][0-9]{0,8})(?=\s|$)", pv)
-    info["at"] = int(at[1]) if at else BATCH_AT
+    info["at"] = BATCH_AT
     info.update(batch_window(ledger, info["at"]))
     if not info["due"]:
         return info
@@ -5796,11 +5791,9 @@ def build_html(root, maintain=False, collect=True):
         L = ledger
         if not L:
             return "<p class=\"empty\">Decision ledger unavailable.</p>"
-        b = bmaint or {"setting": "off", "at": None}
+        b = bmaint or {"setting": REVIEW_DEFAULT, "at": None}
         r = ["<p>Decision review <strong>%s</strong></p>" % e(b["setting"])]
-        if b.get("project_off"):
-            r.append("<p class=\"muted\">Batch review is off for this project.</p>")
-        elif b.get("at"):
+        if b.get("at"):
             span = "D%d-D%d" % (b["first"], b["last"])
             if b["due"]:
                 reminder = " A reminder is open in STATUS." if b["open"] or b["inserted"] else ""

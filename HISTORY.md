@@ -17,9 +17,9 @@ What changed in each release, and why. Newest first.
   grouping, and tracking open requests. Completed tasks can leave STATUS once their
   outcomes are recorded in project history.
 - **Decision tracking.** Decision records support optional IDs, open questions, choices,
-  revisions, and linked summaries that preserve original entries in an archive. Choose
-  review every ten decisions with or without a blind reviewer, approve each material
-  proposed decision before acting on it, or turn scheduled reviews off.
+  revisions, and linked summaries that preserve original entries in an archive. Every ten
+  decisions the assistant reviews them, with a blind reviewer where the host can start
+  one, because unchecked decisions drift over a long project.
   [Decision reviews](README.md#decision-reviews)
 - **Model preferences.** Set models for the Orchestrator, Helper, Reviewer and Decision
   audit separately for each host. Plans or tiers are optional. Updates keep the existing

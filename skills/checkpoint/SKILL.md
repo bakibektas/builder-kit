@@ -32,9 +32,8 @@ protocol's location check and write gate, naming the project and this folder.
 3. Apply the protocol's current decision-review setting. Reread the active decision
    file and archive before allocating any unsaved IDs or claiming a due batch. Finish
    eligible batches within scope or save the exact pending range, ownership, work already
-   applied and next step. In `per decision`, preserve the OPEN question and wait for the
-   confirmed answer before acting on the proposal. With review off, save the decisions
-   and numbering without running a review.
+   applied and next step. Preserve each OPEN question and wait for the confirmed answer
+   before acting on the proposal.
 4. Verify the written files before claiming the checkpoint was saved. If a write fails,
    report the failure and provide the exact unsaved handoff in the response.
 5. Say it in one line, `checkpoint saved`, at the end of the reply, and continue. Keep the

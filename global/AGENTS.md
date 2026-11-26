@@ -11,7 +11,7 @@ Kit version 3.0.0 (2026-11-25).
   instead to have none.
 - Plans: Codex=unknown
 - Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
-- Decision review: off
+- Decision review: every 10, with a blind reviewer
 - Trail HTML: off
 - Projects list: none.
 <!-- /PERSONALIZE -->
@@ -79,8 +79,8 @@ pick an option ("yes", "ok", "go on") is not an answer: ask again with the optio
 **Register a fresh folder yourself** when HERE has no `docs/STATUS.md` **and this
 conversation has no messages before the one you are answering.** Any history above it at
 all sends you to the paragraph below instead, however empty the folder looks and whatever
-was asked. When it applies, create the records there from the project template,
-set `Project id` to HERE's folder name plus today's date and `Project root` to HERE, keep
+was asked. When it applies, copy the five records from `builder-template/docs/` beside
+this file into HERE's `docs/`, set `Project id` to HERE's folder name plus today's date and `Project root` to HERE, keep
 every existing file, say in one line what you created, and carry on with what was asked.
 That needs no permission and no command from the user.
 

@@ -11,7 +11,7 @@ Kit version 3.0.0 (2026-11-25).
   instead to have none.
 - Plans: Antigravity CLI=unknown
 - Role models: Antigravity CLI (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
-- Decision review: off
+- Decision review: every 10, with a blind reviewer
 - Trail HTML: off
 - Projects list: none.
 <!-- /PERSONALIZE -->
@@ -56,8 +56,8 @@ Use the protocol's wording and numbered options. Until the user chooses, read on
 HERE's `docs/STATUS.md` and write nothing. Earlier work does not carry across folders.
 
 **Register a fresh folder yourself** only when HERE has no `docs/STATUS.md` and this
-conversation has no earlier messages. Create the missing project records from the
-template, keep existing files, set the Project id to HERE's name plus today's date,
+conversation has no earlier messages. Copy the missing project records from
+`builder-template/docs/` beside this file, keep existing files, set the Project id to HERE's name plus today's date,
 and set the Project root to HERE. Report what you created and continue. For other
 unregistered cases use the protocol's write gate before any edits; using the project
 template or an earlier request supplies no permission for work in another folder.

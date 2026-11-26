@@ -41,7 +41,7 @@ class TestSetup(unittest.TestCase):
                 block = re.search(r"(?s)<!-- PERSONALIZE:.*?-->(.*?)<!-- /PERSONALIZE -->", text)
                 self.assertIsNotNone(block)
                 fields = dict(re.findall(r"(?m)^- ([^:\n]+): (.+)$", block[1]))
-                self.assertEqual(fields["Decision review"], "off")
+                self.assertEqual(fields["Decision review"], "every 10, with a blind reviewer")
                 self.assertEqual(fields["Trail HTML"], "off")
                 self.assertEqual(fields["Plans"], f"{host}=unknown")
                 model_host, _, model_choices = fields["Role models"].removesuffix(")").partition(" (")
@@ -67,6 +67,21 @@ class TestSetup(unittest.TestCase):
         shared = project / "AGENTS.md"
         self.assertTrue(shared.is_file())
         self.assertIn(shared, self.relative_imports(project / "CLAUDE.md"))
+
+    def test_fresh_folder_setup_copies_records_from_the_template_beside_the_entry(self):
+        records = ("STATUS.md", "JOURNAL.md", "DECISIONS.md", "LESSONS.md", "RESEARCH.md")
+        for host, config_name, filename in HOSTS:
+            with self.subTest(host=host):
+                config = self.staging / config_name
+                config.mkdir()
+                entry = Path(shutil.copy2(ROOT / "global" / filename, config))
+                shutil.copytree(ROOT / "project-template", config / "builder-template")
+                self.assertIn("`builder-template/docs/` beside", entry.read_text(encoding="utf-8"))
+                for name in records:
+                    self.assertTrue((config / "builder-template" / "docs" / name).is_file(), name)
+        protocol = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn("`builder-template/docs/` beside `builder-protocol.md`", protocol)
+        self.assertIn("`builder-template/` beside the global entry", (ROOT / "INSTALL.md").read_text(encoding="utf-8"))
 
     def test_complete_skill_folders_keep_metadata_and_linked_resources(self):
         skills = self.staging / "skills"

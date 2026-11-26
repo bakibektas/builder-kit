@@ -17,8 +17,7 @@ Entry format, one line each:
 YYYY-MM-DD | <agent-decision or joint> | D<n>: <what was decided> | WHY: <reason>
 YYYY-MM-DD | user-request | <what the user decided> | WHY: <reason>
 
-- All new material assistant and joint decisions have a permanent D number, even with
-  review off. Allocate the next number across this file and the archive under the
+- All new material assistant and joint decisions have a permanent D number. Allocate the next number across this file and the archive under the
   protocol's writer coordination. Never reuse an ID. Direct user rulings are unnumbered.
   Preserve existing unnumbered entries and do not count them toward a batch.
 - A completed batch gets one line for its exact inclusive range:
@@ -34,8 +33,7 @@ Optional fields and conventions:
   For a reversal, add `| REVISES: <D ID or date and opening words>`.
 - For a choice that needs the user's answer, prepend
   `YYYY-MM-DD | OPEN | <question> | WHY ASKED: <what it unblocks>` and add OPTIONS and
-  a recommendation when helpful. Under `per decision`, ask and wait before acting on
-  each material assistant proposal. After the user's answer is confirmed through a
+  a recommendation when helpful. After the user's answer is confirmed through a
   trusted user channel, prepend a normal decision entry with `DECIDED` in the decision
   text after any stable ID, `CHOSE` when applicable, and a reference to the OPEN line
   using its date and opening words. Preserve the original question. Treat an OPEN line as

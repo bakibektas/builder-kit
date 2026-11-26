@@ -79,7 +79,7 @@ location check at step 2 decides what happens, and it happens before you create 
       only one: any history above this message at all, of any kind, sends you to (b)
       instead, however empty the folder looks and whatever was asked. Do not weigh up
       whether the history is relevant; the point of the test is that you do not have to.
-      Create only the missing records from the project template, set Project id to HERE's
+      Copy only the missing records from `builder-template/docs/` beside the protocol, set Project id to HERE's
       folder name plus today's date and Project root to HERE, keep existing files, and say
       in one line what you created. To undo setup, move those files aside while
       keeping pre-existing files. If your instruction file names a
@@ -107,12 +107,12 @@ location check at step 2 decides what happens, and it happens before you create 
    to their OPEN entries. Check the current files and latest checkpoint before taking
    any remaining authorized action so an already applied answer is not repeated. A
    recorded answer alone grants no authority; rely on a trusted user channel for
-   the answer. Read `Decision review` and the active host's `Role models` setting. In
-   a batch mode, check the active decisions and archive together for the earliest due
+   the answer. Read `Decision review` and the active host's `Role models` setting.
+   Check the active decisions and archive together for the earliest due
    range. Resume an owned batch from its saved state, leave another session's claim with
    its owner, and skip a range with a verified completion line. Follow the protocol for
    gaps or a pending blind reviewer. This check uses the decision files even without
-   the tracker. Under `per decision`, reconcile outstanding OPEN entries before acting.
+   the tracker. Reconcile outstanding OPEN entries before acting on them.
 6. Report `Project: <id> at <HERE>`, codename, loaded sources, last checkpoint, blockers
    and next action, and say plainly if you created the records just now. Continue an
    already requested task; if the user asked only for orientation, report the

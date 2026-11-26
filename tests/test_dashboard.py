@@ -222,7 +222,7 @@ class TestDashboard(unittest.TestCase):
         self.write(archive, "# Archived decisions\n\n" + self.numbered_decisions(9))
         for host, entry in HOST_ENTRIES.items():
             base, script = installs[host]
-            for mode in (BLIND_REVIEW, SELF_REVIEW, "per decision", "off"):
+            for mode in (BLIND_REVIEW, SELF_REVIEW):
                 with self.subTest(host=host, mode=mode):
                     self.write(base.parent / entry, self.personalize(mode))
                     self.write(decisions, "# Decisions\n\n" + base_decisions)
@@ -252,22 +252,22 @@ class TestDashboard(unittest.TestCase):
                 base, script = self.install(host)
                 entry_path = base.parent / entry
                 sidecar = base.parent / "builder-kit-entry.md"
-                self.write(sidecar, self.personalize(BLIND_REVIEW))
+                self.write(sidecar, self.personalize(SELF_REVIEW))
                 reference = "Read builder-kit-entry.md beside this file and follow its Builder protocol."
                 examples = (f"- Decision review: {SELF_REVIEW}\n"
-                            f"~~~markdown\n{reference}\n{self.personalize(BLIND_REVIEW)}~~~\n"
-                            f"<!--\n{reference}\n{self.personalize(BLIND_REVIEW)}-->\n")
-                for legacy in ("", "every 10", "karar başına"):
+                            f"~~~markdown\n{reference}\n{self.personalize(SELF_REVIEW)}~~~\n"
+                            f"<!--\n{reference}\n{self.personalize(SELF_REVIEW)}-->\n")
+                for legacy in ("", "every 10", "off", "per decision", "karar başına"):
                     self.write(entry_path, examples + (self.personalize(legacy) if legacy else ""))
                     stats, _ = self.render_ledger(script, host)
-                    self.assertEqual(stats["batch"]["setting"], "off")
+                    self.assertEqual(stats["batch"]["setting"], BLIND_REVIEW)
                 self.write(entry_path, f"# Custom configuration\n\n{reference}\n")
                 stats, _ = self.render_ledger(script, host)
-                self.assertEqual(stats["batch"]["setting"], BLIND_REVIEW)
+                self.assertEqual(stats["batch"]["setting"], SELF_REVIEW)
 
     def test_antigravity_reads_project_files_without_a_wrapper(self):
         base, script = self.install("antigravity")
-        self.write(base.parent / "GEMINI.md", self.personalize("per decision"))
+        self.write(base.parent / "GEMINI.md", self.personalize(BLIND_REVIEW))
         self.write(self.project / "AGENTS.md", self.personalize(SELF_REVIEW))
 
         stats, _ = self.render_ledger(script)
@@ -280,43 +280,47 @@ class TestDashboard(unittest.TestCase):
 
         self.write(self.project / "GEMINI.md", self.personalize(BLIND_REVIEW))
         stats, _ = self.render_ledger(script, "antigravity")
-        self.assertEqual(stats["batch"]["setting"], "off")
-
-        self.write(self.project / "AGENTS.md", "# Project context\n")
-        stats, _ = self.render_ledger(script, "antigravity")
         self.assertEqual(stats["batch"]["setting"], BLIND_REVIEW)
 
-        self.write(self.project / "GEMINI.md", "# Project context\n")
+        self.write(self.project / "AGENTS.md", "# Project context\n")
+        self.write(self.project / "GEMINI.md", self.personalize(SELF_REVIEW))
         stats, _ = self.render_ledger(script, "antigravity")
-        self.assertEqual(stats["batch"]["setting"], "per decision")
+        self.assertEqual(stats["batch"]["setting"], SELF_REVIEW)
+
+        self.write(self.project / "GEMINI.md", "# Project context\n")
+        self.write(base.parent / "GEMINI.md", self.personalize(SELF_REVIEW))
+        stats, _ = self.render_ledger(script, "antigravity")
+        self.assertEqual(stats["batch"]["setting"], SELF_REVIEW)
 
     def test_codex_review_uses_nonempty_overrides_in_their_own_scope(self):
         base, script = self.install("codex")
         self.write(base.parent / "AGENTS.md", self.personalize(BLIND_REVIEW))
         global_override = base.parent / "AGENTS.override.md"
-        self.write(global_override, self.personalize("per decision"))
-        self.write(self.project / "AGENTS.md", self.personalize(SELF_REVIEW))
+        self.write(global_override, self.personalize(SELF_REVIEW))
+        self.write(self.project / "AGENTS.md", self.personalize(BLIND_REVIEW))
         project_override = self.project / "AGENTS.override.md"
         self.write(project_override, "# Other project instructions\n")
         stats, _ = self.render_ledger(script, "codex")
-        self.assertEqual(stats["batch"]["setting"], "per decision")
+        self.assertEqual(stats["batch"]["setting"], SELF_REVIEW)
 
-        self.write(project_override, self.personalize("off"))
+        self.write(project_override, self.personalize(BLIND_REVIEW))
         stats, _ = self.render_ledger(script, "codex")
-        self.assertEqual(stats["batch"]["setting"], "off")
+        self.assertEqual(stats["batch"]["setting"], BLIND_REVIEW)
         self.write(project_override, "\n")
+        self.write(global_override, "\n")
+        self.write(self.project / "AGENTS.md", self.personalize(SELF_REVIEW))
         stats, _ = self.render_ledger(script, "codex")
         self.assertEqual(stats["batch"]["setting"], SELF_REVIEW)
 
         self.write(self.project / "AGENTS.md", "# Other project instructions\n")
-        self.write(global_override, "\n")
+        self.write(base.parent / "AGENTS.md", self.personalize(SELF_REVIEW))
         stats, _ = self.render_ledger(script, "codex")
-        self.assertEqual(stats["batch"]["setting"], BLIND_REVIEW)
+        self.assertEqual(stats["batch"]["setting"], SELF_REVIEW)
 
     def test_claude_review_reads_shared_preference_when_its_wrapper_loads_it(self):
         base, script = self.install("claude")
         self.write(base.parent / "CLAUDE.md", self.personalize(BLIND_REVIEW))
-        self.write(self.project / "AGENTS.md", self.personalize("per decision"))
+        self.write(self.project / "AGENTS.md", self.personalize(SELF_REVIEW))
         wrapper = self.project / "CLAUDE.md"
         self.write(wrapper, "# Other project instructions\n\n<!-- @./AGENTS.md -->\n")
         stats, _ = self.render_ledger(script, "claude")
@@ -325,7 +329,7 @@ class TestDashboard(unittest.TestCase):
             with self.subTest(reference=reference):
                 self.write(wrapper, reference + "\n")
                 stats, _ = self.render_ledger(script, "claude")
-                self.assertEqual(stats["batch"]["setting"], "per decision")
+                self.assertEqual(stats["batch"]["setting"], SELF_REVIEW)
 
     def test_batch_ledger_uses_exact_recorded_ranges_and_blocks_missing_or_duplicate_ids(self):
         base, script = self.install("codex")
@@ -369,27 +373,24 @@ class TestDashboard(unittest.TestCase):
     def test_batch_ledger_honors_project_cutoff_threshold_and_off_override(self):
         base, script = self.install("codex")
         self.write(base.parent / "AGENTS.md", self.personalize(SELF_REVIEW))
-        self.write(self.docs / "DECISIONS.md", self.numbered_decisions(4, 5, 6))
+        self.write(self.docs / "DECISIONS.md", self.numbered_decisions(*range(4, 15)))
         status = self.docs / "STATUS.md"
         original = status.read_text(encoding="utf-8")
         options = "**Batch review from:** D5\n**Batch review at:** %s\n\n"
-        self.write(status, original.replace("## Now", options % "2" + "## Now"))
-        stats, html = self.render_ledger(script, "codex")
-        self.assertEqual(stats["batch"]["at"], 2)
-        self.assertTrue(stats["batch"]["due"])
-        self.assertIn("Batch review due for D5-D6.", html)
-        self.assertIn("Project batch review starts at D5.", html)
-        self.assertIn('<b>none yet</b><span class="s">last batch review</span>', html)
-        self.assertIn("<td>before batch start</td>", html)
+        for older_setting in ("2", "off"):
+            with self.subTest(batch_review_at=older_setting):
+                # Review every ten is always on: an older per-project size or "off" changes nothing.
+                self.write(status, original.replace("## Now", options % older_setting + "## Now"))
+                stats, html = self.render_ledger(script, "codex")
+                self.assertEqual(stats["batch"]["at"], 10)
+                self.assertTrue(stats["batch"]["due"])
+                self.assertIn("Batch review due for D5-D14.", html)
+                self.assertIn("Project batch review starts at D5.", html)
+                self.assertIn('<b>none yet</b><span class="s">last batch review</span>', html)
+                self.assertIn("<td>before batch start</td>", html)
+                self.assertIn(f"Decision review <strong>{SELF_REVIEW}</strong>", html)
 
-        self.write(status, original.replace("## Now", options % "off" + "## Now"))
-        stats, html = self.render_ledger(script, "codex")
-        self.assertTrue(stats["batch"]["project_off"])
-        self.assertFalse(stats["batch"]["due"])
-        self.assertIn(f"Decision review <strong>{SELF_REVIEW}</strong>", html)
-        self.assertIn("Batch review is off for this project.", html)
-
-    def test_claude_stop_queues_one_due_batch_only_in_batch_modes(self):
+    def test_claude_stop_queues_one_due_batch_for_every_review_setting(self):
         base, script = self.install("claude")
         status = self.docs / "STATUS.md"
         original = status.read_text(encoding="utf-8")
@@ -410,11 +411,9 @@ class TestDashboard(unittest.TestCase):
                         "hook_event_name": "Stop",
                     })
                 after = status.read_text(encoding="utf-8")
-                if mode in (BLIND_REVIEW, SELF_REVIEW):
-                    self.assertEqual(after.count("Batch review: D1-D10"), 1)
-                    self.assertNotIn("Batch review: D1-D11", after)
-                else:
-                    self.assertEqual(after, original)
+                # Older "per decision" and "off" values fall back to review every ten.
+                self.assertEqual(after.count("Batch review: D1-D10"), 1)
+                self.assertNotIn("Batch review: D1-D11", after)
 
     def assert_local_links_exist(self, page):
         for link in page.links | page.images | page.previews:
