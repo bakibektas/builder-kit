@@ -5910,7 +5910,8 @@ def build_html(root, maintain=False, collect=True):
         "artifacts": "Files under artifacts/, newest first. Preview shows documents, images, or escaped source. Download saves the original file."}))
     p = project_path(root, "artifacts", "trail-map.html")
     html = render_template("project", TITLE=e(ident["name"]), OVERVIEW=e(file_url(overview_path())),
-                           ROOT=e(os.environ.get("TRAIL_DISPLAY_ROOT") or root), UPDATED=time_tag(now_iso()),
+                           ROOT=e(os.environ.get("TRAIL_DISPLAY_ROOT") or os.path.basename(os.path.abspath(root).rstrip("/\\")) or root),
+                           UPDATED=time_tag(now_iso()),
                            BODY="".join(o), TRAIL_DATA=json.dumps(all_entries).replace("<", r"\u003c"))
     write_dashboard(p, html, " &middot; Builder dashboard</title>")
     build_html.last_events = new_ev
