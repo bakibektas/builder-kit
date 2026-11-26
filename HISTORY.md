@@ -4,9 +4,10 @@ What changed in each release, and why. Newest first.
 
 ## 3.0.0 (2026-11-25)
 
-- **Gemini CLI.** Configure a working local Gemini CLI alongside Claude Code and Codex.
-  The core uses `GEMINI.md` for instructions, the shared project records, and the same
-  optional skills. Select models separately for each host. [Installation targets](INSTALL.md#1-establish-the-target)
+- **Antigravity CLI.** The kit now works with Google's Antigravity CLI (`agy`) alongside
+  Claude Code and Codex, because Google moved individual accounts from Gemini CLI to it.
+  It reads its instructions from `GEMINI.md`, the project's shared `AGENTS.md` and records,
+  and the same skills. Select models separately for each host. [Installation targets](INSTALL.md#1-establish-the-target)
 - **Trail HTML.** Opt in to the local `trail-map.html` project dashboard and a local
   overview across rendered projects. Trail HTML is off by default. Render manually in
   any of the three hosts, or choose optional Claude Code hooks. Decision cards can

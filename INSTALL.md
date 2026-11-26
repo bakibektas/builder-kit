@@ -41,7 +41,7 @@ preferences together. Here is what can come up and why.
 | One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
 | How often should we review recorded decisions? | So you choose the review effort and whether to include a fresh, independent assessment. |
 | Enable the local Trail HTML dashboard? | Off by default. Enable it if you want `trail-map.html` and a local overview of your projects. |
-| Which assistants should I set up: Claude Code, Codex, Gemini CLI, or a combination? | They keep their instructions in different folders. |
+| Which assistants should I set up: Claude Code, Codex, Antigravity CLI, or a combination? | They keep their instructions in different folders. |
 | Everywhere, or just one project? | These habits can be your default for all your work, or stay inside a single folder; your answer decides where the files go. |
 | Which project folder? | It never guesses a folder; your notes go where you say and nowhere else. |
 | You already have instructions of your own here: merge, keep separate, or skip? | So it does not quietly paint over something you wrote yourself. |
@@ -71,7 +71,7 @@ at `<address>` and tell me what it would do if we installed it." Treat it as a q
 the user's computer (a chat window in an app or a browser, a phone app), say so in one
 line and do not walk through an install you cannot perform: "I can't open folders on your
 computer from here, so the kit can't be installed in this window. Open Claude Code,
-Codex, or Gemini CLI on your computer and ask me again there." You may still explain
+Codex, or Antigravity CLI on your computer and ask me again there." You may still explain
 what the kit does.
 
 1. Fetch the kit yourself from the repository address the user gave, with the tools this
@@ -105,14 +105,12 @@ Read README.md, PROTOCOL.md and the selected instruction templates in `global/` 
 writing. Install the core and any optional components the user requests. The user's
 scope and prior choices govern this workflow.
 
-Determine which of Claude Code, Codex, and Gemini CLI the user wants from their request
-and the host they are using. Gemini CLI is the local `gemini` command. The Gemini web
-app and Antigravity have different setup paths. Google ended legacy Gemini CLI access
-through individual Google AI Pro, Ultra and free Code Assist plans. Standard or
-Enterprise organization access and supported paid API authentication may still work.
-Verify that the user's configured Gemini CLI can run a fresh session. A plan name or
-`gemini --version` alone only helps identify the setup. Do not install Antigravity or
-change authentication as part of this install. [Google's transition announcement](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
+Determine which of Claude Code, Codex, and Antigravity CLI the user wants from their request
+and the host they are using. Antigravity CLI is Google's local `agy` command, which
+replaced Gemini CLI for individual Google accounts. Verify that the user's `agy` is
+signed in and can run a fresh session. A plan name or `agy --version` alone only helps
+identify the setup. Do not install `agy`, change its sign-in, add an API key or turn on
+paid overages as part of this install.
 Ask only for missing choices that affect the installation, and give each question a
 one-line reason as you ask it; the reasons are listed at the top of this file.
 A user-wide (global) installation applies across projects; a project-only installation
@@ -120,31 +118,32 @@ applies in one chosen folder. Determine which the user wants, or whether they wa
 project setup. Do not invent a project path. Inspect existing instructions first.
 
 - For standalone setup, use the paths below. Run `claude --version`, `codex --version`,
-  or `gemini --version` for each selected host. If a command is unavailable, report that
+  or `agy --version` for each selected host. If a command is unavailable, report that
   the command-line application could not be checked. File preparation may continue if
   requested. Confirm working installations in section 7.
 - For Codex, inspect applicable AGENTS.override.md files and report if they take
   precedence over AGENTS.md. Do not remove overrides or edit config.toml to force this kit to load.
 
-| Source | Claude Code destination | Codex destination | Gemini CLI destination |
+| Source | Claude Code destination | Codex destination | Antigravity CLI destination |
 |---|---|---|---|
 | Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` |
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
-| Seven default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.agents/skills/` or `~/.gemini/skills/` |
+| Seven default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
 
 User instructions and skills apply across the user's projects; project instructions and
 skills apply within one chosen project. The remaining targets and the invocation form:
 
-| Component | Claude Code | Codex | Gemini CLI |
+| Component | Claude Code | Codex | Antigravity CLI |
 |---|---|---|---|
-| Project skills alternative | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` or `.gemini/skills/` |
-| Project instructions | `CLAUDE.md` imports shared `AGENTS.md` | `AGENTS.md` | `GEMINI.md` imports shared `AGENTS.md` |
+| Project skills alternative | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` |
+| Project instructions | `CLAUDE.md` imports shared `AGENTS.md` | `AGENTS.md` | `AGENTS.md`, read directly |
 | Explicit skill | `/checkpoint` or name | `$checkpoint` or name | Ask for `checkpoint` by name |
 
-Keep the adjacent `@./builder-protocol.md` import in the Claude Code and Gemini CLI
-global templates. Codex follows the explicit read instruction in its global template.
-[Claude Code memory files](https://code.claude.com/docs/en/memory#import-additional-files) ·
-[Gemini CLI context files](https://geminicli.com/docs/cli/gemini-md/)
+Keep the adjacent `@./builder-protocol.md` import in the Claude Code global template.
+Codex and Antigravity CLI follow the explicit read instruction in their global templates.
+Never turn that instruction into an include for Antigravity CLI: it cuts each instruction
+file off at 24 KB, and the protocol is longer.
+[Claude Code memory files](https://code.claude.com/docs/en/memory#import-additional-files)
 
 For Codex, the documented portable skill path is `.agents/skills`; some deployments also
 expose legacy `.codex/skills`. Check actual discovery and avoid duplicates. Respect a
@@ -154,22 +153,17 @@ file. See the
 [official instruction guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 and [official skills guide](https://learn.chatgpt.com/docs/build-skills).
 
-For Gemini CLI, `GEMINI_CLI_HOME` replaces the home directory for both `.gemini/` and
-`.agents/`. With the override, the global entry goes in `$GEMINI_CLI_HOME/.gemini/GEMINI.md`
-and the shared user skill alias is `$GEMINI_CLI_HOME/.agents/skills/`. If the user has
-changed `context.fileName`, use `/memory show` to verify all active files. Gemini CLI
-can load the default `GEMINI.md` in addition to configured names. Merge Builder
-preferences into one approved active file and ask the user to resolve conflicting
-values. Keep the protocol beside that file. Workspace skills take
-precedence over user skills, and `.agents/skills/` takes precedence over `.gemini/skills/`
-within either scope. Use one portable `.agents/skills/` copy for Codex and Gemini CLI when
-they resolve to the same directory. Check existing discoveries before sharing or moving
-any skill. [Configuration](https://geminicli.com/docs/reference/configuration/) ·
-[Context files](https://geminicli.com/docs/cli/gemini-md/) · [Agent Skills](https://geminicli.com/docs/cli/skills/)
+For Antigravity CLI, the user-wide instruction file is `~/.gemini/GEMINI.md` and user
+skills go in `~/.gemini/config/skills/`. In a project it loads `GEMINI.md` and
+`AGENTS.md` from the working folder and each parent folder up to the repository root, and
+project skills from `.agents/skills/`. Workspace skills take precedence over user skills.
+In a project shared with Codex, one `.agents/skills/` copy serves both hosts. Check
+existing skills before sharing or moving any. The built-in `agy-customizations` skill in
+`agy` describes these locations for the installed version; check it if they seem to differ.
 
-If Gemini CLI asks whether to trust the project, leave that decision with the user.
+If Antigravity CLI asks whether to trust the project, leave that decision with the user.
 Report any instructions or skills that the current trust setting prevents it from
-loading. [Trusted folders](https://geminicli.com/docs/cli/trusted-folders/)
+loading.
 
 For a manual install, follow this target mapping and the conflict checks below: copy the
 personalized instruction file, PROTOCOL.md as builder-protocol.md, and the seven default
@@ -252,9 +246,9 @@ Introduce the four roles before asking the user to pick models.
 Offer a couple of useful starting points. With ample allowance, the user may want their
 strongest available model in all four roles. To conserve its allowance, they can use a
 strong coordinator and lighter models for routine implementation and checks. A strong
-Helper or Decision audit model also makes sense for demanding work. Opus or Astra for the
-coordinator and Sonnet or Sol for a helper are examples only where the host exposes those
-model choices. A reviewer can use the same model as the original assistant if it has the
+Helper or Decision audit model also makes sense for demanding work. Opus, Astra or Gemini Neon for
+the coordinator and Sonnet, Sol, Gemini Argon or Gemini Flash for a helper are examples
+only where the host exposes those model choices. A reviewer can use the same model as the original assistant if it has the
 fresh context required for a blind review.
 
 Explain the decision review choices and store the selected value as listed here.
@@ -279,10 +273,10 @@ If they skip delegation, the default is to use helpers where available and permi
 
 ```text
 Name, role, tone, language: …
-Plans I use (Claude, OpenAI/Codex, Gemini, or skip): …
+Plans I use (Claude, OpenAI/Codex, Google AI, or skip): …
 Claude Code families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Opus latest or Sonnet latest): …
 Codex families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Astra latest or Sol latest): …
-Gemini CLI families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Gemini Pro latest or Gemini Flash latest): …
+Antigravity CLI families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Gemini Neon latest or Gemini Flash latest): …
 Helpers (orchestrator with helpers / work solo): …
 Decision review (1 / 2 / 3 / 4): …
 Enable local Trail HTML? (yes / no, off if skipped): …
@@ -316,7 +310,7 @@ all roles. Use the same family wording in any new delegation rule. If a fresh an
 gives a version, confirm the intended rolling family before saving it. The ID used
 to verify access belongs to the current run.
 
-Use the same shape with `Claude Code` or `Gemini CLI` as the host where applicable.
+Use the same shape with `Claude Code` or `Antigravity CLI` as the host where applicable.
 An explicit `Helpers: work solo` takes precedence over role model choices. Recording a
 model preference does not switch the running model or change host settings.
 
@@ -336,8 +330,8 @@ the user's local instructions.
 - **Existing custom instruction file:** propose a small merge, use a separate BuilderKit
   entry file, or skip. For a separate entry file, install the personalized instruction
   template as `builder-kit-entry.md`. Add one approved line to the custom file.
-  For Claude Code or Codex, use `Read builder-kit-entry.md beside this file and follow its Builder protocol.`
-  For Gemini CLI, use `@./builder-kit-entry.md`. Keep the shared protocol beside the
+  For Claude Code, Codex or Antigravity CLI, use
+  `Read builder-kit-entry.md beside this file and follow its Builder protocol.` Keep the shared protocol beside the
   separate entry. Record that the custom instruction file loads it, and update the
   entry on future runs. Preserve the custom instruction file.
 - **Protected or read-only target:** leave it untouched and report the conflict. Do not
@@ -365,7 +359,7 @@ blindly: it may contain personal resources. Preserve unrelated files and folders
    a project. Offer a separate
    project-instruction migration if Codex should share an existing Claude project's facts.
    Do not overwrite project-specific notes with placeholders.
-7. If adding Codex or Gemini CLI beside Claude, carry preferences only when requested
+7. If adding Codex or Antigravity CLI beside Claude, carry preferences only when requested
    and prepare the approved entry and skill location for each added host.
 
 ## 5. Give existing projects an identity (every update)
@@ -440,10 +434,9 @@ the optional dashboard setup below. The core can add the projects-list settings
 allowance described below when the user requests it.
 
 For an explicitly named fresh project, copy the project template's shared `AGENTS.md`,
-five `docs/` records, and `artifacts/` starter. Copy `CLAUDE.md` for Claude Code and
-`GEMINI.md` for Gemini CLI when selected. If Gemini CLI already loads `AGENTS.md` as a
-project context file, reuse it. For a different configured name, merge the approved
-loader into its existing context file. Preserve existing instructions and records.
+five `docs/` records, and `artifacts/` starter. Copy `CLAUDE.md` for Claude Code when
+selected. Antigravity CLI reads the shared `AGENTS.md` directly and needs no wrapper.
+Preserve existing instructions and records.
 Keep project purpose, conventions and actual build or test commands in shared `AGENTS.md`.
 Fill the `## Project` block in `docs/STATUS.md` with a new Project id and the project's
 absolute path as Project root. The assistant needs that block to identify this project
@@ -460,10 +453,10 @@ to shared `AGENTS.md`.
 > project memory, checkpoints and reviews. Use the installed Builder skills by name,
 > starting with `session-start` once the protocol is loaded.
 
-When Claude Code or Gemini CLI is selected, keep `@./AGENTS.md` in its project wrapper.
+When Claude Code is selected, keep `@./AGENTS.md` in its project wrapper.
 In this project-only setup, also add `@./builder-protocol.md` to the wrapper so the host
-can load the project copy directly. Verify that both imports load. In Codex, verify the
-root `AGENTS.md` directs it to this project's protocol.
+can load the project copy directly. Verify that both imports load. In Codex and
+Antigravity CLI, verify the root `AGENTS.md` directs it to this project's protocol.
 
 Some retained template headers use older guidance: save lessons only at session end,
 put project rules in CLAUDE.md or always give a confidence percentage. Follow PROTOCOL.md:
@@ -507,7 +500,7 @@ independently of this option.
 
 If the user enables the dashboard, follow the [tracker guide](tracker/README.md) for
 Python, the versioned tracker files and manual rendering with Claude Code, Codex, or
-Gemini CLI.
+Antigravity CLI.
 Keep `trail.py` and its HTML templates together. Review the target paths and changes
 before installing. Verify the project dashboard and overview at the
 [documented output locations](tracker/README.md#render-a-project).
@@ -515,7 +508,7 @@ before installing. Verify the project dashboard and overview at the
 Use manual rendering by default. Where Claude Code is selected, offer manual rendering or
 [optional hooks](tracker/README.md#optional-claude-code-automation). Make those settings
 changes only when the user selects hook automation and has reviewed the specific edits.
-Codex and Gemini CLI use manual rendering.
+Codex and Antigravity CLI use manual rendering.
 
 On updates, keep the prior choice and manual or hook setup unless the user asks to
 change it. Preserve a known enabled dashboard from an older version even if it has no
@@ -542,7 +535,7 @@ block and change nothing else. On yes:
    edits in that folder, `Edit(~/.builder/**)`, under `permissions.allow` in the user
    settings file; for Codex, the folder's absolute path under `writable_roots` in the
    `[sandbox_workspace_write]` table of its config file. Back the settings file up first,
-   add only the approved line, and preserve the rest of the file. In Gemini CLI, use the
+   add only the approved line, and preserve the rest of the file. In Antigravity CLI, use the
    normal host permission prompts for list access and edits. If the user chooses the
    list without a dedicated permission, use existing host permissions.
 4. Add an entry for each project that section 5 found and each project this install set
@@ -576,10 +569,9 @@ and available using the host's own discovery.
 - **Claude Code** uses the slash-command picker. Use `/skills` if the installed version
   offers it, or type `/` and look for the installed skill names. [Claude Code skills](https://code.claude.com/docs/en/skills)
 - **Codex CLI** uses `/skills`. Inspect the choices there. [Codex commands](https://developers.openai.com/codex/cli/slash-commands)
-- **Gemini CLI** uses `/memory show` to display the loaded instruction text. Use
-  `/skills list` in that session or `gemini skills list --all` from the project folder
-  to check skills. [Gemini CLI commands](https://geminicli.com/docs/reference/commands/) ·
-  [Agent Skills](https://geminicli.com/docs/cli/skills/)
+- **Antigravity CLI** may not list its loaded files by name. Ask the fresh session what
+  its instructions say about the reply opening, check that it opens with `<Codename> [O]`,
+  and ask it to list the Builder skills it can use.
 
 If the user enabled Trail HTML, verify manual rendering and any explicitly installed
 Claude Code hooks. Report **files verified; fresh-session loading unverified** for each

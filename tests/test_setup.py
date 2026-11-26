@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HOSTS = (
     ("Claude Code", ".claude", "CLAUDE.md"),
     ("Codex", ".codex", "AGENTS.md"),
-    ("Gemini CLI", ".gemini", "GEMINI.md"),
+    ("Antigravity CLI", ".gemini", "GEMINI.md"),
 )
 ROLES = {"Orchestrator", "Helper", "Reviewer", "Decision audit"}
 CORE_SKILLS = (
@@ -49,13 +49,16 @@ class TestSetup(unittest.TestCase):
                 self.assertEqual(model_host, host)
                 self.assertEqual(set(roles), ROLES)
                 self.assertTrue(all(roles.values()))
+                if host == "Claude Code":
+                    self.assertIn(protocol, self.relative_imports(entry))
+                else:
+                    # Read, never included: Antigravity CLI cuts an instruction file at 24 KB.
+                    self.assertEqual(self.relative_imports(entry), [])
+                    self.assertIn(f"~/{config_name}/{protocol.name}", text)
                 if host == "Codex":
                     target = re.search(r"`\$CODEX_HOME/([^`]+)`", text)
                     self.assertIsNotNone(target)
                     self.assertEqual(config / target[1], protocol)
-                    self.assertIn(f"~/{config_name}/{protocol.name}", text)
-                else:
-                    self.assertIn(protocol, self.relative_imports(entry))
                 self.assertEqual(protocol.read_bytes(), (ROOT / "PROTOCOL.md").read_bytes())
 
     def test_native_project_wrappers_import_the_shared_entry(self):
@@ -63,9 +66,7 @@ class TestSetup(unittest.TestCase):
         shutil.copytree(ROOT / "project-template", project)
         shared = project / "AGENTS.md"
         self.assertTrue(shared.is_file())
-        for filename in ("CLAUDE.md", "GEMINI.md"):
-            with self.subTest(filename=filename):
-                self.assertIn(shared, self.relative_imports(project / filename))
+        self.assertIn(shared, self.relative_imports(project / "CLAUDE.md"))
 
     def test_complete_skill_folders_keep_metadata_and_linked_resources(self):
         skills = self.staging / "skills"

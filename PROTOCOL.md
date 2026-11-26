@@ -2,7 +2,7 @@
 
 Kit version 3.0.0 (2026-11-25).
 
-Shared behavior for Claude Code, Codex and Gemini CLI. Personal preferences belong in
+Shared behavior for Claude Code, Codex and Antigravity CLI. Personal preferences belong in
 the assistant's instruction file, and project facts belong in the project's instruction
 file. Explicit user instructions take precedence over this kit's defaults, within the host's system and
 developer rules. A skill supports the current request; it does not expand its scope.
@@ -459,7 +459,7 @@ plan delegating can spend more of the user's allowance than it saves. When you r
 plainly which parts you handed out.
 
 Use the launch, model-selection and context controls available in the current Claude Code,
-Codex or Gemini CLI session. Confirm that the host actually exposes and permits them.
+Codex or Antigravity CLI session. Confirm that the host actually exposes and permits them.
 Where a host offers no helpers, ordinary work can proceed inline within the user's
 instructions. Report a blind batch as pending or an explicitly approved alternative
 as described above.

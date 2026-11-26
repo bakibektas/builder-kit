@@ -164,11 +164,9 @@ where it can pay back.
 
 ## Requirements
 
-- **Claude Code, OpenAI Codex, or Gemini CLI on your computer.** The host needs access to
-  the project folder. For Gemini, use an already configured Gemini CLI that can run a
-  fresh session. The Gemini web app and Antigravity use different setups. Google ended
-  individual access to Gemini CLI through Google AI Pro, Ultra and free Code Assist.
-  [Google's transition announcement](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
+- **Claude Code, OpenAI Codex, or Antigravity CLI on your computer.** The host needs
+  access to the project folder. Antigravity CLI is Google's `agy` command, which replaced
+  Gemini CLI for individual Google accounts.
 - **Not sure you are in the right place?** Ask your assistant: *Can you see the folders on
   my computer?* If it lists them or offers to open one, you are. If it says it has no
   access to your files, open one of the supported coding assistants with the project folder.
@@ -256,7 +254,7 @@ and report template. [Job-search research](skills/job-search-research/SKILL.md) 
 
 Trail HTML is off by default. Enable it to render `artifacts/trail-map.html` for a
 project and a local overview of the projects you have rendered. Use the tracker manually
-with Claude Code, Codex, or Gemini CLI. Claude Code users can also opt in to hooks to
+with Claude Code, Codex, or Antigravity CLI. Claude Code users can also opt in to hooks to
 collect usage and refresh the dashboard. A decision card can prepare a reply for you
 to copy into your assistant chat. Builder's project memory and decision review also work
 with Trail HTML off. [Installation choice](INSTALL.md#trail-html-dashboard) · [Tracker guide](tracker/README.md) ·
@@ -357,7 +355,7 @@ The formal wording is the standard MIT licence, in [LICENSE](LICENSE).
 
 ## Files in this kit
 
-Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**, and **Gemini CLI**.
+Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**, and **Antigravity CLI**.
 
 | File | What's inside |
 |---|---|

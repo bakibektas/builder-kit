@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builder trail: logs token use per reply / helper / task and rebuilds a trail map.
 
-Run with --help to see the commands. Manual rendering works with Claude Code, Codex and Gemini CLI.
+Run with --help to see the commands. Manual rendering works with Claude Code, Codex and Antigravity CLI.
 Hook failures never interrupt a Claude Code session.
 The page shows project name and description, the session-start context estimate and the main tabs
 (Epics, Sessions, Lessons, Decisions with Awaiting, List and Trail map, Research, Artifacts).
@@ -34,13 +34,12 @@ HOME = os.path.expanduser("~")
 SOURCE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = SOURCE_DIR / "templates"
 HOST, HOST_HOME, BASE, STATE = None, None, None, None
-HOST_INSTRUCTIONS = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "gemini": "GEMINI.md"}
+HOST_INSTRUCTIONS = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md"}
 
 
 def host_home(host):
-    if host == "gemini":
-        home = os.path.expanduser(os.environ.get("GEMINI_CLI_HOME") or HOME)
-        return os.path.realpath(os.path.join(home, ".gemini"))
+    if host == "antigravity":
+        return os.path.realpath(os.path.join(HOME, ".gemini"))
     env = "CODEX_HOME" if host == "codex" else "CLAUDE_CONFIG_DIR"
     return os.path.realpath(os.path.expanduser(os.environ.get(env) or os.path.join(HOME, "." + host)))
 
@@ -1395,7 +1394,6 @@ BUILDER_ENTRY = re.compile(
 BUILDER_ENTRY_IMPORT = re.compile(r"^ {0,3}@(?:\./)?builder-kit-entry\.md\s*$")
 SHARED_PROJECT_IMPORT = re.compile(r"^ {0,3}@(?:\./)?AGENTS\.md\s*$")
 CLAUDE_PROJECT_READ = re.compile(r"^ {0,3}Read `?AGENTS\.md`? beside this file\b", re.I)
-JSONC_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\r\n]*|/\*[\s\S]*?\*/')
 
 
 def _norm(s):
@@ -1530,47 +1528,18 @@ def read_review_preference(text):
         return values[0] if len(set(values)) == 1 and values[0] in REVIEW_MODES else "off"
 
 
-def gemini_context_names(root):
-    """Read Gemini CLI's configured context filenames in settings precedence order."""
-    system_dir = {
-        "darwin": "/Library/Application Support/GeminiCli",
-        "win32": r"C:\ProgramData\gemini-cli",
-    }.get(sys.platform, "/etc/gemini-cli")
-    system = os.environ.get("GEMINI_CLI_SYSTEM_SETTINGS_PATH") or os.path.join(system_dir, "settings.json")
-    defaults = os.environ.get("GEMINI_CLI_SYSTEM_DEFAULTS_PATH") or os.path.join(os.path.dirname(system), "system-defaults.json")
-    paths = (defaults, os.path.join(HOST_HOME, "settings.json"), os.path.join(root, ".gemini", "settings.json"), system)
-    names = []
-    for path in paths:
-        if not os.path.isfile(path):
-            continue
-        content = JSONC_TOKEN.sub(lambda m: m[0] if m[0].startswith('"') else " ", read_text(path).lstrip("\ufeff"))
-        try:
-            config = json.loads(content)
-        except ValueError:
-            return []
-        context = config.get("context", {}) if isinstance(config, dict) else None
-        if not isinstance(context, dict):
-            return []
-        names = context.get("fileName", names)
-    if isinstance(names, str):
-        names = [names]
-    if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
-        return []
-    relative = []
-    for value in names:
-        name = os.path.normpath(value.strip())
-        if (name not in (".", "..") and not os.path.isabs(name)
-                and not name.startswith(".." + os.sep) and not re.search(r"[:\x00]", name)):
-            relative.append(name)
-    # The CLI adds configured filenames to its active defaults.
-    return list(dict.fromkeys(relative + [HOST_INSTRUCTIONS["gemini"]]))
+def instruction_names(project_scope):
+    """Instruction files the host loads by itself: Antigravity reads both names in a project folder."""
+    if HOST == "antigravity":
+        return ["GEMINI.md", "AGENTS.md"] if project_scope else ["GEMINI.md"]
+    return [HOST_INSTRUCTIONS[HOST]]
 
 
 def builder_instructions(root):
     """Return the scoped host files and their explicitly loaded Builder entry files."""
-    names = gemini_context_names(root) if HOST == "gemini" else [HOST_INSTRUCTIONS[HOST]]
     scopes = []
     for scope in (HOST_HOME, root):
+        names = instruction_names(scope == root)
         scoped = {}
         if HOST == "codex":
             override = os.path.join(scope, "AGENTS.override.md")
@@ -4116,8 +4085,8 @@ def ctx_estimate(root, instructions):
     protocol = read_text(os.path.join(root, "builder-protocol.md")) or read_text(os.path.join(HOST_HOME, "builder-protocol.md"))
     if protocol:
         setup["builder-protocol.md"] = protocol
-    skills_base = {"codex": HOME, "gemini": os.path.dirname(HOST_HOME)}.get(HOST)
-    roots = [os.path.join(skills_base, ".agents"), HOST_HOME] if skills_base else [HOST_HOME]
+    roots = {"codex": [os.path.join(HOME, ".agents"), HOST_HOME],
+             "antigravity": [os.path.join(HOST_HOME, "config")]}.get(HOST, [HOST_HOME])
     skill_name = os.path.join("skills", "session-start", "SKILL.md")
     for location in roots:
         path = os.path.join(location, skill_name)
@@ -4961,7 +4930,8 @@ def ensure_shortcut(target):
     docs = os.path.join(HOME, "Documents")
     if not os.path.isdir(docs):
         return
-    p = os.path.join(docs, "Builder dashboard.html" if HOST == "claude" else "Builder dashboard (Codex).html")
+    p = os.path.join(docs, {"claude": "Builder dashboard.html", "codex": "Builder dashboard (Codex).html",
+                            "antigravity": "Builder dashboard (Antigravity).html"}[HOST])
     t = e(target, True)
     html = ("<!doctype html>\n%s\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Builder dashboard</title>"
             "<meta http-equiv=\"refresh\" content=\"0; url=%s\"></head><body style=\"font:16px -apple-system,Segoe UI,sans-serif;margin:2em\">"

@@ -96,7 +96,8 @@ location check at step 2 decides what happens, and it happens before you create 
       protocol says. Records without a Project block are handled at step 2c,
       first, and that question is never skipped.
 4. Read the project instructions. Codex uses project `AGENTS.md`. Claude Code uses
-   `CLAUDE.md`, and Gemini CLI uses `GEMINI.md`. These may bring in the same `AGENTS.md`.
+   `CLAUDE.md`, which may bring in the same `AGENTS.md`. Antigravity CLI reads both
+   `GEMINI.md` and `AGENTS.md`.
    If the host preloaded instructions, check that they apply to HERE before acting on
    them. Read the project's records as the protocol's
    record table says. Search `docs/RESEARCH.md` only when you research.

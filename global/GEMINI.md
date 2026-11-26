@@ -1,4 +1,4 @@
-# Builder for Gemini CLI
+# Builder for Antigravity CLI
 
 Kit version 3.0.0 (2026-11-25).
 
@@ -9,21 +9,19 @@ Kit version 3.0.0 (2026-11-25).
 - Language: English; keep shared file names and command names unchanged.
 - Helpers: orchestrator, hand routine legwork to helper assistants. Say "work solo"
   instead to have none.
-- Plans: Gemini CLI=unknown
-- Role models: Gemini CLI (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
+- Plans: Antigravity CLI=unknown
+- Role models: Antigravity CLI (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
 - Decision review: off
 - Trail HTML: off
 - Projects list: none.
 <!-- /PERSONALIZE -->
 
-@./builder-protocol.md
-
-Follow the shared Builder protocol above. If the host did not load the import, read
-`builder-protocol.md` beside this instruction file before working. Resolve it from this
-file's directory. Use the tools and permissions available in this Gemini CLI session.
-Activate applicable installed Builder skills by name through the host's skill mechanism
-and respect its activation prompts. If a skill is unavailable, use the applicable steps
-in the shared protocol. The project's `GEMINI.md` can import the shared `AGENTS.md`.
+Before working, read the shared Builder rules in `builder-protocol.md` beside this
+instruction file, by default `~/.gemini/builder-protocol.md`. Read the whole file: it is
+kept separate because Antigravity CLI shortens a long instruction file. Use the tools and
+permissions available in this Antigravity CLI session. Use the installed Builder skills
+by name and respect the host's prompts. If a skill is unavailable, use the matching steps
+in the shared protocol. Antigravity CLI loads the project's shared `AGENTS.md` by itself.
 
 **Open every reply with `<Codename> [O]`,** followed by the user's chosen name if one
 was given. Example opening `Quiet Anvil [O]: Alex, ...`. The codename is a distinctive
@@ -64,11 +62,11 @@ and set the Project root to HERE. Report what you created and continue. For othe
 unregistered cases use the protocol's write gate before any edits; using the project
 template or an earlier request supplies no permission for work in another folder.
 
-Confirm the project ID, folder, loaded instructions, records and last checkpoint. Before
-your first edit read `docs/LESSONS.md` and `docs/DECISIONS.md` as the protocol directs
-and say which entry applies or that no recorded lesson applies. Use the user's decision
-review setting and review role models as the protocol describes. Then continue the
-authorized task.
+Confirm the project ID, folder, loaded instructions, records and last checkpoint. Use the
+user's decision review setting and review role models as the protocol describes. Then
+continue the authorized task.
+
+**Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
 
 **Checkpoint before you report.** For changed work, a finished task or a stop, update
 your lines in `docs/STATUS.md`, prepend a `docs/JOURNAL.md` entry and end the reply
