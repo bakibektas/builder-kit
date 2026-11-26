@@ -345,7 +345,7 @@ def your_time(items):
     return iv_len(ivs) if ivs else None
 
 
-def agent_time(items):
+def assistant_time(items):
     """Agent time: every agent's active time added together (turns and all helpers; parallel helpers each count in full)."""
     tt = [entry_time(x) for x in items if x.get("kind") in ("turn", "helper")]
     tt = [v for v in tt if v is not None]
@@ -2401,7 +2401,7 @@ TIME_INFO = ("Your time: elapsed time while the conversation was active \u2014 a
 
 def both_times(items):
     """(your time, agent time) for a list of entries; either may be None."""
-    return your_time(items), agent_time(items)
+    return your_time(items), assistant_time(items)
 
 
 def fmt_dur(s):
@@ -5110,7 +5110,7 @@ def build_html(root, maintain=False, collect=True):
         return tl, n
 
     def time_of(items):
-        return agent_time(items)
+        return assistant_time(items)
 
     def utime_of(items):
         return your_time(items)
@@ -5845,7 +5845,7 @@ def build_html(root, maintain=False, collect=True):
         latest = L["reviews"][0] if L["reviews"] else None
         tiles = [
             ("D%d" % L["next"], "next free number"),
-            (("D%d" % L["highest"]) if L["highest"] else "—", "highest issued ID"),
+            (("D%d" % L["highest"]) if L["highest"] else "none yet", "highest issued ID"),
             ("D%d-D%d" % (latest["first"], latest["last"]) if latest else "none yet", "last batch review"),
             (str(L["since"]), "after that batch" if latest else "numbered originals"),
             (str(L["archived"]), "archived originals"),
@@ -5878,7 +5878,7 @@ def build_html(root, maintain=False, collect=True):
                 elif b.get("at"):
                     review_status = "awaiting batch review"
                 else:
-                    review_status = "—"
+                    review_status = "not scheduled"
                 txt = DNUM_OWN.sub("", x["text"], count=1).lstrip("*_` :.–—-")
                 r.append("<tr><td class=\"n\">D%d</td><td>%s</td><td>%s%s</td><td>%s</td></tr>" % (
                     n, e(x["date"]), md_inline(cut_words(txt, 260), mdctx), " <span class=\"muted\">(archive)</span>" if x["src"] == "archive" else "",
