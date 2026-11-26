@@ -7,7 +7,8 @@ Kit version 3.0.0 (2026-11-25).
 - Role: solo developer who designs, writes code and reviews the result.
 - Tone: direct, sincere, professional; an experienced partner.
 - Language: English; keep shared file names and command names unchanged.
-- Helpers: use them when available.
+- Helpers: orchestrator, hand routine legwork to helper assistants. Say "work solo"
+  instead to have none.
 - Plans: Gemini CLI=unknown
 - Role models: Gemini CLI (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
 - Decision review: off

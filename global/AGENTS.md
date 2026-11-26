@@ -7,7 +7,8 @@ Kit version 3.0.0 (2026-11-25).
 - Role: solo developer who designs, writes code and reviews the result.
 - Tone: direct, sincere, professional; an experienced partner.
 - Language: English; keep shared file names and command names unchanged.
-- Helpers: use them when available.
+- Helpers: orchestrator, hand routine legwork to helper assistants. Say "work solo"
+  instead to have none.
 - Plans: Codex=unknown
 - Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
 - Decision review: off
@@ -93,9 +94,7 @@ Say what you were about to do with counts, for which project, in which folder, a
 whether to set this up as its own project or stop. The full check and answers are in
 `builder-protocol.md` and the session-start skill.
 
-**Before your first edit or write, apply the protocol's reading rules for `docs/LESSONS.md`
-and `docs/DECISIONS.md`, including its exception for long records.** After the reply
-opening, say which entry applies, or "no recorded lesson applies".
+**Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
 
 **Checkpoint before you report:** before any reply that reports a finished task, a change
 you made or a stop, update `docs/STATUS.md` (task state, exact next step) and prepend a
