@@ -9,9 +9,9 @@ repeated, and nothing else.
 
 - Search this file for keywords before starting any new research on a topic. Never read it
   whole: what you need is one entry, not the file.
-- Every source carries a URL and a date. Mark which claims were verified against a primary
-  source and which are inferred or come from somewhere secondary. An unmarked claim reads as
-  verified, and that is how a guess becomes a fact three weeks later.
+- Give the original URL or local source path, date checked, and relevant version or
+  location when practical. Link to any authorized retained copy. Mark which claims were
+  verified against a primary source, inferred, taken from a secondary source, or unverified.
 - Bulky raw material stays out: long quotes, tables of numbers, transcripts. If an
   investigation outgrows an entry, give it its own document in the project and point the
   entry at it.
@@ -24,7 +24,7 @@ Entry format:
 
 ### YYYY-MM-DD: <the question asked>
 - **Verdict:** <the answer in two to five lines, plain language first>
-- **Sources:** <url (date, verified/secondary)> <repeat>
+- **Sources:** <URL or path (date checked, version if relevant, provenance)> <repeat>
 - **Confidence:** <how sure, with the main caveat; a percent is optional>
 - **Informed:** <the decision, task, or deliverable this fed, or "none yet">
 

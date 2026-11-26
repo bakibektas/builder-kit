@@ -26,13 +26,21 @@ protocol's location check and write gate, naming the project and this folder.
    your instruction file names a projects list, bring this project's `Status` line there
    up to date. Record any unsaved decisions, lessons (always the lesson from a correction
    the user gave) and research in their existing records. Save substantive drafts in
-   artifacts/ with draft in the filename. Preserve others' active tasks.
-3. Verify the written files before claiming the checkpoint was saved. If a write fails,
+   artifacts/ with draft in the filename. Preserve others' active tasks. If using
+   decision questions or tracked asks, preserve the question and record its answer,
+   withdrawal or resulting next step in the relevant record.
+3. Apply the protocol's current decision-review setting. Reread the active decision
+   file and archive before allocating any unsaved IDs or claiming a due batch. Finish
+   eligible batches within scope or save the exact pending range, ownership, work already
+   applied and next step. In `per decision`, preserve the OPEN question and wait for the
+   confirmed answer before acting on the proposal. With review off, save the decisions
+   and numbering without running a review.
+4. Verify the written files before claiming the checkpoint was saved. If a write fails,
    report the failure and provide the exact unsaved handoff in the response.
-4. Say it in one line, `checkpoint saved`, at the end of the reply, and continue. Keep the
+5. Say it in one line, `checkpoint saved`, at the end of the reply, and continue. Keep the
    task active and the same codename. A checkpoint you took on your own initiative is worth
    one line, not a report.
 
 After the assistant shortens its conversation context (compaction), run the location
 check from session-start, then read the saved checkpoint and inspect current files. Account for changes made since
-the checkpoint; the saved snapshot may no longer match the files.
+the checkpoint, including completed batch lines, claims and confirmed decision answers.

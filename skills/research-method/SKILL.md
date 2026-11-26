@@ -26,8 +26,8 @@ find the disciplines that would actually fight about this.
 
 Lenses are independent of each other, so this is the clearest case for handing work out:
 as the orchestrator, give each lens to its own worker where the host exposes a way to
-start one, on a smaller model if you may choose, with a bounded task and an ownership
-scope. Run them yourself when the host offers no workers, when the user asked you to work
+start one, with a bounded task and an ownership scope. Follow the protocol's `Helper`
+model selection. Run them yourself when the host offers no workers, when the user asked you to work
 solo, or when the question is small enough that briefing a worker costs more than
 answering it. The workers report to you; you compare the lenses and answer the user.
 For each lens produce:

@@ -2,6 +2,37 @@
 
 What changed in each release, and why. Newest first.
 
+## 3.0.0 (2026-11-25)
+
+- **Gemini CLI.** Configure a working local Gemini CLI alongside Claude Code and Codex.
+  The core uses `GEMINI.md` for instructions, the shared project records, and the same
+  optional skills. Select models separately for each host. [Installation targets](INSTALL.md#1-establish-the-target)
+- **Trail HTML.** Opt in to the local `trail-map.html` project dashboard and a local
+  overview across rendered projects. Trail HTML is off by default. Render manually in
+  any of the three hosts, or choose optional Claude Code hooks. Decision cards can
+  prepare replies to copy into your assistant chat. [Installation choice](INSTALL.md#trail-html-dashboard) ·
+  [Tracker guide](tracker/README.md)
+- **Project records.** STATUS supports project descriptions, related projects, task
+  grouping, and tracking open requests. Completed tasks can leave STATUS once their
+  outcomes are recorded in project history.
+- **Decision tracking.** Decision records support optional IDs, open questions, choices,
+  revisions, and linked summaries that preserve original entries in an archive. Choose
+  review every ten decisions with or without a blind reviewer, approve each material
+  proposed decision before acting on it, or turn scheduled reviews off.
+  [Decision reviews](README.md#decision-reviews)
+- **Model preferences.** Set models for the Orchestrator, Helper, Reviewer and Decision
+  audit separately for each host. Plans or tiers are optional. Updates keep the existing
+  block unless you approve a change. [Personal preferences](INSTALL.md#personal-preferences)
+- **Project handoffs.** Authorized moves between projects can include a `MOVED.md`
+  note in the previous location.
+- **Evidence and verification.** Research records support local source paths and source
+  versions. The shared protocol adds guidance on validating generated outputs, checking
+  affected workflows, and independently verifying consequential findings.
+- **Optional skills and guide.** Use [Full audit](skills/full-audit/SKILL.md) for
+  project-wide reviews and [Job-search research](skills/job-search-research/SKILL.md)
+  for evidence-backed candidate shortlists and campaign plans. Apply the
+  [Design guide](editions/design/README.md) to individual projects.
+
 ## 2.3.1 (2026-10-03)
 
 Three fixes from the first reports on 2.3.0.

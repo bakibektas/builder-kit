@@ -1,20 +1,24 @@
 # Builder for Codex
 
-Kit version 2.3.1 (2026-10-03).
+Kit version 3.0.0 (2026-11-25).
 
-<!-- PERSONALIZE: replace the six bullets; updates preserve this block verbatim. -->
+<!-- PERSONALIZE: example preferences. Updates preserve this block verbatim unless the user approves a change. -->
 - Preferred name or nickname: Alex. Call me Alex.
 - Role: solo developer who designs, writes code and reviews the result.
 - Tone: direct, sincere, professional; an experienced partner.
 - Language: English; keep shared file names and command names unchanged.
-- Helpers: orchestrator, hand routine legwork to helper assistants. Say "work solo"
-  instead to have none.
+- Helpers: use them when available.
+- Plans: Codex=unknown
+- Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
+- Decision review: off
+- Trail HTML: off
 - Projects list: none.
 <!-- /PERSONALIZE -->
 
-Read `builder-protocol.md` beside this file before working. Resolve that path from this
-instruction file's directory, not the project working directory. It is the shared Builder
-set of working rules. This Codex instruction file does not require Claude's `@file` import syntax.
+Before working, read the shared Builder rules at `builder-protocol.md` beside this
+instruction file. For a user-wide install that is `$CODEX_HOME/builder-protocol.md` if
+`CODEX_HOME` is set, or `~/.codex/builder-protocol.md` by default. Resolve this from the
+current host configuration if the host does not expose the source path.
 
 Use project `AGENTS.md` instructions and the project's five memory files. Check applicable
 `AGENTS.override.md` files if this guidance appears absent. Read installed `SKILL.md` files
@@ -41,8 +45,9 @@ this. Starting by yourself still means running the check below by yourself: it d
 what happens next, and it runs before you create anything.
 
 **Before anything else at every start or resume, even when the first message is just
-"continue" or a new task,** take HERE, the folder you are in, from the host's current
-environment, never from older messages. Read HERE's `docs/STATUS.md` and nothing else yet.
+"continue" or a new task,** take the current working directory from the host, using the
+nearest folder at or above it with `docs/STATUS.md` as HERE, or the working directory if
+none has that file. Read HERE's `docs/STATUS.md` and nothing else yet.
 
 **If that STATUS has no `## Project` block,** adding one is your first and only action.
 Your whole first reply is this question, before you read any other file, write anything
@@ -88,7 +93,9 @@ Say what you were about to do with counts, for which project, in which folder, a
 whether to set this up as its own project or stop. The full check and answers are in
 `builder-protocol.md` and the session-start skill.
 
-**Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
+**Before your first edit or write, apply the protocol's reading rules for `docs/LESSONS.md`
+and `docs/DECISIONS.md`, including its exception for long records.** After the reply
+opening, say which entry applies, or "no recorded lesson applies".
 
 **Checkpoint before you report:** before any reply that reports a finished task, a change
 you made or a stop, update `docs/STATUS.md` (task state, exact next step) and prepend a

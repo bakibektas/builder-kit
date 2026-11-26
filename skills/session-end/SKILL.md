@@ -17,9 +17,14 @@ protocol's location check and write gate, naming the project and this folder.
 
 1. Update only tasks you own. Mark verified work done, blocked work with its actual
    reason, and unfinished work todo with an exact resume step. Preserve other owners.
+   Before removing a finished task from STATUS, verify that its title, completion date
+   and outcome are saved in JOURNAL or another project task history.
 2. Update docs/STATUS.md and add a docs/JOURNAL.md entry at the top (date/model/codename plus Summary,
    Decisions, Blockers, Files/assets, Next), and record relevant decisions and research.
-   Save deliverables in artifacts/. Archive older entries without losing them.
+   Follow the protocol's decision-review setting after saving new decisions. Recheck the
+   ledger for completed ranges before doing further review and hand over any pending
+   range or OPEN approval with its exact next step. Save deliverables in artifacts/.
+   Archive older entries without losing them.
 3. Review corrections and useful discoveries. Search and merge lessons in docs/LESSONS.md
    with specific actions to prevent repeat mistakes. Add proven recurring rules to the
    shared project instruction file (AGENTS.md in the kit's template), keeping one copy

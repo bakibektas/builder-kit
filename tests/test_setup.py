@@ -1,0 +1,115 @@
+"""Check the files needed by a manual Builder setup in isolated directories."""
+
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HOSTS = (
+    ("Claude Code", ".claude", "CLAUDE.md"),
+    ("Codex", ".codex", "AGENTS.md"),
+    ("Gemini CLI", ".gemini", "GEMINI.md"),
+)
+ROLES = {"Orchestrator", "Helper", "Reviewer", "Decision audit"}
+CORE_SKILLS = (
+    "checkpoint", "log-lesson", "next-task", "premortem", "research-method",
+    "session-end", "session-start",
+)
+OPTIONAL_SKILLS = ("full-audit", "job-search-research")
+
+
+class TestSetup(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="builder-setup-")
+        self.addCleanup(temporary.cleanup)
+        self.staging = Path(temporary.name).resolve()
+
+    def test_global_entries_resolve_protocol_and_default_preferences(self):
+        for host, config_name, filename in HOSTS:
+            with self.subTest(host=host):
+                config = self.staging / config_name
+                config.mkdir()
+                entry = Path(shutil.copy2(ROOT / "global" / filename, config))
+                protocol = config / "builder-protocol.md"
+                shutil.copy2(ROOT / "PROTOCOL.md", protocol)
+                text = entry.read_text(encoding="utf-8")
+                self.assertRegex(text, r"(?m)^Kit version 3\.\d+\.\d+")
+                block = re.search(r"(?s)<!-- PERSONALIZE:.*?-->(.*?)<!-- /PERSONALIZE -->", text)
+                self.assertIsNotNone(block)
+                fields = dict(re.findall(r"(?m)^- ([^:\n]+): (.+)$", block[1]))
+                self.assertEqual(fields["Decision review"], "off")
+                self.assertEqual(fields["Trail HTML"], "off")
+                self.assertEqual(fields["Plans"], f"{host}=unknown")
+                model_host, _, model_choices = fields["Role models"].removesuffix(")").partition(" (")
+                roles = dict(choice.split("=", 1) for choice in model_choices.split(", "))
+                self.assertEqual(model_host, host)
+                self.assertEqual(set(roles), ROLES)
+                self.assertTrue(all(roles.values()))
+                if host == "Codex":
+                    target = re.search(r"`\$CODEX_HOME/([^`]+)`", text)
+                    self.assertIsNotNone(target)
+                    self.assertEqual(config / target[1], protocol)
+                    self.assertIn(f"~/{config_name}/{protocol.name}", text)
+                else:
+                    self.assertIn(protocol, self.relative_imports(entry))
+                self.assertEqual(protocol.read_bytes(), (ROOT / "PROTOCOL.md").read_bytes())
+
+    def test_native_project_wrappers_import_the_shared_entry(self):
+        project = self.staging / "project"
+        shutil.copytree(ROOT / "project-template", project)
+        shared = project / "AGENTS.md"
+        self.assertTrue(shared.is_file())
+        for filename in ("CLAUDE.md", "GEMINI.md"):
+            with self.subTest(filename=filename):
+                self.assertIn(shared, self.relative_imports(project / filename))
+
+    def test_complete_skill_folders_keep_metadata_and_linked_resources(self):
+        skills = self.staging / "skills"
+        for name in CORE_SKILLS + OPTIONAL_SKILLS:
+            with self.subTest(skill=name):
+                installed = skills / name
+                shutil.copytree(ROOT / "skills" / name, installed)
+                entry = installed / "SKILL.md"
+                text = entry.read_text(encoding="utf-8")
+                frontmatter = re.match(r"(?s)^---\n(.+?)\n---\n", text)
+                self.assertIsNotNone(frontmatter)
+                self.assertRegex(frontmatter[1], rf"(?m)^name: {re.escape(name)}$")
+                self.assertRegex(frontmatter[1], r"(?m)^description: \S")
+                linked = self.linked_resources(entry)
+                if name == "job-search-research":
+                    report = installed / "templates" / "report-template.html"
+                    self.assertIn(report, linked)
+                    html = report.read_text(encoding="utf-8")
+                    self.assertTrue(html.lstrip().lower().startswith("<!doctype html>"))
+                    self.assertTrue(html.rstrip().lower().endswith("</html>"))
+
+    def relative_imports(self, entry):
+        text = entry.read_text(encoding="utf-8")
+        paths = [entry.parent / path for path in re.findall(r"(?m)^@\./([^\n]+)$", text)]
+        for path in paths:
+            self.assertTrue(path.is_file(), f"Missing import {path} from {entry}")
+        return paths
+
+    def linked_resources(self, entry):
+        visited = {entry}
+        pending = [entry]
+        while pending:
+            path = pending.pop()
+            for link in re.findall(r"\]\((\S+?)\)", path.read_text(encoding="utf-8")):
+                location = urlsplit(link)
+                if location.scheme or location.netloc or not location.path:
+                    continue
+                target = (path.parent / unquote(location.path)).resolve()
+                self.assertTrue(target.is_file(), f"Missing resource {link} from {path}")
+                if target not in visited and target.suffix == ".md":
+                    pending.append(target)
+                visited.add(target)
+        return visited
+
+
+if __name__ == "__main__":
+    unittest.main()

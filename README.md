@@ -1,9 +1,10 @@
 # The Builder Kit
 
-The Builder Kit is a set of written instructions and routines that make the AI coding
-assistant on your computer work better: it remembers your project between chats, follows
-the same steps every time, and treats you as a partner. It is plain text, free, and yours
-to change.
+The Builder Kit gives the AI coding assistant on your computer instructions and routines
+to remember your project between chats, follow the same steps each time and treat you as
+a partner. The core uses plain-text files. An optional local dashboard turns your project
+records and deliverables into HTML pages if you enable Trail HTML. The kit is free and
+yours to change.
 
 **Key features**
 
@@ -11,16 +12,17 @@ to change.
   before it starts, so a new chat picks up where the last one stopped.
 - **[A fixed way of working](#a-fixed-way-of-working):** the same routines every session,
   run by the assistant itself, with no commands for you to remember.
-- **[Orchestrator mode](#orchestrator-mode):** your big model plans and checks, smaller
-  helper models do the legwork. That saves the big model's tokens, keeps its context
-  clean, and makes the work more cost-effective.
+- **[Orchestrator mode](#orchestrator-mode):** set models for planning, implementation
+  and review in each host, or work solo.
 - **[A partner](#a-partner):** it pushes back when it thinks you are wrong, and logs every
   decision.
+- **[Decision reviews](#decision-reviews):** choose whether to review each decision or
+  review them in batches, with an option for an independent assessment.
 - **[You stay in charge](#you-stay-in-charge):** it shows you what it will do and waits for
   your yes.
 
 Jump to: [Cost and savings](#cost-and-savings) · [Requirements](#requirements) ·
-[How to install](#how-to-install) · [Where it comes from](#where-it-comes-from) ·
+[How to install](#how-to-install) · [Optional tools and guidance](#optional) · [Where it comes from](#where-it-comes-from) ·
 [FAQ](#faq)
 
 ---
@@ -85,15 +87,13 @@ By default the kit sets your assistant up as an **orchestrator**: the one that t
 you, plans the work, hands the routine parts to helper assistants, and checks what comes
 back before it reports to you.
 
-**Why it is the default.** Your biggest model is usually the one with the tightest allowance.
-Searching files, reading long documents and repetitive edits do not need it. Where your
-assistant can start helpers, smaller, faster models do that legwork, several at once when
-the pieces are independent.
-Your big model's allowance goes on thinking, and the work arrives sooner.
-
-Helpers also keep the big model's context clean. They read the long files and hand back
-only the conclusion, so the orchestrator is not filled up with raw material and stays
-sharp for longer. A small job it simply does by itself.
+During setup, choose a model for each role in each host you use. The **Orchestrator**
+leads, plans, and checks the work. A **Helper** implements a bounded task. A **Reviewer**
+checks a deliverable. A **Decision audit** reviews batches of decisions and uses fresh
+context in blind mode. You can use the strongest available model for all four, conserve
+its allowance by giving routine tasks to lighter models, or let the host pick. A
+separate reviewer can run on the same model if the host supports fresh context. If you
+prefer to work solo, say so during setup. [Model preferences](INSTALL.md#personal-preferences)
 
 **How you can tell.** Every reply opens with a name and a marker, like `Quiet Anvil [O]`.
 
@@ -116,6 +116,16 @@ when it thinks your judgment is off, before it carries on and not after. It writ
 what you decided and why, so neither of you has to hold it in your head.
 
 A partner, not a servant.
+
+### Decision reviews
+
+You can approve each material proposed decision before your assistant acts on it or
+review decisions in batches of ten. A batch can include a blind reviewer if the host
+can launch one in fresh context. The reviewer sees the decision statements and underlying
+evidence. The original reasoning, recommendations and self-review are withheld. Batching
+keeps the working session moving. Per-decision approval gives you immediate oversight.
+If you skip this choice, scheduled review is off and decisions are still logged.
+[Review settings](INSTALL.md#personal-preferences)
 
 ---
 
@@ -143,36 +153,37 @@ about twice on Haiku. The bet is that you get more than that back.
 | While it works | Nothing is written down | It keeps the notes current: extra writing |
 | Mistakes you already corrected | Remembered only if your assistant has its own memory, on that one computer | Written into the project's own notes and read before the next change |
 | Wrong turns | Found late, with work already built on them | The next step is agreed with you first |
-| Routine legwork | Done by your biggest model | Handed to smaller, cheaper helpers where your assistant offers them |
+| Routine legwork | Done in the working session | Can be handed to the helper model you choose where your host supports it |
 | A chat that closes or crashes | The thread is lost | The last save is already in your project |
 
 We have not measured the net effect, and it will differ from project to project. A short
 one-off chat costs more with the kit. A project that runs over many sessions is
-where it pays back.
+where it can pay back.
 
 ---
 
 ## Requirements
 
-- **A computer with Claude Code or OpenAI Codex.** The kit works only where your assistant
-  can open the folders on your computer. The right places are Claude Code (in the terminal
-  or inside VS Code) and the Codex command line. The wrong places are the chat screen of
-  the Claude app, claude.ai in a browser, the phone apps and ChatGPT: there the assistant
-  builds things on the web, cannot save to your computer, and never sees the kit.
+- **Claude Code, OpenAI Codex, or Gemini CLI on your computer.** The host needs access to
+  the project folder. For Gemini, use an already configured Gemini CLI that can run a
+  fresh session. The Gemini web app and Antigravity use different setups. Google ended
+  individual access to Gemini CLI through Google AI Pro, Ultra and free Code Assist.
+  [Google's transition announcement](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
 - **Not sure you are in the right place?** Ask your assistant: *Can you see the folders on
   my computer?* If it lists them or offers to open one, you are. If it says it has no
-  access to your files, you are in a chat window: open Claude Code or Codex instead.
-- **A capable model.** The kit is written instructions, so it works best with a model big
-  enough to hold them and careful enough to follow them: **Claude Opus**, **Sonnet** or
-  **Fable**, **OpenAI's Sol** or **Astra**, and their equivalents.
-- **Not recommended: local models.** Smaller models follow written instructions and use
-  tools less reliably, and written instructions are all this kit is.
+  access to your files, open one of the supported coding assistants with the project folder.
+- **A capable model.** Choose from the models your host actually exposes. A plan name by
+  itself does not establish a model's availability or API access.
+- **Local models.** Check whether the model can reliably follow the instructions and
+  use the file and shell tools your workflow needs.
+- **For the optional dashboard.** Use Python 3 and a browser. The core needs no Python
+  or hooks. See the [dashboard guide](tracker/README.md#install-python).
 
 ---
 
 ## How to install
 
-There is nothing for you to download. Open your assistant and type:
+To install the core, open your assistant and type:
 
 > **Learn about the Builder Kit at https://github.com/bakibektas/builder-kit and tell me
 > what it would do if we installed it.**
@@ -185,7 +196,10 @@ When you are satisfied, say so:
 
 > **Go ahead and install it.**
 
-It shows you the list of files it wants to write and waits for your yes. At the end it
+It asks for your personal preferences, models, optional plan names and decision review
+choice in your language. It also asks whether to enable the local Trail HTML dashboard,
+which is off by default. It shows you the list of files it wants to write and waits for
+your yes. At the end it
 offers to write a short version of these habits for the assistant you use in a browser or
 on your phone, ready to copy and paste if you want it. After that, open
 the project you want to work on and just say what you want. Your assistant finds its notes
@@ -213,8 +227,40 @@ when you're done. Nothing else on your computer changes.
 
 The Builder Kit is updated regularly, as the assistants change and as we learn what works.
 Staying current takes one sentence. Ask your assistant: **Update the Builder protocol.** It
-tells you what would change before it changes anything, and keeps your preferences and
-project notes as they are.
+tells you what would change before it changes anything. On the first upgrade to v3 it can
+offer to add missing model and review preferences. Your existing preferences and project
+notes are preserved. A change to your preferences needs your approval.
+
+## Optional
+
+The core includes seven shared skills. The following additions are available separately.
+
+### Full audit and Design guide
+
+- [Full audit](skills/full-audit/SKILL.md) plans and runs a broad, evidence-based review
+  of a project.
+- [Design](editions/design/README.md) describes project-level design practices.
+
+See [installation](INSTALL.md#full-audit-and-design-guide) for skill locations and how
+to apply the Design guide.
+
+### Job-search research
+
+The optional skill researches live vacancies, pay, role requirements and work
+authorisation for a candidate in a target market. It can produce an audited shortlist
+or a self-contained HTML plan. Install the whole skill folder to keep its references
+and report template. [Job-search research](skills/job-search-research/SKILL.md) ·
+[Installation](INSTALL.md#job-search-research)
+
+### Trail HTML dashboard
+
+Trail HTML is off by default. Enable it to render `artifacts/trail-map.html` for a
+project and a local overview of the projects you have rendered. Use the tracker manually
+with Claude Code, Codex, or Gemini CLI. Claude Code users can also opt in to hooks to
+collect usage and refresh the dashboard. A decision card can prepare a reply for you
+to copy into your assistant chat. Builder's project memory and decision review also work
+with Trail HTML off. [Installation choice](INSTALL.md#trail-html-dashboard) · [Tracker guide](tracker/README.md) ·
+[How to remove it](tracker/README.md#upgrade-or-remove)
 
 ---
 
@@ -268,10 +314,11 @@ Every version, with what changed and why, is in [HISTORY.md](HISTORY.md).
 
 ## FAQ
 
-**What does it put on my computer?** Plain text in two places: instructions in your
-assistant's own settings folder, and notes about your work in your project folder. If you
-say yes to the projects list, a third: one small folder in your home that holds only that
-list, with one permission so your assistant can update it without asking each time.
+**What does it put on my computer?** The core copies instructions and skills to
+the location you choose and keeps project notes in your project folder. The optional
+projects list has its own file and can have a dedicated edit permission. If you enable
+Trail HTML, it copies a Python tracker and HTML templates and writes local HTML pages
+when you render a project. [Installation](INSTALL.md) · [Dashboard files](tracker/README.md#render-a-project)
 
 **What does it cost?** The kit is free. It uses more of your assistant's allowance for
 reading and writing notes: see [Cost and savings](#cost-and-savings).
@@ -310,14 +357,16 @@ The formal wording is the standard MIT licence, in [LICENSE](LICENSE).
 
 ## Files in this kit
 
-Version 2.3.1 (2026-10-03). Works with **Claude Code** and **OpenAI Codex**.
+Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**, and **Gemini CLI**.
 
 | File | What's inside |
 |---|---|
 | [INSTALL.md](INSTALL.md) | Exactly what gets installed where, and how existing files are kept |
 | [ETHOS.md](ETHOS.md) | Why this discipline exists, and the kind of collaborator it's aiming to be |
-| [PROTOCOL.md](PROTOCOL.md) | The full working rules both assistants follow |
-| [skills/](skills/session-start/SKILL.md) | The seven routines your assistant runs by itself: start, next task, log a lesson, research, premortem, checkpoint, end |
+| [PROTOCOL.md](PROTOCOL.md) | The shared working rules all three hosts follow |
+| [skills/](skills/session-start/SKILL.md) | Seven default routines, plus optional Full audit and Job-search research |
+| [editions/](editions/README.md) | Optional guidance for design projects |
+| [tracker/](tracker/README.md) | Optional local project dashboard, Python tracker and HTML templates |
 | [HISTORY.md](HISTORY.md) | Every version: what changed, and why |
 | [ROADMAP.md](ROADMAP.md) | What isn't built yet |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where to ask a question, share an idea or report a problem |

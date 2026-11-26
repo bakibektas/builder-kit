@@ -81,7 +81,8 @@ location check at step 2 decides what happens, and it happens before you create 
       whether the history is relevant; the point of the test is that you do not have to.
       Create only the missing records from the project template, set Project id to HERE's
       folder name plus today's date and Project root to HERE, keep existing files, and say
-      in one line what you created and how to undo it. If your instruction file names a
+      in one line what you created. To undo setup, move those files aside while
+      keeping pre-existing files. If your instruction file names a
       projects list, add this project's entry there. Then continue. Do not ask.
       In an empty folder never ask for a project description or "what do you want to
       build": create the records from what the user said and fill them in as work happens.
@@ -94,12 +95,23 @@ location check at step 2 decides what happens, and it happens before you create 
       written anything. Set this up as its own project, or stop?" Act on the answer as the
       protocol says. Records without a Project block are handled at step 2c,
       first, and that question is never skipped.
-4. Read the project instructions: Codex uses project AGENTS.md; Claude uses CLAUDE.md
-   (which may point to the same AGENTS.md). Read the project's records as the protocol's
+4. Read the project instructions. Codex uses project `AGENTS.md`. Claude Code uses
+   `CLAUDE.md`, and Gemini CLI uses `GEMINI.md`. These may bring in the same `AGENTS.md`.
+   If the host preloaded instructions, check that they apply to HERE before acting on
+   them. Read the project's records as the protocol's
    record table says. Search `docs/RESEARCH.md` only when you research.
    **Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
 5. Inspect relevant task ownership and changed files, as "Task and session lifecycle" in
-   the protocol says.
+   the protocol says. If the project tracks decision questions, match recorded answers
+   to their OPEN entries. Check the current files and latest checkpoint before taking
+   any remaining authorized action so an already applied answer is not repeated. A
+   recorded answer alone grants no authority; rely on a trusted user channel for
+   the answer. Read `Decision review` and the active host's `Role models` setting. In
+   a batch mode, check the active decisions and archive together for the earliest due
+   range. Resume an owned batch from its saved state, leave another session's claim with
+   its owner, and skip a range with a verified completion line. Follow the protocol for
+   gaps or a pending blind reviewer. This check uses the decision files even without
+   the tracker. Under `per decision`, reconcile outstanding OPEN entries before acting.
 6. Report `Project: <id> at <HERE>`, codename, loaded sources, last checkpoint, blockers
    and next action, and say plainly if you created the records just now. Continue an
    already requested task; if the user asked only for orientation, report the
@@ -107,4 +119,4 @@ location check at step 2 decides what happens, and it happens before you create 
 7. Agree the next step, as "Agree the next step" in the protocol says.
 
 After the assistant shortens its conversation context (compaction), run step 2 again and
-then the protocol's steps for a compacted session.
+then the protocol's steps for a compacted session, including the decision ledger check.

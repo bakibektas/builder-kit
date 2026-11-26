@@ -24,8 +24,8 @@ protocol's location check and write gate, naming the project and this folder.
    scope. Continue without another confirmation when the user asked you to take the task.
 5. Work as the orchestrator unless the user asked you to work solo. Split off the parts
    that are routine legwork, bounded and independent of each other, and give each worker
-   the task, the files it may edit, the context, a smaller model where the host lets you
-   choose one, and the checks for success. Verify that each worker started, then inspect
+   the task, the files it may edit, the context and the checks for success. Follow the
+   protocol's `Helper` model selection. Verify that each worker started, then inspect
    each result and how it fits the whole task before it reaches the user.
 6. Do the work yourself where delegating would cost more than it saves: a short task, a
    host that offers no helpers, pieces that are not independent, or a piece that needs the

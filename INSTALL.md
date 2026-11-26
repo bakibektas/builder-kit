@@ -23,22 +23,25 @@ before you say yes:
 - **It shows you the list first.** Every file it wants to write, before it writes one.
 - **Nothing you already have is thrown away.** Existing instructions are kept, and
   anything it replaces is copied to a backup beside the original first.
-- **It copies text files, and offers one setting.** No software is installed and nothing
-  is sent anywhere. The one setting is optional: it lets your assistant keep a list of
-  your projects in a small folder of its own without asking you each time. You see the
-  exact line before it is written, and you can say no.
+- **The core copies text files.** It can also set up a projects list and, where supported,
+  a dedicated edit permission if you choose them. The optional dashboard has its own
+  Python setup and manual commands for all three hosts. Claude Code hooks are a separate choice.
+  [Dashboard setup](#trail-html-dashboard)
 
 ### What it will ask you, and why
 
-Twelve questions at most, usually far fewer: it reuses anything you have already told it.
-Each one is there for a reason:
+The installer reuses choices you have already given. It asks for any missing personal
+preferences together. Here is what can come up and why.
 
 | It asks | Because |
 |---|---|
 | What should I call you? | So it speaks to you by name, and never has to ask again. |
-| What do you do, and how should I talk to you (tone, language)? | So it pitches its answers at you rather than at a programmer, in your own language. |
-| One assistant in charge, or work solo? | By default it keeps the plan itself and hands routine legwork to helper assistants on smaller models, which saves your strongest model's allowance; solo means it does everything itself. |
-| Which assistant is this for: Claude Code, Codex, or both? | They keep their settings in different folders, and it has to know which one to write to. |
+| What do you do, and how should I talk to you (tone, language)? | So it speaks to you in the language and level of detail you prefer. |
+| Which plans or tiers do you use, and which models should work in each role? | So it can propose a setup that fits your hosts and allowance. You can skip the plan names and let each host use its defaults. |
+| One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
+| How often should we review recorded decisions? | So you choose the review effort and whether to include a fresh, independent assessment. |
+| Enable the local Trail HTML dashboard? | Off by default. Enable it if you want `trail-map.html` and a local overview of your projects. |
+| Which assistants should I set up: Claude Code, Codex, Gemini CLI, or a combination? | They keep their instructions in different folders. |
 | Everywhere, or just one project? | These habits can be your default for all your work, or stay inside a single folder; your answer decides where the files go. |
 | Which project folder? | It never guesses a folder; your notes go where you say and nowhere else. |
 | You already have instructions of your own here: merge, keep separate, or skip? | So it does not quietly paint over something you wrote yourself. |
@@ -67,8 +70,9 @@ at `<address>` and tell me what it would do if we installed it." Treat it as a q
 **First check where you are.** If this host gives you no way to read and write files on
 the user's computer (a chat window in an app or a browser, a phone app), say so in one
 line and do not walk through an install you cannot perform: "I can't open folders on your
-computer from here, so the kit can't be installed in this window. Open Claude Code or
-Codex on your computer and ask me again there." You may still explain what the kit does.
+computer from here, so the kit can't be installed in this window. Open Claude Code,
+Codex, or Gemini CLI on your computer and ask me again there." You may still explain
+what the kit does.
 
 1. Fetch the kit yourself from the repository address the user gave, with the tools this
    host actually exposes: clone it, or read its files over the network. Put the copy in a
@@ -80,12 +84,12 @@ Codex on your computer and ask me again there." You may still explain what the k
    would add, which folders it would write in, what it changes about the way you work, and
    what it does not do. Name both destinations concretely: the assistant's own settings
    folder, and the project folder the user chooses.
-4. Answer "is it safe?" specifically, and do not oversell it. It is text: instructions and
-   notes, with nothing to execute, so no software is installed, no service starts, no
-   account is created and nothing is sent anywhere. It does write into the assistant's
-   settings folder, so say that rather than "it installs nothing". It changes how you
-   work, which is the point of it. It is undone by restoring the backups and deleting the
-   files, and you can list them. Say what you have not verified.
+4. Answer "is it safe?" specifically. The core adds instructions, skills and, when
+   requested, local project records. After fetching the kit, the core can be installed
+   offline. Explain which files the install touches and how to restore the backups.
+   If the user asks about the dashboard, explain that it runs local Python code and
+   writes HTML pages that can contain project data. Describe the optional Claude Code
+   hooks separately. Say what you have verified.
 5. Install nothing until the user says yes. "Tell me about it" is not a yes. Answer
    follow-up questions and offer the install again; do not press.
 6. If the network fetch is unavailable or denied, say so plainly and stop. Do not
@@ -97,40 +101,50 @@ Codex on your computer and ask me again there." You may still explain what the k
 
 ## 1. Establish the target
 
-Read README.md, PROTOCOL.md and the chosen
-assistant's instruction template (global/CLAUDE.md or global/AGENTS.md) before
-writing. Install the kit's instructions, skills and optional project template only.
-The user's scope and prior choices govern this workflow.
+Read README.md, PROTOCOL.md and the selected instruction templates in `global/` before
+writing. Install the core and any optional components the user requests. The user's
+scope and prior choices govern this workflow.
 
-Determine Claude Code, Codex or both from the request and the assistant being used.
+Determine which of Claude Code, Codex, and Gemini CLI the user wants from their request
+and the host they are using. Gemini CLI is the local `gemini` command. The Gemini web
+app and Antigravity have different setup paths. Google ended legacy Gemini CLI access
+through individual Google AI Pro, Ultra and free Code Assist plans. Standard or
+Enterprise organization access and supported paid API authentication may still work.
+Verify that the user's configured Gemini CLI can run a fresh session. A plan name or
+`gemini --version` alone only helps identify the setup. Do not install Antigravity or
+change authentication as part of this install. [Google's transition announcement](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
 Ask only for missing choices that affect the installation, and give each question a
 one-line reason as you ask it; the reasons are listed at the top of this file.
 A user-wide (global) installation applies across projects; a project-only installation
 applies in one chosen folder. Determine which the user wants, or whether they want both user-wide defaults and
 project setup. Do not invent a project path. Inspect existing instructions first.
 
-- For standalone setup, use the paths below. Run `claude --version` or `codex --version`
-  as appropriate. If the command is unavailable, report that the command-line application
-  could not be checked. File preparation may continue if requested, but do not claim
-  a working application installation or install software.
+- For standalone setup, use the paths below. Run `claude --version`, `codex --version`,
+  or `gemini --version` for each selected host. If a command is unavailable, report that
+  the command-line application could not be checked. File preparation may continue if
+  requested. Confirm working installations in section 7.
 - For Codex, inspect applicable AGENTS.override.md files and report if they take
   precedence over AGENTS.md. Do not remove overrides or edit config.toml to force this kit to load.
 
-| Source | Claude destination | Codex destination |
-|---|---|---|
-| global/CLAUDE.md | ~/.claude/CLAUDE.md | (not used) |
-| global/AGENTS.md | (not used) | $CODEX_HOME/AGENTS.md, default ~/.codex/AGENTS.md |
-| PROTOCOL.md | ~/.claude/builder-protocol.md | builder-protocol.md in the same Codex home |
-| Seven skills/* folders | ~/.claude/skills/ | ~/.agents/skills/ |
+| Source | Claude Code destination | Codex destination | Gemini CLI destination |
+|---|---|---|---|
+| Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` |
+| `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
+| Seven default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.agents/skills/` or `~/.gemini/skills/` |
 
 User instructions and skills apply across the user's projects; project instructions and
 skills apply within one chosen project. The remaining targets and the invocation form:
 
-| Component | Claude Code | Codex |
-|---|---|---|
-| Project skills alternative | Project .claude/skills/ | Project .agents/skills/ |
-| Project instructions | CLAUDE.md reads shared AGENTS.md | AGENTS.md |
-| Explicit skill | /checkpoint or name | $checkpoint or name |
+| Component | Claude Code | Codex | Gemini CLI |
+|---|---|---|---|
+| Project skills alternative | `.claude/skills/` | `.agents/skills/` | `.agents/skills/` or `.gemini/skills/` |
+| Project instructions | `CLAUDE.md` imports shared `AGENTS.md` | `AGENTS.md` | `GEMINI.md` imports shared `AGENTS.md` |
+| Explicit skill | `/checkpoint` or name | `$checkpoint` or name | Ask for `checkpoint` by name |
+
+Keep the adjacent `@./builder-protocol.md` import in the Claude Code and Gemini CLI
+global templates. Codex follows the explicit read instruction in its global template.
+[Claude Code memory files](https://code.claude.com/docs/en/memory#import-additional-files) ·
+[Gemini CLI context files](https://geminicli.com/docs/cli/gemini-md/)
 
 For Codex, the documented portable skill path is `.agents/skills`; some deployments also
 expose legacy `.codex/skills`. Check actual discovery and avoid duplicates. Respect a
@@ -140,18 +154,35 @@ file. See the
 [official instruction guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 and [official skills guide](https://learn.chatgpt.com/docs/build-skills).
 
+For Gemini CLI, `GEMINI_CLI_HOME` replaces the home directory for both `.gemini/` and
+`.agents/`. With the override, the global entry goes in `$GEMINI_CLI_HOME/.gemini/GEMINI.md`
+and the shared user skill alias is `$GEMINI_CLI_HOME/.agents/skills/`. If the user has
+changed `context.fileName`, use `/memory show` to verify all active files. Gemini CLI
+can load the default `GEMINI.md` in addition to configured names. Merge Builder
+preferences into one approved active file and ask the user to resolve conflicting
+values. Keep the protocol beside that file. Workspace skills take
+precedence over user skills, and `.agents/skills/` takes precedence over `.gemini/skills/`
+within either scope. Use one portable `.agents/skills/` copy for Codex and Gemini CLI when
+they resolve to the same directory. Check existing discoveries before sharing or moving
+any skill. [Configuration](https://geminicli.com/docs/reference/configuration/) ·
+[Context files](https://geminicli.com/docs/cli/gemini-md/) · [Agent Skills](https://geminicli.com/docs/cli/skills/)
+
+If Gemini CLI asks whether to trust the project, leave that decision with the user.
+Report any instructions or skills that the current trust setting prevents it from
+loading. [Trusted folders](https://geminicli.com/docs/cli/trusted-folders/)
+
 For a manual install, follow this target mapping and the conflict checks below: copy the
-personalized instruction file, PROTOCOL.md as builder-protocol.md, and the seven skill
-folders into one chosen user or project location. Copy the project template only to a
+personalized instruction file, PROTOCOL.md as builder-protocol.md, and the seven default
+skill folders into one chosen user or project location. Copy the project template only to a
 project the user chooses. Leave the fetched copy unchanged while you install from it; it
 is a scratch source, not a folder the user keeps working in.
 
 On Windows resolve `~` from the user's profile directory. Use PowerShell literal paths;
 do not repurpose HOME, CODEX_HOME or another system variable. Honor an existing custom
 Claude configuration directory if the environment supplies one. For project-only skills,
-use the target project's .claude/skills or .agents/skills instead. Choose one discovery
-location per assistant, either user-wide or project-only; do not duplicate same-named
-skills in both. Check any older Codex skill locations before adding another copy.
+use the target project's skill directory from the table above. Choose one discovery
+location per host, either user-wide or project-only. Check any older Codex skill
+locations before adding another copy.
 
 ## 2. Prepare a reviewable change
 
@@ -160,38 +191,139 @@ translated the kit into their own language. Look at the installed protocol, the
 instruction file, the skills folder and the project records. The setup is adapted if the
 protocol or instruction file is not in English or is a rewrite of the kit's text, if there
 are skill folders not named like the kit's seven whose content is the kit's routines, or
-if a project's `docs/STATUS.md` has the kit's shape under other headings. If it is, stop:
-overwrite nothing, add none of the kit's skills beside theirs, add no English `## Project`
-block, and skip section 5. Say plainly: "Your setup has been adapted. It is in your own
+if a project's `docs/STATUS.md` has the kit's shape under other headings. If it is, pause
+the core install or update. Preserve the existing instructions, skills and project
+records, and skip section 5. Say plainly: "Your setup has been adapted. It is in your own
 words, and an update would replace your version with the English one." Then offer two
 things. One is a list of what changed since their version (they have a version line), made
 from `HISTORY.md` and by comparing the kit's files with theirs, so they can carry the
 changes over by hand. The other is installing the official version anyway, which you do
 only if they say so, after a backup of every file you replace.
 
+A separately requested [Full audit](#full-audit-and-design-guide) or
+[Job-search research](#job-search-research) skill can be installed in an adapted setup
+if the selected location has no conflicting or equivalent skill. Keep the adapted setup
+intact.
+
 List every exact target file and same-named skill folder. Read only the named
 instruction/skill targets; never inspect credential stores. Preserve the source checkout.
 Prepare personalized copies in a project-local scratch directory, not by editing the kit.
 
-For a fresh install, collect any missing preferences in one concise question: the name
-or nickname the user wants the assistant to use, role, tone, language, and whether the
-assistant should keep one assistant in charge with helpers for the legwork (the default)
-or work solo. Say in one short line what the five answers are for (they fill the block the
-assistant reads at the start of every session), so the question informs rather than
-interrogates. Ask about helpers once, with its one-line reason, and never more than that.
-Reuse answers already given. Fill the instruction file's PERSONALIZE block. PREFERENCES.txt is optional
-and only for a requested browser setup. Never ask for a project description or "what do
-you want to build": a project's records are created from what the user said and filled in
-as work happens.
-
 For an existing installation, recognize the `Kit version` line and PERSONALIZE markers.
 Capture the entire existing block verbatim before transforming anything. If markers are
 missing or malformed, treat the file as custom: show a proposed merge, do not guess the
-boundary or erase user text. Preserve existing personal rules, not just the four fields.
+boundary or erase user text. Preserve all existing personal rules.
+
+For a fresh install, use [Personal preferences](#personal-preferences) to fill the
+instruction file's PERSONALIZE block and ask the [Trail HTML question](#trail-html-dashboard)
+in the same message. On the first upgrade from a pre-v3 version, offer
+to add the missing plan, role model and decision review preferences in the same prompt.
+Include the Trail HTML choice if there is no earlier dashboard choice or known enabled
+setup. Reuse any existing answers. Show the exact additions or edits and apply them
+only when the user approves that merge. Otherwise keep the existing block byte-for-byte,
+including its delimiters, whitespace and line endings. Skip the preference prompt on
+later updates or repeats unless the user asks to change preferences or installs a new
+target that needs them. If an update finds versioned role choices, offer a one-time
+migration showing the exact family preference for each affected role and any matching
+delegation rule. Apply only approved edits. If the user declines, keep the pins and
+skip the offer on repeats. Leaving the new choices unset is valid.
 
 Show a concise target list and diffs for conflicts. If authorization already covers an
 exact replacement or merge, apply it. Otherwise ask once for the concrete unresolved
 conflict. Routine copying into an empty, requested target needs no repeated confirmation.
+
+### Personal preferences
+
+Ask once in the user's language, with one editable reply. Include only unanswered
+fields. Explain that the answers personalize the instructions the assistant reads at the
+start of each session. Ask about helpers here, once. The browser-only `PREFERENCES.txt`
+is for a requested browser setup. Project details come from the user's existing request
+and the work itself, so they do not need to be part of this prompt.
+
+Introduce the four roles before asking the user to pick models.
+
+| Role | What it does |
+|---|---|
+| Orchestrator | Leads the work, plans it, talks with you and checks the result. |
+| Helper | Implements a bounded task with a clear deliverable. |
+| Reviewer | Checks a deliverable against its requirements and evidence. |
+| Decision audit | Reviews a batch of decisions. In blind mode it gets the decision statements and underlying evidence in fresh context. The original reasoning, recommendations and self-review are withheld. |
+
+Offer a couple of useful starting points. With ample allowance, the user may want their
+strongest available model in all four roles. To conserve its allowance, they can use a
+strong coordinator and lighter models for routine implementation and checks. A strong
+Helper or Decision audit model also makes sense for demanding work. Opus or Astra for the
+coordinator and Sonnet or Sol for a helper are examples only where the host exposes those
+model choices. A reviewer can use the same model as the original assistant if it has the
+fresh context required for a blind review.
+
+Explain the decision review choices and store the selected value as listed here.
+
+| Option | Saved value | Tradeoff |
+|---|---|---|
+| 1 | `every 10, with a blind reviewer` | Batches ten decisions and adds a fresh, independent assessment. Requires a host that can actually launch a reviewer in fresh context and consumes additional allowance. |
+| 2 | `every 10, no blind reviewer` | Batches ten decisions for the current assistant to review. Keeps the batch cadence with less overhead. |
+| 3 | `per decision` | Brings each material proposed decision to you for approval before acting on it. Gives you the most immediate oversight and interrupts work more often. |
+| 4 | `off` | Disables planned decision reviews. Decisions are still recorded. This is the fallback if no mode is selected. |
+
+Suggest option 1 if the host can run a fresh reviewer and the user wants the extra
+assessment. In solo mode, options 2 to 4 need no separate assistant.
+
+Translate this reply template into the user's language. Include one role line for each
+relevant host. `unknown` and `skip` are valid for plans. For each role accept a model
+family as `<family> latest`, `auto`, or `host default`. Also accept one choice for all roles or `work solo` for
+delegation. `auto` lets Builder select an available model when the host allows it.
+`host default` leaves model selection to the host. If the user skips model choices on
+a fresh install, use `host default` for the Orchestrator and `auto` for the other roles.
+If they skip delegation, the default is to use helpers where available and permitted.
+
+```text
+Name, role, tone, language: …
+Plans I use (Claude, OpenAI/Codex, Gemini, or skip): …
+Claude Code families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Opus latest or Sonnet latest): …
+Codex families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Astra latest or Sol latest): …
+Gemini CLI families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Gemini Pro latest or Gemini Flash latest): …
+Helpers (use them when available / work solo): …
+Decision review (1 / 2 / 3 / 4): …
+Enable local Trail HTML? (yes / no, off if skipped): …
+```
+
+Plan names are optional context for allowance and come from what the user actually uses.
+Ask for plan or tier names only. Check model IDs, available selections and reviewer
+capabilities in the configured host before committing to a setup. A plan name alone
+establishes neither a model selection nor API access. Browser subscriptions and configured
+coding hosts can have different access. If a requested choice cannot be verified, say so
+and let the user confirm a fallback or retain it as an unverified preference. Never infer
+a preference or entitlement from the current chat model, account defaults, or a plan
+name. Ask for no billing details, account credentials, or API keys.
+
+Use the canonical field labels `Plans:`, `Role models:`, `Decision review:` and
+`Trail HTML:` inside the PERSONALIZE block. Keep the role labels and mode values shown
+above even when the prompt is translated. For multiple hosts in a field, put each
+host's entry on the same line, separated by `; `. Keep the user's other personal rules
+and any existing host choices during an approved merge. The examples below show one
+host with default values.
+
+```text
+- Plans: Codex=unknown
+- Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
+- Decision review: off
+- Trail HTML: off
+```
+
+Save named choices in family form for all four roles, including when one answer covers
+all roles. Use the same family wording in any new delegation rule. If a fresh answer
+gives a version, confirm the intended rolling family before saving it. The ID used
+to verify access belongs to the current run.
+
+Use the same shape with `Claude Code` or `Gemini CLI` as the host where applicable.
+An explicit `Helpers: work solo` takes precedence over role model choices. Recording a
+model preference does not switch the running model or change host settings.
+
+For a project-only setup, keep project preferences in the block described in section 6.
+In a shared project, omit subscription tiers unless the user asks to record them there.
+An existing or separately requested user-wide install can keep those details private to
+the user's local instructions.
 
 ## 3. Handle existing content
 
@@ -203,12 +335,11 @@ conflict. Routine copying into an empty, requested target needs no repeated conf
   runs section 5 for the user's existing projects.
 - **Existing custom instruction file:** propose a small merge, use a separate BuilderKit
   entry file, or skip. For a separate entry file, install the personalized instruction
-  template as builder-kit-entry.md and add one reviewed read instruction to the custom file:
-  `Read builder-kit-entry.md beside this file and follow its Builder protocol.`
-  This is an explicit instruction for either assistant; it does not rely on Claude import
-  syntax in Codex. Keep the shared protocol beside builder-kit-entry.md. Record that the
-  custom instruction file loads this separate entry, and update the entry on future runs.
-  Preserve the custom instruction file.
+  template as `builder-kit-entry.md`. Add one approved line to the custom file.
+  For Claude Code or Codex, use `Read builder-kit-entry.md beside this file and follow its Builder protocol.`
+  For Gemini CLI, use `@./builder-kit-entry.md`. Keep the shared protocol beside the
+  separate entry. Record that the custom instruction file loads it, and update the
+  entry on future runs. Preserve the custom instruction file.
 - **Protected or read-only target:** leave it untouched and report the conflict. Do not
   change permissions or bypass a denied write to force the installation.
 
@@ -234,8 +365,8 @@ blindly: it may contain personal resources. Preserve unrelated files and folders
    a project. Offer a separate
    project-instruction migration if Codex should share an existing Claude project's facts.
    Do not overwrite project-specific notes with placeholders.
-7. If adding Codex beside Claude, carry preferences only when requested and prepare its
-   own instruction file and skill location. A Claude preferences field does not configure Codex.
+7. If adding Codex or Gemini CLI beside Claude, carry preferences only when requested
+   and prepare the approved entry and skill location for each added host.
 
 ## 5. Give existing projects an identity (every update)
 
@@ -301,27 +432,96 @@ copies": the identity makes a mistake visible to the assistant, it does not prev
 
 ## 6. Copy the files and set up an optional project
 
-Copy the chosen instruction file, shared protocol and seven skill folders, each containing
-SKILL.md. Copy only the files reviewed for this install.
-No package install, network call, hook edit or model selection change is part of this
-installation. The only setting it touches is the one allowance for the projects list
-below, and only if the user says yes to it.
+Copy the chosen instruction file, shared protocol and the seven default skill folders,
+each containing SKILL.md: checkpoint, log-lesson, next-task, premortem, research-method,
+session-end and session-start. Copy only the files reviewed for this install.
+The core install is offline once you have the source files. Python and hooks belong to
+the optional dashboard setup below. The core can add the projects-list settings
+allowance described below when the user requests it.
 
-For an explicitly named fresh project, copy project-template/ without replacing
-existing files. Fill the `## Project` block in docs/STATUS.md: a new Project id and the
-project folder's absolute path as Project root. Without that block the folder is not a
-registered project and the assistant asks before writing records there. Keep shared
-project facts in AGENTS.md and use CLAUDE.md to read it when both assistants are wanted.
-For Claude-only setup both files are needed; for Codex-only setup CLAUDE.md is optional. Fill project purpose, conventions and actual build or test
-commands. If the user chose a project-only install with no global Builder protocol, place
-PROTOCOL.md as builder-protocol.md in the project and add an explicit read instruction to
-project AGENTS.md. Personalization belongs there as well in that case.
+For an explicitly named fresh project, copy the project template's shared `AGENTS.md`,
+five `docs/` records, and `artifacts/` starter. Copy `CLAUDE.md` for Claude Code and
+`GEMINI.md` for Gemini CLI when selected. If Gemini CLI already loads `AGENTS.md` as a
+project context file, reuse it. For a different configured name, merge the approved
+loader into its existing context file. Preserve existing instructions and records.
+Keep project purpose, conventions and actual build or test commands in shared `AGENTS.md`.
+Fill the `## Project` block in `docs/STATUS.md` with a new Project id and the project's
+absolute path as Project root. The assistant needs that block to identify this project
+before writing records there.
+
+For a project-only setup with no global Builder protocol, put PROTOCOL.md in the project
+as `builder-protocol.md`. Add this startup instruction and the agreed PERSONALIZE block
+to shared `AGENTS.md`.
+
+> At every session start or resume, load `builder-protocol.md` from this project's root
+> beside `AGENTS.md`. Apply the PERSONALIZE settings in this file. Use the protocol's
+> codename and reply opening, location check and write gate. Read `docs/STATUS.md` in the
+> folder identified by that check before other project records. Follow the protocol for
+> project memory, checkpoints and reviews. Use the installed Builder skills by name,
+> starting with `session-start` once the protocol is loaded.
+
+When Claude Code or Gemini CLI is selected, keep `@./AGENTS.md` in its project wrapper.
+In this project-only setup, also add `@./builder-protocol.md` to the wrapper so the host
+can load the project copy directly. Verify that both imports load. In Codex, verify the
+root `AGENTS.md` directs it to this project's protocol.
 
 Some retained template headers use older guidance: save lessons only at session end,
 put project rules in CLAUDE.md or always give a confidence percentage. Follow PROTOCOL.md:
-save corrections promptly, keep shared project rules in AGENTS.md when both assistants
-use it, and explain confidence through evidence; percentages are optional. Preserve
+save corrections promptly, keep shared project rules in AGENTS.md when multiple assistants
+use it, and explain confidence through evidence. Percentages are optional. Preserve
 existing records and do not rewrite historical entries during installation.
+
+### Full audit and Design guide
+
+- Add [full-audit](skills/full-audit/SKILL.md) only when the user explicitly selects it.
+  Use the same target mapping, discovery checks, backups and conflict handling as for
+  the default skills. Include its SKILL.md in the target list and confirm the intended
+  user-wide or project-only scope. On updates, include Full audit when its installation
+  is known or the user requests it.
+- When the user chooses the [Design guide](editions/design/README.md) for a specific
+  project, review its relevant instructions and proposed
+  changes with them. Apply the agreed guidance in that project's existing instruction
+  file. For a shared project, keep it in AGENTS.md and verify that each selected host
+  reads it through the mapping above.
+  Keep the guide's scope local to the selected project.
+
+### Job-search research
+
+Add [job-search-research](skills/job-search-research/SKILL.md) when the user
+selects it. Use the same user-wide or project-only skills location, discovery checks,
+backups and conflict handling as for the default skills. Copy the whole skill folder,
+including `reference/` and `templates/`. Include the individual files in the target
+list. On updates, include the skill when its installation is known or the user requests
+it. Keep candidate data in the user's private campaign workspace.
+
+### Trail HTML dashboard
+
+When the preferences prompt includes Trail HTML, ask in the user's language whether to
+enable the local dashboard. Explain that it creates `artifacts/trail-map.html` for a
+project and a local overview, and is off by default. Reuse any earlier choice. Record
+`Trail HTML: on` or `Trail HTML: off` in a fresh or explicitly approved PERSONALIZE
+block. If the user says no or skips it, leave it off.
+Install no tracker files or templates, skip Python and hooks, and generate no dashboard
+pages. The project records, decision reviews and Job-search research HTML reports work
+independently of this option.
+
+If the user enables the dashboard, follow the [tracker guide](tracker/README.md) for
+Python, the versioned tracker files and manual rendering with Claude Code, Codex, or
+Gemini CLI.
+Keep `trail.py` and its HTML templates together. Review the target paths and changes
+before installing. Verify the project dashboard and overview at the
+[documented output locations](tracker/README.md#render-a-project).
+
+Use manual rendering by default. Where Claude Code is selected, offer manual rendering or
+[optional hooks](tracker/README.md#optional-claude-code-automation). Make those settings
+changes only when the user selects hook automation and has reviewed the specific edits.
+Codex and Gemini CLI use manual rendering.
+
+On updates, keep the prior choice and manual or hook setup unless the user asks to
+change it. Preserve a known enabled dashboard from an older version even if it has no
+`Trail HTML:` field. For a requested opt-out, follow the
+[removal steps](tracker/README.md#upgrade-or-remove), preserve project records and apply
+an approved edit to set `Trail HTML: off`.
 
 ### The projects list (optional)
 
@@ -332,7 +532,7 @@ permission, for that folder only." On no, leave `Projects list: none` in the PER
 block and change nothing else. On yes:
 
 1. Create `.builder/projects.md` in the user's home folder with the single line
-   `# Builder projects`, unless it already exists. One list serves Claude Code and Codex.
+   `# Builder projects`, unless it already exists. The same list can serve each host.
 2. Write the file's absolute path into the `Projects list` bullet of the PERSONALIZE block
    in each installed instruction file. The assistant uses the list only when that bullet
    names a path.
@@ -342,9 +542,9 @@ block and change nothing else. On yes:
    edits in that folder, `Edit(~/.builder/**)`, under `permissions.allow` in the user
    settings file; for Codex, the folder's absolute path under `writable_roots` in the
    `[sandbox_workspace_write]` table of its config file. Back the settings file up first,
-   add only that line, and leave everything else in it as it was. If the user wants the
-   list but not the permission, skip this item and say what follows: the assistant will
-   ask each time it updates the list.
+   add only the approved line, and preserve the rest of the file. In Gemini CLI, use the
+   normal host permission prompts for list access and edits. If the user chooses the
+   list without a dedicated permission, use existing host permissions.
 4. Add an entry for each project that section 5 found and each project this install set
    up, in the format PROTOCOL.md gives. Take `About` and `Status` from the project's
    `docs/STATUS.md`; where it says nothing, write `not described yet`.
@@ -354,10 +554,12 @@ To undo: remove the permission line, set the bullet back to `none`, and delete t
 
 ## 7. Verify, then report
 
-Re-read targets, not source drafts. Verify that personalization survived verbatim, the
-shared protocol exists beside the instruction file, file references work, each of the
-seven skills has a valid name and description in its opening metadata block (YAML
-frontmatter), and no unrelated file changed. Confirm the five project memory files are
+Re-read the installed targets. Verify that personalization survived byte-for-byte apart
+from any explicitly approved edits. Confirm that each requested host's role models,
+decision review mode, optional plan and Trail HTML choice match what the user approved.
+Check that the shared protocol is beside the instruction file and that file references
+work. Check each installed skill's YAML `name` and `description` and verify its referenced
+files. Confirm that no unrelated file changed and the five project memory files are
 present, a set-up project's STATUS.md Project root is that project's folder, and all
 existing project records are preserved. List the projects that received an identity in
 section 5, the copies that now carry their original's identity and will ask "moved or
@@ -365,11 +567,23 @@ copy?" at their next session, and the folders that were not searched. If a proje
 was set up, confirm the file exists, the bullet names its absolute path, and the
 permission line is in the settings file exactly as shown to the user.
 
-Start a fresh user session for the host to discover installed instructions and skills.
-Ask it to name the loaded instruction files and project records and invoke session-start
-in the intended project. The presence of files on disk does not prove the assistant found and
-loaded them. If a fresh session was not run, say **files verified; loading in a fresh
-assistant session not yet verified**.
+Start a fresh session in the intended project for each selected host. Ask it to name the
+loaded instruction files and project records and invoke `session-start`. Verify that it
+can read the adjacent protocol. A fresh assistant reply also checks working authentication
+and access. Check that the seven core skills and each selected optional skill are enabled
+and available using the host's own discovery.
+
+- **Claude Code** uses the slash-command picker. Use `/skills` if the installed version
+  offers it, or type `/` and look for the installed skill names. [Claude Code skills](https://code.claude.com/docs/en/skills)
+- **Codex CLI** uses `/skills`. Inspect the choices there. [Codex commands](https://developers.openai.com/codex/cli/slash-commands)
+- **Gemini CLI** uses `/memory show` to display the loaded instruction text. Use
+  `/skills list` in that session or `gemini skills list --all` from the project folder
+  to check skills. [Gemini CLI commands](https://geminicli.com/docs/reference/commands/) ·
+  [Agent Skills](https://geminicli.com/docs/cli/skills/)
+
+If the user enabled Trail HTML, verify manual rendering and any explicitly installed
+Claude Code hooks. Report **files verified; fresh-session loading unverified** for each
+host where you could check the files only.
 
 Report exact targets, installed version, preserved preferences, backups, skipped conflicts,
 validation performed and remaining steps.

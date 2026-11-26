@@ -1,8 +1,10 @@
 # Roadmap
 
-Version 2.3.1 ships instruction files for Claude Code and Codex, seven shared skills,
-and standalone project memory in five files.
-The assistant follows these text files; the kit includes no background program.
+Version 3.0.0 ships instructions for Claude Code, Codex, and Gemini CLI, seven default
+skills and standalone project memory in five files. Optional additions include Full audit,
+Job-search research, the Design guide and a local HTML dashboard. The dashboard
+supports manual rendering in all three hosts and opt-in hooks in Claude Code.
+See the [dashboard guide](tracker/README.md).
 
 ## Next: repeatable installation and release validation
 
