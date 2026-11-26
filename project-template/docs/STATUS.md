@@ -17,7 +17,7 @@ The present only: overwrite it freely, never append history here. Cap: about 40 
   date, e.g. `cnc-plotter-2026-09-17`.
 - Name, About and Works with are optional and can be filled in as the project develops.
 - If tracking multiple outstanding requests to the user, add a `## Needs from you`
-  section. Use `- **Ask <NN> — <title>:** <what you need and what it unblocks>` when
+  section. Use `- **Ask <NN>: <title>:** <what you need and what it unblocks>` when
   stable references help. Keep the ID until the ask is answered or withdrawn, then
   record its resolution in JOURNAL before removing it. Do not reuse IDs. If using OPEN
   decision entries in DECISIONS, link to them instead of duplicating their questions.

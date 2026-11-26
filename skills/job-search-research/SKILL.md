@@ -13,11 +13,11 @@ Work with one candidate and one target market at a time. Match the work to the u
 | --- | --- |
 | 0. Intake | Build the candidate profile from available material and flag unclear dates, claims and seniority. [Intake](reference/01-intake.md) |
 | 1. Facts | Ask together for missing facts that affect the next decision. Record unknowns and any resulting conditional recommendations. [Facts interview](reference/02-facts-interview.md) |
-| 2–4. Research | Define target titles, locations and exclusions, gather evidence in five research lanes, then summarise findings and disagreements. [Campaign, scouts and digest](reference/03-scouts.md) |
+| 2 to 4. Research | Define target titles, locations and exclusions, gather evidence in five research lanes, then summarise findings and disagreements. [Campaign, scouts and digest](reference/03-scouts.md) |
 | 5. Review | Test the shortlist and strategy against recruiter, work-authorisation, search-strategy and adjacent-role perspectives. [Expert review](reference/04-experts.md) |
 | 6. Audit | Reopen every link included in the deliverable, verify material claims and correct work-rights and role-fit judgements. [Audit](reference/05-audit.md) |
 | 7. CV | Tailor wording to demonstrated experience and evidence from the target market. [CV rewrite](reference/06-cv-rewrite.md) |
-| 8–9. Deliver or refresh | Build the requested report or refresh the affected research. [Report and refresh](reference/07-report.md) |
+| 8 to 9. Deliver or refresh | Build the requested report or refresh the affected research. [Report and refresh](reference/07-report.md) |
 
 The references link to the profile, facts, campaign and report templates. For a full campaign, keep intermediate outputs in the existing private campaign workspace where the user has authorised files. For a smaller request, carry the same evidence and decisions in the work or response. Keep CVs, candidate records and identifying details out of public files and shared project memory. Use role, field and location in public searches. Use the narrowest relevant eligibility facts for official work-rights research.
 
