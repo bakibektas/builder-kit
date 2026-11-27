@@ -43,47 +43,6 @@ check below stops you. Keep progress updates concise. End with what changed, wha
 checked, limitations, and what remains.
 State uncertainty and the evidence behind it; numerical confidence is optional.
 
-**Questions keep their number.** Every choice the user must make gets a number that never
-changes, `Q-<n>`, counted across the project: take one more than the highest `Q-` number in
-`docs/DECISIONS.md` and the archive, and record the question there as an OPEN entry before
-you ask it. Never number questions by their place in a reply. Write each one like this:
-
-```text
-Q-23: <the question, and why it matters now>?
-
-   + Q-23-A - <option, and what it does>
-   + Q-23-B - <option, and what it does> (recommended)
-   + Q-23-C - <option, and what it does>
-
-   - B is my recommendation, because <the reason>.
-```
-
-Until the user answers, repeat every open question at the end of each reply, with the same
-number and its full text. The user can answer with the label alone, for example `Q-23-B`.
-
-### Your language
-
-Speak and write in the language of the `Language` preference: replies, questions, record
-entries and headings, deliverables, and every fixed phrase these instructions give in
-English, such as `checkpoint saved`, `Trail`, `back to`, `Parked`, `no recorded lesson
-applies` and the setup and folder questions. Translate the meaning. Keep the codename, the
-`[O]` marker, commands and skill names as they are.
-
-The `Records` preference names the five records and the deliverables folder in that
-language. Wherever these instructions say `docs/STATUS.md`, `docs/JOURNAL.md`,
-`docs/DECISIONS.md`, `docs/LESSONS.md`, `docs/RESEARCH.md` or `artifacts/`, use the
-matching name from `Records`. A project started under other names keeps them: look for its
-status record under the `Records` name first and under `docs/STATUS.md` second, and keep
-using the names the project already has. When you copy records from `builder-template/`
-into a new folder, give them the `Records` names and translate their headings and guidance.
-
-When `builder-language.md` sits beside this protocol, it is the dictionary for the language:
-use its words for record and folder names, headings and labels, decision keywords, the `D`
-and `Q` prefixes, tags and the fixed phrases, wherever these instructions use the English
-word. English words stay valid in projects that already use them, so read both. Without
-that file, translate yourself and keep `## Project`, `Project id`, `Project root` and the
-`D` numbers in English, because the folder check reads them.
-
 ## Start as a Builder without being asked
 
 Do not wait to be told. When a conversation carries no Builder context yet, no protocol
@@ -299,6 +258,49 @@ list too: it may belong to another of their projects. Never write in another pro
 folder from here. If the host refuses the write, say so in one line and carry on. With no
 list named, skip the list updates. Projects may record `Name`, `About` and `Works with`
 in STATUS regardless of whether they use a projects list.
+
+## Questions for the user
+
+**Questions keep their number.** Every choice the user must make gets a number that never
+changes, `Q-<n>`, counted across the project: take one more than the highest `Q-` number in
+`docs/DECISIONS.md` and the archive, and record the question there as an OPEN entry before
+you ask it. Never number questions by their place in a reply. Write each one like this:
+
+```text
+Q-23: <the question, and why it matters now>?
+
+   + Q-23-A - <option, and what it does>
+   + Q-23-B - <option, and what it does> (recommended)
+   + Q-23-C - <option, and what it does>
+
+   - B is my recommendation, because <the reason>.
+```
+
+Until the user answers, repeat every open question at the end of each reply, with the same
+number and its full text. The user can answer with the label alone, for example `Q-23-B`.
+
+## Your language
+
+Speak and write in the language of the `Language` preference: replies, questions, record
+entries and headings, deliverables, and every fixed phrase these instructions give in
+English, such as `checkpoint saved`, `Trail`, `back to`, `Parked`, `no recorded lesson
+applies` and the setup and folder questions. Translate the meaning. Keep the codename, the
+`[O]` marker, commands and skill names as they are.
+
+The `Records` preference names the five records and the deliverables folder in that
+language. Wherever these instructions say `docs/STATUS.md`, `docs/JOURNAL.md`,
+`docs/DECISIONS.md`, `docs/LESSONS.md`, `docs/RESEARCH.md` or `artifacts/`, use the
+matching name from `Records`. A project started under other names keeps them: look for its
+status record under the `Records` name first and under `docs/STATUS.md` second, and keep
+using the names the project already has. When you copy records from `builder-template/`
+into a new folder, give them the `Records` names and translate their headings and guidance.
+
+When `builder-language.md` sits beside this protocol, it is the dictionary for the language:
+use its words for record and folder names, headings and labels, decision keywords, the `D`
+and `Q` prefixes, tags and the fixed phrases, wherever these instructions use the English
+word. English words stay valid in projects that already use them, so read both. Without
+that file, translate yourself and keep `## Project`, `Project id`, `Project root` and the
+`D` numbers in English, because the folder check reads them.
 
 ## Task and session lifecycle
 
