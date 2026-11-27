@@ -106,7 +106,11 @@ if(ok){var tg="|"+(cards[i].getAttribute("data-tags")||"")+"|";for(var t in on){
 cards[i].hidden=!ok;if(ok)n++}
 if(cnt)cnt.textContent=(s||any())?n+" of "+cards.length+" shown":"";if(none)none.hidden=n>0}
 if(q)q.addEventListener("input",run);
-for(var c=0;c<chips.length;c++)(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-tag"),v=!on[t];on[t]=v;b.setAttribute("aria-pressed",v?"true":"false");run()})})(chips[c])}
+/* With data-one the chips are alternatives, such as task states: choosing one clears the others. */
+var one=f.hasAttribute("data-one");
+for(var c=0;c<chips.length;c++)(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-tag"),v=!on[t];
+if(one){on={};for(var k=0;k<chips.length;k++)chips[k].setAttribute("aria-pressed","false")}
+on[t]=v;b.setAttribute("aria-pressed",v?"true":"false");run()})})(chips[c])}
 
 function initDraft(card){
 var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),copy=card.querySelector("[data-copy-answer]"),

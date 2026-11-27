@@ -1,4 +1,4 @@
-# ABOUTME: Tests the kit hub's search box and the per-project view of active decisions and lessons by area tag.
+# ABOUTME: Tests the kit hub's search box and each project's By area views of the decisions and lessons in force.
 # ABOUTME: Renders one fixture project in English and once under a language pack, then queries the page's index.
 
 import json
@@ -120,10 +120,12 @@ def write_project(root, words):
 
 
 def tags_panel(view):
-    """Return the By tag panel of a project view."""
-    m = re.search(r'<section class="tabpanel mainpanel" role="tabpanel" id="proj-panel-tags"(.*?)'
-                  r'(?=<section class="tabpanel mainpanel"|$)', view, re.S)
-    return m.group(1) if m else ""
+    """Return the By area views of a project: the decisions' one, then the lessons' one."""
+    out = []
+    for gid in ("dec", "les"):
+        m = re.search(r'<section class="tabpanel" role="tabpanel" id="%s-panel-area"(.*?)(?=<section class="tabpanel|$)' % gid, view, re.S)
+        out.append(m.group(1) if m else "")
+    return "".join(out) if all(out) else ""
 
 
 class TestHubSearch(unittest.TestCase):
@@ -214,10 +216,10 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q[0], q[1] === nu
                                  "Which glaze colour"):
                     self.assertNotIn(left_out, panel)
                 # Groups follow the fixed tag order and end with the untagged entries.
-                labels = ["Design", "Data", "Content", "Process", "Untagged"]
+                labels = ["Design", "Data", "Content", "Process", "Untagged", "Design", "Process"]
                 if words:
-                    labels = ["Dezajno", "Datumoj", "Content", "Procezo", "Untagged"]
-                heads = re.findall(r'<summary[^>]*><i class="edot"></i><b>([^<]+)</b>', panel)
+                    labels = ["Dezajno", "Datumoj", "Content", "Procezo", "Untagged", "Dezajno", "Procezo"]
+                heads = re.findall(r'<summary><span class="aname"><i class="edot"></i><b>([^<]+)</b>', panel)
                 self.assertEqual(heads, labels)
                 self.assertIn("%s:</b> The new clay body needs it" % (words.get("WHY", "WHY")), panel)
                 self.assertIn("%s:</b> Wait an hour" % (words.get("Mitigation", "Mitigation")), panel)

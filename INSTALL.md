@@ -548,6 +548,10 @@ Each render also reads how many tokens Claude Code, Codex and Antigravity CLI us
 their own logs on this computer, so the hub shows tokens for every assistant without hooks.
 [Token counts](tracker/README.md#token-counts)
 
+The gear at the top right of the hub opens its settings; they save only when the hub is opened
+with `trail.py serve`, otherwise each change is shown as text to paste into the assistant's chat.
+[Settings](tracker/README.md#settings)
+
 On updates, keep the prior choice and manual or hook setup unless the user asks to
 change it. Preserve a known enabled dashboard from an older version even if it has no
 `Kit hub:` or `Trail HTML:` field. Tell the user that the pages older versions wrote can

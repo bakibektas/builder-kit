@@ -1,6 +1,10 @@
 # Kit hub
 
-The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code or Antigravity CLI. Its home view lists your projects, their recent activity, the decisions waiting for your answer and the totals. Select a project to see its full view, with the tabs Epics, Sessions, Lessons, Decisions, By tag, Research and Artifacts. A [search box](#search) at the top of the page finds entries in every project.
+The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code or Antigravity CLI.
+
+The home view fits on one laptop screen. A line of totals at the top says how many questions wait for you, how many tasks are open and in progress, and how many decisions, lessons and tokens the last 30 days brought. Below it, a table has one row per project: what it is working on now, its open questions, its tasks as a thin bar of done, in progress and to do, its decisions, lessons and tokens in the last 30 days, when it was last active and which assistants worked on it. Select a column heading to sort by it, and choose Active or All to list only the projects active in the last six months or every project. The questions waiting for you are listed below the table, oldest first, each with a link that opens it. Beside them, one chart shows the tokens used per day, split by assistant.
+
+Select a project's row to open its view. Its first line gives the project's name, folder, current focus and next action. Its tabs are Tasks, Questions, Decisions, Lessons, Research, Journal and Files. A [search box](#search) at the top of the page finds entries in every project, and the gear beside it opens the [settings](#settings).
 
 The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
 
@@ -18,7 +22,7 @@ The tracker uses Python 3 and its standard library. It has been tested on macOS 
 
 ## Copy the tracker
 
-Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py` and `templates/` together. The versioned destination keeps earlier tracker code available for rollback.
+Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py` and `templates/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text. The versioned destination keeps earlier tracker code available for rollback.
 
 **macOS and Linux**
 
@@ -31,7 +35,7 @@ builder_tracker="$HOME/$builder_dir/builder-kit/tracker-3.0.0"
 if [ -e "$builder_tracker" ] || [ -L "$builder_tracker" ]; then
   printf 'Already exists: %s\n' "$builder_tracker"
 else
-  mkdir -p "${builder_tracker%/*}" && cp -R ./tracker "$builder_tracker"
+  mkdir -p "${builder_tracker%/*}" && cp -R ./tracker "$builder_tracker" && cp -R ./global "$builder_tracker/global"
 fi
 python3 "$builder_tracker/trail.py" version
 ```
@@ -49,6 +53,7 @@ if (Test-Path -LiteralPath $BuilderTracker) {
 } else {
     New-Item -ItemType Directory -Path $BuilderBase -Force -ErrorAction Stop | Out-Null
     Copy-Item -LiteralPath '.\tracker' -Destination $BuilderTracker -Recurse -ErrorAction Stop
+    Copy-Item -LiteralPath '.\global' -Destination (Join-Path $BuilderTracker 'global') -Recurse -ErrorAction Stop
 }
 py -3 (Join-Path $BuilderTracker 'trail.py') version
 ```
@@ -82,17 +87,17 @@ The hub shows HTML artifacts as source text, so open trusted standalone pages su
 
 The tracker runs locally. Generated files can contain text from project records and deliverables, full local paths, task and session details, and historical usage data embedded in the HTML. Review the pages and their sources before sharing them.
 
-In a project's Decisions tab, open Awaiting to review the options and draft a reply. Choose **Copy answer for chat**, then paste and send the draft in your trusted chat to confirm it. The dashboard can also display legacy answers already saved in project files. Confirm those answers in chat before the assistant acts on them.
+In a project's Questions tab, review the options of each open question and draft a reply. Choose **Copy answer for chat**, then paste and send the draft in your trusted chat to confirm it. The hub never writes your answer into the project's records. The dashboard can also display legacy answers already saved in project files. Confirm those answers in chat before the assistant acts on them.
 
 ### Search
 
-The search box stays at the top of the page. On the home view it searches every project; in a project's view it searches only that project. It finds decisions, lessons, tasks, open questions, research and journal entries by any word in them, by ID such as `D14` or `Q-23`, and by area tag. Every word you type must appear. Results show the kind of entry, the project, the date, the ID and a short extract with your words marked, newest first. An ID you type exactly comes first. Select a result to open the entry in its project and tab.
+The search box stays at the top of the page; press `/` to jump to it. On the home view it searches every project; in a project's view it searches only that project. It finds decisions, lessons, tasks, open questions, research and journal entries by any word in them, by ID such as `D14` or `Q-23`, and by area tag. Every word you type must appear. Results show the kind of entry, the project, the date, the ID and a short extract with your words marked, newest first. An ID you type exactly comes first. Select a result to open the entry in its project and tab.
 
 Search works offline. Each render stores a short text index of the project's records, and the page searches it in your browser. The index keeps the first 200 characters of an entry's title and the next 300 of its text, so a word further down a long entry is not found.
 
-### Decisions and lessons by tag
+### Decisions and lessons by area
 
-The **By tag** tab lists the project's decisions and lessons in force, grouped by area tag in this order: product, design, code, data, content, research, process, cost, legal, release, then other tags and untagged. Each group shows its count. An entry appears once, under its first area tag, with any other tags beside it. Each entry shows its ID, date, text, and its WHY or Mitigation.
+The Decisions and Lessons tabs each have a **By area** view. It lists the decisions or lessons in force, one row per area tag in this order: product, design, code, data, content, research, process, cost, legal, release, then other tags and untagged. Each row shows the area, how many entries it holds and its latest entry; select the row to see every entry. An entry appears once, under its first area tag, with any other tags beside it. Each entry shows its ID, date, text, and its WHY or Mitigation.
 
 An entry is in force when it is in `docs/DECISIONS.md` or `docs/LESSONS.md` itself, not only in an archive. A decision that a later entry names in `REVISES`, or that a compacted line names among its IDs, is left out. So are batch review, consistency check and tidy lines, and lessons marked superseded or retired.
 
@@ -123,6 +128,44 @@ Every render counts the tokens Claude Code, Codex and Antigravity CLI used on th
 The tracker keeps what it counted in `log-tokens.json` in its `state` folder, with each log's size and time. A render reads only new or grown logs, and counts stay after an assistant deletes its logs. Claude Code deletes chats after 30 days unless its `cleanupPeriodDays` setting keeps them longer. For Claude Code the hub shows the larger of its logs and the usage the hooks recorded, because both count the same sessions. A hook render stops reading new logs after a few seconds and the next render reads the rest.
 
 Codex stores its older sessions compressed. Python 3.14 or later reads them; with an older Python the project view says how many it could not read. The tracker keeps only token counts, model names, times, session names, log paths and working folders, never conversation text.
+
+## Settings
+
+The gear at the top right of the hub opens its settings. The categories are on the left; select one to see its settings on the right.
+
+| Category | What you can set | Saved in |
+| --- | --- | --- |
+| Appearance | theme, light or dark, accent colour, text size, density, reduced motion | `~/.builder/hub-settings.md` |
+| Dashboard | what the hub opens on, time window of 7, 30 or 90 days, visible columns, sort order, whether inactive projects are listed | `~/.builder/hub-settings.md` |
+| You | your name, role, the tone of replies, your language | the PERSONALIZE block of each enabled assistant's global file |
+| Assistants | for each enabled assistant: its plan, the model for each role, helpers or work solo | that assistant's global file |
+| Instructions | every paragraph of each enabled assistant's global instructions, marked kit default or changed, with an edit box and a reset to the kit's text | that assistant's global file |
+| Decisions | the decision reviewer: a blind reviewer or self review | the PERSONALIZE block of each enabled assistant's global file |
+| Projects | the entries of your projects list, and whether the hub shows each project | `~/.builder/projects.md` |
+| Data and privacy | how long Claude Code keeps chats (`cleanupPeriodDays`), whether each assistant's logs are read for token counts, clearing the token cache | Claude Code's `settings.json`, `~/.builder/hub-settings.md` |
+| About | the kit version, the installed language pack and the files the settings use | nothing; it only shows |
+
+An enabled assistant is one whose global instruction file holds the Builder entry: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.gemini/GEMINI.md`, or `builder-kit-entry.md` beside it. The Instructions category compares each paragraph with the same file in the kit's `global/` folder that you copied beside the tracker. Three safety rails ask you to confirm before a change is saved: the folder check, which stops work in the wrong project; the write rules, which keep the records up to date; and the reply opening, which shows that the instructions loaded.
+
+A theme is a named set of colours and type. `hub-settings.md` is plain text and lists the quiet theme in full; copy its section under a new `## Theme <name>` heading, change the values and choose the theme in Appearance. A hidden project, a new theme or a changed token setting shows from the next render.
+
+The settings save only when the hub is opened through `trail.py serve`. When the hub is opened as a file, each change you make becomes text in a box at the bottom of the settings, ready to copy into a chat with your assistant, so nothing is lost and nothing is written without you.
+
+### Open the hub with the settings service
+
+Run the `serve` command in the same terminal as the install:
+
+```sh
+python3 "$builder_tracker/trail.py" serve
+```
+
+```powershell
+py -3 (Join-Path $BuilderTracker 'trail.py') serve
+```
+
+The command starts a small service on your own computer and opens the hub in your browser. The service listens only on `127.0.0.1`, on a free port, and the address it prints carries a random key; it refuses any request without that key. It stops after 30 minutes without use, when you choose **Stop the service** under Settings, About, or when you press Ctrl+C in the terminal. Use `--idle` with a number of minutes to change the wait, and `--no-open` to print the address without opening a browser.
+
+The service writes only these files: the enabled assistants' global instruction files, `~/.builder/hub-settings.md`, `~/.builder/projects.md`, and the `cleanupPeriodDays` key in Claude Code's `settings.json`, leaving every other key in that file as it was. Before its first change to a file, it copies the file into `~/.builder/backups/<date and time>/`. Just before writing, it reads the file again and refuses the change when the file changed since the page read it, for example because an assistant edited it meanwhile; reload the settings and make the change again. Each file is written whole through a temporary file, so a reader never sees half of it. The service never writes project records: answers to questions still go through your assistant's chat.
 
 ## Desktop shortcut
 
@@ -168,4 +211,4 @@ Check the edited file with `python3 -m json.tool "$HOME/.claude/settings.json"`.
 - Earlier versions wrote one page per project, `artifacts/trail-map.html`, and one overview per assistant, `builder-kit/dashboard.html` with its summaries in `builder-kit/state/summaries/`. On Claude Code they could also write `Builder dashboard.html` in `Documents`. Version 3.0.0 writes none of these and never deletes them. The kit hub shows everything they showed, so you can delete them. Render each project once to add it to the hub.
 - Enable one set of tracker hooks at a time. To switch versions, replace the old tracker entries in your backed-up Claude settings with the reviewed entries for the new version. Keep earlier usage logs if you want their history in the dashboard.
 - To remove the tracker, remove only its commands from Claude's `hooks` arrays and remove or restore its `statusLine` if you installed it. Verify the JSON. To recover a previous installation, restore its settings entries and point them at its retained tracker directory.
-- Remove `tracker-3.0.0` only after its hook references are removed. Keep `usage-log.jsonl` for historical data. You can remove the generated `~/.builder/kit-hub.html`, the `~/.builder/kit-hub/` folder, `task-history.md`, the `artifacts/.dashboard/` previews and the desktop shortcut if you no longer want them. Keep your project records, `~/.builder/projects.md` and any other files in `builder-kit/`.
+- Remove `tracker-3.0.0` only after its hook references are removed. Keep `usage-log.jsonl` for historical data. You can remove the generated `~/.builder/kit-hub.html`, the `~/.builder/kit-hub/` folder, `task-history.md`, the `artifacts/.dashboard/` previews and the desktop shortcut if you no longer want them. Keep your project records, `~/.builder/projects.md` and any other files in `builder-kit/`. You can also remove `~/.builder/hub-settings.md` and the backups in `~/.builder/backups/` that the settings service made.

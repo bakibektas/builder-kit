@@ -40,6 +40,7 @@ class Page(HTMLParser):
         self.images = set()
         self.previews = set()
         self.ids = set()
+        self.entries = set()
         self.tabs = set()
         self.projects = []
         self.draft_questions = []
@@ -51,6 +52,8 @@ class Page(HTMLParser):
         attrs = dict(attrs)
         if attrs.get("id"):
             self.ids.add(attrs["id"])
+        if attrs.get("data-entry"):
+            self.entries.add(attrs["data-entry"])
         if attrs.get("role") == "tab":
             for prefix in ("main-tab-", "proj-tab-"):
                 if attrs.get("id", "").startswith(prefix):
@@ -453,6 +456,8 @@ class TestDashboard(unittest.TestCase):
                         rest = "/".join(parts[2:])
                         if rest.startswith("research/"):
                             self.assertIn(rest, page.ids)
+                        elif rest.startswith("find/"):
+                            self.assertIn(rest[5:], page.entries)
                         elif rest:
                             self.assertIn(rest, page.tabs | {"trail"})
                     elif fragment and fragment != "home":
@@ -497,7 +502,8 @@ class TestDashboard(unittest.TestCase):
         self.assertNotIn("showDirectoryPicker", html)
         self.assertNotIn("createWritable", html)
         self.assertIn("#project/" + PROJECT_KEY, hub.links)
-        self.assertIn("#project/" + PROJECT_KEY + "/decisions", hub.links)
+        # The home lists each open question with a link that opens it in the project.
+        self.assertTrue(any(link.startswith("#project/%s/find/e" % PROJECT_KEY) for link in hub.links))
         self.assertIn(preview_path.as_uri(), hub.previews)
         self.assertIn((self.artifacts / NOTES_NAME).as_uri(), hub.links)
         self.assertIn("../../" + quote(NOTES_NAME), preview.links)
@@ -679,7 +685,7 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("Glaze the second batch.", self.project_view())
         hub_html = self.hub.read_text(encoding="utf-8")
         self.assertNotIn("Inspect the prototype.", hub_html)
-        self.assertEqual(hub_html.count('<article class="pcard" data-pid="ceramic-gauge-2026-09-17"'), 1)
+        self.assertEqual(hub_html.count('<tr data-key="ceramic-gauge-2026-09-17"'), 1)
 
     def store(self):
         return self.profile / ".builder" / "kit-hub"
@@ -729,7 +735,7 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(len(list(self.store().glob(f"project-{PROJECT_KEY}-*.json"))), 2)
         hub = Page(self.hub)
         self.assertEqual(len(hub.projects), 3)
-        self.assertEqual(self.hub.read_text(encoding="utf-8").count('<h3><a href="#project/%s"' % PROJECT_KEY), 1)
+        self.assertEqual(self.hub.read_text(encoding="utf-8").count('<tr data-key="%s"' % PROJECT_KEY), 1)
 
     def test_render_counts_tokens_from_each_assistants_own_logs(self):
         _, script = self.install("codex")
@@ -746,8 +752,9 @@ class TestDashboard(unittest.TestCase):
             with self.subTest(visible=visible):
                 self.assertIn(visible, view)
         home = self.hub.read_text(encoding="utf-8").split("<template", 1)[0]
-        self.assertIn("By assistant", home)
-        self.assertIn("Codex 3k", home)
+        self.assertIn('aria-label="Claude Code, Codex, Antigravity CLI"', home)
+        chart = json.loads(re.search(r'<script type="application/json" id="kit-home">(.*?)</script>', home, re.S).group(1))
+        self.assertEqual({s["label"]: sum(s["vals"]) for s in chart["series"]}, {"Claude Code": 1640, "Codex": 3200, "Antigravity CLI": 595})
         self.assertTrue((self.profile / ".codex" / "builder-kit" / "state" / "log-tokens.json").is_file())
 
         # A second render reads the cache and counts nothing twice.
@@ -778,6 +785,86 @@ class TestDashboard(unittest.TestCase):
         summary = self.stored_summary()
         self.assertEqual(summary["assistants"]["claude"]["tokens"], 1640)
         self.assertEqual(summary["totals"]["tokens"], 1640 + 3200 + 595)
+
+    def home_parts(self):
+        """Return the home view's HTML and the visible text of each of its parts: strip, table and the rest."""
+        html = self.hub.read_text(encoding="utf-8")
+        home = re.search(r'<div id="home">(.*?)<div id="pview"', html, re.S).group(1)
+
+        class Text(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.out, self.skip = [], 0
+
+            def handle_starttag(self, tag, attrs):
+                if tag in ("script", "style", "noscript"):
+                    self.skip += 1
+
+            def handle_endtag(self, tag):
+                if tag in ("script", "style", "noscript"):
+                    self.skip -= 1
+
+            def handle_data(self, data):
+                if not self.skip:
+                    self.out.append(data)
+
+        def text(fragment):
+            parser = Text()
+            parser.feed(fragment)
+            return " ".join(" ".join(parser.out).split())
+        strip = re.search(r'<section class="strip".*?</section>', home, re.S).group(0)
+        table = re.search(r'<table class="ptable".*?</table>', home, re.S).group(0)
+        rest = home.replace(strip, "").replace(table, "")
+        return home, text(strip), text(table), text(rest)
+
+    def test_home_shows_each_number_once(self):
+        _, script = self.install("codex")
+        write_assistant_logs(self.profile, self.project)
+        other = self.second_project("glaze-log-2026-10-01", "Glaze Log")
+        (other / "artifacts").mkdir()
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.write(other / "artifacts" / "usage-log.jsonl", json.dumps({"kind": "turn", "session_id": "glaze", "ts": now, "models": {
+            "claude-sonnet-4-6": {"calls": 1, "input": 60000, "output": 10000, "cache_write": 0, "cache_read": 0}}}) + "\n")
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.run_tracker(script, "--host", "codex", "render", other)
+        home, strip, table, rest = self.home_parts()
+        # One figure per total in the strip, and each project once in the table with one cell per column.
+        self.assertEqual(re.findall(r'data-fig="([a-z]+)"', home), ["waiting", "tasks", "decisions", "lessons", "tokens", "active"])
+        rows = re.findall(r"<tr data-key=.*?</tr>", home, re.S)
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            cells = re.findall(r'<td class="(c-[a-z-]+)', row)
+            self.assertEqual(cells, ["c-project", "c-now", "c-waiting", "c-tasks", "c-decisions", "c-lessons", "c-tokens", "c-last-active", "c-assistants"])
+        # The token total and each project's own total appear once on the whole home view.
+        everything = " ".join((strip, table, rest))
+        for value in ("75k", "5k", "70k"):
+            with self.subTest(value=value):
+                self.assertEqual(len(re.findall(r"(?<![\w.])%s(?!\w)" % value, everything)), 1)
+        # Outside the strip and the table the only figures are question numbers, ages and the time window.
+        bare = re.sub(r"\b(?:Q-\d+|Ask \d+|\d+ days?)\b", "", rest)
+        self.assertFalse(re.search(r"\d", bare), bare)
+        # Each unit and time window is named in the column heading.
+        for heading in ("Decisions, 30 days", "Lessons, 30 days", "Tokens, 30 days"):
+            self.assertIn(heading, table)
+
+    def test_render_follows_the_hub_settings_file(self):
+        _, script = self.install("codex")
+        write_assistant_logs(self.profile, self.project)
+        other = self.second_project("glaze-log-2026-10-01", "Glaze Log")
+        self.write(self.registry, f"# Projects\n\n## glaze-log-2026-10-01\n- Folder: {other}\n- Hidden from hub: yes\n")
+        self.write(self.profile / ".builder" / "hub-settings.md",
+                   "# Kit hub settings\n\n## Dashboard\n- Time window: 7\n- Columns: waiting, tokens\n\n"
+                   "## Data and privacy\n- Read tokens from Codex: off\n\n## Appearance\n- Mode: dark\n- Accent: #336699\n")
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.run_tracker(script, "--host", "codex", "render", other)
+        html = self.hub.read_text(encoding="utf-8")
+        self.assertEqual(Page(self.hub).projects, [PROJECT_KEY])
+        self.assertIn("Tokens, <span data-wlabel>7 days</span>", html)
+        self.assertIn('<th scope="col" class="c-decisions n" aria-sort="none" hidden>', html)
+        self.assertIn('data-mode="dark"', html)
+        self.assertIn("--accent:#336699", html)
+        self.assertNotIn("codex", self.stored_summary()["assistants"])
+        self.assertEqual(self.stored_summary()["totals"]["tokens"], 1640 + 595)
 
     def test_compressed_codex_sessions_are_read_or_named(self):
         _, script = self.install("codex")

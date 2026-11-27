@@ -1,0 +1,948 @@
+# ABOUTME: Kit hub settings and the small local service that saves them from the hub's settings panel.
+# ABOUTME: Reads and edits hub-settings.md, the assistants' global files, the projects list and Claude's chat retention.
+"""Settings for the kit hub, and `trail.py serve`.
+
+The settings panel changes five kinds of files and nothing else: ~/.builder/hub-settings.md, ~/.builder/projects.md,
+the global instruction file of each enabled assistant, and the cleanupPeriodDays key of Claude Code's settings.json.
+Every change names the version of each file the page read (a hash); a file that changed since then is refused.
+"""
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import tempfile
+import threading
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"))
+HOST_LABEL = {k: lab for k, lab, _f in HOSTS}
+ENTRY_FILE = "builder-kit-entry.md"
+LANGUAGE_FILE = "builder-language.md"
+PERSONALIZE_START = re.compile(r"<!--\s*PERSONALIZE\b")
+PERSONALIZE_END = re.compile(r"<!--\s*/PERSONALIZE\s*-->")
+ABSENT = "absent"
+MAX_BODY = 1 << 20
+SETTINGS_NAME = "hub-settings.md"
+
+# ---------------------------------------------------------------- hub-settings.md
+# A theme is a named set of design tokens. The page turns each token into a CSS custom property, so a theme added to
+# hub-settings.md takes effect without a code change. Colour tokens come in a light and a dark value.
+COLOR_TOKENS = ("bg", "ink", "muted", "line", "hover", "accent", "good", "warn", "bad", "s1", "s2", "s3")
+THEME_QUIET = {
+    "light bg": "#ffffff", "light ink": "#1c1e21", "light muted": "#646a73", "light line": "#e4e6e9", "light hover": "#f3f4f6",
+    "light accent": "#1b5fcc", "light good": "#1e7a3c", "light warn": "#9a6400", "light bad": "#bf3a30",
+    "light s1": "#6a4ce2", "light s2": "#00b894", "light s3": "#f47230",
+    "dark bg": "#16181b", "dark ink": "#e6e8eb", "dark muted": "#9aa1aa", "dark line": "#2b2f34", "dark hover": "#202328",
+    "dark accent": "#79a6ff", "dark good": "#56c47e", "dark warn": "#e0a83c", "dark bad": "#ff7f73",
+    "dark s1": "#9887ef", "dark s2": "#00a888", "dark s3": "#e76624",
+    "font": "\"Segoe UI Variable Text\", \"Segoe UI\", -apple-system, \"Helvetica Neue\", Arial, sans-serif",
+    "radius": "4px",
+}
+THEME_KEYS = tuple("%s %s" % (m, t) for m in ("light", "dark") for t in COLOR_TOKENS) + ("font", "radius")
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+FONT_OK = re.compile(r"^[A-Za-z0-9 ,\"'.-]{1,200}$")
+RADIUS_OK = re.compile(r"^\d{1,2}px$")
+COLUMNS = ("now", "waiting", "tasks", "decisions", "lessons", "tokens", "last active", "assistants")
+SORTS = ("project",) + COLUMNS[1:]
+
+# section -> [(label, default, allowed values or a check)]
+HUB_FIELDS = {
+    "Appearance": [("Theme", "quiet", None), ("Mode", "system", ("system", "light", "dark")), ("Accent", "theme", "accent"),
+                   ("Font size", "15", ("13", "14", "15", "16", "17", "18")), ("Density", "comfortable", ("comfortable", "compact")),
+                   ("Reduced motion", "system", ("system", "on", "off"))],
+    "Dashboard": [("Default view", "home", ("home", "last project")), ("Time window", "30", ("7", "30", "90")),
+                  ("Columns", ", ".join(COLUMNS), "columns"), ("Sort", "last active", SORTS), ("Show inactive", "no", ("yes", "no"))],
+    "Data and privacy": [("Read tokens from Claude Code", "on", ("on", "off")), ("Read tokens from Codex", "on", ("on", "off")),
+                         ("Read tokens from Antigravity CLI", "on", ("on", "off")), ("Clear token cache", "never", "stamp")],
+}
+SETTINGS_INTRO = ("# Kit hub settings\n\n"
+                  "The kit hub reads this file when it is built and when `trail.py serve` opens it. Change it here or in the\n"
+                  "hub's settings panel. A theme is a named set of colours and type; add a `## Theme <name>` section with the\n"
+                  "same lines as the quiet theme below, then set `Theme:` to its name.\n")
+
+
+def _valid(check, value):
+    if check is None:
+        return bool(re.match(r"^[A-Za-z0-9 _-]{1,40}$", value))
+    if isinstance(check, tuple):
+        return value in check
+    if check == "accent":
+        return value == "theme" or bool(HEX.match(value))
+    if check == "columns":
+        parts = [p.strip() for p in value.split(",") if p.strip()]
+        return all(p in COLUMNS for p in parts)
+    if check == "stamp":
+        return value == "never" or bool(re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", value))
+    return False
+
+
+def _sections(text):
+    """Return [(heading or None, [lines])] for a markdown file split at '## ' headings, lines with their endings."""
+    out = [(None, [])]
+    for line in text.splitlines(True):
+        m = re.match(r"^##\s+(.+?)\s*$", line)
+        if m:
+            out.append((m.group(1), [line]))
+        else:
+            out[-1][1].append(line)
+    return out
+
+
+LINE = re.compile(r"^-\s+(\*\*)?([^:*\n]{1,80}?):(\*\*)?\s*(.*?)\s*$")
+
+
+def _line_value(line):
+    m = LINE.match(line.rstrip("\r\n"))
+    if not m:
+        return None, None
+    v = m.group(4)
+    if m.group(1) and v.startswith("`") and v.endswith("`") and len(v) > 1:
+        v = v[1:-1]
+    return m.group(2).strip(), v
+
+
+def parse_hub_settings(text):
+    """Return {"Appearance": {...}, "Dashboard": {...}, "Data and privacy": {...}, "themes": {name: tokens}}.
+
+    Missing or invalid values fall back to the defaults, so a hand-edited file can never break the page."""
+    vals = {sec: {lab: d for lab, d, _c in fields} for sec, fields in HUB_FIELDS.items()}
+    themes = {"quiet": dict(THEME_QUIET)}
+    for head, lines in _sections(text or ""):
+        if head is None:
+            continue
+        tm = re.match(r"^Theme\s+([A-Za-z0-9 _-]{1,40})$", head)
+        if tm:
+            name = tm.group(1).strip().lower()
+            tokens = dict(THEME_QUIET)
+            for line in lines[1:]:
+                lab, v = _line_value(line)
+                if lab is None:
+                    continue
+                lab = lab.lower()
+                if lab in THEME_KEYS and ((lab in ("font",) and FONT_OK.match(v)) or (lab == "radius" and RADIUS_OK.match(v)) or HEX.match(v)):
+                    tokens[lab] = v
+            themes[name] = tokens
+            continue
+        if head not in HUB_FIELDS:
+            continue
+        checks = {lab.lower(): (lab, c) for lab, _d, c in HUB_FIELDS[head]}
+        for line in lines[1:]:
+            lab, v = _line_value(line)
+            if lab is None or lab.lower() not in checks:
+                continue
+            real, check = checks[lab.lower()]
+            v = v.strip()
+            if check not in (None, "accent", "columns", "stamp"):
+                v = v.lower()
+            if _valid(check, v):
+                vals[head][real] = v.lower() if check is None else v
+    if vals["Appearance"]["Theme"] not in themes:
+        vals["Appearance"]["Theme"] = "quiet"
+    vals["themes"] = themes
+    return vals
+
+
+def default_settings_text():
+    """Return the text of a fresh hub-settings.md: every setting at its default, and the quiet theme written out."""
+    out = [SETTINGS_INTRO]
+    for sec, fields in HUB_FIELDS.items():
+        out.append("\n## %s\n\n" % sec)
+        out.extend("- %s: %s\n" % (lab, d) for lab, d, _c in fields)
+    out.append("\n## Theme quiet\n\n")
+    out.extend("- %s: %s\n" % (k, THEME_QUIET[k]) for k in THEME_KEYS)
+    return "".join(out)
+
+
+def _eol(text):
+    return "\r\n" if "\r\n" in (text or "") else "\n"
+
+
+def set_section_value(text, section, label, value):
+    """Return text with '- label: value' set inside '## section', adding the section or the line when missing.
+
+    Every other line is kept as it was, so a user's own notes in the file survive a change from the panel."""
+    eol = _eol(text)
+    secs = _sections(text or "")
+    for i, (head, lines) in enumerate(secs):
+        if head is not None and head.strip().lower() == section.lower():
+            lines = _set_in_lines(lines, label, value, eol, start=1)
+            secs[i] = (head, lines)
+            break
+    else:
+        tail = "" if not text or text.endswith(("\n", "\r")) else eol
+        return (text or "") + tail + eol + "## %s%s%s- %s: %s%s" % (section, eol, eol, label, value, eol)
+    return "".join("".join(lines) for _h, lines in secs)
+
+
+def _set_in_lines(lines, label, value, eol, start=0, end=None):
+    """Set '- label: value' among lines[start:end]; a value continued on indented lines below is replaced whole."""
+    end = len(lines) if end is None else end
+    for j in range(start, end):
+        lab, _v = _line_value(lines[j])
+        if lab is not None and lab.lower() == label.lower():
+            m = LINE.match(lines[j].rstrip("\r\n"))
+            le = lines[j][len(lines[j].rstrip("\r\n")):] or eol
+            if m.group(1):
+                new = "- **%s:** `%s`%s" % (lab, value, le)
+            else:
+                new = "- %s: %s%s" % (lab, value, le)
+            k = j + 1
+            while k < end and lines[k].strip() and re.match(r"^\s+\S", lines[k]) and not lines[k].lstrip().startswith("- "):
+                k += 1
+            return lines[:j] + [new] + lines[k:]
+    # Insert after the last list line of the region, else at its end.
+    at = end
+    while at > start and not lines[at - 1].strip():
+        at -= 1
+    if at > start and not lines[at - 1].endswith(("\n", "\r")):
+        lines = lines[:at - 1] + [lines[at - 1] + eol] + lines[at:]
+    return lines[:at] + ["- %s: %s%s" % (label, value, eol)] + lines[at:]
+
+
+def hub_theme_css(settings):
+    """Return the CSS custom properties of the chosen theme, light and dark, honouring the mode and accent settings."""
+    ap = settings["Appearance"]
+    t = dict(settings["themes"].get(ap["Theme"]) or THEME_QUIET)
+    if ap["Accent"] != "theme":
+        t["light accent"] = t["dark accent"] = ap["Accent"]
+
+    def block(mode):
+        return ";".join("--%s:%s" % (k, t["%s %s" % (mode, k)]) for k in COLOR_TOKENS)
+    light, dark = block("light"), block("dark")
+    base = "--font:%s;--radius:%s;--fs:%spx" % (t["font"], t["radius"], ap["Font size"])
+    mode = ap["Mode"]
+    css = [":root{color-scheme:light;%s;%s}" % (base, light)]
+    if mode == "system":
+        css.append("@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){color-scheme:dark;%s}}" % dark)
+    css.append(":root[data-theme=\"dark\"]{color-scheme:dark;%s}" % dark)
+    if mode == "dark":
+        css.append(":root{color-scheme:dark;%s}" % dark)
+    return "".join(css)
+
+
+# ---------------------------------------------------------------- paths and files
+class Paths:
+    """Where each file the panel can change lives, for one home folder and one environment."""
+
+    def __init__(self, home=None, env=None, defaults_dir=None):
+        self.env = dict(os.environ if env is None else env)
+        self.home = os.path.abspath(home or self.env.get("HOME") or self.env.get("USERPROFILE") or os.path.expanduser("~"))
+        self.defaults_dir = defaults_dir if defaults_dir is not None else find_defaults_dir()
+
+    def host_home(self, host):
+        if host == "antigravity":
+            return os.path.join(self.home, ".gemini")
+        var = "CODEX_HOME" if host == "codex" else "CLAUDE_CONFIG_DIR"
+        return os.path.abspath(os.path.expanduser(self.env.get(var) or os.path.join(self.home, "." + host)))
+
+    @property
+    def builder(self):
+        return os.path.join(self.home, ".builder")
+
+    @property
+    def hub_settings(self):
+        return os.path.join(self.builder, SETTINGS_NAME)
+
+    @property
+    def projects(self):
+        return self.env.get("BUILDER_PROJECTS_LIST") or os.path.join(self.builder, "projects.md")
+
+    @property
+    def claude_settings(self):
+        return os.path.join(self.host_home("claude"), "settings.json")
+
+    def global_file(self, host):
+        """Return the file that holds this assistant's Builder entry and PERSONALIZE block, or None when it has none.
+
+        That is the assistant's own instruction file, or builder-kit-entry.md beside it when a custom file loads the
+        entry from there."""
+        folder = self.host_home(host)
+        name = dict((k, f) for k, _l, f in HOSTS)[host]
+        for cand in (os.path.join(folder, name), os.path.join(folder, ENTRY_FILE)):
+            text = read_text(cand)
+            if text is not None and (PERSONALIZE_START.search(text) or re.search(r"^Kit version\b", text, re.M)):
+                return cand
+        return None
+
+    def enabled_hosts(self):
+        return [(k, lab, self.global_file(k)) for k, lab, _f in HOSTS if self.global_file(k)]
+
+    def files(self):
+        """Return {file id: path} for every file the service may write. Nothing outside this map is ever written."""
+        out = {"hub": self.hub_settings, "projects": self.projects, "claude-settings": self.claude_settings}
+        for k, _lab, path in self.enabled_hosts():
+            out["global:" + k] = path
+        return out
+
+
+def find_defaults_dir():
+    """Return the kit's global/ folder: inside the installed tracker folder, or beside it in a kit checkout."""
+    here = Path(__file__).resolve().parent
+    for cand in (here / "global", here.parent / "global"):
+        if (cand / "CLAUDE.md").is_file():
+            return str(cand)
+    return None
+
+
+def read_text(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def file_hash(path):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:24]
+    except OSError:
+        return ABSENT
+
+
+def atomic_write_text(path, text):
+    """Write text to path through a temporary file in the same folder, so a reader never sees half a file."""
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    mode = None
+    try:
+        mode = os.stat(path).st_mode & 0o777
+    except OSError:
+        pass
+    fd, tmp = tempfile.mkstemp(prefix=".kit-hub-", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("utf-8"))
+            f.flush()
+            os.fsync(f.fileno())
+        if mode is not None:
+            os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+# ---------------------------------------------------------------- PERSONALIZE block
+def personalize_span(lines):
+    """Return (first, last) line indexes inside the PERSONALIZE markers, or None."""
+    start = next((i for i, l in enumerate(lines) if PERSONALIZE_START.search(l)), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if PERSONALIZE_END.search(lines[i])), None)
+    return None if end is None else (start + 1, end)
+
+
+def personalize_values(text):
+    """Return {label: value} of the PERSONALIZE block, a value continued over indented lines joined with spaces."""
+    lines = (text or "").splitlines(True)
+    span = personalize_span(lines)
+    out = {}
+    if not span:
+        return out
+    last = None
+    for l in lines[span[0]:span[1]]:
+        lab, v = _line_value(l)
+        if lab is not None:
+            out[lab] = v
+            last = lab
+        elif last and re.match(r"^\s+\S", l):
+            out[last] += " " + l.strip()
+        else:
+            last = None
+    return out
+
+
+def set_personalize(text, label, value):
+    """Return text with the PERSONALIZE line 'label' set to value; added at the end of the block when missing."""
+    lines = text.splitlines(True)
+    span = personalize_span(lines)
+    if not span:
+        raise ValueError("The file has no PERSONALIZE block.")
+    return "".join(_set_in_lines(lines, label, value, _eol(text), span[0], span[1]))
+
+
+def you_values(p):
+    """Read name, role, tone and language from the PERSONALIZE lines as the kit writes them."""
+    name = (p.get("Preferred name or nickname") or "").split(".")[0].strip()
+    lang = (p.get("Language") or "").split(".")[0].strip()
+    return {"name": name, "role": p.get("Role") or "", "tone": p.get("Tone") or "", "language": lang}
+
+
+def you_line(field, value):
+    """Return (label, value) of the PERSONALIZE line for a You field, in the kit's own wording."""
+    value = " ".join(str(value).split())
+    if field == "name":
+        return "Preferred name or nickname", ("%s. Call me %s." % (value, value)) if value else "none."
+    if field == "language":
+        return "Language", "%s. Replies, records and fixed phrases follow it." % value
+    if field in ("role", "tone"):
+        return field.capitalize(), value
+    raise ValueError("Unknown field: %s" % field)
+
+
+ROLES = ("Orchestrator", "Helper", "Reviewer", "Decision audit")
+HELPERS_ON = "orchestrator, hand routine legwork to helper assistants. Say \"work solo\" instead to have none."
+
+
+def assistant_values(host, p):
+    """Read plan, role models and helpers of one assistant from its PERSONALIZE lines."""
+    lab = HOST_LABEL[host]
+    plan = p.get("Plans") or ""
+    m = re.search(r"%s\s*=\s*([^,;]+)" % re.escape(lab), plan)
+    roles = {r: "" for r in ROLES}
+    rm = re.search(r"\((.*)\)", p.get("Role models") or "")
+    for part in (rm.group(1).split(",") if rm else []):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            if k.strip() in roles:
+                roles[k.strip()] = v.strip()
+    solo = "work solo" in (p.get("Helpers") or "").lower() and not (p.get("Helpers") or "").lower().startswith("orchestrator")
+    return {"plan": (m.group(1).strip() if m else plan.strip()), "roles": roles, "helpers": "solo" if solo else "helpers"}
+
+
+def assistant_lines(host, field, value):
+    lab = HOST_LABEL[host]
+    if field == "plan":
+        return "Plans", "%s=%s" % (lab, " ".join(str(value).split()) or "unknown")
+    if field == "roles":
+        roles = value if isinstance(value, dict) else {}
+        return "Role models", "%s (%s)" % (lab, ", ".join("%s=%s" % (r, " ".join(str(roles.get(r) or "auto").split())) for r in ROLES))
+    if field == "helpers":
+        return "Helpers", "work solo" if value == "solo" else HELPERS_ON
+    raise ValueError("Unknown field: %s" % field)
+
+
+REVIEW_BLIND = "every 10, with a blind reviewer"
+REVIEW_SELF = "every 10, no blind reviewer"
+
+
+def review_value(p):
+    return "self" if "no blind" in (p.get("Decision review") or "").lower() else "blind"
+
+
+# ---------------------------------------------------------------- instruction items
+# The three safety rails. Each pattern matches the opening words of the paragraphs that carry it, in every global file.
+RAILS = (
+    ("reply opening", re.compile(r"^\*\*Open every reply with")),
+    ("folder check", re.compile(r"^(\*\*Be a Builder without being asked|\*\*Before anything else at every start|\*\*If (that )?STATUS has no"
+                                r"|Then compare HERE|Until the user answers|\*\*Register a fresh folder|\*\*Everywhere else, ask before you write)")),
+    ("write rules", re.compile(r"^\*\*(Before your first edit or write|Checkpoint before you report)")),
+)
+RAIL_TEXT = {"reply opening": "the reply opening, which shows the instructions loaded",
+             "folder check": "the folder check, which stops work in the wrong project",
+             "write rules": "the write rules, which keep the records up to date"}
+
+
+def _norm(s):
+    return " ".join((s or "").split())
+
+
+def item_key(text):
+    """Return the name a paragraph is matched by: its bold opening words, else its first eight words."""
+    t = text.strip()
+    m = re.match(r"^\*\*(.+?)\*\*", t, re.S)
+    lead = m.group(1) if m else " ".join(t.split()[:8])
+    return re.sub(r"[^\w ]+", "", _norm(lead).lower().replace("`", "")).strip()
+
+
+def rail_of(text):
+    for name, pat in RAILS:
+        if pat.match(text.strip()):
+            return name
+    return ""
+
+
+def paragraphs(text):
+    """Return [(first line, end line, text)] for the instruction paragraphs of a global file.
+
+    The title, the Kit version line and the PERSONALIZE block are settings, not instructions, so they are left out."""
+    lines = (text or "").splitlines(True)
+    span = personalize_span(lines)
+    skip = set(range(span[0] - 1, span[1] + 1)) if span else set()
+    out, cur = [], None
+    for i, l in enumerate(lines):
+        blank = not l.strip() or i in skip
+        if not blank and (re.match(r"^#\s", l) or re.match(r"^Kit version\b", l)):
+            blank = True
+        if blank:
+            if cur is not None:
+                out.append((cur, i, "".join(lines[cur:i])))
+                cur = None
+            continue
+        if cur is None:
+            cur = i
+    if cur is not None:
+        out.append((cur, len(lines), "".join(lines[cur:])))
+    return out
+
+
+def _keyed(paras):
+    seen, out = {}, []
+    for a, b, t in paras:
+        k = item_key(t)
+        n = seen.get(k, 0) + 1
+        seen[k] = n
+        out.append((k if n == 1 else "%s #%d" % (k, n), a, b, t))
+    return out
+
+
+def instruction_items(text, default_text):
+    """Return one item per instruction paragraph: key, text, status and rail.
+
+    status is 'default' when the paragraph equals the kit's own, 'changed' when the kit has a paragraph of the same name
+    with other words, 'added' when the kit has none of that name, and 'removed' for a kit paragraph the file lacks.
+    A rail paragraph that the kit's file carries keeps its rail when edited."""
+    mine = _keyed(paragraphs(text))
+    kit = _keyed(paragraphs(default_text)) if default_text else []
+    kit_map = {k: t for k, _a, _b, t in kit}
+    have = set()
+    items = []
+    for k, _a, _b, t in mine:
+        have.add(k)
+        d = kit_map.get(k)
+        status = "default" if d is not None and _norm(d) == _norm(t) else "changed" if d is not None else ("added" if kit else "unknown")
+        items.append({"key": k, "text": t.rstrip("\r\n"), "status": status, "rail": rail_of(d or t), "default": (d or "").rstrip("\r\n")})
+    missing = [(i, k, t) for i, (k, _a, _b, t) in enumerate(kit) if k not in have]
+    # A paragraph without bold opening words is named by its first words, so an edit there renames it. Such an
+    # 'added' paragraph is the kit paragraph it mostly resembles, changed.
+    import difflib
+    for it in items:
+        if it["status"] != "added" or not missing:
+            continue
+        best = max(missing, key=lambda m: difflib.SequenceMatcher(None, _norm(m[2]), _norm(it["text"])).ratio())
+        if difflib.SequenceMatcher(None, _norm(best[2]), _norm(it["text"])).ratio() >= 0.6:
+            it.update(status="changed", default=best[2].rstrip("\r\n"), rail=rail_of(best[2]))
+            missing.remove(best)
+    for i, k, t in missing:
+        items.append({"key": k, "text": "", "status": "removed", "rail": rail_of(t), "default": t.rstrip("\r\n"), "after": kit[i - 1][0] if i else ""})
+    return items
+
+
+def set_paragraph(text, key, new_text, default_text=None):
+    """Return text with the paragraph named key replaced by new_text; an empty new_text removes it.
+
+    A paragraph the file lacks is put back after the kit paragraph that comes before it in the kit's own file."""
+    eol = _eol(text)
+    lines = text.splitlines(True)
+    body = [l + eol for l in _norm_block(new_text).split("\n")] if _norm_block(new_text) else []
+    for k, a, b, _t in _keyed(paragraphs(text)):
+        if k == key:
+            if not body:
+                # Remove the paragraph and the blank line after it.
+                while b < len(lines) and not lines[b].strip():
+                    b += 1
+                    break
+            return "".join(lines[:a] + body + lines[b:])
+    if not body:
+        return text
+    kit = _keyed(paragraphs(default_text or ""))
+    order = [k for k, _a, _b, _t in kit]
+    mine = {k: (a, b) for k, a, b, _t in _keyed(paragraphs(text))}
+    at = None
+    if key in order:
+        for prev in reversed(order[:order.index(key)]):
+            if prev in mine:
+                at = mine[prev][1]
+                break
+    if at is None:
+        at = len(lines)
+        if lines and not lines[-1].endswith(("\n", "\r")):
+            lines[-1] += eol
+    return "".join(lines[:at] + [eol] + body + lines[at:])
+
+
+def _norm_block(s):
+    return "\n".join(l.rstrip() for l in (s or "").replace("\r\n", "\n").strip("\n").split("\n")).strip("\n")
+
+
+# ---------------------------------------------------------------- projects list
+def project_entries(text):
+    """Return the projects list entries: id, folder, about and whether the hub hides the project."""
+    out = []
+    for head, lines in _sections(text or ""):
+        if head is None:
+            continue
+        en = {"id": head, "folder": "", "about": "", "hidden": False}
+        for l in lines[1:]:
+            lab, v = _line_value(l)
+            if lab is None:
+                continue
+            low = lab.lower()
+            if low == "folder":
+                en["folder"] = v
+            elif low == "about":
+                en["about"] = v
+            elif low == "hidden from hub":
+                en["hidden"] = v.strip().lower() in ("yes", "true", "on")
+        out.append(en)
+    return out
+
+
+def hidden_folders(text):
+    return [en["folder"] for en in project_entries(text) if en["hidden"] and en["folder"]]
+
+
+def set_project_hidden(text, folder, hidden):
+    want = os.path.normcase(os.path.normpath(folder))
+    for en in project_entries(text):
+        if en["folder"] and os.path.normcase(os.path.normpath(en["folder"])) == want:
+            return set_section_value(text, en["id"], "Hidden from hub", "yes" if hidden else "no")
+    raise ValueError("The projects list has no entry for %s." % folder)
+
+
+# ---------------------------------------------------------------- Claude Code chat retention
+def retention_days(text):
+    try:
+        v = json.loads(text).get("cleanupPeriodDays") if text else None
+    except (ValueError, AttributeError):
+        return None
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def set_retention(text, days):
+    """Return settings.json text with only cleanupPeriodDays set to days; every other key and its layout is kept."""
+    days = int(days)
+    if days < 1 or days > 36500:
+        raise ValueError("Keep chats for 1 to 36500 days.")
+    if not text or not text.strip():
+        return "{\n  \"cleanupPeriodDays\": %d\n}\n" % days
+    try:
+        before = json.loads(text)
+    except ValueError:
+        raise ValueError("Claude Code's settings.json is not valid JSON, so it was left unchanged.")
+    if not isinstance(before, dict):
+        raise ValueError("Claude Code's settings.json is not a JSON object, so it was left unchanged.")
+    pat = re.compile(r'("cleanupPeriodDays"\s*:\s*)(-?\d+(?:\.\d+)?|null|true|false|"[^"]*")')
+    if "cleanupPeriodDays" in before and len(pat.findall(text)) == 1:
+        out = pat.sub(lambda m: m.group(1) + str(days), text)
+    elif "cleanupPeriodDays" not in before:
+        m = re.match(r"^(\s*\{)(\s*)", text)
+        indent = re.search(r"\n([ \t]+)\"", text)
+        ind = indent.group(1) if indent else "  "
+        eol = _eol(text)
+        sep = "," if before else ""
+        out = text[:m.end(1)] + eol + ind + "\"cleanupPeriodDays\": %d%s" % (days, sep) + (m.group(2) if before else eol) + text[m.end():]
+    else:
+        raise ValueError("Claude Code's settings.json names cleanupPeriodDays more than once, so it was left unchanged.")
+    after = json.loads(out)
+    before["cleanupPeriodDays"] = days
+    if after != before:
+        raise ValueError("Changing cleanupPeriodDays would change other settings, so the file was left unchanged.")
+    return out
+
+
+# ---------------------------------------------------------------- state and changes
+def language_pack(paths):
+    for _k, _lab, path in paths.enabled_hosts():
+        text = read_text(os.path.join(os.path.dirname(path), LANGUAGE_FILE))
+        if text:
+            m = re.search(r"^#\s+(.+?)\s*$", text, re.M)
+            return m.group(1) if m else LANGUAGE_FILE
+    return ""
+
+
+def state(paths, version=""):
+    """Return everything the settings panel shows, with the hash of each file it was read from."""
+    files = paths.files()
+    hub_text = read_text(paths.hub_settings)
+    proj_text = read_text(paths.projects) or ""
+    hosts = []
+    for k, lab, path in paths.enabled_hosts():
+        text = read_text(path) or ""
+        p = personalize_values(text)
+        default_name = dict((h, f) for h, _l, f in HOSTS)[k]
+        default_text = read_text(os.path.join(paths.defaults_dir, default_name)) if paths.defaults_dir else None
+        ver = re.search(r"^Kit version\s+(\S+)", text, re.M)
+        hosts.append({"key": k, "label": lab, "file": path, "id": "global:" + k, "you": you_values(p),
+                      "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
+                      "items": instruction_items(text, default_text), "has_defaults": bool(default_text)})
+    return {
+        "version": version,
+        "home": paths.home,
+        "hashes": {fid: file_hash(path) for fid, path in files.items()},
+        "paths": files,
+        "settings": parse_hub_settings(hub_text or ""),
+        "settings_exists": hub_text is not None,
+        "hosts": hosts,
+        "projects": project_entries(proj_text),
+        "retention": retention_days(read_text(paths.claude_settings)),
+        "claude_settings_exists": os.path.isfile(paths.claude_settings),
+        "language": language_pack(paths),
+    }
+
+
+class Refused(Exception):
+    """A change the service will not make. status is the HTTP status the page receives."""
+
+    def __init__(self, message, status=400, **extra):
+        super().__init__(message)
+        self.status = status
+        self.extra = extra
+
+
+def plan_change(paths, change):
+    """Return {file id: function(old text) -> new text} for one change from the panel, or raise Refused."""
+    files = paths.files()
+    kind = change.get("kind")
+
+    def host_ids(sel):
+        ids = ["global:" + k for k, _l, _p in paths.enabled_hosts()]
+        if sel in (None, "all"):
+            return ids
+        want = ["global:" + h for h in (sel if isinstance(sel, list) else [sel])]
+        bad = [w for w in want if w not in ids]
+        if bad:
+            raise Refused("No enabled assistant file for %s." % ", ".join(b.split(":", 1)[1] for b in bad))
+        return want
+
+    if kind == "hub":
+        values = change.get("values") or []
+        if not values:
+            raise Refused("Nothing to change.")
+        for sec, lab, v in values:
+            fields = {l.lower(): c for l, _d, c in HUB_FIELDS.get(sec, [])}
+            if lab.lower() not in fields or not _valid(fields[lab.lower()], str(v)):
+                raise Refused("%s: %s is not a valid value for %s." % (sec, v, lab))
+
+        def fn(old):
+            text = old if old is not None else default_settings_text()
+            for sec, lab, v in values:
+                text = set_section_value(text, sec, lab, str(v))
+            return text
+        return {"hub": fn}
+    if kind == "cache":
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), "Data and privacy", "Clear token cache", stamp)}
+    if kind == "you":
+        label, value = you_line(change.get("field"), change.get("value") or "")
+        return {fid: (lambda old, l=label, v=value: set_personalize(old or "", l, v)) for fid in host_ids(change.get("hosts"))}
+    if kind == "assistant":
+        host = change.get("host")
+        if "global:%s" % host not in files:
+            raise Refused("No enabled assistant file for %s." % host)
+        label, value = assistant_lines(host, change.get("field"), change.get("value"))
+        return {"global:" + host: lambda old: set_personalize(old or "", label, value)}
+    if kind == "review":
+        value = REVIEW_SELF if change.get("value") == "self" else REVIEW_BLIND
+        return {fid: (lambda old: set_personalize(old or "", "Decision review", value)) for fid in host_ids(change.get("hosts"))}
+    if kind == "item":
+        host = change.get("host")
+        fid = "global:%s" % host
+        if fid not in files:
+            raise Refused("No enabled assistant file for %s." % host)
+        key = change.get("key") or ""
+        text = read_text(files[fid]) or ""
+        default_name = dict((h, f) for h, _l, f in HOSTS)[host]
+        default_text = read_text(os.path.join(paths.defaults_dir, default_name)) if paths.defaults_dir else None
+        item = next((it for it in instruction_items(text, default_text) if it["key"] == key), None)
+        if item is None:
+            raise Refused("No instruction named '%s' in %s." % (key, files[fid]), 404)
+        new = item["default"] if change.get("reset") else str(change.get("text") or "")
+        if change.get("reset") and not item["default"]:
+            raise Refused("The kit has no default for this instruction.")
+        if item["rail"] and not change.get("confirm"):
+            raise Refused("This instruction is %s. Confirm the change first." % RAIL_TEXT[item["rail"]], 428, rail=item["rail"])
+        return {fid: lambda old: set_paragraph(old or "", key, new, default_text)}
+    if kind == "project":
+        folder, hidden = change.get("folder") or "", bool(change.get("hidden"))
+        return {"projects": lambda old: set_project_hidden(old or "", folder, hidden)}
+    if kind == "retention":
+        days = change.get("days")
+        return {"claude-settings": lambda old: set_retention(old, days)}
+    raise Refused("Unknown change: %s" % kind)
+
+
+class Writer:
+    """Applies changes to the allowed files: each file is backed up before its first change in this session,
+    re-read just before writing, refused when it changed since the page read it, and written atomically."""
+
+    def __init__(self, paths):
+        self.paths = paths
+        self.stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.backed = set()
+        self.lock = threading.Lock()
+
+    def backup(self, fid, path):
+        if path in self.backed or not os.path.isfile(path):
+            return
+        d = os.path.join(self.paths.builder, "backups", self.stamp)
+        os.makedirs(d, exist_ok=True)
+        shutil.copy2(path, os.path.join(d, fid.replace(":", "-") + "-" + os.path.basename(path)))
+        self.backed.add(path)
+
+    def apply(self, change, base):
+        """Apply one change; base maps each file id to the hash the page read. Returns {file id: new hash}."""
+        with self.lock:
+            plan = plan_change(self.paths, change)
+            files = self.paths.files()
+            allowed = {os.path.normcase(os.path.realpath(p)) for p in files.values()}
+            news = {}
+            for fid, fn in plan.items():
+                path = files.get(fid)
+                if path is None or os.path.normcase(os.path.realpath(path)) not in allowed:
+                    raise Refused("The service does not write %s." % fid, 403)
+                seen = (base or {}).get(fid)
+                if seen is None:
+                    raise Refused("The page did not say which version of %s it read." % path, 400)
+                now = file_hash(path)
+                if now != seen:
+                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid)
+                old = read_text(path)
+                try:
+                    news[fid] = (path, fn(old), old)
+                except ValueError as exc:
+                    raise Refused(str(exc), 400)
+            out = {}
+            for fid, (path, text, old) in news.items():
+                if text == old:
+                    out[fid] = file_hash(path)
+                    continue
+                if file_hash(path) != base[fid]:  # a last look, just before the write
+                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid)
+                self.backup(fid, path)
+                atomic_write_text(path, text)
+                out[fid] = file_hash(path)
+            return out
+
+
+# ---------------------------------------------------------------- the local service
+class HubService:
+    """A local HTTP service for the hub page. It listens on 127.0.0.1 only, on a free port, and answers only requests
+    that carry its random token. It stops on request or after idle seconds without a request."""
+
+    def __init__(self, paths, page, version="", idle=1800, port=0):
+        self.paths = paths
+        self.page = page
+        self.version = version
+        self.idle = idle
+        self.token = secrets.token_urlsafe(32)
+        self.writer = Writer(paths)
+        self.last = time.time()
+        self.stopping = False
+        svc = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "KitHub"
+            sys_version = ""
+
+            def log_message(self, *_a):
+                pass
+
+            def _send(self, status, body, ctype="application/json; charset=utf-8"):
+                data = body if isinstance(body, bytes) else (json.dumps(body) if not isinstance(body, str) else body).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _host_ok(self):
+                port = self.server.server_address[1]
+                host = (self.headers.get("Host") or "").lower()
+                origin = self.headers.get("Origin")
+                ok_hosts = ("127.0.0.1:%d" % port, "localhost:%d" % port)
+                if host not in ok_hosts:
+                    return False
+                return origin is None or origin.lower() in tuple("http://" + h for h in ok_hosts)
+
+            def _token_ok(self, given):
+                return bool(given) and hmac.compare_digest(str(given), svc.token)
+
+            def do_GET(self):
+                svc.last = time.time()
+                if not self._host_ok():
+                    return self._send(403, {"error": "This service answers only http://127.0.0.1."})
+                url = urlsplit(self.path)
+                if url.path == "/":
+                    if not self._token_ok((parse_qs(url.query).get("t") or [""])[0]):
+                        return self._send(403, "Open the address that trail.py serve printed.", "text/plain; charset=utf-8")
+                    try:
+                        html = svc.page()
+                    except Exception as exc:  # the hub page is missing or unreadable
+                        return self._send(500, str(exc), "text/plain; charset=utf-8")
+                    return self._send(200, inject(html, svc.token), "text/html; charset=utf-8")
+                if url.path == "/api/state":
+                    if not self._token_ok(self.headers.get("X-Kit-Token")):
+                        return self._send(403, {"error": "Wrong or missing token."})
+                    return self._send(200, state(svc.paths, svc.version))
+                return self._send(404, {"error": "Not found."})
+
+            def do_POST(self):
+                svc.last = time.time()
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = -1
+                if n < 0 or n > MAX_BODY:
+                    self.close_connection = True
+                    return self._send(413, {"error": "Too large."})
+                # The body is read before any refusal: a reply sent over an unread body resets the connection on Windows.
+                raw = self.rfile.read(n)
+                if not self._host_ok():
+                    return self._send(403, {"error": "This service answers only http://127.0.0.1."})
+                if not self._token_ok(self.headers.get("X-Kit-Token")):
+                    return self._send(403, {"error": "Wrong or missing token."})
+                path = urlsplit(self.path).path
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}")
+                except ValueError:
+                    return self._send(400, {"error": "Not JSON."})
+                if path == "/api/stop":
+                    svc.stopping = True
+                    return self._send(200, {"ok": True})
+                if path == "/api/change":
+                    try:
+                        hashes = svc.writer.apply(body.get("change") or {}, body.get("base") or {})
+                    except Refused as exc:
+                        return self._send(exc.status, dict({"error": str(exc)}, **exc.extra))
+                    return self._send(200, {"ok": True, "hashes": hashes, "state": state(svc.paths, svc.version)})
+                return self._send(404, {"error": "Not found."})
+
+            def do_PUT(self):
+                self._send(405, {"error": "Not allowed."})
+
+            do_DELETE = do_PUT
+
+        self.server = HTTPServer(("127.0.0.1", port), Handler)
+        self.server.timeout = 0.5
+        self.port = self.server.server_address[1]
+
+    @property
+    def url(self):
+        return "http://127.0.0.1:%d/?t=%s" % (self.port, self.token)
+
+    def serve(self):
+        """Answer requests until stopped or idle; then close the socket."""
+        try:
+            while not self.stopping and time.time() - self.last < self.idle:
+                self.server.handle_request()
+        finally:
+            self.server.server_close()
+
+    def start_thread(self):
+        t = threading.Thread(target=self.serve, daemon=True)
+        t.start()
+        return t
+
+    def stop(self):
+        self.stopping = True
+
+
+def inject(html, token):
+    """Give the hub page the service's token and let it call back to the page's own origin."""
+    html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';", 1)
+    return html.replace("<head>", "<head>\n<meta name=\"kit-service\" content=\"%s\">" % token, 1)
