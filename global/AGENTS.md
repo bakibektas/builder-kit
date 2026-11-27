@@ -26,7 +26,7 @@ Use project `AGENTS.md` instructions and the project's five memory files. Check 
 `AGENTS.override.md` files if this guidance appears absent. Read installed `SKILL.md` files
 when applicable; invoke explicitly as `$session-start`, `$next-task`, `$checkpoint`,
 `$log-lesson`, `$research-method`, `$premortem`, `$session-end`, `$tidy-records`,
-`$switch-language`, or ask for the skill by name.
+`$switch-language`, `$create-theme`, or ask for the skill by name.
 Use the file, shell, patch and search tools actually exposed by this host.
 
 **Open every reply with `<Codename> [O]`,** then the user's chosen name if they gave one:

@@ -22,9 +22,9 @@ Kit version 3.0.0 (2026-11-25).
 Follow the shared Builder protocol above. If Claude Code did not load the import,
 read `builder-protocol.md` beside this file before working. Use the project's
 `CLAUDE.md` for project facts and its five memory files.
-Use the nine default skills by name or `/session-start`, `/next-task`, `/checkpoint`,
+Use the ten default skills by name or `/session-start`, `/next-task`, `/checkpoint`,
 `/log-lesson`, `/research-method`, `/premortem`, `/session-end`, `/tidy-records`,
-`/switch-language` where slash skills are supported.
+`/switch-language`, `/create-theme` where slash skills are supported.
 
 **Open every reply with `<Codename> [O]`,** then the user's chosen name if they gave one:
 `Quiet Anvil [O]: Alex, ...`. The codename is a distinctive two-word name you adopt for the
