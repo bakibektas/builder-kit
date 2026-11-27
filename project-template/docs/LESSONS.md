@@ -4,7 +4,10 @@
 HOW TO USE THIS FILE
 
 Newest first, live only. A lesson is a rule that changes future behaviour; if it would not
-change what you do next time, do not write it.
+change what you do next time, do not write it. Kept under 1,000 lines by the tidy-records
+routine; originals stay word for word in docs/lessons-archive.md. Start the Tags field
+with one area tag: product, design, code, data, content, research, process, cost, legal or
+release.
 
 - Write one after every correction from the user, without exception. Also after a wrong path
   you had to back out of, after something that worked notably better than the obvious

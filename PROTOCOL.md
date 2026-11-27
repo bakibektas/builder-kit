@@ -237,8 +237,8 @@ Where a retained template header differs from this protocol, follow this protoco
 |---|---|---|
 | `docs/STATUS.md` | Full file at startup; aim for 40 lines | Current focus, next action, blockers, owned tasks |
 | `docs/JOURNAL.md` | Latest entry | Prepend a new entry in the file's own format |
-| `docs/DECISIONS.md` | Before the first edit; check the archive for IDs and reviews | Material decisions with WHY and completed decision reviews |
-| `docs/LESSONS.md` | Before the first edit | Context, failure, successful approach, specific action to prevent a repeat |
+| `docs/DECISIONS.md` | Before the first edit; check the archive for IDs and reviews | Material decisions with WHY and TAGS, and completed decision reviews; under 1,000 lines |
+| `docs/LESSONS.md` | Before the first edit | Context, failure, successful approach, specific action to prevent a repeat; under 1,000 lines |
 | `docs/RESEARCH.md` | Search before researching | Findings, source URLs, verification dates, uncertainty; aim for 200 lines |
 
 **Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
@@ -248,7 +248,9 @@ grown.
 
 Keep deliverables in `artifacts/`, named
 `YYYY-MM-DD-<title>.md`. Archive old research entries and superseded lessons
-without losing them. Search and merge duplicate lessons.
+without losing them. Search and merge duplicate lessons. Write every entry in its shortest
+exact form from the start: what was decided or learned and why, with the names and numbers
+that matter, and no filler. The tidy-records skill shows the form with examples.
 Private assistant memory is a convenience, never the project's authoritative record.
 
 Keep source provenance with the claim it supports. Record the original URL or local
@@ -334,20 +336,29 @@ handoff and an honest final report.
 
 A decision is material if it can change the outcome, for example by changing scope, data
 inclusion, method, an acceptance check, a finding or the meaning of a deliverable. Record
-each material assistant or joint decision when made, before reporting it, even with review
-off. Keep edits that only implement an already recorded choice under that choice. Use a
+each material assistant or joint decision when made, before reporting it. Keep edits that only implement an already recorded choice under that choice. Use a
 separate unnumbered `user-request` entry for a ruling the user made. An assistant proposal
 the user approves is a `joint` decision. Record its confirmation with the reason.
 
-Use `YYYY-MM-DD | agent-decision | D1: <decision> | WHY: <reason>` (or `joint`). To
+Use `YYYY-MM-DD | agent-decision | D1: <decision> | WHY: <reason> | TAGS: <area>` (or
+`joint`). Every entry, user rulings included, carries one or two area tags from the
+tidy-records list (product, design, code, data, content, research, process, cost, legal,
+release), so people and assistants can read decisions by area. To
 allocate the next ID, reread `docs/DECISIONS.md` and `docs/decisions-archive.md`, then
 add one to the largest previously issued number, or start at D1. Count original
 numbered `agent-decision` and `joint` entries once per ID. OPEN, WITHDRAWN, user rulings,
 cross-references, summaries and review lines never add to the count. Previously issued
 IDs are permanent, including ones evidenced by old completed reviews whose original
-lines are missing. Preserve unnumbered legacy entries as written. During compaction,
-copy originals and review records verbatim to the archive and verify the copies before
-replacing active entries with linked summaries. Keep reasons, IDs and supersessions.
+lines are missing. Preserve unnumbered legacy entries as written.
+
+**Tidy records by itself.** Run the tidy-records skill after each batch review line, after
+every ten user rulings since the last consistency check, and when `docs/DECISIONS.md` or
+`docs/LESSONS.md` passes 1,000 lines. Start it in a helper with a fresh context where the
+host can start one, so its reading stays out of your context; otherwise save a checkpoint
+and run it yourself. Never ask the user to start it. It tags entries, checks new user
+rulings for conflicts and asks the user about each one, shortens and merges entries where
+that reads better, and keeps word-for-word originals in the archives. Numbers, reasons and
+which decision is in force always survive.
 
 Serialize ID assignment, ledger edits and batch claims across concurrent sessions. Use
 an existing project lock if available, or designate a single writer and route decisions

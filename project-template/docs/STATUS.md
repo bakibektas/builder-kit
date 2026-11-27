@@ -16,11 +16,9 @@ The present only: overwrite it freely, never append history here. Cap: about 40 
 - The Project block is this folder's identity. Project id: a short name plus the setup
   date, e.g. `cnc-plotter-2026-09-17`.
 - Name, About and Works with are optional and can be filled in as the project develops.
-- If tracking multiple outstanding requests to the user, add a `## Needs from you`
-  section. Use `- **Ask <NN>: <title>:** <what you need and what it unblocks>` when
-  stable references help. Keep the ID until the ask is answered or withdrawn, then
-  record its resolution in JOURNAL before removing it. Do not reuse IDs. If using OPEN
-  decision entries in DECISIONS, link to them instead of duplicating their questions.
+- If questions to the user are open, add a `## Needs from you` section that lists
+  them by their `Q-<n>` number and title, one line each. The question itself lives as an
+  OPEN entry in DECISIONS. Remove the line once the answer is recorded there.
 -->
 
 ## Project

@@ -25,7 +25,8 @@ protocol's location check and write gate, naming the project and this folder.
    ledger for completed ranges before doing further review and hand over any pending
    range or OPEN approval with its exact next step. Save deliverables in artifacts/.
    Archive older entries without losing them.
-3. Review corrections and useful discoveries. Search and merge lessons in docs/LESSONS.md
+3. Start the tidy-records skill if one of its triggers is met. Review corrections and
+   useful discoveries. Search and merge lessons in docs/LESSONS.md
    with specific actions to prevent repeat mistakes. Add proven recurring rules to the
    shared project instruction file (AGENTS.md in the kit's template), keeping one copy
    for both assistants.

@@ -1,6 +1,6 @@
 # Roadmap
 
-Version 3.0.0 ships instructions for Claude Code, Codex, and Antigravity CLI, seven default
+Version 3.0.0 ships instructions for Claude Code, Codex, and Antigravity CLI, eight default
 skills and standalone project memory in five files. Optional additions include Full audit,
 Job-search research, the Design guide and a local HTML dashboard. The dashboard
 supports manual rendering in all three hosts and opt-in hooks in Claude Code.

@@ -941,7 +941,9 @@ def read_text(path):
 
 TASK_RE = re.compile(r"^\s*[-*]\s*\[([ xX])\]\s*(.*)$")
 OPT_PAREN = re.compile(r"\(([A-Z])((?:,[^)]*)?)\)\s*")
-OPT_PLAIN = re.compile(r"(?:^|[\s;:])([A-Z])\)\s+")
+OPT_PLAIN = re.compile(r"(?:^|[\s;:])(?:Q-\d+-)?([A-Z])\)\s+")
+# One option letter, alone ("B") or in a question label ("Q-31-B"), as RECOMMEND and CHOSE give it.
+OPTION_LETTER = re.compile(r"\s*(?:Q-\d+-)?([A-Z])(?![a-z])")
 OPT_WORD = re.compile(r"Option\s+([A-Z])\s*:\s*")
 DEC_RE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([^|]*?)\s*\|\s*(.*)$")
 
@@ -1142,7 +1144,7 @@ def open_item(date, segs, line):
             it["opts_raw"] = x[8:].strip()
             it["options"] = split_options(" " + it["opts_raw"], 1)[1]
         elif u.startswith("RECOMMEND:"):
-            rm = re.match(r"\s*([A-Z])(?![a-z])", x[10:])
+            rm = OPTION_LETTER.match(x[10:])
             it["rec"] = rm.group(1) if rm else ""
         elif u.startswith("WITHDRAWN:"):
             it["withdrawn"] = x[10:].strip() or "yes"
@@ -1302,7 +1304,7 @@ def _dec_file(path, src, used):
             elif u.startswith("REVISES:"):
                 d["revises"] = x[8:].strip()
             elif u.startswith("RECOMMEND:"):
-                rm = re.match(r"\s*([A-Z])(?![a-z])", x[10:])
+                rm = OPTION_LETTER.match(x[10:])
                 d["rec"] = rm.group(1) if rm else ""
             elif u.startswith("COMMENT:"):
                 d["comment"] = x[8:].strip()
@@ -1311,7 +1313,7 @@ def _dec_file(path, src, used):
             elif u.startswith("FROM:"):
                 d["from"] = x[5:].strip().lower()
             elif u.startswith("CHOSE:"):
-                cm = re.match(r"\s*([A-Z])(?![a-z])", x[6:])
+                cm = OPTION_LETTER.match(x[6:])
                 d["chose"] = cm.group(1) if cm else ""
         if d["rec"]:
             for o in d["options"]:

@@ -23,8 +23,9 @@ Kit version 3.0.0 (2026-11-25).
 Follow the shared Builder protocol above. If Claude Code did not load the import,
 read `builder-protocol.md` beside this file before working. Use the project's
 `CLAUDE.md` for project facts and its five memory files.
-Use the seven default skills by name or `/session-start`, `/next-task`, `/checkpoint`,
-`/log-lesson`, `/research-method`, `/premortem`, `/session-end` where slash skills are supported.
+Use the eight default skills by name or `/session-start`, `/next-task`, `/checkpoint`,
+`/log-lesson`, `/research-method`, `/premortem`, `/session-end`, `/tidy-records` where slash
+skills are supported.
 
 **Your language.** Say and write everything in the `Language` above, including the
 fixed phrases these instructions quote. Where they name a record such as
