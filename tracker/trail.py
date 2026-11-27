@@ -1877,7 +1877,7 @@ def legacy_ask_fields(a):
     if m:
         title, rest = m.group(1).strip(" .:"), lead[m.end():].lstrip(" .:-\u2014")
     else:
-        parts = re.split(r"(?<=[.?!])\s+", lead, 1)
+        parts = re.split(r"(?<=[.?!])\s+", lead, maxsplit=1)
         title, rest = parts[0].strip(), (parts[1] if len(parts) > 1 else "")
     title = _plain(title).rstrip(" .") or "Question from STATUS"
     if len(title) > 120:
@@ -1998,7 +1998,7 @@ def _dec_file(path, src, used, text=None):
                         sd["revises"] = x.strip()[8:].strip()
                 sums.append(sd)
             continue
-        ntext = re.split(r"\s+(?:WHY ASKED|WHY|OPTIONS|CHOSE|REVISES|RECOMMEND|COMMENT):", segs[0].strip(), 1)[0]
+        ntext = re.split(r"\s+(?:WHY ASKED|WHY|OPTIONS|CHOSE|REVISES|RECOMMEND|COMMENT):", segs[0].strip(), maxsplit=1)[0]
         ntext = " ".join(ntext.lower().split())
         base = ddate + "|" + ntext
         dup = used.get(base, 0)
@@ -3953,7 +3953,7 @@ def resolve_ref(u, ctx):
         except ValueError:
             pass
         return None
-    p = unquote(re.split(r"[#?]", u, 1)[0])
+    p = unquote(re.split(r"[#?]", u, maxsplit=1)[0])
     if not p:
         return None
     for d in ctx["dirs"]:
@@ -4400,7 +4400,7 @@ def find_linked(body, ctx, skip=()):
     out, seen = [], set(skip)
     for _p, c in cands:
         c = re.sub(r"(?::\d+(?::\d+)?)$", "", c.strip().rstrip(".,;:)"))
-        c = re.split(r"[#?]", c, 1)[0]
+        c = re.split(r"[#?]", c, maxsplit=1)[0]
         if "://" in c or not c.lower().endswith(LINK_EXT):
             continue
         r = resolve_ref(c, ctx)
@@ -6165,10 +6165,12 @@ def mode_shortcut():
 
 
 def mode_serve(idle_minutes=30, open_browser=True):
-    """Serve the kit hub from 127.0.0.1 with a random token, so its settings panel can save changes. Run on request.
+    """Serve the kit hub from 127.0.0.1 so its settings panel can save changes. Run on request.
 
-    The service writes only the files hub_service.Paths.files names. It stops after idle_minutes without a request or
-    when the panel asks it to. Raises ValueError when the hub page is missing or was not made by the tracker."""
+    The browser opens an owner-only launcher page in ~/.builder; the service's secrets are never printed or put on the
+    browser's command line. The service writes only the files hub_service.Paths.files names. It stops after
+    idle_minutes without a request or when the panel asks it to. Raises ValueError when the hub page is missing or was
+    not made by the tracker."""
     import webbrowser
     hs = hub_module()
 
@@ -6179,15 +6181,20 @@ def mode_serve(idle_minutes=30, open_browser=True):
         return text
     page()
     svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60)
-    print("Kit hub with settings: %s" % svc.url)
-    print("The service stops after %d minutes without use, or from Settings > About in the hub." % max(1, round(idle_minutes)))
-    sys.stdout.flush()
-    if open_browser:
-        webbrowser.open(svc.url)
     try:
+        launcher = svc.write_launcher()
+        print("Kit hub with settings, served at %s" % svc.origin)
+        print("To open it, open this file in your browser (it works once): %s" % launcher)
+        print("The service stops after %d minutes without use, or from Settings > About in the hub." % max(1, round(idle_minutes)))
+        sys.stdout.flush()
+        if open_browser:
+            webbrowser.open(file_url(launcher))
         svc.serve()
     except KeyboardInterrupt:
         pass
+    finally:
+        svc.server.server_close()
+        svc.remove_launcher()
     print("Kit hub service stopped.")
 
 
@@ -7461,7 +7468,7 @@ def main(argv=None):
     commands.add_parser("shortcut", help="write 'Kit hub.html' on the desktop, a page that opens the kit hub")
     serve = commands.add_parser("serve", help="open the kit hub through a local service on 127.0.0.1 so its settings panel can save changes")
     serve.add_argument("--idle", type=float, default=30, help="minutes without a request before the service stops (default 30)")
-    serve.add_argument("--no-open", action="store_true", help="print the address without opening a browser")
+    serve.add_argument("--no-open", action="store_true", help="print the launcher file to open without opening a browser")
     commands.add_parser("version", help="print the tracker version")
     args = parser.parse_args(argv)
     configure_host(args.host)

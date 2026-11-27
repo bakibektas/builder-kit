@@ -200,11 +200,21 @@ class TestWriter(Home):
         self.assertFalse((self.home / ".gemini").exists())
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_a, **_k):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 class TestService(Home):
     def setUp(self):
         super().setUp()
         self.svc = hs.HubService(self.paths, lambda: "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" "
                                  "content=\"default-src 'none'; script-src 'nonce-x'\"></head><body>hub</body></html>", idle=60)
+        self.nonce = self.svc.nonce
+        self.launcher = Path(self.svc.write_launcher())
         self.thread = self.svc.start_thread()
         self.addCleanup(self.close)
 
@@ -212,58 +222,163 @@ class TestService(Home):
         self.svc.stop()
         self.thread.join(5)
 
-    def call(self, path, body=None, token=True, headers=None):
-        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.svc.port, path), data=None if body is None else json.dumps(body).encode(),
-                                     method="GET" if body is None else "POST")
-        if token:
-            req.add_header("X-Kit-Token", self.svc.token if token is True else token)
-        req.add_header("Content-Type", "application/json")
+    def raw(self, path, data=None, headers=None):
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.svc.port, path), data=data, method="GET" if data is None else "POST")
         for k, v in (headers or {}).items():
             req.add_header(k, v)
         try:
-            with urllib.request.urlopen(req, timeout=10) as r:
-                return r.status, r.read().decode("utf-8")
+            with OPENER.open(req, timeout=10) as r:
+                return r.status, r.headers, r.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read().decode("utf-8")
+            return exc.code, exc.headers, exc.read().decode("utf-8")
+
+    def launch(self, nonce=None, origin="null"):
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+        if origin is not None:
+            headers["Origin"] = origin
+        return self.raw("/launch", ("n=" + (self.nonce if nonce is None else nonce)).encode(), headers)
+
+    def connect(self):
+        """Use the launcher's nonce like the browser does and return the Cookie header it is given."""
+        status, headers, _ = self.launch()
+        self.assertEqual(status, 303)
+        return headers["Set-Cookie"].split(";", 1)[0]
+
+    def call(self, path, body=None, cookie=None, origin=True, headers=None):
+        h = {"Content-Type": "application/json"}
+        if cookie:
+            h["Cookie"] = cookie
+        if origin is True and body is not None:
+            h["Origin"] = self.svc.origin
+        elif isinstance(origin, str):
+            h["Origin"] = origin
+        h.update(headers or {})
+        status, _h, text = self.raw(path, None if body is None else json.dumps(body).encode(), h)
+        return status, text
 
     def test_binds_to_loopback_only(self):
         self.assertEqual(self.svc.server.server_address[0], "127.0.0.1")
-        self.assertTrue(self.svc.url.startswith("http://127.0.0.1:%d/?t=" % self.svc.port))
+        self.assertEqual(self.svc.origin, "http://127.0.0.1:%d" % self.svc.port)
         addresses = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)} - {"127.0.0.1"}
         for addr in sorted(addresses)[:1]:
             with self.assertRaises(OSError):
                 socket.create_connection((addr, self.svc.port), timeout=2).close()
 
-    def test_rejects_a_wrong_token_and_a_foreign_origin(self):
-        self.assertEqual(self.call("/api/state", token=False)[0], 403)
-        self.assertEqual(self.call("/api/state", token="not-the-token")[0], 403)
-        self.assertEqual(self.call("/?t=wrong", token=False)[0], 403)
-        status, _ = self.call("/api/change", {"change": {"kind": "cache"}, "base": {}}, token="not-the-token")
-        self.assertEqual(status, 403)
-        self.assertFalse((self.home / ".builder" / "hub-settings.md").exists())
-        status, _ = self.call("/api/state", headers={"Origin": "http://evil.example"})
-        self.assertEqual(status, 403)
-        status, _ = self.call("/api/state", headers={"Host": "evil.example:%d" % self.svc.port})
-        self.assertEqual(status, 403)
+    def test_launcher_is_owner_only_and_holds_the_nonce_outside_any_url(self):
+        self.assertEqual(self.launcher.parent, self.home / ".builder")
+        text = self.launcher.read_text(encoding="utf-8")
+        self.assertIn('method="post" action="%s/launch"' % self.svc.origin, text)
+        self.assertIn('value="%s"' % self.nonce, text)
+        self.assertNotIn("?", text.split('action="', 1)[1].split('"', 1)[0])
+        self.assertNotIn(self.svc.session, text)
+        if os.name == "posix":
+            self.assertEqual(self.launcher.stat().st_mode & 0o777, 0o600)
 
-    def test_page_gets_the_token_and_changes_save_through_the_service(self):
-        status, page = self.call("/?t=" + self.svc.token, token=False)
+    def test_nonce_works_once_and_the_launcher_is_then_gone(self):
+        self.assertEqual(self.launch(nonce="wrong")[0], 403)
+        self.assertTrue(self.launcher.exists())
+        status, headers, _ = self.launch()
+        self.assertEqual(status, 303)
+        self.assertEqual(headers["Location"], "/")
+        cookie = headers["Set-Cookie"]
+        parts = [p.strip() for p in cookie.split(";")]
+        self.assertEqual(parts[0], "%s=%s" % (self.svc.cookie_name, self.svc.session))
+        self.assertEqual(set(parts[1:]), {"HttpOnly", "SameSite=Strict", "Path=/"})
+        self.assertNotIn("domain", cookie.lower())
+        self.assertFalse(self.launcher.exists())
+        status, headers, _ = self.launch()
+        self.assertEqual(status, 403)
+        self.assertIsNone(headers.get("Set-Cookie"))
+
+    def test_launch_refuses_a_foreign_origin(self):
+        self.assertEqual(self.launch(origin="http://evil.example")[0], 403)
+        self.assertEqual(self.launch(origin=None)[0], 303)
+
+    def test_launcher_is_removed_when_the_service_stops(self):
+        self.close()
+        self.assertFalse(self.thread.is_alive())
+        self.assertFalse(self.launcher.exists())
+
+    def test_page_has_no_secret_in_it(self):
+        status, page = self.call("/")
         self.assertEqual(status, 200)
-        self.assertIn('<meta name="kit-service" content="%s">' % self.svc.token, page)
+        self.assertIn('<meta name="kit-service" content="cookie">', page)
         self.assertIn("connect-src 'self'", page)
-        status, body = self.call("/api/state")
+        self.assertNotIn(self.svc.session, page)
+        self.assertNotIn(self.nonce, page)
+
+    def test_reads_and_writes_are_refused_without_the_right_cookie_and_origin(self):
+        cookie = self.connect()
+        wrong = "%s=%s" % (self.svc.cookie_name, "x" * len(self.svc.session))
+        change = {"change": {"kind": "cache"}, "base": hs.state(self.paths)["hashes"]}
+        self.assertEqual(self.call("/api/state")[0], 403)
+        self.assertEqual(self.call("/api/state", cookie=wrong)[0], 403)
+        self.assertEqual(self.call("/api/state", cookie=cookie, origin="http://evil.example")[0], 403)
+        self.assertEqual(self.call("/api/state", cookie=cookie, headers={"Host": "evil.example:%d" % self.svc.port})[0], 403)
+        self.assertEqual(self.call("/api/state", cookie=cookie, headers={"Host": "localhost:%d" % self.svc.port})[0], 403)
+        for kwargs in ({}, {"cookie": wrong}, {"cookie": cookie, "origin": "http://evil.example"}, {"cookie": cookie, "origin": None},
+                       {"cookie": cookie, "origin": "null"}, {"cookie": cookie, "origin": "http://localhost:%d" % self.svc.port},
+                       {"cookie": cookie, "headers": {"Host": "evil.example:%d" % self.svc.port}}):
+            status, _ = self.call("/api/change", change, **kwargs)
+            self.assertEqual(status, 403, kwargs)
+            status, _ = self.call("/api/stop", {}, **kwargs)
+            self.assertEqual(status, 403, kwargs)
+        self.assertFalse((self.home / ".builder" / "hub-settings.md").exists())
+        self.assertTrue(self.thread.is_alive())
+
+    def test_changes_save_through_the_service_with_the_cookie(self):
+        cookie = self.connect()
+        status, body = self.call("/api/state", cookie=cookie)
+        self.assertEqual(status, 200, body)
         st = json.loads(body)
         self.assertEqual([h["key"] for h in st["hosts"]], ["claude", "codex"])
-        status, body = self.call("/api/change", {"change": {"kind": "hub", "values": [["Appearance", "Mode", "dark"]]}, "base": st["hashes"]})
+        status, body = self.call("/api/change", {"change": {"kind": "hub", "values": [["Appearance", "Mode", "dark"]]}, "base": st["hashes"]},
+                                 cookie=cookie)
         self.assertEqual(status, 200, body)
         self.assertEqual(json.loads(body)["state"]["settings"]["Appearance"]["Mode"], "dark")
         # A second change made with the old hashes is refused: the file changed since that page read it.
-        status, body = self.call("/api/change", {"change": {"kind": "hub", "values": [["Appearance", "Mode", "light"]]}, "base": st["hashes"]})
+        status, body = self.call("/api/change", {"change": {"kind": "hub", "values": [["Appearance", "Mode", "light"]]}, "base": st["hashes"]},
+                                 cookie=cookie)
         self.assertEqual(status, 409, body)
-        status, _ = self.call("/api/stop", {})
+        status, _ = self.call("/api/stop", {}, cookie=cookie)
         self.assertEqual(status, 200)
         self.thread.join(5)
         self.assertFalse(self.thread.is_alive())
+
+
+class TestServeCommand(Home):
+    """trail.py serve, run without a browser and with the service loop stubbed so the test does not wait."""
+
+    def test_prints_no_secret_and_cleans_up(self):
+        import contextlib
+        import io
+        from unittest import mock
+        import trail
+        (self.home / ".builder" / "kit-hub.html").write_text(trail.PAGE_MARK + "\n<html><head></head><body>hub</body></html>",
+                                                              encoding="utf-8")
+        seen = {}
+
+        def fake_serve(svc):
+            seen["svc"] = svc
+            seen["launcher"] = svc.launcher
+            seen["exists"] = os.path.isfile(svc.launcher)
+        out = io.StringIO()
+        with mock.patch.object(trail, "HOME", str(self.home)), mock.patch.dict(os.environ, {"BUILDER_PROJECTS_LIST": str(self.paths.projects)}), \
+                mock.patch.object(hs.HubService, "serve", fake_serve), mock.patch("webbrowser.open") as opened, contextlib.redirect_stdout(out):
+            self.assertEqual(trail.hub_path(), str(self.home / ".builder" / "kit-hub.html"))
+            trail.mode_serve(1, open_browser=True)
+        svc, text = seen["svc"], out.getvalue()
+        self.assertTrue(seen["exists"])
+        self.assertIn(seen["launcher"], text)
+        self.assertNotIn(svc.session, text)
+        self.assertNotIn(svc.nonce, text)
+        # The browser is given the launcher file, which holds the nonce, never an address with a secret in it.
+        url = opened.call_args[0][0]
+        self.assertTrue(url.startswith("file:"), url)
+        self.assertNotIn("?", url)
+        self.assertNotIn(svc.session, url)
+        self.assertNotIn(svc.nonce, url)
+        self.assertFalse(os.path.exists(seen["launcher"]))
 
 
 if __name__ == "__main__":

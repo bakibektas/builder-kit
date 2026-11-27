@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
+from http import cookies
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -817,19 +818,30 @@ class Writer:
 
 
 # ---------------------------------------------------------------- the local service
+LAUNCHER_PREFIX = "kit-hub-launch-"
+
+
 class HubService:
-    """A local HTTP service for the hub page. It listens on 127.0.0.1 only, on a free port, and answers only requests
-    that carry its random token. It stops on request or after idle seconds without a request."""
+    """A local HTTP service for the hub page. It listens on 127.0.0.1 only, on a free port, and stops on request or
+    after idle seconds without a request.
+
+    Its secrets never appear on a command line, in output or in a URL, since other programs of the same user can read
+    those and a URL stays in browser history. The browser opens an owner-only launcher file holding a one-time nonce,
+    posts it once to /launch and receives an HttpOnly session cookie. Reading the state needs that cookie; a write
+    also needs an Origin header naming this service, so no other page in the browser can make one."""
 
     def __init__(self, paths, page, version="", idle=1800, port=0):
         self.paths = paths
         self.page = page
         self.version = version
         self.idle = idle
-        self.token = secrets.token_urlsafe(32)
+        self.session = secrets.token_urlsafe(32)
+        self.nonce = secrets.token_urlsafe(32)
+        self.launcher = None
         self.writer = Writer(paths)
         self.last = time.time()
         self.stopping = False
+        self.nonce_lock = threading.Lock()
         svc = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -851,35 +863,63 @@ class HubService:
                 self.wfile.write(data)
 
             def _host_ok(self):
-                port = self.server.server_address[1]
-                host = (self.headers.get("Host") or "").lower()
-                origin = self.headers.get("Origin")
-                ok_hosts = ("127.0.0.1:%d" % port, "localhost:%d" % port)
-                if host not in ok_hosts:
-                    return False
-                return origin is None or origin.lower() in tuple("http://" + h for h in ok_hosts)
+                # A page from another site that renamed itself to 127.0.0.1 (DNS rebinding) still sends its own name.
+                return (self.headers.get("Host") or "").lower() == "127.0.0.1:%d" % svc.port
 
-            def _token_ok(self, given):
-                return bool(given) and hmac.compare_digest(str(given), svc.token)
+            def _origin_ok(self, required):
+                origin = self.headers.get("Origin")
+                if origin is None:
+                    return not required
+                return origin.lower() == svc.origin
+
+            def _session_ok(self):
+                jar = cookies.SimpleCookie()
+                try:
+                    jar.load(self.headers.get("Cookie") or "")
+                except cookies.CookieError:
+                    return False
+                given = jar.get(svc.cookie_name)
+                return given is not None and bool(given.value) and hmac.compare_digest(given.value, svc.session)
 
             def do_GET(self):
                 svc.last = time.time()
-                if not self._host_ok():
-                    return self._send(403, {"error": "This service answers only http://127.0.0.1."})
+                if not self._host_ok() or not self._origin_ok(False):
+                    return self._send(403, {"error": "This service answers only %s." % svc.origin})
                 url = urlsplit(self.path)
                 if url.path == "/":
-                    if not self._token_ok((parse_qs(url.query).get("t") or [""])[0]):
-                        return self._send(403, "Open the address that trail.py serve printed.", "text/plain; charset=utf-8")
+                    # The page holds no secret, and right after /launch the browser may load it without the cookie.
                     try:
                         html = svc.page()
                     except Exception as exc:  # the hub page is missing or unreadable
                         return self._send(500, str(exc), "text/plain; charset=utf-8")
-                    return self._send(200, inject(html, svc.token), "text/html; charset=utf-8")
+                    return self._send(200, inject(html), "text/html; charset=utf-8")
                 if url.path == "/api/state":
-                    if not self._token_ok(self.headers.get("X-Kit-Token")):
-                        return self._send(403, {"error": "Wrong or missing token."})
+                    if not self._session_ok():
+                        return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                     return self._send(200, state(svc.paths, svc.version))
                 return self._send(404, {"error": "Not found."})
+
+            def _launch(self, raw):
+                # The launcher is a local file, so a browser sends Origin "null" or none at all; the nonce is the check.
+                if self.headers.get("Origin") not in (None, "null") and not self._origin_ok(True):
+                    return self._send(403, "This service answers only %s." % svc.origin, "text/plain; charset=utf-8")
+                given = (parse_qs(raw.decode("utf-8", "replace")).get("n") or [""])[0]
+                with svc.nonce_lock:
+                    ok = bool(given) and svc.nonce is not None and hmac.compare_digest(given, svc.nonce)
+                    if ok:
+                        svc.nonce = None
+                if not ok:
+                    return self._send(403, "This launcher was used already. Run trail.py serve again to open the hub.",
+                                      "text/plain; charset=utf-8")
+                svc.remove_launcher()
+                self.send_response(303)
+                self.send_header("Location", "/")
+                # No Domain and no Expires: the cookie stays with this host and ends with the browser session.
+                self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (svc.cookie_name, svc.session))
+                self.send_header("Content-Length", "0")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
 
             def do_POST(self):
                 svc.last = time.time()
@@ -893,10 +933,15 @@ class HubService:
                 # The body is read before any refusal: a reply sent over an unread body resets the connection on Windows.
                 raw = self.rfile.read(n)
                 if not self._host_ok():
-                    return self._send(403, {"error": "This service answers only http://127.0.0.1."})
-                if not self._token_ok(self.headers.get("X-Kit-Token")):
-                    return self._send(403, {"error": "Wrong or missing token."})
+                    return self._send(403, {"error": "This service answers only %s." % svc.origin})
                 path = urlsplit(self.path).path
+                if path == "/launch":
+                    return self._launch(raw)
+                # Every other POST writes or stops the service, so it must come from the hub page itself.
+                if not self._origin_ok(True):
+                    return self._send(403, {"error": "This service accepts changes only from the hub page at %s." % svc.origin})
+                if not self._session_ok():
+                    return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                 try:
                     body = json.loads(raw.decode("utf-8") or "{}")
                 except ValueError:
@@ -922,16 +967,56 @@ class HubService:
         self.port = self.server.server_address[1]
 
     @property
-    def url(self):
-        return "http://127.0.0.1:%d/?t=%s" % (self.port, self.token)
+    def origin(self):
+        return "http://127.0.0.1:%d" % self.port
+
+    @property
+    def cookie_name(self):
+        # Browsers share cookies across the ports of one host, so the port keeps two services from clashing.
+        return "kit_hub_%d" % self.port
+
+    def write_launcher(self):
+        """Write the launcher page into the .builder folder and return its path; open that file in the browser.
+
+        The page posts the one-time nonce to the service as soon as it loads, so the nonce never enters a URL or the
+        browser history. Only the owner can read the file. It is deleted once the nonce is used and when the service
+        stops."""
+        from html import escape
+        path = os.path.join(self.paths.builder, "%s%d.html" % (LAUNCHER_PREFIX, self.port))
+        os.makedirs(self.paths.builder, exist_ok=True)
+        html = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\">"
+                "<title>Kit hub</title></head><body style=\"font:16px -apple-system,Segoe UI,sans-serif;margin:2em\">"
+                "<form id=\"go\" method=\"post\" action=\"%s/launch\"><input type=\"hidden\" name=\"n\" value=\"%s\">"
+                "<p>Opening the kit hub. If nothing happens, <button type=\"submit\">open it here</button>.</p></form>"
+                "<script>document.getElementById(\"go\").submit()</script></body></html>\n") % (self.origin, escape(self.nonce, True))
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        # O_EXCL with mode 0600 means the file is never readable by others, not even for a moment. On Windows the mode
+        # bits do nothing, but files under the user profile are already private to that user.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(html.encode("utf-8"))
+        self.launcher = path
+        return path
+
+    def remove_launcher(self):
+        path, self.launcher = self.launcher, None
+        if path:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
 
     def serve(self):
-        """Answer requests until stopped or idle; then close the socket."""
+        """Answer requests until stopped or idle; then close the socket and delete the launcher page."""
         try:
             while not self.stopping and time.time() - self.last < self.idle:
                 self.server.handle_request()
         finally:
             self.server.server_close()
+            self.remove_launcher()
 
     def start_thread(self):
         t = threading.Thread(target=self.serve, daemon=True)
@@ -942,7 +1027,9 @@ class HubService:
         self.stopping = True
 
 
-def inject(html, token):
-    """Give the hub page the service's token and let it call back to the page's own origin."""
+def inject(html):
+    """Tell the hub page that the service is live and let it call back to the page's own origin.
+
+    The meta tag carries no secret: the page's calls are authorised by the session cookie, which scripts cannot read."""
     html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';", 1)
-    return html.replace("<head>", "<head>\n<meta name=\"kit-service\" content=\"%s\">" % token, 1)
+    return html.replace("<head>", "<head>\n<meta name=\"kit-service\" content=\"cookie\">", 1)
