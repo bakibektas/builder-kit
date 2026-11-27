@@ -1,0 +1,76 @@
+/* ABOUTME: The kit hub's search box and the router between the home view and one project.
+   ABOUTME: Shows search results and opens the entry, project and tab an address names. */
+/* Search, and the router that shows the home view or one project. */
+(function(){
+var home=document.getElementById("home"),pv=document.getElementById("pview"),baseTitle=document.title,cur=null,ac=null,hk={sel:{},cur:{}};
+window.kitTab=function(g,n){if(hk.sel[g])hk.sel[g](n,false,true)};
+/* The product name changed in Appearance: the page title follows it at once. */
+window.kitSetTitle=function(t){baseTitle=t;var tp=cur===null?null:tpl(cur);document.title=tp?(tp.getAttribute("data-name")||kitT("project"))+" · "+t:t};
+function setHash(h){try{if((location.hash||"").slice(1)!==h)history.replaceState(null,"","#"+h)}catch(x){}}
+window.kitInit(home,null,{sel:{},cur:{}});
+function tpl(key){var ts=document.querySelectorAll("template[data-project]");
+for(var i=0;i<ts.length;i++)if(ts[i].getAttribute("data-project")===key)return ts[i];return null}
+var qbox=document.getElementById("kit-q"),res=document.getElementById("kit-results"),idx=null,timer=0,lastHit=null;
+var KIT_LABEL={decision:kitT("kind decision"),question:kitT("kind question"),lesson:kitT("kind lesson"),task:kitT("kind task"),research:kitT("kind research"),journal:kitT("kind journal")};
+function index(){if(idx)return idx;idx=kitPrep(kitJSON("kit-index")||{p:[],r:[]});return idx}
+function scope(){if(cur===null)return -1;var p=index().p;for(var i=0;i<p.length;i++)if(p[i][0]===cur)return i;return p.length}
+function setScope(){qbox.placeholder=kitT(cur===null?"search all projects":"search this project");if(qbox.value.trim()&&!res.hidden)search()}
+var el=kitEl;
+/* Record text reaches the page only through textContent and text nodes, never as markup. */
+function search(){var q=qbox.value;res.textContent="";if(!q.trim()){res.hidden=true;return}
+var ix=index(),out=kitSearch(ix,q,scope(),100),i,j;
+res.appendChild(el("p","kcount",!out.n?kitT("no matches"):out.n>out.items.length?kitT("results newest",{n:kitNum(out.n),shown:kitNum(out.items.length)}):kitT(out.n===1?"result one":"results",{n:kitNum(out.n)})));
+var ol=el("ol");
+for(i=0;i<out.items.length;i++){var it=out.items[i],a=el("a"),meta=el("span","kmeta"),snip=el("div","ksnip");
+a.setAttribute("href","#project/"+ix.p[it.p][0]+"/"+it.h);
+meta.appendChild(el("span","ktype",KIT_LABEL[it.t]||it.t));meta.appendChild(el("bdi","kproj",ix.p[it.p][1]));snip.dir="auto";var pl=ix.p[it.p][2];if(pl){snip.lang=pl;meta.lastChild.lang=pl}
+if(it.d)meta.appendChild(el("span","kdate",kitDay(it.d,true)));if(it.i){var kid=el("bdi","kid",it.i);kid.setAttribute("translate","no");meta.appendChild(kid)}
+for(j=0;j<it.s.length;j++)snip.appendChild(it.s[j][1]?el("mark",null,it.s[j][0]):document.createTextNode(it.s[j][0]));
+a.appendChild(meta);a.appendChild(snip);var li=el("li");li.appendChild(a);ol.appendChild(li)}
+res.appendChild(ol);res.hidden=false}
+qbox.addEventListener("input",function(){clearTimeout(timer);timer=setTimeout(search,120)});
+qbox.addEventListener("focus",function(){index();if(qbox.value.trim()&&res.hidden)search()});
+qbox.addEventListener("keydown",function(ev){if(ev.key==="Escape"){qbox.value="";search();qbox.blur()}
+else if(ev.key==="Enter"){clearTimeout(timer);search()}});
+document.addEventListener("keydown",function(ev){var t=ev.target,tag=t&&t.tagName;
+if(ev.key==="/"&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&tag!=="INPUT"&&tag!=="TEXTAREA"&&tag!=="SELECT"&&!(t&&t.isContentEditable)&&document.getElementById("kit-settings").hidden){ev.preventDefault();qbox.focus();qbox.select()}});
+res.addEventListener("click",function(ev){var a=ev.target.closest?ev.target.closest("a"):null;if(!a)return;res.hidden=true;
+if(a.getAttribute("href")===location.hash){ev.preventDefault();route()}});
+/* Open the card a search result names: pick its grouping, open its tabs and folded sections, then show it. */
+function findEntry(aid){if(!/^e[0-9a-f]{10}$/.test(aid))return;var all=pv.querySelectorAll('[data-entry="'+aid+'"]'),n=null,i;
+for(i=0;i<all.length;i++){var gm=all[i].closest("[data-gm]");if(!gm||!gm.hidden){n=all[i];break}}
+if(!n)n=all[0];if(!n)return;
+var gm2=n.closest("[data-gm]");if(gm2&&gm2.hidden){var gb=pv.querySelector('[data-dgctl] button[data-g="'+gm2.getAttribute("data-gm")+'"]');if(gb)gb.click()}
+var chain=[];for(var x=n.parentElement;x&&x!==pv;x=x.parentElement){if(x.getAttribute("role")==="tabpanel")chain.push(x);if(x.tagName==="DETAILS")x.open=true}
+for(i=chain.length-1;i>=0;i--){var g=chain[i].parentElement,gid=g&&g.getAttribute("data-tabgroup");if(gid&&hk.sel[gid])hk.sel[gid](chain[i].getAttribute("data-panel"),false,false)}
+if(n.classList.contains("xr")&&window.kitToggleRow)window.kitToggleRow(n,true);
+if(n.hidden){var f=n.closest("[data-filter]");if(f){var bs=f.querySelectorAll("[data-tag][aria-pressed=true]");for(var b=0;b<bs.length;b++)bs[b].click()}}
+if(n.tagName==="DETAILS")n.open=true;if(lastHit)lastHit.classList.remove("hit");n.classList.add("hit");lastHit=n;if(n.scrollIntoView)n.scrollIntoView({block:"center"})}
+function showHome(){if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;setScope();
+if(window.kitHome)window.kitHome.draw()}
+function openProject(key){if(cur===key)return true;var t=tpl(key);if(!t)return false;
+if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
+pv.textContent="";pv.appendChild(document.importNode(t.content,true));home.hidden=true;pv.hidden=false;cur=key;lastHit=null;setScope();kitLs("kit-last",key);
+document.title=(t.getAttribute("data-name")||kitT("project"))+" · "+baseTitle;
+var base="project/"+key+"/";
+hk={sel:{},cur:{},onTab:function(g,n){
+if(g==="proj")setHash(base+(n==="research"&&hk.rvCur?"research/"+hk.rvCur:(n==="decisions"&&hk.cur.dec==="trail"?"trail":n)));
+else if(g==="dec")setHash(base+(n==="trail"?"trail":"decisions"))},
+onResearchBack:function(){setHash(base+"research")}};
+pv.setAttribute("data-pkey",key);window.kitInit(pv,ac?ac.signal:null,hk);if(window.kitHome)window.kitHome.project(pv,key);
+if(window.kitProjectView)window.kitProjectView(pv,key,hk);window.scrollTo(0,0);return true}
+function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}catch(x){}
+var p=h.split("/");
+if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome();return}
+var m=p[2]||"",s=hk.sel;
+if(m==="find"){findEntry(p[3]||"");return}
+if(m==="trail"){if(s.proj)s.proj("decisions",false,false);if(s.dec)s.dec("trail",false,false);return}
+if(m==="decisions"){if(s.proj)s.proj("decisions",false,false);if(s.dec&&p.length===3)s.dec("list",false,false);return}
+if(m&&s.proj)s.proj(m,false,false);
+if(m==="research"&&hk.showView)hk.showView(p.length>3?p.slice(3).join("/"):null);
+return}
+showHome()}
+window.addEventListener("hashchange",route);
+if(!location.hash&&window.kitHome&&window.kitHome.view==="last project"&&kitLs("kit-last")&&tpl(kitLs("kit-last")))location.replace("#project/"+kitLs("kit-last"));
+route();
+})();

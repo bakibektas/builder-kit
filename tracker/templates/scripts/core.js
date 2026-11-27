@@ -1,4 +1,5 @@
-<script nonce="{{NONCE}}">
+/* ABOUTME: The kit hub's shared page code: interface strings, dates, pop-ups, tabs, filters and the decision map.
+   ABOUTME: Makes each view live when it opens, including question cards and the file viewer. */
 /* Interface strings come from the pack of the interface language, embedded by the tracker; a key the pack lacks has
    its English string here. Numbers and dates use the same language, through the browser's Intl. */
 var KIT_UI=(function(){try{return JSON.parse(document.getElementById("kit-ui").textContent)}catch(x){return null}})()||{lang:"en",dir:"ltr",s:{},en:[],packs:[]};
@@ -241,4 +242,3 @@ var backs=scope.querySelectorAll("a.rback");for(i=0;i<backs.length;i++)backs[i].
 var drafts=scope.querySelectorAll("[data-answer-draft]");for(i=0;i<drafts.length;i++)initDraft(drafts[i]);
 initArtifacts(scope,sig)};
 })();
-</script>

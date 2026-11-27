@@ -96,7 +96,7 @@ The private Windows Python ignores the `PYTHONPATH` and `PYTHONHOME` settings, s
 
 ## Copy the tracker
 
-Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py` and `templates/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text, and its `languages/` folder, so the hub can read records and show its interface in every [language](#languages). The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
+Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py`, `hub_theme.py`, `templates/` and `themes/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text, and its `languages/` folder, so the hub can read records and show its interface in every [language](#languages). The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
 
 **macOS and Linux**
 
@@ -234,7 +234,7 @@ The gear at the top right of the hub opens its settings. The categories are on t
 
 | Category | What you can set | Saved in |
 | --- | --- | --- |
-| Appearance | theme, light or dark, accent colour, text size, density, reduced motion | `~/.builder/hub-settings.md` |
+| Appearance | theme, light or dark, accent colour, text size, density, reduced motion, the name and logo in the header, token overrides | `~/.builder/hub-settings.md` |
 | Language | the [Language](#languages) of the hub and of your assistant's replies, and the records language for new projects | `~/.builder/hub-settings.md` and the PERSONALIZE block of each enabled assistant's global file |
 | Dashboard | what the hub opens on, the default time window (7, 30 or 90 days, any number of days, or all time), visible columns, sort order, whether inactive projects are listed | `~/.builder/hub-settings.md` |
 | You | your name, role and the tone of replies | the PERSONALIZE block of each enabled assistant's global file |
@@ -249,7 +249,20 @@ An enabled assistant is one whose global instruction file holds the Builder entr
 
 Each project's own settings are behind the **Project settings** button on its page: its records language and whether the hub shows it. They are saved in `~/.builder/hub-settings.md` and `~/.builder/projects.md`.
 
-A theme is a named set of colours and type. `hub-settings.md` is plain text and lists the quiet theme in full; copy its section under a new `## Theme <name>` heading, change the values and choose the theme in Appearance. A hidden project, a new theme or a changed token setting shows from the next render.
+A hidden project, a new theme or a changed token override shows from the next render.
+
+### Themes
+
+The hub's look comes from a theme: a folder of design tokens, the named colours, sizes and type of every element on the page. The kit has two, Default and High contrast, in the tracker's `themes/` folder; your own go in `~/.builder/themes/`, and one with a kit theme's name takes its place. Choose one under Appearance, Theme. Ask your assistant to make one for you, for example "make my kit hub look like my brand": it follows the create-theme skill. You can also run the commands yourself:
+
+```sh
+"$builder_python" "$builder_tracker/trail.py" theme new my-brand --from default
+"$builder_python" "$builder_tracker/trail.py" theme check my-brand
+```
+
+`theme new` creates `~/.builder/themes/my-brand/`, starting from another theme. `theme check` checks a theme: known token names only, a light and a dark value for every colour, text contrast of at least 4.5 to 1 against its surface, chart colours that people can tell apart, and a safe logo. `theme tokens` prints every token with its default and meaning.
+
+Under Appearance, Name and logo, you can show your own name and logo in the header and the browser tab: the logo is `~/.builder/brand/logo.svg` or `logo.png`. The page carries every logo inside itself, and an SVG is cleaned of scripts and outside links first. A theme written as a `## Theme <name>` section of `hub-settings.md`, as before, still works. [Kit hub themes](THEMING.md)
 
 Opened from its shortcut or with `trail.py serve`, the hub saves each setting as soon as you change it, or leave its field, and "Saved" appears beside it. An instruction paragraph is the exception: it is saved with its own Save button, because it is edited as text. Settings that only change how the page looks (Appearance and Dashboard) change the page at once in every case. When the hub is opened as a file, these are kept in your browser, and every other change becomes one line of text in a box at the bottom of the settings, the latest value for each setting, ready to copy into a chat with your assistant.
 

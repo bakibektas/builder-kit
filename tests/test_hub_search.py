@@ -307,7 +307,7 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q[0], q[1] === nu
         self.assertLess(per_project, 400 * 1024)
         if not NODE:
             return
-        script = (TRACKER_SOURCE / "templates" / "hub.html").read_text(encoding="utf-8")
+        script = (TRACKER_SOURCE / "templates" / "scripts" / "search.js").read_text(encoding="utf-8")
         core = re.search(r"/\*search-core\*/(.*?)/\*/search-core\*/", script, re.S).group(1)
         big = {"p": [["p%d" % i, "Project %d" % i] for i in range(30)], "r": [[i] + row for i in range(30) for row in rows]}
         (self.sandbox / "big.json").write_text(json.dumps(big, ensure_ascii=False), encoding="utf-8")

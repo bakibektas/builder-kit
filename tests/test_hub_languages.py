@@ -256,7 +256,8 @@ class TestProjectPacks(unittest.TestCase):
     def test_every_interface_key_the_code_uses_is_in_the_reference_pack(self):
         english = pack_words((ROOT / "languages" / "en.md").read_text(encoding="utf-8").split("\n## Interface\n", 1)[1])
         used = set()
-        for path in [TRACKER / "trail.py", TRACKER / "hub_service.py"] + sorted((TRACKER / "templates").glob("*.html")):
+        for path in [TRACKER / "trail.py", TRACKER / "hub_service.py", TRACKER / "hub_theme.py"] + sorted(
+                p for p in (TRACKER / "templates").rglob("*") if p.suffix in (".html", ".js")):
             text = path.read_text(encoding="utf-8")
             used.update(re.findall(r'\b(?:T|TA|kitT)\(\s*"([^"]+)"', text))
             used.update(k + s for k in re.findall(r'\bTN\(\s*"([^"]+)"', text) for s in ("", " one"))

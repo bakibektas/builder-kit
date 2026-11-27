@@ -24,6 +24,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import hub_theme
+
 HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"))
 HOST_LABEL = {k: lab for k, lab, _f in HOSTS}
 ENTRY_FILE = "builder-kit-entry.md"
@@ -41,9 +43,10 @@ PROJECT_RECORDS = ("decisions", "status")
 UTILITY_TASKS = {"tidy": "utility tidy"}
 
 # ---------------------------------------------------------------- hub-settings.md
-# A theme is a named set of design tokens. The page turns each token into a CSS custom property, so a theme added to
-# hub-settings.md takes effect without a code change. Colour tokens come in a light and a dark value.
+# Themes are folders of design tokens (hub_theme.py). Before that, a theme was a `## Theme <name>` section of these
+# lines; such a section still works, each line setting the token hub_theme.LEGACY_TOKENS names.
 COLOR_TOKENS = ("bg", "ink", "muted", "line", "hover", "accent", "good", "warn", "bad", "s1", "s2", "s3")
+# The values the kit used to write out as `## Theme quiet`. In that section only a line the user changed counts.
 THEME_QUIET = {
     "light bg": "#ffffff", "light ink": "#1c1e21", "light muted": "#646a73", "light line": "#e4e6e9", "light hover": "#f3f4f6",
     "light accent": "#1b5fcc", "light good": "#1e7a3c", "light warn": "#9a6400", "light bad": "#bf3a30",
@@ -62,13 +65,15 @@ COLUMNS = ("now", "waiting", "tasks", "decisions", "lessons", "tokens", "last ac
 SORTS = ("project",) + COLUMNS[1:]
 # The longest time window a number of days may name: ten years.
 WINDOW_MAX = 3650
+PRODUCT_DEFAULT = "Kit hub"
 
 # section -> [(label, default, allowed values or a check)]
 HUB_FIELDS = {
-    "Appearance": [("Theme", "quiet", None), ("Mode", "system", ("system", "light", "dark")), ("Accent", "theme", "accent"),
+    "Appearance": [("Theme", hub_theme.DEFAULT_THEME, None), ("Mode", "system", ("system", "light", "dark")), ("Accent", "theme", "accent"),
                    ("Interface language", "auto", "language"),
                    ("Font size", "15", ("13", "14", "15", "16", "17", "18")), ("Density", "comfortable", ("comfortable", "compact")),
-                   ("Reduced motion", "system", ("system", "on", "off"))],
+                   ("Reduced motion", "system", ("system", "on", "off")),
+                   ("Product name", PRODUCT_DEFAULT, "name"), ("Logo", "theme", ("theme", "brand")), ("Show logo", "yes", ("yes", "no"))],
     "Dashboard": [("Default view", "home", ("home", "last project")), ("Time window", "30", "window"),
                   ("Columns", ", ".join(COLUMNS), "columns"), ("Sort", "last active", SORTS), ("Show inactive", "no", ("yes", "no"))],
     "Data and privacy": [("Read tokens from Claude Code", "on", ("on", "off")), ("Read tokens from Codex", "on", ("on", "off")),
@@ -76,12 +81,17 @@ HUB_FIELDS = {
 }
 # Settings that only change how the page looks. The page applies them at once and keeps them in hub-settings.md, or in
 # the browser without the service; they never become text for an assistant, because no assistant is needed for them.
-VIEW_PREFERENCES = tuple(("Appearance", lab) for lab in ("Theme", "Mode", "Accent", "Font size", "Density", "Reduced motion")) + tuple(
-    ("Dashboard", lab) for lab, _d, _c in HUB_FIELDS["Dashboard"])
+VIEW_PREFERENCES = tuple(("Appearance", lab) for lab in ("Theme", "Mode", "Accent", "Font size", "Density", "Reduced motion", "Product name",
+                                                         "Logo", "Show logo")) + tuple(("Dashboard", lab) for lab, _d, _c in HUB_FIELDS["Dashboard"])
+TOKEN_OVERRIDES = "Token overrides"
 SETTINGS_INTRO = ("# Kit hub settings\n\n"
                   "The kit hub reads this file when it is built and when `trail.py serve` opens it. Change it here or in the\n"
-                  "hub's settings panel. A theme is a named set of colours and type; add a `## Theme <name>` section with the\n"
-                  "same lines as the quiet theme below, then set `Theme:` to its name.\n")
+                  "hub's settings panel. A theme is a folder of design tokens: the kit's are in its tracker/themes folder,\n"
+                  "yours in ~/.builder/themes. Under `## Token overrides`, a line such as `- --kh-accent: #336699` sets one\n"
+                  "token for both modes, and `- dark --kh-accent: #79a6ff` for one mode. tracker/THEMING.md lists every token.\n")
+# A product name shown in the header and the page title: any letters, without markup, line breaks or the private use
+# characters the tracker marks interface strings with.
+PRODUCT_NAME = re.compile(r"^[^\x00-\x1f\x7f<>{}-]{1,40}$")
 
 
 def _valid(check, value):
@@ -100,6 +110,8 @@ def _valid(check, value):
         return value == "auto" or bool(LANGUAGE_CODE.match(value))
     if check == "window":
         return window_days(value) is not None
+    if check == "name":
+        return bool(PRODUCT_NAME.match(value)) and value == value.strip()
     return False
 
 
@@ -163,13 +175,15 @@ def _line_value(line):
 
 def parse_hub_settings(text):
     """Return {"Appearance": {...}, "Dashboard": {...}, "Data and privacy": {...}, "themes": {name: tokens},
-    "Project languages": {project id: language code}}.
+    "Project languages": {project id: language code}, "Token overrides": {"all"|"light"|"dark": {token: value}}}.
 
     Missing or invalid values fall back to the defaults, so a hand-edited file can never break the page. A project
-    language is a request to switch that project's records language; the assistant carries it out."""
+    language is a request to switch that project's records language; the assistant carries it out. "themes" holds
+    the themes written as sections of this file, with only their valid lines."""
     vals = {sec: {lab: d for lab, d, _c in fields} for sec, fields in HUB_FIELDS.items()}
-    themes = {"quiet": dict(THEME_QUIET)}
+    themes = {}
     asked = {}
+    overrides = {"all": {}, "light": {}, "dark": {}}
     for head, lines in _sections(text or ""):
         if head is None:
             continue
@@ -179,16 +193,25 @@ def parse_hub_settings(text):
                 if lab is not None and PROJECT_ID.match(lab) and LANGUAGE_CODE.match(v.strip().lower()):
                     asked[lab] = v.strip().lower()
             continue
+        if head.strip().lower() == TOKEN_OVERRIDES.lower():
+            for line in lines[1:]:
+                lab, v = _line_value(line)
+                mode, token = _override_label(lab)
+                if token and hub_theme.value_ok(v.strip()):
+                    overrides[mode][token] = v.strip()
+            continue
         tm = re.match(r"^Theme\s+([A-Za-z0-9 _-]{1,40})$", head)
         if tm:
             name = tm.group(1).strip().lower()
-            tokens = dict(THEME_QUIET)
+            tokens = {}
             for line in lines[1:]:
                 lab, v = _line_value(line)
                 if lab is None:
                     continue
                 lab = lab.lower()
                 if lab in THEME_KEYS and ((lab in ("font",) and FONT_OK.match(v)) or (lab == "radius" and RADIUS_OK.match(v)) or HEX.match(v)):
+                    if name == hub_theme.LEGACY_DEFAULT and THEME_QUIET.get(lab) == v:
+                        continue
                     tokens[lab] = v
             themes[name] = tokens
             continue
@@ -201,25 +224,34 @@ def parse_hub_settings(text):
                 continue
             real, check = checks[lab.lower()]
             v = v.strip()
-            if check not in (None, "accent", "columns", "stamp"):
+            if check not in (None, "accent", "columns", "stamp", "name"):
                 v = v.lower()
             if _valid(check, v):
                 vals[head][real] = v.lower() if check is None else v
-    if vals["Appearance"]["Theme"] not in themes:
-        vals["Appearance"]["Theme"] = "quiet"
+    if vals["Appearance"]["Theme"] == hub_theme.LEGACY_DEFAULT:
+        vals["Appearance"]["Theme"] = hub_theme.DEFAULT_THEME
     vals["themes"] = themes
     vals[PROJECT_LANGUAGES] = asked
+    vals[TOKEN_OVERRIDES] = overrides
     return vals
 
 
+def _override_label(label):
+    """Return (mode, token) for a Token overrides line label ('--kh-accent' or 'dark --kh-accent'), or (None, None)."""
+    parts = (label or "").strip().split()
+    if len(parts) == 1 and hub_theme.TOKEN_NAME.match(parts[0]):
+        return "all", parts[0]
+    if len(parts) == 2 and parts[0].lower() in hub_theme.MODES and hub_theme.TOKEN_NAME.match(parts[1]):
+        return parts[0].lower(), parts[1]
+    return None, None
+
+
 def default_settings_text():
-    """Return the text of a fresh hub-settings.md: every setting at its default, and the quiet theme written out."""
+    """Return the text of a fresh hub-settings.md: every setting at its default."""
     out = [SETTINGS_INTRO]
     for sec, fields in HUB_FIELDS.items():
         out.append("\n## %s\n\n" % sec)
         out.extend("- %s: %s\n" % (lab, d) for lab, d, _c in fields)
-    out.append("\n## Theme quiet\n\n")
-    out.extend("- %s: %s\n" % (k, THEME_QUIET[k]) for k in THEME_KEYS)
     return "".join(out)
 
 
@@ -230,15 +262,21 @@ def _eol(text):
 def set_section_value(text, section, label, value):
     """Return text with '- label: value' set inside '## section', adding the section or the line when missing.
 
-    Every other line is kept as it was, so a user's own notes in the file survive a change from the panel."""
+    A value of None removes the line instead. Every other line is kept as it was, so a user's own notes in the file
+    survive a change from the panel."""
     eol = _eol(text)
     secs = _sections(text or "")
     for i, (head, lines) in enumerate(secs):
         if head is not None and head.strip().lower() == section.lower():
-            lines = _set_in_lines(lines, label, value, eol, start=1)
+            if value is None:
+                lines = [ln for j, ln in enumerate(lines) if j == 0 or (_line_value(ln)[0] or "").lower() != label.lower()]
+            else:
+                lines = _set_in_lines(lines, label, value, eol, start=1)
             secs[i] = (head, lines)
             break
     else:
+        if value is None:
+            return text or ""
         tail = "" if not text or text.endswith(("\n", "\r")) else eol
         return (text or "") + tail + eol + "## %s%s%s- %s: %s%s" % (section, eol, eol, label, value, eol)
     return "".join("".join(lines) for _h, lines in secs)
@@ -269,25 +307,56 @@ def _set_in_lines(lines, label, value, eol, start=0, end=None):
     return lines[:at] + ["- %s: %s%s" % (label, value, eol)] + lines[at:]
 
 
-def hub_theme_css(settings):
-    """Return the CSS custom properties of the chosen theme, light and dark, honouring the mode and accent settings."""
-    ap = settings["Appearance"]
-    t = dict(settings["themes"].get(ap["Theme"]) or THEME_QUIET)
-    if ap["Accent"] != "theme":
-        t["light accent"] = t["dark accent"] = ap["Accent"]
+# The browser's own controls and scroll bars follow the mode on screen.
+COLOR_SCHEME = (':root{color-scheme:light}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark}}'
+                ':root[data-theme="dark"]{color-scheme:dark}')
 
-    def block(mode):
-        return ";".join("--%s:%s" % (k, t["%s %s" % (mode, k)]) for k in COLOR_TOKENS)
-    light, dark = block("light"), block("dark")
-    base = "--font:%s;--radius:%s;--fs:%spx" % (t["font"], t["radius"], ap["Font size"])
-    mode = ap["Mode"]
-    css = [":root{color-scheme:light;%s;%s}" % (base, light)]
-    if mode == "system":
-        css.append("@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){color-scheme:dark;%s}}" % dark)
-    css.append(":root[data-theme=\"dark\"]{color-scheme:dark;%s}" % dark)
-    if mode == "dark":
-        css.append(":root{color-scheme:dark;%s}" % dark)
-    return "".join(css)
+
+def _logo(path):
+    """Return (inline markup of a logo file, '') or ('', the reason it cannot be used)."""
+    if not path:
+        return "", ""
+    try:
+        return hub_theme.logo_markup(path)[0], ""
+    except hub_theme.ThemeError as exc:
+        return "", "%s: %s" % (os.path.basename(path), exc)
+
+
+def page_theme(paths, settings):
+    """Return what the page needs to show the chosen theme and to switch to any other at once.
+
+    {"theme": name, "default_css", "theme_css", "tokens_css", "look_css": the four style sheets in the order they
+    apply, "themes": {name: {"title", "source", "description", "css", "logo"}}, "brand_logo": markup or '',
+    "logo": the header logo markup, "show_logo", "product": the product name, "errors": [why something was left out]}.
+    A theme that fails to load shows as the default, and its reason is in errors."""
+    ap = settings["Appearance"]
+    legacy = settings.get("themes") or {}
+    listed = hub_theme.list_themes(paths.home, legacy)
+    base_blocks, _docs = hub_theme.kit_default()
+    base = hub_theme.tokens_of(base_blocks)
+    out, errors, chosen = {}, [], None
+    want = hub_theme.theme_name(ap["Theme"], listed)
+    for name, info in listed.items():
+        loaded = hub_theme.load(name, paths.home, legacy)
+        errors.extend(loaded["errors"])
+        logo, why = _logo(loaded["logo"])
+        if why:
+            errors.append(why)
+        meta = info["meta"]
+        out[name] = {"title": meta.get("title") or name, "source": info["source"], "description": meta.get("description") or "",
+                     "css": hub_theme.css(hub_theme.diff(loaded["tokens"], base), overlay=True), "logo": logo}
+        if name == want:
+            chosen = loaded
+    if chosen is None or chosen["name"] not in out:
+        chosen = hub_theme.load(hub_theme.DEFAULT_THEME, paths.home, legacy)
+    brand, why = _logo(hub_theme.brand_logo(paths.home))
+    if why:
+        errors.append(why)
+    logo = brand if ap["Logo"] == "brand" and brand else out.get(chosen["name"], {}).get("logo", "")
+    return {"theme": chosen["name"], "default_css": COLOR_SCHEME + hub_theme.css(base), "theme_css": out[chosen["name"]]["css"],
+            "tokens_css": hub_theme.css(hub_theme.overrides_tokens(chosen["tokens"], settings.get(TOKEN_OVERRIDES)), overlay=True),
+            "look_css": hub_theme.css(hub_theme.look_tokens(ap), overlay=True), "themes": out, "brand_logo": brand,
+            "logo": logo, "show_logo": ap["Show logo"] == "yes", "product": ap["Product name"], "errors": sorted(set(errors))}
 
 
 # ---------------------------------------------------------------- paths and files
@@ -902,12 +971,21 @@ def state(paths, version=""):
                       "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
                       "items": instruction_items(text, default_text), "has_defaults": bool(default_text),
                       "language": p.get("Language") or "", "records_language": p.get("Records language") or ""})
+    settings = parse_hub_settings(hub_text or "")
+    try:
+        listed = hub_theme.list_themes(paths.home, settings.get("themes"))
+    except (OSError, hub_theme.ThemeError):
+        listed = {}
     return {
         "version": version,
         "home": paths.home,
         "hashes": {fid: file_hash(path) for fid, path in files.items()},
         "paths": files,
-        "settings": parse_hub_settings(hub_text or ""),
+        "settings": settings,
+        "themes": [{"name": n, "title": i["meta"].get("title") or n, "source": i["source"], "description": i["meta"].get("description") or ""}
+                   for n, i in listed.items()],
+        "brand": {"folder": hub_theme.brand_dir(paths.home), "themes_folder": hub_theme.user_themes_dir(paths.home),
+                  "logo": hub_theme.brand_logo(paths.home) or ""},
         "settings_exists": hub_text is not None,
         "hosts": hosts,
         "projects": project_entries(proj_text),
@@ -1030,6 +1108,17 @@ def plan_change(paths, change, info=None):
                 text = set_section_value(text, sec, lab, str(v))
             return text
         return {"hub": fn}
+    if kind == "token":
+        mode, token = str(change.get("mode") or "all").lower(), str(change.get("token") or "")
+        value = change.get("value")
+        known = hub_theme.tokens_of(hub_theme.kit_default()[0])
+        if mode not in ("all",) + hub_theme.MODES or token not in known:
+            raise Refused("%s is not a design token of the kit." % token, key="invalid token", args={"token": token})
+        if value not in (None, "") and not hub_theme.value_ok(str(value)):
+            raise Refused("%s is not an allowed value for %s." % (value, token), key="invalid token value", args={"token": token, "value": str(value)})
+        label = token if mode == "all" else "%s %s" % (mode, token)
+        new = None if value in (None, "") else str(value).strip()
+        return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), TOKEN_OVERRIDES, label, new)}
     if kind == "cache":
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), "Data and privacy", "Clear token cache", stamp)}
@@ -1475,4 +1564,33 @@ UI_EN = {
     "instr keep permissions summary": "Works within the permissions you set for the assistant and respects your existing instructions.",
     "instr language": "Use your language",
     "instr language summary": "Replies in your Language and writes each project's records in its own records language.",
+    "your theme": "yours",
+    "settings theme": "from hub-settings.md",
+    "theme help": "The kit's themes, and yours from {folder}. Ask your assistant to make one: it follows the create-theme skill.",
+    "brand heading": "Name and logo",
+    "brand help": "What the header and the browser tab show. Use your own name and logo to make the hub yours.",
+    "product name": "Name",
+    "product name help": "Shown in the header and the browser tab. Kit hub shows in your Language.",
+    "product name rule": "Use 1 to 40 characters, without < > { or }.",
+    "logo": "Logo",
+    "logo of theme": "The theme's logo",
+    "logo of brand": "Your logo",
+    "logo brand found": "Your logo is {file}.",
+    "logo brand missing": "To use your own logo, save it as {file} (or logo.png, at most 200 KB) and render the hub again.",
+    "show logo": "Show the logo",
+    "token overrides": "Token overrides",
+    "token overrides help": "A token override sets one design token over the theme, such as --kh-accent. THEMING.md lists every token.",
+    "both modes": "Both modes",
+    "remove": "Remove",
+    "no token overrides": "No token overrides.",
+    "token name": "Token name",
+    "token value": "Token value",
+    "token mode": "Mode",
+    "add override": "Add an override",
+    "token name rule": "A token name looks like --kh-button-primary-bg.",
+    "token value rule": "Use a colour, size or other value without url(), braces or semicolons.",
+    "paste token": "In {file}, under ## Token overrides, set the line - {label}: {value}",
+    "paste token remove": "In {file}, under ## Token overrides, remove the line for {label}",
+    "invalid token": "{token} is not a design token of the kit.",
+    "invalid token value": "{value} is not an allowed value for {token}.",
 }

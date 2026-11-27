@@ -896,7 +896,7 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("Tokens, <span data-wlabel>7 days</span>", html)
         self.assertIn('<th scope="col" class="c-decisions n" aria-sort="none" hidden>', html)
         self.assertIn('data-mode="dark"', html)
-        self.assertIn("--accent:#336699", html)
+        self.assertIn("--kh-accent:#336699", html)
         self.assertNotIn("codex", self.stored_summary()["assistants"])
         self.assertEqual(self.stored_summary()["totals"]["tokens"], 1640 + 595)
 

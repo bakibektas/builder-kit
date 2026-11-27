@@ -1,0 +1,15 @@
+/* Fonts and line heights for the scripts of the pack languages. These are not a theme's concern: they follow the
+   theme's own family, so Latin text keeps it, and supply the letters it lacks from fonts Windows and macOS ship
+   (Linux: Noto). Chinese, Japanese and Korean share characters drawn differently in each language, so each takes its
+   own fonts from the page's lang. Urdu is written in Nastaliq where a system font has it; that font is limited to
+   Arabic letters, so digits and Latin text keep the theme font, and the Naskh of the theme font remains. */
+:root{--kh-font-script:"Nirmala UI","Kohinoor Devanagari","Kohinoor Bangla","Tamil Sangam MN","Kohinoor Telugu","Noto Sans Devanagari","Noto Sans Bengali","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Arabic"}
+:root:lang(zh){--kh-font-script:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC"}
+:root:lang(zh-Hant),:root:lang(zh-TW),:root:lang(zh-HK){--kh-font-script:"Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC","Noto Sans CJK TC"}
+:root:lang(ja){--kh-font-script:"Yu Gothic UI","Meiryo UI","Meiryo","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans CJK JP"}
+:root:lang(ko){--kh-font-script:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR"}
+:root:lang(hi),:root:lang(mr),:root:lang(bn),:root:lang(ta),:root:lang(te){--kh-leading-normal:1.6;--kh-leading-tight:1.4}
+@font-face{font-family:"Kit Nastaliq";src:local("Urdu Typesetting"),local("Noto Nastaliq Urdu"),local("NotoNastaliqUrdu");
+unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+:root:lang(ur){--kh-leading-normal:1.9;--kh-leading-tight:1.6;--kh-leading-loose:2}
+:root:lang(ur) body{font-family:"Kit Nastaliq",var(--kh-body-family),var(--kh-font-script)}

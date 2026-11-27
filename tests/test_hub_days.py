@@ -53,7 +53,7 @@ class TestHubDays(unittest.TestCase):
     def page_rel(self, lang, cases, hour, minute):
         """Run the page's own rel() under Node with the clock at the given time of 27 November 2026 and the interface
         in `lang`; returns its words for each date."""
-        script = (TEMPLATES / "dashboard_scripts.html").read_text(encoding="utf-8")
+        script = (TEMPLATES / "scripts" / "core.js").read_text(encoding="utf-8")
         code = re.search(r"(var KIT_UI=.*?)function lsGet", script, re.S).group(1)
         with tempfile.TemporaryDirectory(prefix="builder-days-") as tmp:
             runner = Path(tmp) / "rel.js"

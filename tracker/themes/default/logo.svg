@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" fill="currentColor">
+  <title>baki.io</title>
+  <path fill-rule="evenodd" d="M6 2H18V38H32C46 38 54 44 54 58C54 72 46 78 32 78C18 78 6 72 6 58ZM30 49A9 9 0 1 0 30 67A9 9 0 1 0 30 49Z"/>
+  <circle data-kh="dot" cx="68" cy="58" r="9"/>
+</svg>

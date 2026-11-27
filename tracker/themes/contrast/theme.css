@@ -1,0 +1,108 @@
+/* High contrast: black and white surfaces, strong edges, a thick focus ring and links that are always underlined.
+   It extends the default theme and sets only what it changes. */
+
+:root {
+  --kh-font-text: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --kh-radius-small: 0;
+  --kh-radius-medium: 2px;
+  --kh-radius-large: 2px;
+  --kh-focus-width: 3px;
+  --kh-focus-offset: 2px;
+  --kh-interaction-disabled-opacity: 0.6;
+  --kh-type-label-weight: var(--kh-weight-bold);
+  --kh-type-control-weight: var(--kh-weight-medium);
+  --kh-type-section-title-weight: var(--kh-weight-bold);
+  --kh-button-border-width: var(--kh-border-width-strong);
+  --kh-tab-indicator-width: 3px;
+  --kh-panel-shadow: none;
+  --kh-header-shadow: none;
+  --kh-logo-dot: var(--kh-text-primary);
+}
+
+:root[data-theme="light"] {
+  --kh-surface-page: #ffffff;
+  --kh-surface-panel: #ffffff;
+  --kh-surface-raised: #ffffff;
+  --kh-surface-sunken: #f0f0f0;
+  --kh-surface-overlay: #ffffff;
+  --kh-surface-scrim: rgba(0, 0, 0, 0.7);
+  --kh-text-primary: #000000;
+  --kh-text-secondary: #1a1a1a;
+  --kh-text-muted: #3b3b3b;
+  --kh-text-inverse: #ffffff;
+  --kh-text-link: #0033a8;
+  --kh-text-link-hover: #000000;
+  --kh-border-subtle: #6e6e6e;
+  --kh-border-default: #000000;
+  --kh-border-control: #000000;
+  --kh-border-strong: #000000;
+  --kh-state-needs-you: #0033a8;
+  --kh-state-needs-you-surface: #e8eeff;
+  --kh-state-good: #005c1a;
+  --kh-state-good-surface: #e6f5ea;
+  --kh-state-warning: #6b4400;
+  --kh-state-warning-surface: #fff4d6;
+  --kh-state-bad: #a3000b;
+  --kh-state-bad-surface: #ffe9ea;
+  --kh-state-info: #0033a8;
+  --kh-state-info-surface: #e8eeff;
+  --kh-interaction-hover: #e6e6e6;
+  --kh-interaction-pressed: #cccccc;
+  --kh-interaction-selected: #fff1a8;
+  --kh-interaction-selected-border: #000000;
+  --kh-interaction-disabled: #f0f0f0;
+  --kh-interaction-disabled-text: #6e6e6e;
+  --kh-accent: #0033a8;
+  --kh-accent-hover: #00247a;
+  --kh-accent-pressed: #001a57;
+  --kh-accent-text: #ffffff;
+  --kh-accent-surface: #fff1a8;
+  --kh-focus-color: #000000;
+  --kh-elevation-raised: none;
+  --kh-elevation-overlay: 0 0 0 2px #000000;
+  --kh-data-track: #d6d6d6;
+}
+
+:root[data-theme="dark"] {
+  --kh-surface-page: #000000;
+  --kh-surface-panel: #000000;
+  --kh-surface-raised: #0d0d0d;
+  --kh-surface-sunken: #141414;
+  --kh-surface-overlay: #000000;
+  --kh-surface-scrim: rgba(0, 0, 0, 0.8);
+  --kh-text-primary: #ffffff;
+  --kh-text-secondary: #f0f0f0;
+  --kh-text-muted: #d4d4d4;
+  --kh-text-inverse: #000000;
+  --kh-text-link: #ffd60a;
+  --kh-text-link-hover: #ffffff;
+  --kh-border-subtle: #9e9e9e;
+  --kh-border-default: #ffffff;
+  --kh-border-control: #ffffff;
+  --kh-border-strong: #ffffff;
+  --kh-state-needs-you: #ffd60a;
+  --kh-state-needs-you-surface: #2e2600;
+  --kh-state-good: #6dff9c;
+  --kh-state-good-surface: #00240d;
+  --kh-state-warning: #ffc04d;
+  --kh-state-warning-surface: #2e1f00;
+  --kh-state-bad: #ff8f8f;
+  --kh-state-bad-surface: #330006;
+  --kh-state-info: #8fb8ff;
+  --kh-state-info-surface: #001433;
+  --kh-interaction-hover: #262626;
+  --kh-interaction-pressed: #3d3d3d;
+  --kh-interaction-selected: #3d3300;
+  --kh-interaction-selected-border: #ffd60a;
+  --kh-interaction-disabled: #141414;
+  --kh-interaction-disabled-text: #8f8f8f;
+  --kh-accent: #ffd60a;
+  --kh-accent-hover: #ffe45c;
+  --kh-accent-pressed: #fff0a3;
+  --kh-accent-text: #000000;
+  --kh-accent-surface: #3d3300;
+  --kh-focus-color: #ffd60a;
+  --kh-elevation-raised: none;
+  --kh-elevation-overlay: 0 0 0 2px #ffffff;
+  --kh-data-track: #333333;
+}

@@ -77,12 +77,14 @@ class TestSettingsFile(Home):
         self.assertEqual(s["Appearance"]["Accent"], "theme")
         self.assertEqual(s["Appearance"]["Theme"], "paper")
         self.assertEqual(s["themes"]["paper"]["light bg"], "#fafafa")
-        self.assertEqual(s["themes"]["paper"]["light ink"], hs.THEME_QUIET["light ink"])
-        css = hs.hub_theme_css(s)
-        self.assertIn("--bg:#fafafa", css)
-        self.assertIn("--accent:#ff00ff", css)
-        self.assertIn("Georgia, serif", css)
-        self.assertNotIn("</style>", css)
+        # A line with a value that could end the style sheet is left out.
+        self.assertNotIn("light ink", s["themes"]["paper"])
+        look = hs.page_theme(self.paths, s)
+        self.assertEqual(look["theme"], "paper")
+        self.assertIn("--kh-surface-page:#fafafa", look["theme_css"])
+        self.assertIn("--kh-accent:#ff00ff", look["theme_css"])
+        self.assertIn("Georgia, serif", look["theme_css"])
+        self.assertNotIn("</style>", "".join(v for v in look.values() if isinstance(v, str)))
 
     def test_cleanup_key_changes_alone(self):
         text = (self.home / ".claude" / "settings.json").read_text(encoding="utf-8")

@@ -275,7 +275,7 @@ class TestViewAndWindow(unittest.TestCase):
                 self.assertEqual(hs.window_total(days, n, today), total)
 
     def run_page(self, code):
-        script = (TEMPLATES / "hub.html").read_text(encoding="utf-8")
+        script = "".join((TEMPLATES / "scripts" / n).read_text(encoding="utf-8") for n in ("window.js", "settings.js"))
         cores = "".join(re.search(r"/\*%s\*/(.*?)/\*/%s\*/" % (name, name), script, re.S).group(1) for name in ("window-core", "prefs-core"))
         with tempfile.TemporaryDirectory(prefix="builder-page-") as tmp:
             runner = Path(tmp) / "page.js"

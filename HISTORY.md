@@ -38,6 +38,8 @@ What changed in each release, and why. Newest first.
   records in all 21 language packs, and each project can ask for its own notes language.
   Opened from its shortcut, it saves by itself: your answers to questions go into the
   project's decisions, requests for the assistant become tasks, and settings save at once.
+  Its look comes from themes, folders of design tokens that you or your assistant can
+  make, with your own name and logo in the header if you like.
   [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
 - **No Python to install on Windows and macOS.** Each release has one package per system
   (Windows, Mac with Apple chip, Mac with Intel) that carries its own Python, because

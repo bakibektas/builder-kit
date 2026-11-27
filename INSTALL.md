@@ -158,7 +158,7 @@ instructions first.
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
 | All 21 language packs, `languages/<code>.md` | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry |
 | Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
-| Nine default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
+| Ten default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
 
 User instructions and skills apply across the user's projects; project instructions and
 skills apply within one chosen project. The remaining targets and the invocation form:
@@ -197,7 +197,7 @@ loading.
 
 For a manual install, follow this target mapping and the conflict checks below: copy the
 personalized instruction file, PROTOCOL.md as builder-protocol.md, the project template as
-`builder-template/` and the language packs as `builder-languages/` beside it, and the nine
+`builder-template/` and the language packs as `builder-languages/` beside it, and the ten
 default skill folders into the user-wide locations. The assistant copies records from `builder-template/` when it sets up a new
 folder. Copy the template into a project folder only when the user names one. Leave the fetched copy unchanged while you install from it; it
 is a scratch source, not a folder the user keeps working in.
@@ -214,7 +214,7 @@ another copy.
 translated the kit into their own language. Look at the installed protocol, the
 instruction file, the skills folder and the project records. The setup is adapted if the
 protocol or instruction file is not in English or is a rewrite of the kit's text, if there
-are skill folders not named like the kit's nine whose content is the kit's routines, or
+are skill folders not named like the kit's ten whose content is the kit's routines, or
 if a project's `docs/STATUS.md` has the kit's shape under headings that no language pack
 gives. If it is, pause
 the core install or update. Preserve the existing instructions, skills and project
@@ -470,8 +470,8 @@ copies": the identity makes a mistake visible to the assistant, it does not prev
 
 Copy the chosen instruction file, shared protocol, the project template as
 `builder-template/` and the 21 language packs as `builder-languages/` beside them, and the
-nine default skill folders, each containing SKILL.md: checkpoint, log-lesson, next-task,
-premortem, research-method, session-end, session-start, switch-language and tidy-records. Copy only the files reviewed for this install.
+ten default skill folders, each containing SKILL.md: checkpoint, create-theme, log-lesson,
+next-task, premortem, research-method, session-end, session-start, switch-language and tidy-records. Copy only the files reviewed for this install.
 Write each file yourself, with your file tools or the shell; never hand the user a script or
 commands to run in place of the install.
 The core install is offline once you have the source files. Python and hooks belong to
@@ -685,7 +685,7 @@ permission line is in the settings file exactly as shown to the user.
 Start a fresh session in the intended project for each selected host. Ask it to name the
 loaded instruction files and project records and invoke `session-start`. Verify that it
 can read the adjacent protocol. A fresh assistant reply also checks working authentication
-and access. Check that the nine core skills and each selected optional skill are enabled
+and access. Check that the ten core skills and each selected optional skill are enabled
 and available using the host's own discovery.
 
 - **Claude Code** uses the slash-command picker. Use `/skills` if the installed version
