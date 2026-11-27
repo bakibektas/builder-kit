@@ -76,7 +76,7 @@ Open `~/.builder/kit-hub.html` in your browser. On Windows, `~` means your user 
 
 Each render saves the project's view in `~/.builder/kit-hub/`, one file per Project id, and then rebuilds the hub from all of those files. Any of the three assistants can render a project. The hub shows each project once, from its most recent render. The `~/.builder` folder sits beside `.claude`, `.codex` and `.gemini` and also holds the optional projects list, `projects.md`.
 
-The tracker also stores deliverable previews under `artifacts/.dashboard/` and writes `artifacts/task-history.md` when it has task history to report. It reads project records, deliverables and any existing `artifacts/usage-log.jsonl` for charts. Manual rendering leaves the records and usage log as they are and skips host transcripts.
+The tracker also stores deliverable previews under `artifacts/.dashboard/` and writes `artifacts/task-history.md` when it has task history to report. It reads project records, deliverables, any existing `artifacts/usage-log.jsonl` for charts, and the assistants' own logs for [token counts](#token-counts). Manual rendering leaves the records and usage log as they are.
 
 The hub shows HTML artifacts as source text, so open trusted standalone pages such as Job Search reports directly in your browser.
 
@@ -95,6 +95,20 @@ A project's own entry takes precedence over the user-wide one. The renderer chec
 Manual renders display whether a batch is due. A Claude Code Stop hook can add a reminder for the oldest complete, conflict-free range when it is due. Reviewers and completion are handled in the Builder conversation and recorded in the decision files. The review procedure works without the kit hub. [Decision review protocol](../PROTOCOL.md#decisions-and-review)
 
 To exercise the same installation and render path with example records in a temporary folder, run `python3 -m unittest discover -s tests` from the kit checkout. In Windows PowerShell use `py -3 -m unittest discover -s tests`.
+
+## Token counts
+
+Every render counts the tokens Claude Code, Codex and Antigravity CLI used on the project. It reads them from each assistant's own logs on this computer, so no hooks are needed. A conversation belongs to the project when it worked in the project's folder, or in a folder inside it that no other project holds. The hub shows the total on each project, a split by assistant on the home view, and a table per assistant in each project's view.
+
+| Assistant | Logs it reads | Folder of each conversation |
+| --- | --- | --- |
+| Claude Code | `~/.claude/projects/` (or `CLAUDE_CONFIG_DIR`), including helper transcripts | The working folder recorded in the transcript |
+| Codex | `~/.codex/sessions/` (or `CODEX_HOME`); each session counts once, from its last running total | The working folder in the session's first line |
+| Antigravity CLI | `~/.gemini/antigravity-cli/brain/`, one folder per conversation | The workspace in Antigravity's conversation index, `conversation_summaries.db`, opened read-only |
+
+The tracker keeps what it counted in `log-tokens.json` in its `state` folder, with each log's size and time. A render reads only new or grown logs, and counts stay after an assistant deletes its logs. Claude Code deletes chats after 30 days unless its `cleanupPeriodDays` setting keeps them longer. For Claude Code the hub shows the larger of its logs and the usage the hooks recorded, because both count the same sessions. A hook render stops reading new logs after a few seconds and the next render reads the rest.
+
+Codex stores its older sessions compressed. Python 3.14 or later reads them; with an older Python the project view says how many it could not read. The tracker keeps only token counts, model names, times, session names, log paths and working folders, never conversation text.
 
 ## Desktop shortcut
 

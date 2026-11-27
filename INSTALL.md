@@ -41,6 +41,8 @@ preferences together. Here is what can come up and why.
 | Which plans or tiers do you use, and which models should work in each role? | So it can propose a setup that fits your hosts and allowance. You can skip the plan names and let each host use its defaults. |
 | One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
 | Turn on the kit hub? | Off by default. Turn it on if you want one page on your computer that shows all your projects. |
+| Python is not installed: may I install it? | Only if you turn on the kit hub. The hub is built by a small Python program. |
+| Claude Code deletes chats after 30 days: may I keep them for a year? | Only for Claude Code. A project you come back to after a month still has its chats, and the kit hub still has their token counts. |
 | Which assistants should I set up: Claude Code, Codex, Antigravity CLI, or a combination? | They keep their instructions in different folders. |
 | Which project folder, if you want one set up now? | It never guesses a folder; your notes go where you say and nowhere else. |
 | You already have instructions of your own here: merge, keep separate, or skip? | So it does not quietly paint over something you wrote yourself. |
@@ -510,9 +512,21 @@ Install no tracker files or templates, skip Python and hooks, and generate no hu
 The project records, decision reviews and Job-search research HTML reports work
 independently of this option.
 
-If the user turns it on, follow the [tracker guide](tracker/README.md) for
-Python, the versioned tracker files and manual rendering with Claude Code, Codex, or
-Antigravity CLI.
+If the user turns it on, check Python first: run `python3 --version`, or `py -3 --version`
+in Windows PowerShell. If Python 3 is missing, suggest installing it, with its reason:
+"The kit hub is built by a small Python program, so it needs Python 3 on this computer."
+On a yes, use the official route for the system. On Windows, run
+`winget search Python.Python` to find the current Python 3 package, then
+`winget install --id <that package id> -e`. On macOS, run `xcode-select --install`, as the
+system's developer tools include Python 3, or use the installer from python.org. On Linux,
+use the distribution's package manager. Install nothing without the user's yes. After an
+install, open a new terminal and repeat the check. If the user says no, keep the kit hub
+choice, skip the tracker files, and say that the hub needs Python before it can be built.
+When Codex is selected and Python is older than 3.14, also say that Codex stores its older
+sessions compressed, and that Python 3.14 or later is needed to count their tokens.
+
+Then follow the [tracker guide](tracker/README.md) for the versioned tracker files and
+manual rendering with Claude Code, Codex, or Antigravity CLI.
 Keep `trail.py` and its HTML templates together. Review the target paths and changes
 before installing. Verify the hub at its
 [documented location](tracker/README.md#render-a-project).
@@ -526,12 +540,36 @@ Use manual rendering by default. Where Claude Code is selected, offer manual ren
 changes only when the user selects hook automation and has reviewed the specific edits.
 Codex and Antigravity CLI use manual rendering.
 
+Each render also reads how many tokens Claude Code, Codex and Antigravity CLI used, from
+their own logs on this computer, so the hub shows tokens for every assistant without hooks.
+[Token counts](tracker/README.md#token-counts)
+
 On updates, keep the prior choice and manual or hook setup unless the user asks to
 change it. Preserve a known enabled dashboard from an older version even if it has no
 `Kit hub:` or `Trail HTML:` field. Tell the user that the pages older versions wrote can
 be deleted, as the [upgrade notes](tracker/README.md#upgrade-or-remove) describe. For a
 requested opt-out, follow the [removal steps](tracker/README.md#upgrade-or-remove),
 preserve project records and apply an approved edit to set `Kit hub: off`.
+
+### Claude Code chat history
+
+This applies only where Claude Code is selected. Claude Code keeps each chat on this
+computer for 30 days by default and then deletes it. Its `cleanupPeriodDays` setting sets
+that number of days. A project left alone for a month loses its chats, and the kit hub
+loses their token counts. [Claude Code settings](https://code.claude.com/docs/en/settings)
+
+Read `cleanupPeriodDays` in the user settings file: `~/.claude/settings.json`, or
+`settings.json` in the folder `CLAUDE_CONFIG_DIR` names when it is set. If the value is
+already 365 or more, keep it and do not ask. Otherwise offer the change once, in the same
+message as the preference questions of section 2, with its reason: "Claude Code deletes
+chats you have not used for 30 days. May I set it to keep them for a year, so a project you
+come back to still has its chats and their token counts?"
+
+On a yes, the settings file joins the target list. Copy it to a backup beside it first. Then add the
+`cleanupPeriodDays` key with the value 365, or change only that key if it exists. Keep
+every other setting as it is. Without a settings file, create one that holds only this
+key. Read the file back and confirm that it is still valid JSON. On a no, change nothing,
+and do not offer it again on updates.
 
 ### The projects list (optional)
 

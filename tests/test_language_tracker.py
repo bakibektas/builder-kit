@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from log_fixtures import write_assistant_logs
+
 TRACKER_SOURCE = Path(__file__).resolve().parents[1] / "tracker"
 
 # Made-up words in Latin letters, plus Greek for one record name and one decision field.
@@ -390,6 +392,18 @@ class TestLanguageRender(unittest.TestCase):
                 self.assertIn(visible, local_html)
         self.assertFalse((self.local / "artifacts").exists())
         self.assertFalse((self.local / "docs").exists())
+
+    def test_translated_project_counts_assistant_tokens_like_the_english_one(self):
+        script = self.install("codex")
+        expected, _ = write_assistant_logs(self.profile, self.english, "english")
+        write_assistant_logs(self.profile, self.local, "translated")
+        english_stats, english_html = self.render(script, self.english)
+        local_stats, local_html = self.render(script, self.local)
+        want = {k: {"tokens": v["tokens"], "output": v["written"], "sessions": v["sessions"]} for k, v in expected.items()}
+        for stats, html in ((english_stats, english_html), (local_stats, local_html)):
+            self.assertEqual({k: {f: v[f] for f in ("tokens", "output", "sessions")} for k, v in stats["assistants"].items()}, want)
+            self.assertEqual(stats["tokens"], 1640 + 3200 + 595)
+            self.assertIn("Tokens by assistant", html)
 
     def test_english_project_is_unchanged_by_an_installed_pack(self):
         bare = self.install("codex", pack=False)

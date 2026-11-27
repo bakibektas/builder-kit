@@ -11,10 +11,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import url2pathname
+
+from log_fixtures import claude_message, codex_count, codex_session, jsonl, write_assistant_logs
 
 
 TRACKER_SOURCE = Path(__file__).resolve().parents[1] / "tracker"
@@ -677,6 +680,83 @@ class TestDashboard(unittest.TestCase):
         hub_html = self.hub.read_text(encoding="utf-8")
         self.assertNotIn("Inspect the prototype.", hub_html)
         self.assertEqual(hub_html.count('<article class="pcard" data-pid="ceramic-gauge-2026-09-17"'), 1)
+
+    def stored_summary(self, key=PROJECT_KEY):
+        return json.loads((self.profile / ".builder" / "kit-hub" / f"project-{key}.json").read_text(encoding="utf-8"))["summary"]
+
+    def test_render_counts_tokens_from_each_assistants_own_logs(self):
+        _, script = self.install("codex")
+        expected, logs = write_assistant_logs(self.profile, self.project)
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        summary = self.stored_summary()
+        self.assertEqual(summary["assistants"], expected)
+        self.assertEqual(summary["totals"]["tokens"], 1640 + 3200 + 595)
+        self.assertEqual(summary["totals"]["written"], 26 + 200 + 38)
+        self.assertEqual(summary["totals"]["sessions"], 3)
+        self.assertEqual(sum(summary["daily"].values()), 1640 + 3200 + 595)
+        view = self.project_view()
+        for visible in ("Tokens by assistant", "Claude Code", "Codex", "Antigravity CLI", "1,640", "3,200", "595", "5,435"):
+            with self.subTest(visible=visible):
+                self.assertIn(visible, view)
+        home = self.hub.read_text(encoding="utf-8").split("<template", 1)[0]
+        self.assertIn("By assistant", home)
+        self.assertIn("Codex 3k", home)
+        self.assertTrue((self.profile / ".codex" / "builder-kit" / "state" / "log-tokens.json").is_file())
+
+        # A second render reads the cache and counts nothing twice.
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.assertEqual(self.stored_summary()["assistants"], expected)
+
+        # Logs that grow are read from where the last render stopped.
+        now = datetime.now(timezone.utc).timestamp() - 60
+        with logs["claude"].open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(claude_message(self.project, now, "msg-a-3", {"input_tokens": 1000, "output_tokens": 0})) + "\n")
+        with logs["codex"].open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(codex_count(now, {"input_tokens": 3700, "cached_input_tokens": 2000, "output_tokens": 300, "total_tokens": 4000})) + "\n")
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        assistants = self.stored_summary()["assistants"]
+        self.assertEqual((assistants["claude"]["tokens"], assistants["codex"]["tokens"], assistants["codex"]["written"]), (2640, 4000, 300))
+
+        # Counts outlive a log the assistant deletes, as Claude Code does after its retention period.
+        logs["claude"].unlink()
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.assertEqual(self.stored_summary()["assistants"]["claude"]["tokens"], 2640)
+
+    def test_hooks_usage_and_claude_logs_are_not_added_together(self):
+        _, script = self.install("claude")
+        expected, logs = write_assistant_logs(self.profile, self.project)
+        self.run_tracker(script, "--host", "claude", "stop", payload={
+            "cwd": str(self.project), "session_id": "claude-a", "transcript_path": str(logs["claude"]), "hook_event_name": "Stop"})
+        self.run_tracker(script, "--host", "claude", "render", self.project)
+        summary = self.stored_summary()
+        self.assertEqual(summary["assistants"]["claude"]["tokens"], 1640)
+        self.assertEqual(summary["totals"]["tokens"], 1640 + 3200 + 595)
+
+    def test_compressed_codex_sessions_are_read_or_named(self):
+        _, script = self.install("codex")
+        plain = self.sandbox / "plain.jsonl"
+        codex_session(plain, "codex-old", self.project, datetime.now(timezone.utc).timestamp() - 3600,
+                      [{"input_tokens": 900, "cached_input_tokens": 400, "output_tokens": 100, "total_tokens": 1000}])
+        packed = self.profile / ".codex" / "sessions" / "2026" / "10" / "02" / "rollout-2026-10-02T10-00-00-old.jsonl.zst"
+        packed.parent.mkdir(parents=True)
+        try:
+            from compression import zstd
+        except ImportError:
+            zstd = None
+        packed.write_bytes(zstd.compress(plain.read_bytes()) if zstd else b"not readable here")
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        if zstd:
+            self.assertEqual(self.stored_summary()["assistants"]["codex"]["tokens"], 1000)
+        else:
+            self.assertIn("1 older Codex session is compressed and could not be read. Python 3.14 or later reads them.", self.project_view())
+
+    def test_render_without_assistant_logs_shows_no_assistant_table(self):
+        _, script = self.install("codex")
+        jsonl(self.profile / ".codex" / "sessions" / "2026" / "11" / "20" / "rollout-empty.jsonl", [])
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.assertNotIn("assistants", self.stored_summary())
+        self.assertNotIn("Tokens by assistant", self.project_view())
+        self.assertNotIn("By assistant", self.hub.read_text(encoding="utf-8"))
 
     def test_rerender_replaces_the_project_view(self):
         _, script = self.install("codex")

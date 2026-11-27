@@ -278,8 +278,9 @@ and report template. [Job-search research](skills/job-search-research/SKILL.md) 
 The kit hub is one page on your computer, `~/.builder/kit-hub.html`, that shows every
 Builder project. Select a project to see its tasks, sessions, lessons, decisions,
 research and files. It is off by default. Render a project with Claude Code, Codex, or
-Antigravity CLI to add it. Claude Code users can also opt in to hooks to collect usage and
-refresh the hub. A decision card can prepare a reply for you to copy into your assistant
+Antigravity CLI to add it. Each render counts the tokens every assistant used on the
+project, read from that assistant's own logs on your computer. Claude Code users can also
+opt in to hooks to collect usage per task and refresh the hub. A decision card can prepare a reply for you to copy into your assistant
 chat. The install can put a shortcut on your desktop, so one click opens every project.
 Builder's project memory and decision review also work with the hub off.
 [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md) ·
@@ -362,6 +363,10 @@ version differs from yours, and you decide.
 assistant stops and asks which one you mean, and changes nothing until you answer.
 
 **Can I turn orchestrator mode off?** Yes. Tell your assistant you prefer it to work solo.
+
+**Why does the install offer to keep Claude Code chats for a year?** Claude Code deletes
+chats after 30 days by default, so a project you leave for a month would lose its chats and
+their token counts. The change happens only if you say yes.
 
 ---
 

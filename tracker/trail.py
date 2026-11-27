@@ -887,16 +887,16 @@ def result_chars(c):
     return n
 
 
-def parse_transcript(path, offset=0, seen=None, window=None, tool_map=None):
+def parse_transcript(path, offset=0, seen=None, window=None, tool_map=None, days=None):
     """Return (aggregate, new_offset, first_ts, last_ts, tool_uses, new_ids, tools).
 
     tools: {name: {"count": n, "result_tokens": t}} (names and sizes only).
     tool_map: {tool_use_id: name}, filled in and reused across calls so results that arrive in
     a later chunk are still attributed. window=(lo, hi) epoch seconds keeps only assistant
-    lines inside it (used by rescan).
+    lines inside it (used by rescan). days, when a dict, gains {local day: tokens} by each message's first line.
 
     aggregate: {model: {calls,input,output,cache_write,cache_read}}
-    Only complete lines are processed. Ids in `seen` are skipped.
+    Only complete lines are processed, streamed one at a time. Ids in `seen` are skipped.
     """
     seen = set(seen or [])
     best = {}  # id -> (output, model, usage, ts)
@@ -907,70 +907,72 @@ def parse_transcript(path, offset=0, seen=None, window=None, tool_map=None):
     new_offset = offset
     with open(path, "rb") as f:
         f.seek(offset)
-        data = f.read()
-    end = data.rfind(b"\n")
-    if end < 0:
-        return {}, offset, None, None, 0, [], {}
-    new_offset = offset + end + 1
-    for raw in data[: end + 1].split(b"\n"):
-        if not raw.strip():
-            continue
-        try:
-            o = json.loads(raw)
-        except Exception:
-            continue
-        try:
-            if o.get("type") == "user":
-                uc = (o.get("message") or {}).get("content")
-                if isinstance(uc, list):
-                    for b in uc:
-                        if isinstance(b, dict) and b.get("type") == "tool_result":
-                            nm = tool_map.get(b.get("tool_use_id"))
-                            if nm:
-                                tchars[nm] = tchars.get(nm, 0) + result_chars(b.get("content"))
+        for raw in f:
+            # A line without its newline is still being written; the next call reads it whole.
+            if not raw.endswith(b"\n"):
+                break
+            new_offset += len(raw)
+            # Only assistant lines and tool results count; skipping the rest unparsed keeps long transcripts fast.
+            if b'"assistant"' not in raw and b'"tool_result"' not in raw:
                 continue
-            if o.get("type") != "assistant":
+            try:
+                o = json.loads(raw)
+            except Exception:
                 continue
-            if window is not None:
-                wt = parse_ts(o.get("timestamp") or "")
-                if wt is None or wt < window[0] or wt > window[1]:
+            try:
+                if o.get("type") == "user":
+                    uc = (o.get("message") or {}).get("content")
+                    if isinstance(uc, list):
+                        for b in uc:
+                            if isinstance(b, dict) and b.get("type") == "tool_result":
+                                nm = tool_map.get(b.get("tool_use_id"))
+                                if nm:
+                                    tchars[nm] = tchars.get(nm, 0) + result_chars(b.get("content"))
                     continue
-            m = o.get("message") or {}
-            mid = m.get("id")
-            model = m.get("model")
-            if not mid or not model or model == "<synthetic>" or mid in seen:
-                continue
-            u = m.get("usage") or {}
-            out = int(u.get("output_tokens") or 0)
-            ts = o.get("timestamp")
-            c = m.get("content")
-            if isinstance(c, list):
-                for b in c:
-                    if not isinstance(b, dict):
+                if o.get("type") != "assistant":
+                    continue
+                if window is not None:
+                    wt = parse_ts(o.get("timestamp") or "")
+                    if wt is None or wt < window[0] or wt > window[1]:
                         continue
-                    if b.get("type") == "tool_use" and b.get("id"):
-                        tool_ids.add(b["id"])
-                        if b["id"] not in tool_map:
-                            nm = str(b.get("name") or "unknown")
-                            tool_map[b["id"]] = nm
-                            tools.setdefault(nm, {"count": 0, "result_tokens": 0})["count"] += 1
-                    # Size of what was written, for an estimate only; no content is kept.
-                    n = len(b.get("text") or b.get("thinking") or "")
-                    if b.get("type") == "tool_use":
-                        n = len(json.dumps(b.get("input") or {}))
-                    key = (mid, b.get("type"), b.get("id") or hash(b.get("text") or b.get("thinking") or ""))
-                    if n and key not in sized:
-                        sized.add(key)
-                        chars[mid] = chars.get(mid, 0) + n
-            cur = best.get(mid)
-            if cur is None:
-                best[mid] = [out, model, u, ts, ts]
-            else:
-                cur[4] = ts or cur[4]
-                if out >= cur[0]:
-                    cur[0], cur[1], cur[2] = out, model, u
-        except Exception:
-            continue
+                m = o.get("message") or {}
+                mid = m.get("id")
+                model = m.get("model")
+                if not mid or not model or model == "<synthetic>" or mid in seen:
+                    continue
+                u = m.get("usage") or {}
+                out = int(u.get("output_tokens") or 0)
+                ts = o.get("timestamp")
+                c = m.get("content")
+                if isinstance(c, list):
+                    for b in c:
+                        if not isinstance(b, dict):
+                            continue
+                        if b.get("type") == "tool_use" and b.get("id"):
+                            tool_ids.add(b["id"])
+                            if b["id"] not in tool_map:
+                                nm = str(b.get("name") or "unknown")
+                                tool_map[b["id"]] = nm
+                                tools.setdefault(nm, {"count": 0, "result_tokens": 0})["count"] += 1
+                        # Size of what was written, for an estimate only; no content is kept.
+                        n = len(b.get("text") or b.get("thinking") or "")
+                        if b.get("type") == "tool_use":
+                            n = len(json.dumps(b.get("input") or {}))
+                        key = (mid, b.get("type"), b.get("id") or hash(b.get("text") or b.get("thinking") or ""))
+                        if n and key not in sized:
+                            sized.add(key)
+                            chars[mid] = chars.get(mid, 0) + n
+                cur = best.get(mid)
+                if cur is None:
+                    best[mid] = [out, model, u, ts, ts]
+                else:
+                    cur[4] = ts or cur[4]
+                    if out >= cur[0]:
+                        cur[0], cur[1], cur[2] = out, model, u
+            except Exception:
+                continue
+    if new_offset == offset:
+        return {}, offset, None, None, 0, [], {}
     agg = {}
     firsts, lasts = [], []
     for mid, (out, model, u, t0, t1) in best.items():
@@ -979,9 +981,14 @@ def parse_transcript(path, offset=0, seen=None, window=None, tool_map=None):
         a["input"] += int(u.get("input_tokens") or 0)
         # Helper transcripts keep the output count from the start of each message, so
         # fall back to an estimate from the written length (about 4 characters a token).
-        a["output"] += max(out, chars.get(mid, 0) // 4)
+        written = max(out, chars.get(mid, 0) // 4)
+        a["output"] += written
         a["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
         a["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
+        start = parse_ts(t0 or "")
+        if days is not None and start:
+            k = _day_key(start)
+            days[k] = days.get(k, 0) + int(u.get("input_tokens") or 0) + written + int(u.get("cache_creation_input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0)
         if t0:
             firsts.append(t0)
         if t1:
@@ -1003,6 +1010,441 @@ def merge_tools(a, b):
 
 def total_tokens(agg):
     return sum(v["input"] + v["output"] + v["cache_write"] + v["cache_read"] for v in agg.values())
+
+
+# ---------------------------------------------------------------- assistant logs
+LOG_ASSISTANTS = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity CLI"))
+LOG_COLORS = {"claude": "var(--c2)", "codex": "var(--c1)", "antigravity": "var(--c3)"}
+LOG_CACHE_FILE = "log-tokens.json"
+LOG_CACHE_V = 1
+LOG_HOOK_BUDGET_S = 8.0  # a hook has 30 seconds in all; logs not reached in time are read at the next render
+LOG_HEAD_BYTES = 1 << 20  # how far into a log its working folder is looked for
+LOG_TAIL_IDS = 20  # message ids kept per Claude transcript, so a message cut by the last read is not counted twice
+AG_FIELD = re.compile(rb'"(input_tokens|cache_read_tokens|output_tokens|created_at|model)"\s*:\s*(?:"([^"]*)"|([^,}\s]*))')
+# Antigravity steps can hold raw line breaks inside their text, which breaks whole-line JSON, so only the fields
+# before the first of these keys are read.
+AG_BODY = re.compile(rb',\s*"(?:content|thinking|tool_calls|media|error)"\s*:')
+
+
+def _usage_add(models, model, inp=0, out=0, cw=0, cr=0, calls=1):
+    m = models.setdefault(model or "unknown", {"calls": 0, "input": 0, "output": 0, "cache_write": 0, "cache_read": 0})
+    m["calls"] += calls
+    m["input"] += inp
+    m["output"] += out
+    m["cache_write"] += cw
+    m["cache_read"] += cr
+
+
+def _inside(path, root):
+    """True when path is root or lies inside it, compared the way this system compares file names."""
+    p, r = _nk(path), _nk(root)
+    return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
+
+
+def _zstd_module():
+    """Return the standard library's zstd module (Python 3.14 and later), or None."""
+    try:
+        from compression import zstd
+        return zstd
+    except ImportError:
+        return None
+
+
+def _open_log(path):
+    """Open a log for binary reading; Codex compresses its older sessions with zstd."""
+    if path.endswith(".zst"):
+        return _zstd_module().open(path, "rb")
+    return open(path, "rb")
+
+
+def _complete_lines(f, start):
+    """Yield (line, offset after it) for each complete line of f from offset start; a line still being written is left."""
+    pos = start
+    for raw in f:
+        if not raw.endswith(b"\n"):
+            break
+        pos += len(raw)
+        yield raw, pos
+
+
+def _claude_cwd(path):
+    """Return the working folder a Claude transcript records near its start, or ''."""
+    try:
+        with open(path, "rb") as f:
+            for raw, pos in _complete_lines(f, 0):
+                if b'"cwd"' in raw:
+                    try:
+                        c = json.loads(raw).get("cwd")
+                    except Exception:
+                        c = None
+                    if isinstance(c, str) and c:
+                        return c
+                if pos > LOG_HEAD_BYTES:
+                    break
+    except OSError:
+        pass
+    return ""
+
+
+def _claude_files(root):
+    """Return [(path, is_helper)] for the Claude transcripts whose folder name could belong to root.
+
+    Claude Code names each folder after the working folder with every other character turned into '-', so a project's
+    own sessions and those started in its subfolders share the project's prefix. The caller checks the real folder."""
+    flat = lambda s: re.sub(r"[^A-Za-z0-9]", "-", s).lower()
+    enc = flat(os.path.abspath(root))
+    base = os.path.join(host_home("claude"), "projects")
+    out = []
+    try:
+        dirs = sorted(d.path for d in os.scandir(base) if d.is_dir() and (flat(d.name) == enc or flat(d.name).startswith(enc + "-")))
+    except OSError:
+        return out
+    for d in dirs:
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for fn in names:
+            if not fn.endswith(".jsonl"):
+                continue
+            out.append((os.path.join(d, fn), False))
+            sub = os.path.join(d, fn[:-6], "subagents")
+            try:
+                out += [(os.path.join(sub, af), True) for af in sorted(os.listdir(sub)) if af.endswith(".jsonl")]
+            except OSError:
+                pass
+    return out
+
+
+def _read_claude(path, e):
+    """Count a Claude transcript from its cached offset onward into its cache entry e."""
+    models, days = e.setdefault("k", {}), e.setdefault("d", {})
+    agg, off, _t0, t1, _n, ids, _tools = parse_transcript(path, e.get("o", 0), seen=e.get("tail"), days=days)
+    for model, v in agg.items():
+        _usage_add(models, model, v["input"], v["output"], v["cache_write"], v["cache_read"], v["calls"])
+    e["o"] = off
+    if ids:
+        e["tail"] = ids[-LOG_TAIL_IDS:]
+    if t1:
+        e["t"] = t1
+
+
+def _codex_files():
+    """Return the Codex session files, newest folders last."""
+    base = os.path.join(host_home("codex"), "sessions")
+    out = []
+    for d, subs, names in os.walk(base):
+        subs.sort()
+        out += [os.path.join(d, fn) for fn in sorted(names) if fn.startswith("rollout-") and fn.endswith((".jsonl", ".jsonl.zst"))]
+    return out
+
+
+def _codex_meta(path):
+    """Return (working folder, session id) from a Codex session's meta line, or ('', '')."""
+    with _open_log(path) as f:
+        for raw, pos in _complete_lines(f, 0):
+            if b'"session_meta"' in raw:
+                try:
+                    o = json.loads(raw)
+                except Exception:
+                    o = {}
+                p = o.get("payload") if o.get("type") == "session_meta" else None
+                if isinstance(p, dict):
+                    return str(p.get("cwd") or ""), str(p.get("id") or p.get("session_id") or "")
+            if pos > LOG_HEAD_BYTES:
+                break
+    return "", ""
+
+
+def _read_codex(path, e):
+    """Count a Codex session into its cache entry e. Its token_count events carry running totals, so the last one is
+    the session's use and the growth between two of them is credited to the day of the later one."""
+    zst = path.endswith(".zst")
+    start = 0 if zst else e.get("o", 0)
+    if start == 0:
+        e.update(k={}, d={}, tt=0)
+    days = e.setdefault("d", {})
+    with _open_log(path) as f:
+        f.seek(start)
+        for raw, pos in _complete_lines(f, start):
+            e["o"] = pos
+            if b'"turn_context"' in raw:
+                try:
+                    o = json.loads(raw)
+                except Exception:
+                    continue
+                if o.get("type") == "turn_context" and isinstance(o.get("payload"), dict) and o["payload"].get("model"):
+                    e["model"] = str(o["payload"]["model"])
+            elif b'"token_count"' in raw:
+                try:
+                    o = json.loads(raw)
+                except Exception:
+                    continue
+                p = o.get("payload") or {}
+                u = (p.get("info") or {}).get("total_token_usage") if isinstance(p, dict) and p.get("type") == "token_count" else None
+                if not isinstance(u, dict):
+                    continue
+                inp, cached, out = int(u.get("input_tokens") or 0), int(u.get("cached_input_tokens") or 0), int(u.get("output_tokens") or 0)
+                # Codex counts cached input inside input_tokens and reasoning inside output_tokens.
+                total = int(u.get("total_tokens") or inp + out)
+                t = parse_ts(o.get("timestamp") or "")
+                if t and total > e.get("tt", 0):
+                    k = _day_key(t)
+                    days[k] = days.get(k, 0) + total - e.get("tt", 0)
+                e["tt"] = total
+                e["k"] = {e.get("model") or "codex": {"calls": 1, "input": max(0, inp - cached), "output": out,
+                                                      "cache_write": int(u.get("cache_write_input_tokens") or 0), "cache_read": cached}}
+                if o.get("timestamp"):
+                    e["t"] = o["timestamp"]
+
+
+def _file_uri_path(uri):
+    from urllib.parse import unquote, urlsplit
+    parts = urlsplit(uri)
+    if parts.scheme != "file":
+        return ""
+    path = unquote(parts.path)
+    if re.match(r"^/[A-Za-z]:", path):
+        path = path[1:]
+    return os.path.normpath(path)
+
+
+def _ag_home():
+    return os.path.join(HOME, ".gemini", "antigravity-cli")
+
+
+def _ag_workspaces():
+    """Return {conversation id: workspace folder} from Antigravity's own conversation index, or {} when unreadable.
+
+    The transcripts do not name their folder; the index does, as a list of file URIs. It is opened read-only."""
+    db = os.path.join(_ag_home(), "conversation_summaries.db")
+    if not os.path.isfile(db):
+        return {}
+    import sqlite3
+    out = {}
+    con = sqlite3.connect(Path(db).as_uri() + "?mode=ro", uri=True, timeout=2)
+    try:
+        for cid, ws in con.execute("SELECT conversation_id, workspace_uris FROM conversation_summaries"):
+            try:
+                uris = json.loads(ws or "[]")
+            except ValueError:
+                continue
+            if cid and isinstance(uris, list) and uris and isinstance(uris[0], str) and _file_uri_path(uris[0]):
+                out[str(cid)] = _file_uri_path(uris[0])
+    finally:
+        con.close()
+    return out
+
+
+def _read_antigravity(path, e):
+    """Count an Antigravity transcript chunk from its cached offset onward into its cache entry e."""
+    models, days = e.setdefault("k", {}), e.setdefault("d", {})
+    with open(path, "rb") as f:
+        f.seek(e.get("o", 0))
+        for raw, pos in _complete_lines(f, e.get("o", 0)):
+            e["o"] = pos
+            if not raw.startswith(b'{"step_index"'):
+                continue
+            body = AG_BODY.search(raw)
+            d = {k: quoted or bare for k, quoted, bare in AG_FIELD.findall(raw[:body.start()] if body else raw)}
+            try:
+                inp, out, cr = (int(d.get(k) or 0) for k in (b"input_tokens", b"output_tokens", b"cache_read_tokens"))
+            except ValueError:
+                continue
+            if not (inp or out or cr):
+                continue
+            model = d.get(b"model", b"").decode("utf-8", "replace") or "antigravity"
+            _usage_add(models, model, inp, out, 0, cr)
+            ts = d.get(b"created_at", b"").decode("ascii", "replace")
+            t = parse_ts(ts)
+            if t:
+                days[_day_key(t)] = days.get(_day_key(t), 0) + inp + out + cr
+                e["t"] = max(e.get("t") or "", ts)
+
+
+def _log_sources(root):
+    """Yield (assistant, path, session key, reader, folder lookup, starts a session) for every log that may belong
+    to root. The reader is None for a compressed Codex log this Python cannot open."""
+    for path, helper in _claude_files(root):
+        sess = os.path.dirname(os.path.dirname(path)) + ".jsonl" if helper else path
+        yield "claude", path, sess, _read_claude, (lambda p=path, s=sess: _claude_cwd(p) or _claude_cwd(s)), not helper
+    zstd = _zstd_module()
+    for path in _codex_files():
+        if path.endswith(".zst") and not zstd:
+            yield "codex", path, None, None, None, True
+            continue
+        yield "codex", path, None, _read_codex, (lambda p=path: _codex_meta(p)), True
+    try:
+        spaces = _ag_workspaces()
+    except Exception:
+        log_error()
+        spaces = {}
+    brain = os.path.join(_ag_home(), "brain")
+    for cid, ws in sorted(spaces.items()):
+        if not _inside(ws, root):
+            continue
+        d = os.path.join(brain, cid, ".system_generated", "logs", "chunks", "transcript_full")
+        try:
+            names = sorted(fn for fn in os.listdir(d) if fn.endswith(".jsonl"))
+        except OSError:
+            continue
+        for fn in names:
+            yield "antigravity", os.path.join(d, fn), cid, _read_antigravity, (lambda w=ws: w), True
+
+
+def assistant_tokens(root, budget=None):
+    """Return token use per assistant for root, read from each assistant's own logs on this computer.
+
+    A log belongs to root when its working folder is root or a folder inside it that no nearer project claims.
+    Counts are cached per file in the tracker state with the file's size and time, so an unchanged log is not read
+    again, a growing one is read from where the last read stopped, and counts outlive logs the assistant deletes.
+    budget, in seconds, stops reading new logs once spent; those are read at the next render and 'partial' is set.
+    Returns {assistant: {input, output, cache_write, cache_read, tokens, sessions, last, days}, 'partial', 'unread'}."""
+    cache_path = os.path.join(STATE, LOG_CACHE_FILE)
+    cache = read_json(cache_path)
+    files = cache.get("files") if isinstance(cache, dict) and cache.get("v") == LOG_CACHE_V else None
+    files = files if isinstance(files, dict) else {}
+    deadline = time.time() + budget if budget else None
+    owners, partial, unread, seen = {}, False, 0, set()
+    root_k = _nk(root)
+
+    def owns(folder):
+        if folder not in owners:
+            found = find_root_up(folder) if folder and _inside(folder, root) else None
+            owners[folder] = bool(found) and _nk(found) == root_k
+        return owners[folder]
+
+    for asst, path, sess, reader, folder_of, is_session in _log_sources(root):
+        seen.add(path)
+        if reader is None:
+            unread += 1
+            continue
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        e = files.get(path) if isinstance(files.get(path), dict) else {}
+        same = e.get("s") == st.st_size and e.get("m") == st.st_mtime
+        if "w" not in e or st.st_size < e.get("s", 0):
+            got = folder_of()
+            folder, sid = got if isinstance(got, tuple) else (got, "")
+            e = {"w": folder, "a": asst, "sk": sess or sid or path, "ss": is_session}
+        files[path] = e
+        if not owns(e["w"]):
+            e.update(s=st.st_size, m=st.st_mtime)
+        elif not (same and "k" in e):
+            if deadline and time.time() > deadline:
+                partial = True
+                continue
+            try:
+                if "k" not in e:
+                    e["o"] = 0
+                reader(path, e)
+                e.update(s=st.st_size, m=st.st_mtime)
+            except Exception:
+                log_error()
+    for path, e in list(files.items()):
+        # A log never counted is forgotten once it is gone; a counted one keeps its counts after the assistant deletes it.
+        if not isinstance(e, dict) or ("k" not in e and path not in seen and not os.path.exists(path)):
+            files.pop(path)
+    try:
+        write_json(cache_path, {"v": LOG_CACHE_V, "files": files})
+    except OSError:
+        log_error()
+    picked = [e for e in files.values() if "k" in e and e.get("a") and owns(e.get("w"))]
+    # Codex writes one session to a second file when it is resumed or compressed; the larger total counts once.
+    best_codex = {}
+    for e in picked:
+        if e["a"] == "codex" and e.get("tt", 0) > best_codex.get(e.get("sk"), {}).get("tt", -1):
+            best_codex[e.get("sk")] = e
+    out = {"partial": partial, "unread": unread}
+    for e in picked:
+        if e["a"] == "codex" and best_codex.get(e.get("sk")) is not e:
+            continue
+        a = out.setdefault(e["a"], {"input": 0, "output": 0, "cache_write": 0, "cache_read": 0, "tokens": 0, "sessions": set(), "last": "", "days": {}})
+        for v in e["k"].values():
+            for f_ in ("input", "output", "cache_write", "cache_read"):
+                a[f_] += int(v.get(f_) or 0)
+                a["tokens"] += int(v.get(f_) or 0)
+        for d_, n_ in (e.get("d") or {}).items():
+            a["days"][d_] = a["days"].get(d_, 0) + int(n_ or 0)
+        if e.get("ss") and e["k"]:
+            a["sessions"].add(e.get("sk"))
+        if (parse_ts(e.get("t") or "") or 0) > (parse_ts(a["last"]) or 0):
+            a["last"] = e["t"]
+    for asst, _lab in LOG_ASSISTANTS:
+        if asst in out:
+            out[asst]["sessions"] = len(out[asst]["sessions"])
+    return out
+
+
+def assistant_rows(alog, entries):
+    """Return one row per assistant that used tokens on the project, in LOG_ASSISTANTS order.
+
+    Claude Code's row is the larger of its logs and the usage the tracker's hooks recorded in entries, because the
+    hooks keep counting sessions whose logs Claude Code has since deleted."""
+    rec = agg_totals(dict(enumerate(v for x in entries for v in (x.get("models") or {}).values())))
+    rows = []
+    for key, label in LOG_ASSISTANTS:
+        a = dict(alog.get(key) or {})
+        if key == "claude" and rec["total"] > a.get("tokens", 0):
+            a.update(input=rec["input"], output=rec["output"], cache_write=rec["cache_write"], cache_read=rec["cache_read"], tokens=rec["total"],
+                     sessions=len({x.get("session_id") for x in entries if x.get("session_id")}),
+                     last=max([x.get("last_ts") or x.get("ts") or "" for x in entries] or [""], key=lambda s: parse_ts(s) or 0), recorded=True)
+        if a.get("tokens"):
+            rows.append(dict(a, key=key, label=label))
+    return rows
+
+
+def assistants_html(rows, alog):
+    """Return the project view's table of tokens per assistant, or '' when there is nothing to show."""
+    from html import escape as e
+    notes = []
+    if alog.get("partial"):
+        notes.append("Some logs are not counted yet; the next render reads them.")
+    if alog.get("unread"):
+        n = alog["unread"]
+        notes.append("%d older Codex session%s %s compressed and could not be read. Python 3.14 or later reads them." % (n, "" if n == 1 else "s", "is" if n == 1 else "are"))
+    if not rows and not notes:
+        return ""
+    o = ["<div class=\"asst\"><div class=\"lbl\">Tokens by assistant%s</div>" % info_btn(
+        "Read at every render from each assistant's own logs on this computer, matched to this project by the folder each "
+        "conversation worked in. For Claude Code the larger of its logs and the usage the tracker's hooks recorded is shown. "
+        "Other figures on this page come from the hooks only.")]
+    if rows:
+        o.append("<div class=\"scroll\"><table><tr><th>Assistant</th><th class=\"n\">Sessions</th><th class=\"n\">Tokens</th><th class=\"n\">Input</th>"
+                 "<th class=\"n\">Written</th><th class=\"n\">Cache writes</th><th class=\"n\">Cache reads</th><th class=\"n\">Last used</th></tr>")
+        for r in rows:
+            t = parse_ts(r.get("last") or "")
+            last = "<time data-ts=\"%s\">%s</time>" % (datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), fmt_dmy(r["last"])) if t else "-"
+            o.append("<tr><td><i class=\"dot\" style=\"background:%s\"></i> %s</td><td class=\"n\">%d</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td>"
+                     "<td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td></tr>" % (
+                         LOG_COLORS[r["key"]], e(r["label"]), int(r.get("sessions") or 0), fmt(r["tokens"]), fmt(r.get("input")), fmt(r.get("output")),
+                         fmt(r.get("cache_write")), fmt(r.get("cache_read")), last))
+        o.append("</table></div>")
+    o += ["<p class=\"muted\">%s</p>" % e(n) for n in notes]
+    o.append("</div>")
+    return "".join(o)
+
+
+def merge_assistant_summary(sm, rows, alog):
+    """Add tokens per assistant to a hub summary, and let the assistants' logs fill its sessions, daily tokens and
+    last activity. Claude Code's logs and the hooks count the same sessions, so a day takes the larger of the two."""
+    if not rows:
+        return
+    sm["assistants"] = {r["key"]: {"tokens": r["tokens"], "written": r.get("output") or 0, "sessions": r.get("sessions") or 0} for r in rows}
+    sm["totals"]["sessions"] = max(int(sm["totals"].get("sessions") or 0), sum(int(r.get("sessions") or 0) for r in rows))
+    days = lambda k: (alog.get(k) or {}).get("days") or {}
+    daily = {}
+    for i in range(14):
+        k = _day_key(time.time() - 86400 * i)
+        n = max(int((sm.get("daily") or {}).get(k) or 0), int(days("claude").get(k) or 0)) + int(days("codex").get(k) or 0) + int(days("antigravity").get(k) or 0)
+        if n:
+            daily[k] = n
+    sm["daily"] = daily
+    last = max([parse_ts(sm.get("last_active") or "") or 0] + [parse_ts(r.get("last") or "") or 0 for r in rows])
+    if last:
+        sm["last_active"] = datetime.fromtimestamp(last, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ---------------------------------------------------------------- task
@@ -5131,7 +5573,12 @@ def build_hub():
             hm[k] = hm.get(k, 0) + int(v or 0)
         for k, v in ((s.get("totals") or {}).get("fam_tokens") or {}).items():
             ftok[k] = ftok.get(k, 0) + int(v or 0)
-    ndec = sum(int((s.get("decisions") or {}).get("open") or 0) for s in sums)
+    atok = {}
+    for s in sums:
+        for k, v in (s.get("assistants") or {}).items():
+            if k in LOG_COLORS and isinstance(v, dict):
+                atok[k] = atok.get(k, 0) + int(v.get("tokens") or 0)
+    ndec =sum(int((s.get("decisions") or {}).get("open") or 0) for s in sums)
     updated = now_iso()
 
     def url(s, tab=""):
@@ -5168,6 +5615,18 @@ def build_hub():
             if ftok.get(f):
                 A("<span><i class=\"dot\" style=\"background:%s\"></i>%s %.1f%%</span>" % (COL[f], f, 100.0 * ftok[f] / ft))
         A("</div>")
+    at = sum(atok.values())
+    if at:
+        names = dict(LOG_ASSISTANTS)
+        A("<div class=\"lbl muted\">By assistant</div><div class=\"bar\" role=\"img\" aria-label=\"Assistant split of tokens\">")
+        for k, _lab in LOG_ASSISTANTS:
+            if atok.get(k):
+                A("<div style=\"width:%.2f%%;background:%s\" title=\"%s\"></div>" % (100.0 * atok[k] / at, LOG_COLORS[k], names[k]))
+        A("</div><div class=\"legend\">")
+        for k, _lab in LOG_ASSISTANTS:
+            if atok.get(k):
+                A("<span><i class=\"dot\" style=\"background:%s\"></i>%s %s</span>" % (LOG_COLORS[k], names[k], tile_n(atok[k])))
+        A("</div>")
     A("</div></div>")
 
     def card(s):
@@ -5178,6 +5637,10 @@ def build_hub():
         mh = " &middot; ".join(e(x) for x in m)
         if c.get("tokens"):
             mh += " &middot; start-up &asymp;%s%s" % (e(ktok(c["tokens"])), info_btn("Lessons and decisions make up %s%% of what every session reads at start; archiving older entries would cut this." % c.get("ld_share", 0), True) if c.get("warn") else "")
+        asst = s.get("assistants") or {}
+        by = ["%s %s" % (lab, tile_n(asst[ak].get("tokens"))) for ak, lab in LOG_ASSISTANTS if isinstance(asst.get(ak), dict) and asst[ak].get("tokens")]
+        if by:
+            mh += "<span class=\"byasst\">%s</span>" % e(" · ".join(by))
         chips = []
         if k.get("p0"):
             chips.append("<span class=\"chip\" title=\"open P0 tasks\">P0: %d</span>" % int(k["p0"]))
@@ -5271,7 +5734,7 @@ def build_hub():
 
     html = render_template("hub", HOME="".join(o), PROJECTS="".join(project_view(s) for s in sums),
                            UPDATED=time_tag(now, datetime.fromtimestamp(now).strftime("%d.%m.%y %H:%M")),
-                           DESCRIPTION=info_btn("Built from the latest render of each project, by any assistant. Active means activity in the last 6 months (183 days); Awaiting lists open decisions."))
+                           DESCRIPTION=info_btn("Built from the latest render of each project, by any assistant. Each render reads the tokens Claude Code, Codex and Antigravity CLI used from their own logs on this computer. Active means activity in the last 6 months (183 days); Awaiting lists open decisions."))
     write_dashboard(hub_path(), html)
     build_hub.last = {"active": [s["name"] for s in active], "inactive": [s["name"] for s in inactive], "open_decisions": ndec,
                       "tokens": tok, "written": wr, "cost": cost, "time_s": tsp, "your_time_s": tsp, "agent_time_s": atsp, "sessions": nsess, "links": [url(s) for s in sums]}
@@ -5416,6 +5879,14 @@ def build_html(root, maintain=False, collect=True, hook=False):
             tot["output"] += v["output"]
             famtot[fam(m)] = famtot.get(fam(m), 0) + t
     sessions = {x["session_id"] for x in entries if x.get("session_id")}
+    alog = {}
+    try:
+        alog = assistant_tokens(root, LOG_HOOK_BUDGET_S if hook else None)
+    except Exception:
+        log_error()
+    arows = assistant_rows(alog, entries)
+    # The headline counts every assistant; the per-task tables below still count only what the hooks recorded.
+    head = {"total": sum(r["tokens"] for r in arows) if arows else tot["total"], "output": sum(r["output"] for r in arows) if arows else tot["output"]}
     today_k = datetime.now().strftime("%Y-%m-%d")
     days14 = [(datetime.now() - timedelta(days=13 - i)).strftime("%Y-%m-%d") for i in range(14)]
     dcost = {}
@@ -5504,12 +5975,15 @@ def build_html(root, maintain=False, collect=True, hook=False):
     def sess_label(ts):
         return time_tag(ts)
 
-    def metric_tiles(items, cls="tiles"):
-        """Five tiles in one row: tokens, tool uses, time spent, agents (sessions + model chips), cost."""
-        tt = agg_totals(merge_models(items))
+    def metric_tiles(items, cls="tiles", tokens=None, nsess=None):
+        """Five tiles in one row: tokens, tool uses, time spent, agents (sessions + model chips), cost.
+
+        tokens, a {"total", "output"} dict, and nsess replace figures that otherwise come from items."""
+        tt = tokens or agg_totals(merge_models(items))
         tl, tn = tools_total(items)
         hs = [x for x in items if x["kind"] == "helper"]
-        nsess = len({x.get("session_id") for x in items if x.get("session_id")})
+        if nsess is None:
+            nsess = len({x.get("session_id") for x in items if x.get("session_id")})
         wks = [x.get("week_delta") for x in items if x.get("week_delta") is not None]
         tsp = utime_of(items) if items else None
         atsp = time_of(items) if items else None
@@ -6120,7 +6594,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
 
     o = []
     A = o.append
-    A(metric_tiles(entries))
+    A(metric_tiles(entries, tokens=head, nsess=max(len(sessions), sum(int(r.get("sessions") or 0) for r in arows))))
+    A(assistants_html(arows, alog))
     if tot["total"]:
         A("<div class=\"msplit\"><div class=\"bar\" role=\"img\" aria-label=\"Model split of tokens\">")
         for f in FAMS:
@@ -6287,7 +6762,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
             hbf = {}
             for h_ in helpers:
                 hbf[fam(h_.get("model"))] = hbf.get(fam(h_.get("model")), 0) + 1
-            sm_ = make_summary(root, ident, entries, events, st, ctx, n_asks, hbf, famtot, tot, len(sessions), items_cost(entries), utime_of(entries) or 0, tools_total(entries)[1], time_of(entries) or 0)
+            sm_ = make_summary(root, ident, entries, events, st, ctx, n_asks, hbf, famtot, head, len(sessions), items_cost(entries), utime_of(entries) or 0, tools_total(entries)[1], time_of(entries) or 0)
+            merge_assistant_summary(sm_, arows, alog)
             sm_["daily_cost"] = {k_: round(v_, 4) for k_, v_ in dcost.items()}
             sm_["guard"] = {"day": today_k, "today": round(t_cost, 4), "alert": g_cost, "opus_share": round(100.0 * t_opus / t_tok, 1) if t_tok else 0, "opus_alert": g_opus}
             sm_["ledger"] = {"in_use": bool(ledger.get("in_use")), "next": ledger.get("next", 1), "since": ledger.get("since", 0),
@@ -6299,6 +6775,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
             if not collect:
                 raise
             log_error()
+    pstats["assistants"] = {r["key"]: {k_: r.get(k_) for k_ in ("tokens", "input", "output", "cache_write", "cache_read", "sessions")} for r in arows}
+    pstats["tokens"] = head["total"]
     pstats["maint"] = maint
     pstats["batch"] = bmaint
     pstats["ledger"] = {k_: ledger.get(k_) for k_ in ("highest", "reviewed", "since", "next", "clashes", "ask_clashes")} if ledger.get("in_use") else None
