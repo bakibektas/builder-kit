@@ -88,8 +88,8 @@ class TestMixedLanguages(HubRun):
         keys = self.three_projects()
         html = self.hub.read_text(encoding="utf-8")
         self.assertIn('<html lang="tr" dir="ltr"', html)
-        # Every interface string the Turkish pack has is Turkish. Only the newer strings no pack carries yet
-        # (hub_service.UI_EN) fall back to English, marked as English.
+        # The Turkish pack carries every interface string, so nothing falls back to English. A string no pack carries
+        # yet (hub_service.UI_EN) would show in English, marked as English.
         newer = [re.compile(re.sub(r"\\{\w+\\}", ".*", re.escape(escape(v, True)))) for v in hs.UI_EN.values()]
         for fallback in re.findall(r'<span lang="en">(.*?)</span>', html):
             with self.subTest(fallback=fallback):

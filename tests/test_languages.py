@@ -25,7 +25,8 @@ QUOTED = re.compile(r'"([^"]+)"')
 SETTINGS_WORDS = ("PERSONALIZE", "Plans", "Role models", "Helpers line")
 # Commands, paths and product names the reader types or looks for exactly as written.
 VERBATIM = ("trail.py serve", "hub-settings.md", "~/.builder/backups", "cleanupPeriodDays",
-            "Claude Code", "Codex", "Python 3.14")
+            "Claude Code", "Codex", "Python 3.14", "builder-protocol.md", "THEMING.md", "logo.png",
+            "--kh-accent", "--kh-button-primary-bg", "url()", "## Token overrides", "create-theme", "tidy-records")
 
 
 def read_pack(path):

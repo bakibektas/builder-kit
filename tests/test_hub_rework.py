@@ -346,15 +346,17 @@ class TestTwoSettingsAndTasks(HubWrites):
 
 class TestInstructionCatalogue(unittest.TestCase):
     def test_every_kit_paragraph_has_a_title_summary_and_category(self):
+        english = (ROOT / "languages" / "en.md").read_text(encoding="utf-8").split("\n## Interface\n", 1)[1]
+        interface = set(re.findall(r"^- (.+?) = ", english, re.M))
         for name in ("CLAUDE.md", "AGENTS.md", "GEMINI.md"):
             text = (KIT_GLOBAL / name).read_text(encoding="utf-8")
             for item in hs.instruction_items(text, text):
                 with self.subTest(file=name, key=item["key"]):
                     self.assertNotEqual(item["cat"], "own")
                     self.assertIn(item["cat"], hs.INSTRUCTION_CATEGORIES)
-                    self.assertIn("instr " + item["item"], hs.UI_EN)
-                    self.assertIn("instr %s summary" % item["item"], hs.UI_EN)
-                    self.assertIn("instr cat " + item["cat"], hs.UI_EN)
+                    self.assertIn("instr " + item["item"], interface)
+                    self.assertIn("instr %s summary" % item["item"], interface)
+                    self.assertIn("instr cat " + item["cat"], interface)
 
     def test_a_changed_paragraph_keeps_its_place_and_an_added_one_is_your_own(self):
         text = (KIT_GLOBAL / "CLAUDE.md").read_text(encoding="utf-8")
