@@ -51,6 +51,12 @@ Your assistant saves into them as it works, when a piece of work is finished and
 through a long one, without being asked. If a chat closes or crashes, the last save is
 already there.
 
+**Notes that stay tidy.** Long projects pile up decisions and lessons. Your assistant tags
+each one by area, such as design or code, and every so often tidies them by itself: it checks
+your rulings for conflicts and asks you about each one, merges entries on the same subject
+and keeps every original word for word in an archive. Nothing is lost, and the notes stay
+short enough to read.
+
 **The way back.** Real work wanders: one task opens inside another, and a third inside
 that. Your assistant keeps the chain in STATUS and shows it at the end of its replies
 while a side task is open:
@@ -133,7 +139,10 @@ as questions.
 
 Choose a language at install and the whole kit follows it: your assistant's replies, the
 names of the notes in your project folder, what it writes in them and the short phrases it
-ends its replies with. Projects you started before keep their notes as they are.
+ends its replies with. Projects you started before keep their notes as they are. Twenty
+languages come pre-translated, so names and phrases are the same in every install; any
+other language is translated by your assistant during the install. The pre-translated
+packs are machine translations, and corrections are welcome.
 
 ---
 

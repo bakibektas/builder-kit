@@ -8,18 +8,36 @@ What changed in each release, and why. Newest first.
   Claude Code and Codex, because Google moved individual accounts from Gemini CLI to it.
   It reads its instructions from `GEMINI.md`, the project's shared `AGENTS.md` and records,
   and the same skills. Select models separately for each host. [Installation targets](INSTALL.md#1-establish-the-target)
+- **Installed for all your projects.** The kit is always installed user-wide, so every
+  project gets it. The install first checks that it runs in Claude Code, Codex or
+  Antigravity CLI on your computer, because a chat window in a browser cannot install it.
+- **New folders set up by any model.** The project template is installed beside the
+  protocol, and the assistant copies the notes from there. Small models set up a new
+  folder far more often (10 of 12 test runs, against 4 of 12 before).
+- **Your language.** Replies, the names of the notes, what is written in them and the
+  closing phrases follow the language you choose. Twenty languages come pre-translated
+  as language packs, so every install uses the same words; corrections are welcome.
+  [Your language](README.md#your-language)
+- **Questions keep their number.** Every question for you has a number that never changes,
+  such as `Q-23`, with lettered options and a recommendation, so you can answer days later
+  with just `Q-23-B`.
 - **Trail HTML.** Opt in to the local `trail-map.html` project dashboard and a local
   overview across rendered projects. Trail HTML is off by default. Render manually in
   any of the three hosts, or choose optional Claude Code hooks. Decision cards can
   prepare replies to copy into your assistant chat. [Installation choice](INSTALL.md#trail-html-dashboard) ·
   [Tracker guide](tracker/README.md)
 - **Project records.** STATUS supports project descriptions, related projects, task
-  grouping, and tracking open requests. Completed tasks can leave STATUS once their
+  grouping, and a list of open questions by number. Completed tasks can leave STATUS once their
   outcomes are recorded in project history.
-- **Decision tracking.** Decision records support optional IDs, open questions, choices,
-  revisions, and linked summaries that preserve original entries in an archive. Every ten
-  decisions the assistant reviews them, with a blind reviewer where the host can start
-  one, because unchecked decisions drift over a long project.
+- **Decision tracking.** Decisions carry numbers and area tags such as design or code, so
+  they can be read by area. Every ten decisions the assistant reviews them, with a blind
+  reviewer where the host can start one, because unchecked decisions drift over a long
+  project.
+- **Tidy notes, nothing lost.** A new routine, tidy-records, runs by itself after each
+  review, after every ten of your rulings and when the decisions or lessons pass 1,000
+  lines. It checks your rulings for conflicts and asks you about each one, shortens and
+  merges entries where that reads better, and keeps every original word for word in an
+  archive. It runs in a helper where the host allows, so the main chat stays focused.
   [Decision reviews](README.md#decision-reviews)
 - **Model preferences.** Set models for the Orchestrator, Helper, Reviewer and Decision
   audit separately for each host. Plans or tiers are optional. Updates keep the existing

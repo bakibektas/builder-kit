@@ -28,6 +28,8 @@ in the shared protocol. Antigravity CLI loads the project's shared `AGENTS.md` b
 **Your language.** Say and write everything in the `Language` above, including the
 fixed phrases these instructions quote. Where they name a record such as
 `docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
+When `builder-language.md` is beside this file, use its words for every name, label,
+keyword and fixed phrase.
 
 **Open every reply with `<Codename> [O]`,** followed by the user's chosen name if one
 was given. Example opening `Quiet Anvil [O]: Alex, ...`. The codename is a distinctive

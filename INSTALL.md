@@ -133,6 +133,7 @@ instructions first.
 |---|---|---|---|
 | Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` |
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
+| Language pack `languages/<code>.md`, if not English | `builder-language.md` beside the global entry | `builder-language.md` beside the global entry | `builder-language.md` beside the global entry |
 | Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
 | Eight default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
 
@@ -289,13 +290,15 @@ and let the user confirm a fallback or retain it as an unverified preference. Ne
 a preference or entitlement from the current chat model, account defaults, or a plan
 name. Ask for no billing details, account credentials, or API keys.
 
-Fill the `Records` line from the chosen language. For English keep `docs/STATUS.md`,
-`docs/JOURNAL.md`, `docs/DECISIONS.md`, `docs/LESSONS.md`, `docs/RESEARCH.md` and
-`artifacts/`. For another language, translate each folder and file name into it, using
-letters, digits and hyphens that work as names on every system, and show the names to
-the user with the other preferences. New projects get these names; existing projects keep
-theirs. The assistant then writes replies, records and the kit's fixed phrases in that
-language.
+Set up the chosen language. For English keep the default `Records` line and copy no
+pack. For another language, look in `languages/` for its pack (`<code>.md`). With a pack,
+copy it beside the protocol as `builder-language.md`, fill `Records` from its `## Names`
+section, and translate the copied `builder-template/` once with its words, so every new
+project starts from the same translated notes. Without a pack, translate each folder and
+file name yourself, using letters, digits and hyphens that work as names on every system,
+and keep `## Project`, `Project id`, `Project root` and the `D` numbers in English. Show
+the names to the user with the other preferences. New projects get these names; existing
+projects keep theirs.
 
 Use the canonical field labels `Plans:`, `Role models:`, `Decision review:`, `Records:` and
 `Trail HTML:` inside the PERSONALIZE block. Keep the role labels and mode values shown

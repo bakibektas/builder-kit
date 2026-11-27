@@ -77,6 +77,13 @@ status record under the `Records` name first and under `docs/STATUS.md` second, 
 using the names the project already has. When you copy records from `builder-template/`
 into a new folder, give them the `Records` names and translate their headings and guidance.
 
+When `builder-language.md` sits beside this protocol, it is the dictionary for the language:
+use its words for record and folder names, headings and labels, decision keywords, the `D`
+and `Q` prefixes, tags and the fixed phrases, wherever these instructions use the English
+word. English words stay valid in projects that already use them, so read both. Without
+that file, translate yourself and keep `## Project`, `Project id`, `Project root` and the
+`D` numbers in English, because the folder check reads them.
+
 ## Start as a Builder without being asked
 
 Do not wait to be told. When a conversation carries no Builder context yet, no protocol
