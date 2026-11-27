@@ -457,6 +457,8 @@ Copy the chosen instruction file, shared protocol, the project template as
 `builder-template/` beside them, and the eight default skill folders,
 each containing SKILL.md: checkpoint, log-lesson, next-task, premortem, research-method,
 session-end, session-start and tidy-records. Copy only the files reviewed for this install.
+Write each file yourself, with your file tools or the shell; never hand the user a script or
+commands to run in place of the install.
 The core install is offline once you have the source files. Python and hooks belong to
 the optional kit hub setup below. The core can add the projects-list settings
 allowance described below when the user requests it.
