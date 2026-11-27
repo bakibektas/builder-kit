@@ -118,14 +118,8 @@ identify the setup. Do not install `agy`, change its sign-in, add an API key or 
 paid overages as part of this install.
 Ask only for missing choices that affect the installation, and give each question a
 one-line reason as you ask it; the reasons are listed at the top of this file.
-Always make the user-wide (global) installation, so the kit works in every project the
-user opens. Set up a project folder on top only when the user names one. There is no
-project-only installation: in every other project the assistant would have no Builder
-instructions at all. If the user asks for one project only, do not write anything yet.
-Say in one line that the kit works only with the user-wide installation, and ask:
-"Install it for all your projects and set up this folder too, or install nothing?" Never
-write the protocol, the skills or the instruction file into a project folder as a
-substitute. Do not invent a project path. Inspect existing
+The kit is installed user-wide (global), so it works in every project the user opens.
+Set up a project folder on top when the user names one. Do not invent a project path. Inspect existing
 instructions first.
 
 - For standalone setup, use the paths below. Run `claude --version`, `codex --version`,
@@ -187,8 +181,8 @@ is a scratch source, not a folder the user keeps working in.
 On Windows resolve `~` from the user's profile directory. Use PowerShell literal paths;
 do not repurpose HOME, CODEX_HOME or another system variable. Honor an existing custom
 Claude configuration directory if the environment supplies one. Install skills in the
-user-wide location for each host. Check any older Codex skill locations and any
-project-only copies before adding another copy.
+user-wide location for each host. Check any older Codex skill locations before adding
+another copy.
 
 ## 2. Prepare a reviewable change
 
@@ -455,10 +449,6 @@ absolute path as Project root. The assistant needs that block to identify this p
 before writing records there.
 
 When Claude Code is selected, keep `@./AGENTS.md` in its project wrapper.
-
-An earlier version could put the whole kit inside one project folder. When an update
-finds such a setup, make the user-wide installation as above, keep the project's files, and offer
-to remove the project's own copy of the protocol once the user-wide one loads.
 
 Some retained template headers use older guidance: save lessons only at session end,
 put project rules in CLAUDE.md or always give a confidence percentage. Follow PROTOCOL.md:
