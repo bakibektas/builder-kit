@@ -37,23 +37,23 @@ ROOT = Path(__file__).resolve().parents[1]
 # file of the python-build-standalone release.
 PYTHON_BUILDS = {
     "windows-x64": {
-        "python": "3.14.10",
-        "url": "https://www.python.org/ftp/python/3.14.10/python-3.14.10-embed-amd64.zip",
-        "sha256": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+        "python": "3.15.2",
+        "url": "https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip",
+        "sha256": "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62",
         "format": "zip",
     },
     "macos-arm64": {
-        "python": "3.14.10",
+        "python": "3.15.2",
         "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/"
-               "cpython-3.14.10%2B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz",
-        "sha256": "81fca81fcc8a715288fd12286b66bbdaaf4a0db6818bc91826ddbcffae2ac2cf",
+               "cpython-3.15.2%2B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "sha256": "2cc8874f034f7a0deff879530020108ebe6d318f5e8c6689673a866ab5fb7fdc",
         "format": "tar.gz",
     },
     "macos-x64": {
-        "python": "3.14.10",
+        "python": "3.15.2",
         "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/"
-               "cpython-3.14.10%2B20261124-x86_64-apple-darwin-install_only_stripped.tar.gz",
-        "sha256": "8198777467d9d3900417dc1cfd9d512956deaebabe293d08aea5cfa5c70d6957",
+               "cpython-3.15.2%2B20261124-x86_64-apple-darwin-install_only_stripped.tar.gz",
+        "sha256": "f076837c5fb804e6f200841c3be3b2050633f7e19ea97934f81fd9727ada6b71",
         "format": "tar.gz",
     },
 }

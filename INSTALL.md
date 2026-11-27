@@ -595,7 +595,7 @@ with `trail.py serve`, otherwise each change is shown as text to paste into the 
 On updates, keep the prior choice and manual or hook setup unless the user asks to
 change it. On Windows and macOS with the kit hub on, download and check the new release's
 package as in steps 1 to 4. Compare the first line of its `python/SOURCE.txt`, such as
-`Python 3.14.10`, with the same line in `~/.builder/python/SOURCE.txt`. When they match,
+`Python 3.15.2`, with the same line in `~/.builder/python/SOURCE.txt`. When they match,
 keep the installed Python. When they differ or that file is missing, stop a running
 `trail.py serve`, rename `~/.builder/python` to a backup name, unpack the new `python/` in
 its place, run `trail.py version` with it, and then delete the backup. Preserve a known enabled dashboard from an older version even if it has no
