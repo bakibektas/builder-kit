@@ -132,7 +132,9 @@ paid overages as part of this install.
 Ask only for missing choices that affect the installation, and give each question a
 one-line reason as you ask it; the reasons are listed at the top of this file.
 The kit is installed user-wide (global) in every case, so it works in every project the user
-opens. A project folder the user names is set up on top of it, never instead of it. Do not invent a project path. Inspect existing
+opens. A project folder the user names is set up on top of it, never instead of it. When the
+user asks for one project, install user-wide as always, set that project up too, and say so in
+one line. Do not invent a project path. Inspect existing
 instructions first.
 
 - Run `git --version`. If Git is missing, suggest installing it, with its reason: "Git

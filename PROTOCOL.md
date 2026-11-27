@@ -5,7 +5,8 @@ Kit version 3.0.0 (2026-11-25).
 Shared behavior for Claude Code, Codex and Antigravity CLI. Personal preferences belong in
 the assistant's instruction file, and project facts belong in the project's instruction
 file. Explicit user instructions take precedence over this kit's defaults, within the host's system and
-developer rules. A skill supports the current request; it does not expand its scope.
+developer rules. Where the kit is installed is not a default: it is always user-wide, with any
+project the user names set up on top. A skill supports the current request; it does not expand its scope.
 
 ## Identity and communication
 
