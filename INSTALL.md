@@ -121,8 +121,11 @@ one-line reason as you ask it; the reasons are listed at the top of this file.
 Always make the user-wide (global) installation, so the kit works in every project the
 user opens. Set up a project folder on top only when the user names one. There is no
 project-only installation: in every other project the assistant would have no Builder
-instructions at all. If the user asks for one project only, explain this in one line and
-make the user-wide installation. Do not invent a project path. Inspect existing
+instructions at all. If the user asks for one project only, do not write anything yet.
+Say in one line that the kit works only with the user-wide installation, and ask:
+"Install it for all your projects and set up this folder too, or install nothing?" Never
+write the protocol, the skills or the instruction file into a project folder as a
+substitute. Do not invent a project path. Inspect existing
 instructions first.
 
 - For standalone setup, use the paths below. Run `claude --version`, `codex --version`,
@@ -292,7 +295,15 @@ and let the user confirm a fallback or retain it as an unverified preference. Ne
 a preference or entitlement from the current chat model, account defaults, or a plan
 name. Ask for no billing details, account credentials, or API keys.
 
-Use the canonical field labels `Plans:`, `Role models:`, `Decision review:` and
+Fill the `Records` line from the chosen language. For English keep `docs/STATUS.md`,
+`docs/JOURNAL.md`, `docs/DECISIONS.md`, `docs/LESSONS.md`, `docs/RESEARCH.md` and
+`artifacts/`. For another language, translate each folder and file name into it, using
+letters, digits and hyphens that work as names on every system, and show the names to
+the user with the other preferences. New projects get these names; existing projects keep
+theirs. The assistant then writes replies, records and the kit's fixed phrases in that
+language.
+
+Use the canonical field labels `Plans:`, `Role models:`, `Decision review:`, `Records:` and
 `Trail HTML:` inside the PERSONALIZE block. Keep the role labels and mode values shown
 above even when the prompt is translated. For multiple hosts in a field, put each
 host's entry on the same line, separated by `; `. Keep the user's other personal rules
@@ -445,8 +456,8 @@ before writing records there.
 
 When Claude Code is selected, keep `@./AGENTS.md` in its project wrapper.
 
-An earlier version could install the kit for one project only. When an update finds such
-a setup, make the user-wide installation as above, keep the project's files, and offer
+An earlier version could put the whole kit inside one project folder. When an update
+finds such a setup, make the user-wide installation as above, keep the project's files, and offer
 to remove the project's own copy of the protocol once the user-wide one loads.
 
 Some retained template headers use older guidance: save lessons only at session end,

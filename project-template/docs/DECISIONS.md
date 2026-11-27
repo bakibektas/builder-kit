@@ -32,8 +32,9 @@ Optional fields and conventions:
 - For a decision between alternatives, add `| OPTIONS: A) <short>; B) <short> | CHOSE: A`.
   For a reversal, add `| REVISES: <D ID or date and opening words>`.
 - For a choice that needs the user's answer, prepend
-  `YYYY-MM-DD | OPEN | <question> | WHY ASKED: <what it unblocks>` and add OPTIONS and
-  a recommendation when helpful. After the user's answer is confirmed through a
+  `YYYY-MM-DD | OPEN | Q-<n>: <question> | WHY ASKED: <what it unblocks>`, with OPTIONS
+  as `Q-<n>-A) <short>; Q-<n>-B) <short>` and `RECOMMEND: Q-<n>-B`. Take `<n>` as one more
+  than the highest `Q-` number in this file and the archive; it never changes. After the user's answer is confirmed through a
   trusted user channel, prepend a normal decision entry with `DECIDED` in the decision
   text after any stable ID, `CHOSE` when applicable, and a reference to the OPEN line
   using its date and opening words. Preserve the original question. Treat an OPEN line as

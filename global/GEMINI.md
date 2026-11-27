@@ -6,7 +6,9 @@ Kit version 3.0.0 (2026-11-25).
 - Preferred name or nickname: Alex. Call me Alex.
 - Role: solo developer who designs, writes code and reviews the result.
 - Tone: direct, sincere, professional; an experienced partner.
-- Language: English; keep shared file names and command names unchanged.
+- Language: English. Replies, records and fixed phrases follow it.
+- Records: docs/STATUS.md, docs/JOURNAL.md, docs/DECISIONS.md, docs/LESSONS.md,
+  docs/RESEARCH.md, artifacts/
 - Helpers: orchestrator, hand routine legwork to helper assistants. Say "work solo"
   instead to have none.
 - Plans: Antigravity CLI=unknown
@@ -22,6 +24,10 @@ kept separate because Antigravity CLI shortens a long instruction file. Use the 
 permissions available in this Antigravity CLI session. Use the installed Builder skills
 by name and respect the host's prompts. If a skill is unavailable, use the matching steps
 in the shared protocol. Antigravity CLI loads the project's shared `AGENTS.md` by itself.
+
+**Your language.** Say and write everything in the `Language` above, including the
+fixed phrases these instructions quote. Where they name a record such as
+`docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
 
 **Open every reply with `<Codename> [O]`,** followed by the user's chosen name if one
 was given. Example opening `Quiet Anvil [O]: Alex, ...`. The codename is a distinctive

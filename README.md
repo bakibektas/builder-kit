@@ -18,6 +18,8 @@ yours to change.
   decision.
 - **[Decision reviews](#decision-reviews):** every ten decisions your assistant reviews
   them, with an independent reviewer where your assistant can start one.
+- **[Your language](#your-language):** your assistant talks, names its notes and writes
+  them in the language you choose.
 - **[You stay in charge](#you-stay-in-charge):** it shows you what it will do and waits for
   your yes.
 
@@ -127,6 +129,14 @@ as questions.
 
 ---
 
+## Your language
+
+Choose a language at install and the whole kit follows it: your assistant's replies, the
+names of the notes in your project folder, what it writes in them and the short phrases it
+ends its replies with. Projects you started before keep their notes as they are.
+
+---
+
 ## You stay in charge
 
 The kit keeps you in the loop, so your decisions are what steer the work.
@@ -135,6 +145,9 @@ The kit keeps you in the loop, so your decisions are what steer the work.
 - Before a piece of work, it agrees the next step with you.
 - If something does not add up, for example you carry on an old chat inside a copied
   project folder, it stops and asks instead of guessing.
+- Every question for you has a number that never changes, like `Q-23`, with lettered
+  answers and a recommendation. Open questions stay at the end of its replies until you
+  answer, and you can reply with just `Q-23-B`, even days later.
 
 ---
 
