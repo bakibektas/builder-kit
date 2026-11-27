@@ -153,6 +153,95 @@ class TestTokenContract(unittest.TestCase):
         self.assertEqual([k for k in tokens if not ht.TOKEN_NAME.match(k)], [])
 
 
+class TestLook(unittest.TestCase):
+    """The default theme's look: one type scale, one control height, and controls that show they can be used."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tokens, _docs = default_tokens()
+        cls.css = BASE_CSS.read_text(encoding="utf-8")
+        cls.rules = {}
+        for selector, prop, value in declarations(cls.css):
+            cls.rules.setdefault(selector, {})[prop] = value
+
+    def base_of(self, token):
+        """Follow a token through the tokens it points at and return the last name, or the value it ends in."""
+        seen = set()
+        while token in self.tokens and token not in seen:
+            seen.add(token)
+            m = re.fullmatch(r"var\((--kh-[a-z0-9-]+)\)", self.tokens[token].get("all", ""))
+            if not m:
+                break
+            token = m.group(1)
+        return token
+
+    def test_every_text_size_is_a_step_of_the_type_scale(self):
+        steps = {"--kh-size-%d" % n for n in range(1, 7)}
+        off_scale = []
+        for selector, prop, value in declarations(self.css):
+            # A size of 0 hides a word that stays for screen readers; inherit takes the size of the element around it.
+            if prop != "font-size" or value in ("0", "inherit"):
+                continue
+            m = re.fullmatch(r"var\((--kh-[a-z0-9-]+)\)", value)
+            if not m or self.base_of(m.group(1)) not in steps:
+                off_scale.append("%s { font-size: %s }" % (selector[:60], value))
+        self.assertEqual(off_scale, [])
+
+    def test_the_type_scale_has_six_rising_sizes(self):
+        sizes = []
+        for n in range(1, 7):
+            m = re.fullmatch(r"calc\(var\(--kh-size-base\) \* ([0-9.]+)(?: / ([0-9.]+))?\)", self.tokens["--kh-size-%d" % n]["all"])
+            self.assertIsNotNone(m, "--kh-size-%d must follow --kh-size-base, so the Text size setting moves every size" % n)
+            sizes.append(15 * float(m.group(1)) / float(m.group(2) or 1))
+        self.assertEqual(sizes, sorted(set(sizes)))
+        self.assertGreaterEqual(sizes[0], 12, "the smallest text must stay readable at the default text size")
+
+    def test_controls_share_one_height(self):
+        for token in ("--kh-button-height", "--kh-input-height", "--kh-icon-button-size"):
+            with self.subTest(token=token):
+                self.assertEqual(self.base_of(token), "--kh-control-height")
+        for token in ("--kh-segmented-height", "--kh-subtab-height"):
+            with self.subTest(token=token):
+                self.assertIn("var(--kh-control-height)", self.tokens[token]["all"])
+
+    def test_what_can_be_used_shows_a_pointer(self):
+        for selector in ("button,a.btn", "a", "select", "details>summary", "input[type=checkbox],input[type=radio]", ".gear,.ib",
+                         ".ptable tbody tr", "table.xtable tr.xm", "button.chip"):
+            with self.subTest(selector=selector):
+                self.assertEqual(self.rules.get(selector, {}).get("cursor"), "pointer")
+
+    def test_controls_have_hover_pressed_and_selected_states(self):
+        for selector in ("button:hover,a.btn:hover", "button:active,a.btn:active", "button:disabled,button:disabled:hover", "button.primary:hover",
+                         "button.primary:active", ".seg button:hover", ".seg button:active", ".tablist.main button:hover",
+                         ".tablist.main button[aria-selected=true]", ".tablist:not(.main) button:hover",
+                         ".tablist:not(.main) button[aria-selected=true]", "button.chip:hover", "button.chip[aria-pressed=true]",
+                         ".gear:hover,.ib:hover", ".gear:active,.ib:active", "a:hover", "select:hover", ".sp-nav button:hover",
+                         ".sp-nav button[aria-current=page]", ".ptable tbody tr:hover td,table.xtable tr.xm:hover td"):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, self.rules)
+        self.assertIn("outline", self.rules[":focus-visible"])
+
+    def test_a_chosen_segment_and_a_button_do_not_look_alike(self):
+        chosen = self.rules[".seg button[aria-pressed=true],.seg button[aria-pressed=true]:hover"]
+        self.assertEqual(chosen["background"], "var(--kh-segmented-bg-selected)")
+        self.assertEqual(self.tokens["--kh-segmented-bg"]["all"], "transparent")
+        self.assertEqual(self.base_of("--kh-segmented-track"), "--kh-surface-sunken")
+        self.assertEqual(self.base_of("--kh-button-secondary-bg"), "--kh-surface-raised")
+
+    def test_sections_sit_on_panels(self):
+        panel = self.rules[".waiting,.projects,.tchart,.tabgroup.main"]
+        self.assertEqual(panel["background"], "var(--kh-panel-bg)")
+        self.assertEqual(panel["box-shadow"], "var(--kh-panel-shadow)")
+        self.assertEqual(self.base_of("--kh-totals-bg"), "--kh-surface-panel")
+        self.assertEqual(self.base_of("--kh-dialog-bg"), "--kh-surface-overlay")
+        for mode in ("light", "dark"):
+            self.assertNotEqual(self.tokens["--kh-surface-page"][mode], self.tokens["--kh-surface-panel"][mode], mode)
+
+    def test_search_results_stay_in_view_and_the_map_shows_one_drawing(self):
+        self.assertEqual(self.rules["#kit-results"]["position"], "sticky")
+        self.assertEqual(self.rules["svg.sv.mmh"]["display"], "none")
+
+
 class TestThemeCheck(Home):
     def check(self, name):
         ok, report = ht.check(name, str(self.home))
@@ -439,6 +528,13 @@ class TestRenderedPage(unittest.TestCase):
         self.assertNotIn("url(", styles)
         self.assertNotIn("@import", styles)
         self.assertIn("default-src 'none'", self.html)
+
+    def test_the_time_window_is_a_segmented_control_and_the_main_tabs_form_a_panel(self):
+        control = re.search(r'<div class="wctl"[^>]*>(.*?)</div>', self.html, re.S).group(1)
+        segments = re.search(r'<span class="seg">(.*?)</span><label class="wnum">', control, re.S)
+        self.assertIsNotNone(segments, control[:200])
+        self.assertEqual(re.findall(r'data-win="([^"]+)"', segments.group(1)), ["7", "30", "90", "all"])
+        self.assertIn('<div class="tabgroup main" data-tabgroup="proj"', self.html)
 
     def test_rendered_markup_uses_classes_not_inline_styles(self):
         styles = set(re.findall(r'\sstyle="([^"]*)"', self.html))

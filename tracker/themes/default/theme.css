@@ -6,25 +6,25 @@
 
   /* == Base: neutral colour ramp == */
   --kh-color-neutral-0: #ffffff; /* White. */
-  --kh-color-neutral-25: #fbfbfc; /* Almost white. */
-  --kh-color-neutral-50: #f7f8fa; /* The lightest grey. */
-  --kh-color-neutral-100: #eef0f3; /* A very light grey. */
-  --kh-color-neutral-150: #e6e8eb; /* A light grey. */
-  --kh-color-neutral-200: #dfe2e6; /* A light grey for hairlines. */
-  --kh-color-neutral-300: #c9cdd3; /* A pale middle grey. */
-  --kh-color-neutral-400: #9aa1aa; /* A middle grey. */
-  --kh-color-neutral-450: #858b94; /* A middle grey that holds 3 to 1 on the light page. */
-  --kh-color-neutral-500: #7d828a; /* A darker middle grey. */
-  --kh-color-neutral-550: #6b717a; /* A grey that holds 3 to 1 on dark panels. */
-  --kh-color-neutral-600: #5f656e; /* A dark grey for quiet text on light surfaces. */
-  --kh-color-neutral-700: #4a4f57; /* A dark grey. */
-  --kh-color-neutral-750: #3a3e45; /* A very dark grey. */
-  --kh-color-neutral-800: #2e3238; /* A very dark grey for hairlines on dark surfaces. */
-  --kh-color-neutral-825: #25282d; /* A dark surface grey. */
-  --kh-color-neutral-850: #202328; /* A dark surface grey. */
-  --kh-color-neutral-900: #1c1e21; /* Near black. */
-  --kh-color-neutral-925: #16181b; /* Near black for dark pages. */
-  --kh-color-neutral-950: #111315; /* The darkest grey. */
+  --kh-color-neutral-25: #fafbfc; /* Almost white. */
+  --kh-color-neutral-50: #f5f6f8; /* The lightest grey: a quiet band on a white panel. */
+  --kh-color-neutral-100: #eef0f3; /* A very light grey: the light page. */
+  --kh-color-neutral-150: #e5e8ec; /* A light grey: wells and tracks on light surfaces. */
+  --kh-color-neutral-200: #dcdfe4; /* A light grey for hairlines. */
+  --kh-color-neutral-300: #c5cad1; /* A pale middle grey. */
+  --kh-color-neutral-400: #9aa1ab; /* A middle grey. */
+  --kh-color-neutral-450: #7d848e; /* A middle grey that holds 3 to 1 on the light page. */
+  --kh-color-neutral-500: #757b85; /* A darker middle grey. */
+  --kh-color-neutral-550: #6b727c; /* A grey that holds 3 to 1 on dark surfaces. */
+  --kh-color-neutral-600: #59606a; /* A dark grey for quiet text on light surfaces. */
+  --kh-color-neutral-700: #424851; /* A dark grey. */
+  --kh-color-neutral-750: #363b43; /* A very dark grey. */
+  --kh-color-neutral-800: #2b3037; /* A very dark grey for hairlines on dark surfaces. */
+  --kh-color-neutral-825: #252a30; /* A dark grey: what is under the pointer on dark surfaces. */
+  --kh-color-neutral-850: #1e2227; /* A dark surface grey: raised controls on dark surfaces. */
+  --kh-color-neutral-900: #181b1f; /* Near black: main text, and panels on dark pages. */
+  --kh-color-neutral-925: #111316; /* Near black for dark pages. */
+  --kh-color-neutral-950: #0b0d0f; /* The darkest grey. */
   --kh-color-neutral-1000: #000000; /* Black. */
 
   /* == Base: accent colour ramps == */
@@ -34,6 +34,8 @@
   --kh-color-blue-300: #79a6ff; /* A bright blue for dark surfaces. */
   --kh-color-blue-400: #338ced; /* Chart blue for dark surfaces. */
   --kh-color-blue-450: #257de0; /* Chart blue for light surfaces. */
+  --kh-color-blue-500: #3470e2; /* A bright blue fill for dark surfaces, under the pointer. */
+  --kh-color-blue-550: #2862d4; /* The blue fill of main actions on dark surfaces; white text holds on it. */
   --kh-color-blue-600: #1b5fcc; /* The kit's blue. */
   --kh-color-blue-700: #174ea6; /* A deep blue. */
   --kh-color-blue-800: #123f87; /* A very deep blue. */
@@ -47,7 +49,7 @@
   --kh-color-green-950: #13291b; /* The darkest green. */
   --kh-color-amber-50: #fdf6e8; /* The palest amber. */
   --kh-color-amber-300: #e0a83c; /* A bright amber for dark surfaces. */
-  --kh-color-amber-600: #9a6400; /* A deep amber. */
+  --kh-color-amber-600: #8f5d00; /* A deep amber. */
   --kh-color-amber-950: #2e240f; /* The darkest amber. */
   --kh-color-red-50: #fcebe9; /* The palest red. */
   --kh-color-red-300: #ff7f73; /* A bright red for dark surfaces. */
@@ -69,24 +71,25 @@
 
   /* == Base: font families == */
   --kh-font-text: "Segoe UI Variable Text", "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; /* The family for words. The system's own interface font, so the page loads nothing. */
-  --kh-font-numbers: var(--kh-font-text); /* The family for figures and counts. */
+  --kh-font-display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; /* The family for titles and large figures: the lettering of road and trail signs where the computer has it, else the text family. */
+  --kh-font-numbers: var(--kh-font-display); /* The family for large figures. Numbers in tables use the text family. */
   --kh-font-code: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace; /* The family for code, paths and commands. */
 
   /* == Base: type scale == */
-  --kh-size-base: 15px; /* The body text size. Settings, Appearance, Text size replaces it; every other size follows it. */
-  --kh-size-1: calc(var(--kh-size-base) * .8); /* Meta text: dates, counts, help lines. */
-  --kh-size-2: calc(var(--kh-size-base) * .9); /* Labels, controls and table text. */
-  --kh-size-3: calc(var(--kh-size-base) * 1); /* Body text. */
-  --kh-size-4: calc(var(--kh-size-base) * 1.2); /* Section titles. */
-  --kh-size-5: calc(var(--kh-size-base) * 1.47); /* Page titles and the large figures. */
-  --kh-size-6: calc(var(--kh-size-base) * 1.87); /* Display text, unused by the default theme. */
+  --kh-size-base: 15px; /* The reference size, and the size of long reading text. Settings, Appearance, Text size replaces it; every other size follows it. */
+  --kh-size-1: calc(var(--kh-size-base) * 12 / 15); /* Meta text: dates, counts, help lines, table headings. 12 px at the default text size. */
+  --kh-size-2: calc(var(--kh-size-base) * 14 / 15); /* The one size of interface text: body, labels, controls, tables and lists. 14 px. */
+  --kh-size-3: calc(var(--kh-size-base) * 1); /* Long reading text, and titles inside a section. 15 px. */
+  --kh-size-4: calc(var(--kh-size-base) * 20 / 15); /* Section titles. 20 px. */
+  --kh-size-5: calc(var(--kh-size-base) * 24 / 15); /* Page titles. 24 px. */
+  --kh-size-6: calc(var(--kh-size-base) * 28 / 15); /* Large figures. 28 px. */
   --kh-weight-regular: 400; /* Regular weight. */
   --kh-weight-medium: 500; /* Medium weight. */
   --kh-weight-bold: 600; /* Bold weight, used for titles. */
   --kh-leading-tight: 1.25; /* Line height for titles and figures. */
   --kh-leading-normal: 1.45; /* Line height for body text. Taller for scripts that need it. */
   --kh-leading-loose: 1.6; /* Line height for long reading text. */
-  --kh-tracking-tight: -0.01em; /* Letter spacing for large titles. */
+  --kh-tracking-tight: -0.005em; /* Letter spacing for large titles. */
   --kh-tracking-normal: 0; /* Normal letter spacing. */
   --kh-tracking-wide: 0.02em; /* Letter spacing for small text that needs air. */
   --kh-figures-tabular: tabular-nums; /* Figures of equal width, so columns of numbers line up. */
@@ -104,25 +107,29 @@
   --kh-control-height: 32px; /* The one height of buttons, inputs, selects and segmented controls. */
   --kh-control-height-small: 24px; /* The height of small controls such as chips. */
   --kh-icon-size: 18px; /* The size of icons inside icon buttons. */
-  --kh-radius-small: 3px; /* Corners of chips, badges and small marks. */
-  --kh-radius-medium: 5px; /* Corners of buttons, inputs and tooltips. */
-  --kh-radius-large: 8px; /* Corners of panels and dialogs. */
+  --kh-radius-small: 4px; /* Corners of chips, badges and small marks. */
+  --kh-radius-medium: 6px; /* Corners of buttons, inputs and tooltips. */
+  --kh-radius-large: 10px; /* Corners of panels and dialogs. */
   --kh-radius-round: 999px; /* Fully round corners: switches, counters, dots. */
   --kh-border-width: 1px; /* The width of hairlines and control borders. */
   --kh-border-width-strong: 2px; /* The width of selected tabs and strong marks. */
-  --kh-layout-max-width: 1320px; /* The widest the page content grows. */
+  --kh-layout-max-width: 1280px; /* The widest the page content grows. */
   --kh-layout-gutter: 16px; /* The space at the left and right of the page. */
   --kh-dialog-width: 980px; /* The width of the settings dialog. */
   --kh-dialog-height: 680px; /* The height of the settings dialog. */
   --kh-dialog-width-small: 640px; /* The width of the project settings dialog. */
 
   /* == Base: shadows, motion and focus == */
-  --kh-shadow-small: 0 1px 2px rgba(16, 18, 20, 0.08), 0 1px 1px rgba(16, 18, 20, 0.04); /* A small shadow for raised controls on light surfaces. */
-  --kh-shadow-large: 0 12px 32px rgba(16, 18, 20, 0.16), 0 2px 6px rgba(16, 18, 20, 0.08); /* A large shadow for dialogs and pop-ups on light surfaces. */
-  --kh-shadow-small-dark: 0 1px 2px rgba(0, 0, 0, 0.5); /* A small shadow for raised controls on dark surfaces. */
-  --kh-shadow-large-dark: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04); /* A large shadow for dialogs on dark surfaces. */
+  --kh-shadow-small: 0 1px 2px rgba(24, 27, 31, 0.10), 0 1px 1px rgba(24, 27, 31, 0.04); /* A small shadow for raised controls on light surfaces. */
+  --kh-shadow-medium: 0 1px 2px rgba(24, 27, 31, 0.06), 0 4px 14px rgba(24, 27, 31, 0.05); /* A soft shadow that lifts a panel off the light page. */
+  --kh-shadow-large: 0 18px 44px rgba(24, 27, 31, 0.20), 0 3px 10px rgba(24, 27, 31, 0.10); /* A large shadow for dialogs and pop-ups on light surfaces. */
+  --kh-shadow-inset: inset 0 1px 2px rgba(24, 27, 31, 0.10); /* An inner shadow for wells and pressed controls on light surfaces. */
+  --kh-shadow-small-dark: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06); /* A small shadow for raised controls on dark surfaces, with a light upper edge. */
+  --kh-shadow-medium-dark: 0 1px 2px rgba(0, 0, 0, 0.40), 0 6px 18px rgba(0, 0, 0, 0.28); /* A soft shadow that lifts a panel off the dark page. */
+  --kh-shadow-large-dark: 0 20px 48px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06); /* A large shadow for dialogs on dark surfaces. */
+  --kh-shadow-inset-dark: inset 0 1px 3px rgba(0, 0, 0, 0.55); /* An inner shadow for wells and pressed controls on dark surfaces. */
   --kh-shadow-none: none; /* No shadow. */
-  --kh-scrim-light: rgba(16, 18, 20, 0.4); /* The dimming behind a dialog on light pages. */
+  --kh-scrim-light: rgba(24, 27, 31, 0.45); /* The dimming behind a dialog on light pages. */
   --kh-scrim-dark: rgba(0, 0, 0, 0.6); /* The dimming behind a dialog on dark pages. */
   --kh-duration-fast: 120ms; /* Quick changes such as hover. */
   --kh-duration-normal: 200ms; /* Changes that show something opening. */
@@ -134,19 +141,19 @@
   --kh-interaction-disabled-opacity: 0.55; /* How faded content that is done or cannot be used looks. */
 
   /* == Semantic: type roles == */
-  --kh-type-page-title-family: var(--kh-font-text); /* Page titles: a project's name. Family. */
+  --kh-type-page-title-family: var(--kh-font-display); /* Page titles: a project's name. Family. */
   --kh-type-page-title-size: var(--kh-size-5); /* Page titles: a project's name. Size. */
   --kh-type-page-title-weight: var(--kh-weight-bold); /* Page titles: a project's name. Weight. */
   --kh-type-page-title-leading: var(--kh-leading-tight); /* Page titles: a project's name. Line height. */
   --kh-type-page-title-tracking: var(--kh-tracking-tight); /* Page titles: a project's name. Letter spacing. */
   --kh-type-page-title-case: none; /* Page titles: a project's name. Letter case: none, uppercase or lowercase. */
-  --kh-type-section-title-family: var(--kh-font-text); /* Section titles on a page. Family. */
+  --kh-type-section-title-family: var(--kh-font-display); /* Section titles on a page. Family. */
   --kh-type-section-title-size: var(--kh-size-4); /* Section titles on a page. Size. */
   --kh-type-section-title-weight: var(--kh-weight-bold); /* Section titles on a page. Weight. */
   --kh-type-section-title-leading: var(--kh-leading-tight); /* Section titles on a page. Line height. */
   --kh-type-section-title-tracking: var(--kh-tracking-normal); /* Section titles on a page. Letter spacing. */
   --kh-type-section-title-case: none; /* Section titles on a page. Letter case: none, uppercase or lowercase. */
-  --kh-type-subsection-title-family: var(--kh-font-text); /* Titles inside a section. Family. */
+  --kh-type-subsection-title-family: var(--kh-font-display); /* Titles inside a section. Family. */
   --kh-type-subsection-title-size: var(--kh-size-3); /* Titles inside a section. Size. */
   --kh-type-subsection-title-weight: var(--kh-weight-bold); /* Titles inside a section. Weight. */
   --kh-type-subsection-title-leading: var(--kh-leading-tight); /* Titles inside a section. Line height. */
@@ -154,18 +161,18 @@
   --kh-type-subsection-title-case: none; /* Titles inside a section. Letter case: none, uppercase or lowercase. */
   --kh-type-label-family: var(--kh-font-text); /* Labels of controls and fields. Family. */
   --kh-type-label-size: var(--kh-size-2); /* Labels of controls and fields. Size. */
-  --kh-type-label-weight: var(--kh-weight-medium); /* Labels of controls and fields. Weight. */
+  --kh-type-label-weight: var(--kh-weight-bold); /* Labels of controls and fields. Weight. */
   --kh-type-label-leading: var(--kh-leading-normal); /* Labels of controls and fields. Line height. */
   --kh-type-label-tracking: var(--kh-tracking-normal); /* Labels of controls and fields. Letter spacing. */
   --kh-type-label-case: none; /* Labels of controls and fields. Letter case: none, uppercase or lowercase. */
   --kh-type-control-family: var(--kh-font-text); /* Text inside controls: buttons, inputs, chips. Family. */
   --kh-type-control-size: var(--kh-size-2); /* Text inside controls: buttons, inputs, chips. Size. */
-  --kh-type-control-weight: var(--kh-weight-regular); /* Text inside controls: buttons, inputs, chips. Weight. */
+  --kh-type-control-weight: var(--kh-weight-medium); /* Text inside controls: buttons, inputs, chips. Weight. */
   --kh-type-control-leading: var(--kh-leading-tight); /* Text inside controls: buttons, inputs, chips. Line height. */
   --kh-type-control-tracking: var(--kh-tracking-normal); /* Text inside controls: buttons, inputs, chips. Letter spacing. */
   --kh-type-control-case: none; /* Text inside controls: buttons, inputs, chips. Letter case: none, uppercase or lowercase. */
   --kh-type-body-family: var(--kh-font-text); /* Body text. Family. */
-  --kh-type-body-size: var(--kh-size-3); /* Body text. Size. */
+  --kh-type-body-size: var(--kh-size-2); /* Body text. Size. */
   --kh-type-body-weight: var(--kh-weight-regular); /* Body text. Weight. */
   --kh-type-body-leading: var(--kh-leading-normal); /* Body text. Line height. */
   --kh-type-body-tracking: var(--kh-tracking-normal); /* Body text. Letter spacing. */
@@ -189,8 +196,8 @@
   --kh-type-meta-tracking: var(--kh-tracking-normal); /* Meta text: dates, counts, help. Letter spacing. */
   --kh-type-meta-case: none; /* Meta text: dates, counts, help. Letter case: none, uppercase or lowercase. */
   --kh-type-number-family: var(--kh-font-numbers); /* Large figures. Family. */
-  --kh-type-number-size: var(--kh-size-5); /* Large figures. Size. */
-  --kh-type-number-weight: var(--kh-weight-medium); /* Large figures. Weight. */
+  --kh-type-number-size: var(--kh-size-6); /* Large figures. Size. */
+  --kh-type-number-weight: var(--kh-weight-bold); /* Large figures. Weight. */
   --kh-type-number-leading: var(--kh-leading-tight); /* Large figures. Line height. */
   --kh-type-number-tracking: var(--kh-tracking-tight); /* Large figures. Letter spacing. */
   --kh-type-number-case: none; /* Large figures. Letter case: none, uppercase or lowercase. */
@@ -227,7 +234,7 @@
   /* == Component: Logo == */
   --kh-logo-text: var(--kh-text-primary); /* Logo text at rest. */
   --kh-logo-dot: var(--kh-accent); /* The colour of the logo's dot. */
-  --kh-logo-size: 28px; /* The height of the logo in the header. */
+  --kh-logo-size: 26px; /* The height of the logo in the header. */
   --kh-logo-motion: none; /* The logo's animation: none, or kh-logo-pulse to let the dot breathe when the page may move. */
 
   /* == Component: Page title == */
@@ -309,7 +316,7 @@
   --kh-link-text-pressed: var(--kh-text-link-hover); /* Link text while pressed. */
   --kh-link-text-focus: var(--kh-text-link); /* Link text with keyboard focus. */
   --kh-link-text-visited: var(--kh-text-link); /* Link text after it was followed. */
-  --kh-link-underline: var(--kh-border-control); /* Link underline at rest. */
+  --kh-link-underline: transparent; /* Link underline at rest. Links in reading text are always underlined. */
   --kh-link-underline-hover: var(--kh-text-link-hover); /* Link underline under the pointer. */
 
   /* == Component: Quiet link == */
@@ -336,7 +343,7 @@
   --kh-button-primary-border-disabled: var(--kh-interaction-disabled); /* Primary button border when it cannot be used. */
   --kh-button-primary-family: var(--kh-type-control-family); /* Primary button text: family. */
   --kh-button-primary-size: var(--kh-type-control-size); /* Primary button text: size. */
-  --kh-button-primary-weight: var(--kh-type-control-weight); /* Primary button text: weight. */
+  --kh-button-primary-weight: var(--kh-type-label-weight); /* Primary button text: weight. */
   --kh-button-primary-leading: var(--kh-type-control-leading); /* Primary button text: line height. */
   --kh-button-primary-tracking: var(--kh-type-control-tracking); /* Primary button text: letter spacing. */
   --kh-button-primary-case: var(--kh-type-control-case); /* Primary button text: letter case. */
@@ -376,15 +383,15 @@
   --kh-button-ghost-bg-focus: transparent; /* Ghost button background with keyboard focus. */
   --kh-button-ghost-bg-selected: var(--kh-interaction-selected); /* Ghost button background when chosen or on. */
   --kh-button-ghost-bg-disabled: transparent; /* Ghost button background when it cannot be used. */
-  --kh-button-ghost-text: var(--kh-text-secondary); /* Ghost button text at rest. */
-  --kh-button-ghost-text-hover: var(--kh-text-primary); /* Ghost button text under the pointer. */
-  --kh-button-ghost-text-pressed: var(--kh-text-primary); /* Ghost button text while pressed. */
-  --kh-button-ghost-text-focus: var(--kh-text-primary); /* Ghost button text with keyboard focus. */
-  --kh-button-ghost-text-selected: var(--kh-text-primary); /* Ghost button text when chosen or on. */
+  --kh-button-ghost-text: var(--kh-text-link); /* Ghost button text at rest. */
+  --kh-button-ghost-text-hover: var(--kh-text-link-hover); /* Ghost button text under the pointer. */
+  --kh-button-ghost-text-pressed: var(--kh-text-link-hover); /* Ghost button text while pressed. */
+  --kh-button-ghost-text-focus: var(--kh-text-link); /* Ghost button text with keyboard focus. */
+  --kh-button-ghost-text-selected: var(--kh-interaction-selected-text); /* Ghost button text when chosen or on. */
   --kh-button-ghost-text-disabled: var(--kh-interaction-disabled-text); /* Ghost button text when it cannot be used. */
   --kh-button-ghost-family: var(--kh-type-control-family); /* Ghost button text: family. */
   --kh-button-ghost-size: var(--kh-type-control-size); /* Ghost button text: size. */
-  --kh-button-ghost-weight: var(--kh-type-control-weight); /* Ghost button text: weight. */
+  --kh-button-ghost-weight: var(--kh-type-label-weight); /* Ghost button text: weight. */
   --kh-button-ghost-leading: var(--kh-type-control-leading); /* Ghost button text: line height. */
   --kh-button-ghost-tracking: var(--kh-type-control-tracking); /* Ghost button text: letter spacing. */
   --kh-button-ghost-case: var(--kh-type-control-case); /* Ghost button text: letter case. */
@@ -417,40 +424,48 @@
   --kh-button-padding-x: var(--kh-space-5); /* The space at a button's left and right. */
   --kh-button-radius: var(--kh-radius-medium); /* The corners of every button. */
   --kh-button-border-width: var(--kh-border-width); /* The border of every button. */
+  --kh-button-shadow-pressed: var(--kh-elevation-pressed); /* The inner shadow of a button while it is pressed. */
 
   /* == Component: Icon button == */
-  --kh-icon-button-bg: transparent; /* Icon button background at rest. */
+  --kh-icon-button-bg: var(--kh-surface-raised); /* Icon button background at rest. */
   --kh-icon-button-bg-hover: var(--kh-interaction-hover); /* Icon button background under the pointer. */
   --kh-icon-button-bg-pressed: var(--kh-interaction-pressed); /* Icon button background while pressed. */
-  --kh-icon-button-bg-focus: transparent; /* Icon button background with keyboard focus. */
+  --kh-icon-button-bg-focus: var(--kh-surface-raised); /* Icon button background with keyboard focus. */
   --kh-icon-button-bg-selected: var(--kh-interaction-selected); /* Icon button background when chosen or on. */
-  --kh-icon-button-bg-disabled: transparent; /* Icon button background when it cannot be used. */
-  --kh-icon-button-text: var(--kh-text-muted); /* Icon button text at rest. */
+  --kh-icon-button-bg-disabled: var(--kh-interaction-disabled); /* Icon button background when it cannot be used. */
+  --kh-icon-button-text: var(--kh-text-secondary); /* Icon button text at rest. */
   --kh-icon-button-text-hover: var(--kh-text-primary); /* Icon button text under the pointer. */
   --kh-icon-button-text-pressed: var(--kh-text-primary); /* Icon button text while pressed. */
   --kh-icon-button-text-focus: var(--kh-text-primary); /* Icon button text with keyboard focus. */
   --kh-icon-button-text-selected: var(--kh-text-primary); /* Icon button text when chosen or on. */
   --kh-icon-button-text-disabled: var(--kh-interaction-disabled-text); /* Icon button text when it cannot be used. */
+  --kh-icon-button-border: var(--kh-border-control); /* Icon button border at rest. */
+  --kh-icon-button-border-hover: var(--kh-border-strong); /* Icon button border under the pointer. */
+  --kh-icon-button-border-pressed: var(--kh-border-strong); /* Icon button border while pressed. */
+  --kh-icon-button-border-focus: var(--kh-border-control); /* Icon button border with keyboard focus. */
+  --kh-icon-button-border-selected: var(--kh-interaction-selected-border); /* Icon button border when chosen or on. */
+  --kh-icon-button-border-disabled: var(--kh-border-subtle); /* Icon button border when it cannot be used. */
+  --kh-icon-button-shadow: var(--kh-elevation-raised); /* The icon button's shadow. */
   --kh-icon-button-size: var(--kh-control-height); /* The width and height of an icon button. */
   --kh-icon-button-icon: var(--kh-icon-size); /* The size of the icon inside. */
   --kh-icon-button-radius: var(--kh-radius-medium); /* The corners of an icon button. */
 
   /* == Component: Switch == */
-  --kh-switch-track: var(--kh-surface-sunken); /* Switch track at rest. */
-  --kh-switch-track-hover: var(--kh-interaction-pressed); /* Switch track under the pointer. */
-  --kh-switch-track-focus: var(--kh-surface-sunken); /* Switch track with keyboard focus. */
+  --kh-switch-track: var(--kh-border-control); /* Switch track at rest. */
+  --kh-switch-track-hover: var(--kh-border-strong); /* Switch track under the pointer. */
+  --kh-switch-track-focus: var(--kh-border-control); /* Switch track with keyboard focus. */
   --kh-switch-track-selected: var(--kh-accent); /* Switch track when chosen or on. */
-  --kh-switch-track-disabled: var(--kh-interaction-disabled); /* Switch track when it cannot be used. */
-  --kh-switch-thumb: var(--kh-surface-raised); /* Switch knob at rest. */
-  --kh-switch-thumb-hover: var(--kh-surface-raised); /* Switch knob under the pointer. */
-  --kh-switch-thumb-focus: var(--kh-surface-raised); /* Switch knob with keyboard focus. */
+  --kh-switch-track-disabled: var(--kh-interaction-disabled-text); /* Switch track when it cannot be used. */
+  --kh-switch-thumb: var(--kh-accent-text); /* Switch knob at rest. */
+  --kh-switch-thumb-hover: var(--kh-accent-text); /* Switch knob under the pointer. */
+  --kh-switch-thumb-focus: var(--kh-accent-text); /* Switch knob with keyboard focus. */
   --kh-switch-thumb-selected: var(--kh-accent-text); /* Switch knob when chosen or on. */
-  --kh-switch-thumb-disabled: var(--kh-interaction-disabled-text); /* Switch knob when it cannot be used. */
+  --kh-switch-thumb-disabled: var(--kh-surface-raised); /* Switch knob when it cannot be used. */
   --kh-switch-border: var(--kh-border-control); /* Switch border at rest. */
   --kh-switch-border-hover: var(--kh-border-strong); /* Switch border under the pointer. */
   --kh-switch-border-focus: var(--kh-border-control); /* Switch border with keyboard focus. */
   --kh-switch-border-selected: var(--kh-accent); /* Switch border when chosen or on. */
-  --kh-switch-border-disabled: var(--kh-border-subtle); /* Switch border when it cannot be used. */
+  --kh-switch-border-disabled: var(--kh-interaction-disabled-text); /* Switch border when it cannot be used. */
   --kh-switch-family: var(--kh-type-control-family); /* Switch text: family. */
   --kh-switch-size: var(--kh-type-control-size); /* Switch text: size. */
   --kh-switch-weight: var(--kh-type-control-weight); /* Switch text: weight. */
@@ -504,30 +519,35 @@
   --kh-radio-box-size: 16px; /* The size of a radio button. */
 
   /* == Component: Segmented control == */
-  --kh-segmented-bg: var(--kh-surface-raised); /* Segmented control background at rest. */
+  --kh-segmented-bg: transparent; /* Segmented control background at rest. */
   --kh-segmented-bg-hover: var(--kh-interaction-hover); /* Segmented control background under the pointer. */
   --kh-segmented-bg-pressed: var(--kh-interaction-pressed); /* Segmented control background while pressed. */
-  --kh-segmented-bg-focus: var(--kh-surface-raised); /* Segmented control background with keyboard focus. */
-  --kh-segmented-bg-selected: var(--kh-interaction-selected); /* Segmented control background when chosen or on. */
-  --kh-segmented-bg-disabled: var(--kh-interaction-disabled); /* Segmented control background when it cannot be used. */
+  --kh-segmented-bg-focus: transparent; /* Segmented control background with keyboard focus. */
+  --kh-segmented-bg-selected: var(--kh-surface-raised); /* Segmented control background when chosen or on. */
+  --kh-segmented-bg-disabled: transparent; /* Segmented control background when it cannot be used. */
   --kh-segmented-text: var(--kh-text-secondary); /* Segmented control text at rest. */
   --kh-segmented-text-hover: var(--kh-text-primary); /* Segmented control text under the pointer. */
   --kh-segmented-text-pressed: var(--kh-text-primary); /* Segmented control text while pressed. */
   --kh-segmented-text-focus: var(--kh-text-primary); /* Segmented control text with keyboard focus. */
   --kh-segmented-text-selected: var(--kh-text-primary); /* Segmented control text when chosen or on. */
   --kh-segmented-text-disabled: var(--kh-interaction-disabled-text); /* Segmented control text when it cannot be used. */
-  --kh-segmented-border: var(--kh-border-control); /* Segmented control border at rest. */
-  --kh-segmented-border-hover: var(--kh-border-strong); /* Segmented control border under the pointer. */
-  --kh-segmented-border-pressed: var(--kh-border-strong); /* Segmented control border while pressed. */
-  --kh-segmented-border-focus: var(--kh-border-control); /* Segmented control border with keyboard focus. */
-  --kh-segmented-border-selected: var(--kh-interaction-selected-border); /* Segmented control border when chosen or on. */
-  --kh-segmented-border-disabled: var(--kh-border-subtle); /* Segmented control border when it cannot be used. */
+  --kh-segmented-border: transparent; /* Segmented control border at rest. */
+  --kh-segmented-border-hover: transparent; /* Segmented control border under the pointer. */
+  --kh-segmented-border-pressed: transparent; /* Segmented control border while pressed. */
+  --kh-segmented-border-focus: transparent; /* Segmented control border with keyboard focus. */
+  --kh-segmented-border-selected: var(--kh-border-default); /* Segmented control border when chosen or on. */
+  --kh-segmented-border-disabled: transparent; /* Segmented control border when it cannot be used. */
   --kh-segmented-family: var(--kh-type-control-family); /* Segmented control text: family. */
   --kh-segmented-size: var(--kh-type-control-size); /* Segmented control text: size. */
   --kh-segmented-weight: var(--kh-type-control-weight); /* Segmented control text: weight. */
   --kh-segmented-leading: var(--kh-type-control-leading); /* Segmented control text: line height. */
   --kh-segmented-tracking: var(--kh-type-control-tracking); /* Segmented control text: letter spacing. */
   --kh-segmented-case: var(--kh-type-control-case); /* Segmented control text: letter case. */
+  --kh-segmented-track: var(--kh-surface-sunken); /* The well that holds the choices of a segmented control. */
+  --kh-segmented-track-border: var(--kh-border-default); /* The edge of that well. */
+  --kh-segmented-shadow-selected: var(--kh-elevation-raised); /* The shadow under the chosen choice, which sits raised in the well. */
+  --kh-segmented-height: calc(var(--kh-control-height) - 6px); /* The height of one choice; with the well around it, the control height. */
+  --kh-segmented-radius: var(--kh-radius-medium); /* The corners of the well. */
 
   /* == Component: Text input == */
   --kh-input-bg: var(--kh-surface-raised); /* Text input background at rest. */
@@ -544,13 +564,14 @@
   --kh-input-placeholder: var(--kh-text-muted); /* Text input placeholder text at rest. */
   --kh-input-family: var(--kh-type-control-family); /* Text input text: family. */
   --kh-input-size: var(--kh-type-control-size); /* Text input text: size. */
-  --kh-input-weight: var(--kh-type-control-weight); /* Text input text: weight. */
+  --kh-input-weight: var(--kh-type-body-weight); /* Text input text: weight. */
   --kh-input-leading: var(--kh-type-control-leading); /* Text input text: line height. */
   --kh-input-tracking: var(--kh-type-control-tracking); /* Text input text: letter spacing. */
   --kh-input-case: var(--kh-type-control-case); /* Text input text: letter case. */
   --kh-input-height: var(--kh-control-height); /* The height of a one-line input. */
   --kh-input-radius: var(--kh-radius-medium); /* The corners of inputs. */
   --kh-input-padding-x: var(--kh-space-4); /* The space at an input's left and right. */
+  --kh-input-shadow: var(--kh-elevation-pressed); /* The inner shadow that makes an input read as a field to type in. */
 
   /* == Component: Text area == */
   --kh-textarea-bg: var(--kh-input-bg); /* Text area background at rest. */
@@ -571,6 +592,7 @@
   --kh-number-input-border: var(--kh-input-border); /* Number input border at rest. */
   --kh-number-input-border-focus: var(--kh-input-border-focus); /* Number input border with keyboard focus. */
   --kh-number-input-border-selected: var(--kh-interaction-selected-border); /* Number input border when chosen or on. */
+  --kh-number-input-bg-selected: var(--kh-interaction-selected); /* Number input background when its number is the one in use. */
   --kh-number-input-width: 5.5em; /* The width of a number box, such as the days box of the time window. */
   --kh-number-input-figures: var(--kh-figures-tabular); /* The figures inside a number box. */
 
@@ -589,10 +611,11 @@
   --kh-select-arrow-hover: var(--kh-text-primary); /* Select arrow under the pointer. */
   --kh-select-family: var(--kh-type-control-family); /* Select text: family. */
   --kh-select-size: var(--kh-type-control-size); /* Select text: size. */
-  --kh-select-weight: var(--kh-type-control-weight); /* Select text: weight. */
+  --kh-select-weight: var(--kh-type-body-weight); /* Select text: weight. */
   --kh-select-leading: var(--kh-type-control-leading); /* Select text: line height. */
   --kh-select-tracking: var(--kh-type-control-tracking); /* Select text: letter spacing. */
   --kh-select-case: var(--kh-type-control-case); /* Select text: letter case. */
+  --kh-select-shadow: var(--kh-elevation-raised); /* The select's shadow: it opens a list, so it sits raised like a button. */
 
   /* == Component: Dropdown menu == */
   --kh-menu-bg: var(--kh-surface-overlay); /* Dropdown menu background at rest. */
@@ -621,17 +644,17 @@
   --kh-search-bg-hover: var(--kh-surface-sunken); /* Search box background under the pointer. */
   --kh-search-bg-focus: var(--kh-surface-raised); /* Search box background with keyboard focus. */
   --kh-search-text: var(--kh-text-primary); /* Search box text at rest. */
-  --kh-search-border: var(--kh-border-subtle); /* Search box border at rest. */
+  --kh-search-border: var(--kh-border-default); /* Search box border at rest. */
   --kh-search-border-hover: var(--kh-border-control); /* Search box border under the pointer. */
   --kh-search-border-focus: var(--kh-focus-color); /* Search box border with keyboard focus. */
   --kh-search-placeholder: var(--kh-text-muted); /* Search box placeholder text at rest. */
   --kh-search-family: var(--kh-type-control-family); /* Search box text: family. */
   --kh-search-size: var(--kh-type-control-size); /* Search box text: size. */
-  --kh-search-weight: var(--kh-type-control-weight); /* Search box text: weight. */
+  --kh-search-weight: var(--kh-type-body-weight); /* Search box text: weight. */
   --kh-search-leading: var(--kh-type-control-leading); /* Search box text: line height. */
   --kh-search-tracking: var(--kh-type-control-tracking); /* Search box text: letter spacing. */
   --kh-search-case: var(--kh-type-control-case); /* Search box text: letter case. */
-  --kh-search-width: 380px; /* The widest the search box grows in the header. */
+  --kh-search-width: 400px; /* The widest the search box grows in the header. */
 
   /* == Component: Key hint == */
   --kh-kbd-bg: var(--kh-surface-raised); /* Key hint background at rest. */
@@ -659,12 +682,12 @@
   --kh-chip-text-hover: var(--kh-text-primary); /* Chip text under the pointer. */
   --kh-chip-text-pressed: var(--kh-text-primary); /* Chip text while pressed. */
   --kh-chip-text-focus: var(--kh-text-primary); /* Chip text with keyboard focus. */
-  --kh-chip-text-selected: var(--kh-text-primary); /* Chip text when chosen or on. */
+  --kh-chip-text-selected: var(--kh-interaction-selected-text); /* Chip text when chosen or on. */
   --kh-chip-text-disabled: var(--kh-interaction-disabled-text); /* Chip text when it cannot be used. */
-  --kh-chip-border: var(--kh-border-default); /* Chip border at rest. */
-  --kh-chip-border-hover: var(--kh-border-control); /* Chip border under the pointer. */
+  --kh-chip-border: var(--kh-border-control); /* Chip border at rest. */
+  --kh-chip-border-hover: var(--kh-border-strong); /* Chip border under the pointer. */
   --kh-chip-border-pressed: var(--kh-border-strong); /* Chip border while pressed. */
-  --kh-chip-border-focus: var(--kh-border-default); /* Chip border with keyboard focus. */
+  --kh-chip-border-focus: var(--kh-border-control); /* Chip border with keyboard focus. */
   --kh-chip-border-selected: var(--kh-interaction-selected-border); /* Chip border when chosen or on. */
   --kh-chip-border-disabled: var(--kh-border-subtle); /* Chip border when it cannot be used. */
   --kh-chip-family: var(--kh-type-meta-family); /* Chip text: family. */
@@ -697,9 +720,9 @@
   --kh-filter-chip-border-disabled: var(--kh-chip-border-disabled); /* Filter chip border when it cannot be used. */
 
   /* == Component: Tag == */
-  --kh-tag-bg: transparent; /* Tag background at rest. */
-  --kh-tag-text: var(--kh-text-muted); /* Tag text at rest. */
-  --kh-tag-border: var(--kh-border-default); /* Tag border at rest. */
+  --kh-tag-bg: var(--kh-surface-sunken); /* Tag background at rest. */
+  --kh-tag-text: var(--kh-text-secondary); /* Tag text at rest. */
+  --kh-tag-border: transparent; /* Tag border at rest. */
   --kh-tag-family: var(--kh-type-meta-family); /* Tag text: family. */
   --kh-tag-size: var(--kh-type-meta-size); /* Tag text: size. */
   --kh-tag-weight: var(--kh-type-meta-weight); /* Tag text: weight. */
@@ -726,11 +749,11 @@
   --kh-badge-warning-border: var(--kh-state-warning); /* Warning badge border at rest. */
 
   /* == Component: Counter == */
-  --kh-counter-bg: var(--kh-state-needs-you); /* Counter background at rest. */
+  --kh-counter-bg: var(--kh-accent); /* Counter background at rest. */
   --kh-counter-text: var(--kh-accent-text); /* Counter text at rest. */
   --kh-counter-family: var(--kh-type-meta-family); /* Counter text: family. */
   --kh-counter-size: var(--kh-type-meta-size); /* Counter text: size. */
-  --kh-counter-weight: var(--kh-type-meta-weight); /* Counter text: weight. */
+  --kh-counter-weight: var(--kh-type-label-weight); /* Counter text: weight. */
   --kh-counter-leading: var(--kh-type-meta-leading); /* Counter text: line height. */
   --kh-counter-tracking: var(--kh-type-meta-tracking); /* Counter text: letter spacing. */
   --kh-counter-case: var(--kh-type-meta-case); /* Counter text: letter case. */
@@ -740,8 +763,8 @@
   --kh-status-dot-done: var(--kh-state-good); /* The dot of a done task. */
   --kh-status-dot-doing: var(--kh-text-primary); /* The dot of a task in progress. */
   --kh-status-dot-blocked: var(--kh-state-warning); /* The dot of a blocked task. */
-  --kh-status-dot-todo: var(--kh-border-default); /* The dot of a task to do. */
-  --kh-status-dot-size: 7px; /* The size of a status dot. */
+  --kh-status-dot-todo: var(--kh-border-control); /* The ring of the dot of a task not started; the other states fill their dot. */
+  --kh-status-dot-size: 8px; /* The size of a status dot. */
 
   /* == Component: Tab == */
   --kh-tab-text: var(--kh-text-muted); /* Tab text at rest. */
@@ -770,15 +793,39 @@
   /* == Component: Tab list == */
   --kh-tablist-border: var(--kh-border-subtle); /* Tab list border at rest. */
 
+  /* == Component: Sub tab == */
+  --kh-subtab-bg: transparent; /* Sub tab background at rest. Sub tabs switch the view inside a tab. */
+  --kh-subtab-bg-hover: var(--kh-interaction-hover); /* Sub tab background under the pointer. */
+  --kh-subtab-bg-pressed: var(--kh-interaction-pressed); /* Sub tab background while pressed. */
+  --kh-subtab-bg-focus: transparent; /* Sub tab background with keyboard focus. */
+  --kh-subtab-bg-selected: var(--kh-interaction-selected); /* Sub tab background when chosen or on. */
+  --kh-subtab-bg-disabled: transparent; /* Sub tab background when it cannot be used. */
+  --kh-subtab-text: var(--kh-text-secondary); /* Sub tab text at rest. */
+  --kh-subtab-text-hover: var(--kh-text-primary); /* Sub tab text under the pointer. */
+  --kh-subtab-text-pressed: var(--kh-text-primary); /* Sub tab text while pressed. */
+  --kh-subtab-text-focus: var(--kh-text-primary); /* Sub tab text with keyboard focus. */
+  --kh-subtab-text-selected: var(--kh-interaction-selected-text); /* Sub tab text when chosen or on. */
+  --kh-subtab-text-disabled: var(--kh-interaction-disabled-text); /* Sub tab text when it cannot be used. */
+  --kh-subtab-family: var(--kh-type-control-family); /* Sub tab text: family. */
+  --kh-subtab-size: var(--kh-type-control-size); /* Sub tab text: size. */
+  --kh-subtab-weight: var(--kh-type-control-weight); /* Sub tab text: weight. */
+  --kh-subtab-leading: var(--kh-type-control-leading); /* Sub tab text: line height. */
+  --kh-subtab-tracking: var(--kh-type-control-tracking); /* Sub tab text: letter spacing. */
+  --kh-subtab-case: var(--kh-type-control-case); /* Sub tab text: letter case. */
+  --kh-subtab-height: calc(var(--kh-control-height) - 4px); /* The height of a sub tab. */
+  --kh-subtab-radius: var(--kh-radius-round); /* The corners of a sub tab. */
+
   /* == Component: Table header == */
   --kh-table-header-text: var(--kh-text-muted); /* Table header text at rest. */
   --kh-table-header-text-hover: var(--kh-text-primary); /* Table header text under the pointer. */
   --kh-table-header-text-selected: var(--kh-text-primary); /* Table header text when chosen or on. */
   --kh-table-header-bg: transparent; /* Table header background at rest. */
   --kh-table-header-border: var(--kh-border-default); /* Table header border at rest. */
+  --kh-table-header-mark: var(--kh-border-control); /* The arrows of a heading that can sort its column. */
+  --kh-table-header-mark-selected: var(--kh-text-primary); /* The arrow of the heading the table is sorted by. */
   --kh-table-header-family: var(--kh-type-meta-family); /* Table header text: family. */
   --kh-table-header-size: var(--kh-type-meta-size); /* Table header text: size. */
-  --kh-table-header-weight: var(--kh-type-meta-weight); /* Table header text: weight. */
+  --kh-table-header-weight: var(--kh-type-label-weight); /* Table header text: weight. */
   --kh-table-header-leading: var(--kh-type-meta-leading); /* Table header text: line height. */
   --kh-table-header-tracking: var(--kh-type-meta-tracking); /* Table header text: letter spacing. */
   --kh-table-header-case: var(--kh-type-meta-case); /* Table header text: letter case. */
@@ -798,6 +845,7 @@
   --kh-table-row-padding-y: var(--kh-space-4); /* The space above and below the text of a row. */
   --kh-table-row-padding-y-compact: var(--kh-space-2); /* The same space when Settings, Appearance, Density is compact. */
   --kh-table-row-padding-x: var(--kh-space-5); /* The space between columns. */
+  --kh-table-row-inset: var(--kh-space-4); /* How far a row's background reaches past its text at each end, so the text stays on the panel's edge line. */
 
   /* == Component: Table number == */
   --kh-table-number-text: var(--kh-text-primary); /* Table number text at rest. */
@@ -834,8 +882,8 @@
   --kh-panel-bg: var(--kh-surface-panel); /* Panel background at rest. */
   --kh-panel-border: var(--kh-border-subtle); /* Panel border at rest. */
   --kh-panel-radius: var(--kh-radius-large); /* The corners of panels. */
-  --kh-panel-shadow: var(--kh-shadow-none); /* The shadow of a panel. */
-  --kh-panel-padding: var(--kh-space-5); /* The space inside a panel. */
+  --kh-panel-shadow: var(--kh-elevation-panel); /* The shadow of a panel. */
+  --kh-panel-padding: var(--kh-space-6); /* The space inside a panel. */
 
   /* == Component: Card == */
   --kh-card-bg: var(--kh-surface-panel); /* Card background at rest. */
@@ -848,13 +896,14 @@
   /* == Component: Totals strip == */
   --kh-totals-bg: var(--kh-panel-bg); /* Totals strip background at rest. */
   --kh-totals-border: var(--kh-panel-border); /* Totals strip border at rest. */
-  --kh-totals-label: var(--kh-text-muted); /* Totals strip label at rest. */
+  --kh-totals-label: var(--kh-text-secondary); /* Totals strip label at rest. */
   --kh-totals-number: var(--kh-text-primary); /* Totals strip number at rest. */
   --kh-totals-hot: var(--kh-state-needs-you); /* Totals strip hot at rest. */
+  --kh-totals-hot-bg: var(--kh-state-needs-you-surface); /* The background of the figure that waits for the user. */
   --kh-totals-divider: var(--kh-border-subtle); /* Totals strip divider at rest. */
   --kh-totals-family: var(--kh-type-meta-family); /* Totals strip text: family. */
   --kh-totals-size: var(--kh-type-meta-size); /* Totals strip text: size. */
-  --kh-totals-weight: var(--kh-type-meta-weight); /* Totals strip text: weight. */
+  --kh-totals-weight: var(--kh-type-label-weight); /* Totals strip text: weight. */
   --kh-totals-leading: var(--kh-type-meta-leading); /* Totals strip text: line height. */
   --kh-totals-tracking: var(--kh-type-meta-tracking); /* Totals strip text: letter spacing. */
   --kh-totals-case: var(--kh-type-meta-case); /* Totals strip text: letter case. */
@@ -873,9 +922,9 @@
   --kh-taskbar-doing: var(--kh-text-primary); /* Tasks in progress. */
   --kh-taskbar-blocked: var(--kh-state-warning); /* Blocked tasks. */
   --kh-taskbar-todo: var(--kh-border-default); /* Tasks to do. */
-  --kh-taskbar-height: 6px; /* The thickness of a task bar. */
+  --kh-taskbar-height: 8px; /* The thickness of a task bar. */
   --kh-taskbar-gap: var(--kh-space-1); /* The gap between the parts of a bar. */
-  --kh-taskbar-radius: var(--kh-radius-small); /* The corners of a bar. */
+  --kh-taskbar-radius: var(--kh-radius-round); /* The corners of a bar. */
 
   /* == Component: Progress bar == */
   --kh-progress-track: var(--kh-data-track); /* The empty part of a progress bar. */
@@ -916,7 +965,7 @@
   --kh-chart-axis: var(--kh-border-default); /* Chart axes and baselines. */
   --kh-chart-grid: var(--kh-border-subtle); /* Chart grid lines. */
   --kh-chart-hover: var(--kh-interaction-hover); /* The band behind the bar under the pointer. */
-  --kh-chart-bar-gap: 1px; /* The surface gap between stacked bar parts. */
+  --kh-chart-bar-gap: 2px; /* The surface gap between stacked bar parts. */
   --kh-chart-height: 170px; /* The height of the token chart. */
   --kh-chart-spark: var(--kh-data-neutral); /* Bars of small spark charts. */
   --kh-chart-spark-empty: var(--kh-data-track); /* Empty days in spark charts. */
@@ -959,7 +1008,7 @@
   --kh-diagram-node-strong-text: var(--kh-text-inverse); /* The text on a strong node. */
   --kh-diagram-edge: var(--kh-border-strong); /* Lines between nodes. */
   --kh-diagram-edge-current: var(--kh-text-primary); /* The line of the current path. */
-  --kh-diagram-pending: var(--kh-accent); /* Open questions in the map. */
+  --kh-diagram-pending: var(--kh-state-needs-you); /* Open questions in the map. */
   --kh-diagram-abandoned: var(--kh-state-bad); /* Abandoned paths. */
   --kh-diagram-faded-bg: var(--kh-interaction-hover); /* The fill of greyed nodes. */
   --kh-diagram-faded-border: var(--kh-border-subtle); /* The edge of greyed nodes. */
@@ -1033,6 +1082,8 @@
   --kh-settings-category-leading: var(--kh-type-control-leading); /* Settings category text: line height. */
   --kh-settings-category-tracking: var(--kh-type-control-tracking); /* Settings category text: letter spacing. */
   --kh-settings-category-case: var(--kh-type-control-case); /* Settings category text: letter case. */
+  --kh-settings-category-shadow-selected: var(--kh-elevation-raised); /* The shadow under the chosen settings category. */
+  --kh-settings-category-radius: var(--kh-radius-medium); /* The corners of a settings category. */
 
   /* == Component: Settings row == */
   --kh-settings-row-border: var(--kh-border-subtle); /* Settings row border at rest. */
@@ -1102,7 +1153,7 @@
 
   /* == Component: Scrollbar == */
   --kh-scrollbar-thumb: var(--kh-border-control); /* The part of a scrollbar you drag. */
-  --kh-scrollbar-track: var(--kh-surface-page); /* The groove of a scrollbar. */
+  --kh-scrollbar-track: transparent; /* The groove of a scrollbar. */
   --kh-scrollbar-width: thin; /* auto or thin. */
 
   /* == Component: Focus ring == */
@@ -1120,10 +1171,10 @@
 :root[data-theme="light"] {
 
   /* == Semantic: surfaces == */
-  --kh-surface-page: var(--kh-color-neutral-50); /* The page behind everything. */
-  --kh-surface-panel: var(--kh-color-neutral-0); /* A panel that groups content, such as the totals strip and dialogs. */
+  --kh-surface-page: var(--kh-color-neutral-100); /* The page behind everything. */
+  --kh-surface-panel: var(--kh-color-neutral-0); /* A panel that groups content: the totals strip, the lists and tables, dialogs. */
   --kh-surface-raised: var(--kh-color-neutral-0); /* A raised surface: buttons, inputs, the header. */
-  --kh-surface-sunken: var(--kh-color-neutral-100); /* A sunken surface: code, wells, tracks. */
+  --kh-surface-sunken: var(--kh-color-neutral-150); /* A sunken surface: code, wells, the track of a segmented control. */
   --kh-surface-overlay: var(--kh-color-neutral-0); /* Pop-ups and dialogs above the page. */
   --kh-surface-scrim: var(--kh-scrim-light); /* The dimming behind a dialog. */
 
@@ -1158,11 +1209,12 @@
   --kh-interaction-pressed: var(--kh-color-neutral-150); /* The background while something is pressed. */
   --kh-interaction-selected: var(--kh-color-blue-50); /* The background of something chosen. */
   --kh-interaction-selected-border: var(--kh-color-blue-600); /* The edge of something chosen. */
+  --kh-interaction-selected-text: var(--kh-color-blue-700); /* The text of something chosen. */
   --kh-interaction-disabled: var(--kh-color-neutral-100); /* The background of a control that cannot be used now. */
   --kh-interaction-disabled-text: var(--kh-color-neutral-400); /* The text of a control that cannot be used now. */
 
   /* == Semantic: accent and focus == */
-  --kh-accent: var(--kh-color-blue-600); /* The one colour that marks the main action. Settings, Appearance, Accent colour replaces it. */
+  --kh-accent: var(--kh-color-blue-600); /* The one colour that marks the main action and what is switched on. Settings, Appearance, Accent colour replaces it. */
   --kh-accent-hover: var(--kh-color-blue-700); /* The accent under the pointer. */
   --kh-accent-pressed: var(--kh-color-blue-800); /* The accent while pressed. */
   --kh-accent-text: var(--kh-color-neutral-0); /* Text on the accent. */
@@ -1171,6 +1223,8 @@
 
   /* == Semantic: elevation == */
   --kh-elevation-raised: var(--kh-shadow-small); /* The shadow under raised controls. */
+  --kh-elevation-panel: var(--kh-shadow-medium); /* The shadow under a panel. */
+  --kh-elevation-pressed: var(--kh-shadow-inset); /* The inner shadow of wells, inputs and pressed controls. */
   --kh-elevation-overlay: var(--kh-shadow-large); /* The shadow under dialogs and pop-ups. */
 
   /* == Semantic: data colours == */
@@ -1190,9 +1244,9 @@
 
   /* == Semantic: surfaces == */
   --kh-surface-page: var(--kh-color-neutral-925); /* The page behind everything. */
-  --kh-surface-panel: var(--kh-color-neutral-900); /* A panel that groups content, such as the totals strip and dialogs. */
-  --kh-surface-raised: var(--kh-color-neutral-825); /* A raised surface: buttons, inputs, the header. */
-  --kh-surface-sunken: var(--kh-color-neutral-950); /* A sunken surface: code, wells, tracks. */
+  --kh-surface-panel: var(--kh-color-neutral-900); /* A panel that groups content: the totals strip, the lists and tables, dialogs. */
+  --kh-surface-raised: var(--kh-color-neutral-850); /* A raised surface: buttons, inputs, the header. */
+  --kh-surface-sunken: var(--kh-color-neutral-950); /* A sunken surface: code, wells, the track of a segmented control. */
   --kh-surface-overlay: var(--kh-color-neutral-900); /* Pop-ups and dialogs above the page. */
   --kh-surface-scrim: var(--kh-scrim-dark); /* The dimming behind a dialog. */
 
@@ -1223,23 +1277,26 @@
   --kh-state-info-surface: var(--kh-color-blue-950); /* A background for information. */
 
   /* == Semantic: interaction == */
-  --kh-interaction-hover: var(--kh-color-neutral-850); /* The background of something under the pointer. */
+  --kh-interaction-hover: var(--kh-color-neutral-825); /* The background of something under the pointer. */
   --kh-interaction-pressed: var(--kh-color-neutral-800); /* The background while something is pressed. */
   --kh-interaction-selected: var(--kh-color-blue-900); /* The background of something chosen. */
   --kh-interaction-selected-border: var(--kh-color-blue-300); /* The edge of something chosen. */
+  --kh-interaction-selected-text: var(--kh-color-blue-200); /* The text of something chosen. */
   --kh-interaction-disabled: var(--kh-color-neutral-850); /* The background of a control that cannot be used now. */
   --kh-interaction-disabled-text: var(--kh-color-neutral-550); /* The text of a control that cannot be used now. */
 
   /* == Semantic: accent and focus == */
-  --kh-accent: var(--kh-color-blue-300); /* The one colour that marks the main action. Settings, Appearance, Accent colour replaces it. */
-  --kh-accent-hover: var(--kh-color-blue-200); /* The accent under the pointer. */
-  --kh-accent-pressed: var(--kh-color-blue-100); /* The accent while pressed. */
-  --kh-accent-text: var(--kh-color-neutral-950); /* Text on the accent. */
+  --kh-accent: var(--kh-color-blue-550); /* The one colour that marks the main action and what is switched on. Settings, Appearance, Accent colour replaces it. */
+  --kh-accent-hover: var(--kh-color-blue-500); /* The accent under the pointer. */
+  --kh-accent-pressed: var(--kh-color-blue-600); /* The accent while pressed. */
+  --kh-accent-text: var(--kh-color-neutral-0); /* Text on the accent. */
   --kh-accent-surface: var(--kh-color-blue-950); /* A pale accent background. */
   --kh-focus-color: var(--kh-color-blue-300); /* The keyboard focus ring. */
 
   /* == Semantic: elevation == */
   --kh-elevation-raised: var(--kh-shadow-small-dark); /* The shadow under raised controls. */
+  --kh-elevation-panel: var(--kh-shadow-medium-dark); /* The shadow under a panel. */
+  --kh-elevation-pressed: var(--kh-shadow-inset-dark); /* The inner shadow of wells, inputs and pressed controls. */
   --kh-elevation-overlay: var(--kh-shadow-large-dark); /* The shadow under dialogs and pop-ups. */
 
   /* == Semantic: data colours == */

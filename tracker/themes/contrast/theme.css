@@ -1,5 +1,6 @@
 /* High contrast: black and white surfaces, strong edges, a thick focus ring and links that are always underlined.
-   It extends the default theme and sets only what it changes. */
+   It extends the default theme and sets only what it changes. Depth comes from edges here, never from shadows: every
+   panel, well and control is drawn with a full-strength line. */
 
 :root {
   --kh-font-text: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -15,8 +16,24 @@
   --kh-button-border-width: var(--kh-border-width-strong);
   --kh-tab-indicator-width: 3px;
   --kh-panel-shadow: none;
+  --kh-panel-border: var(--kh-border-default);
   --kh-header-shadow: none;
+  --kh-header-border: var(--kh-border-default);
   --kh-logo-dot: var(--kh-text-primary);
+  --kh-link-underline: var(--kh-text-link);
+  --kh-tag-border: var(--kh-border-subtle);
+  --kh-card-border: var(--kh-border-default);
+  --kh-totals-divider: var(--kh-border-default);
+  --kh-tablist-border: var(--kh-border-default);
+  --kh-segmented-border-selected: var(--kh-border-strong);
+  --kh-table-header-border: var(--kh-border-strong);
+  /* An off switch is an empty track with a dark knob, so on and off differ by more than a hue. */
+  --kh-switch-track: var(--kh-surface-raised);
+  --kh-switch-track-hover: var(--kh-interaction-hover);
+  --kh-switch-track-focus: var(--kh-surface-raised);
+  --kh-switch-thumb: var(--kh-text-primary);
+  --kh-switch-thumb-hover: var(--kh-text-primary);
+  --kh-switch-thumb-focus: var(--kh-text-primary);
 }
 
 :root[data-theme="light"] {
@@ -50,6 +67,7 @@
   --kh-interaction-pressed: #cccccc;
   --kh-interaction-selected: #fff1a8;
   --kh-interaction-selected-border: #000000;
+  --kh-interaction-selected-text: #000000;
   --kh-interaction-disabled: #f0f0f0;
   --kh-interaction-disabled-text: #6e6e6e;
   --kh-accent: #0033a8;
@@ -59,6 +77,8 @@
   --kh-accent-surface: #fff1a8;
   --kh-focus-color: #000000;
   --kh-elevation-raised: none;
+  --kh-elevation-panel: none;
+  --kh-elevation-pressed: none;
   --kh-elevation-overlay: 0 0 0 2px #000000;
   --kh-data-track: #d6d6d6;
 }
@@ -94,6 +114,7 @@
   --kh-interaction-pressed: #3d3d3d;
   --kh-interaction-selected: #3d3300;
   --kh-interaction-selected-border: #ffd60a;
+  --kh-interaction-selected-text: #ffffff;
   --kh-interaction-disabled: #141414;
   --kh-interaction-disabled-text: #8f8f8f;
   --kh-accent: #ffd60a;
@@ -103,6 +124,8 @@
   --kh-accent-surface: #3d3300;
   --kh-focus-color: #ffd60a;
   --kh-elevation-raised: none;
+  --kh-elevation-panel: none;
+  --kh-elevation-pressed: none;
   --kh-elevation-overlay: 0 0 0 2px #ffffff;
   --kh-data-track: #333333;
 }

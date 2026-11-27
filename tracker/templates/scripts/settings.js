@@ -145,9 +145,10 @@ function toggle(on,fn){var c=el("input","kh-switch");c.type="checkbox";c.id=nid(
 function noHosts(p,key){if((st.hosts||[]).length)return false;p.appendChild(el("p","sp-help",kitT(key||"no global file")));return true}
 /* The same time window control as by the figures, for the default the hub opens with. */
 function windowPick(cur,fn){var box=el("div","wctl on");box.setAttribute("role","group");box.setAttribute("aria-label",kitT("time window"));
-[7,30,90].forEach(function(n){var b=el("button",null,kitWinLabel(n));b.type="button";b.setAttribute("data-win",String(n));box.appendChild(b)});
+var g=el("span","seg");box.appendChild(g);
+[7,30,90].forEach(function(n){var b=el("button",null,kitWinLabel(n));b.type="button";b.setAttribute("data-win",String(n));g.appendChild(b)});
 var l=el("label","wnum"),i=el("input");i.type="number";i.min="1";i.max="3650";i.step="1";i.setAttribute("data-wnum","");i.setAttribute("aria-label",kitT("number of days"));i.id=nid();
-l.appendChild(i);l.appendChild(el("span",null,kitT("days unit")));box.appendChild(l);var all=el("button",null,kitT("all time button"));all.type="button";all.setAttribute("data-win","all");box.appendChild(all);
+l.appendChild(i);l.appendChild(el("span",null,kitT("days unit")));box.appendChild(l);var all=el("button",null,kitT("all time button"));all.type="button";all.setAttribute("data-win","all");g.appendChild(all);
 var w=kitWinParse(cur)||30;kitWinCtl(box,function(){return w},function(n){if(n){w=n;fn(String(n))}});return box}
 var PAGES={
 appearance:function(p){var ap=S()["Appearance"],names=Object.keys(TH.themes);if(!names.length)names=["default"];

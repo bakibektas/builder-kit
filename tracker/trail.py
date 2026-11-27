@@ -6710,10 +6710,11 @@ def window_control(scope):
     from html import escape as e
     hs = hub_module()
     quick = "".join("<button type=\"button\" data-win=\"%d\" aria-pressed=\"false\">%s</button>" % (n, T("days window", n=n)) for n in (7, 30, 90))
-    return ("<div class=\"wctl\" role=\"group\" aria-label=\"%s\" data-wctl=\"%s\"><span class=\"wlab\">%s</span>%s"
+    return ("<div class=\"wctl\" role=\"group\" aria-label=\"%s\" data-wctl=\"%s\"><span class=\"wlab\">%s</span>"
+            "<span class=\"seg\">%s<button type=\"button\" data-win=\"all\" aria-pressed=\"false\">%s</button></span>"
             "<label class=\"wnum\"><input type=\"number\" min=\"1\" max=\"%d\" step=\"1\" inputmode=\"numeric\" data-wnum aria-label=\"%s\">"
-            "<span>%s</span></label><button type=\"button\" data-win=\"all\" aria-pressed=\"false\">%s</button></div>") % (
-        TA("time window"), e(scope, True), T("time window"), quick, hs.WINDOW_MAX, TA("number of days"), T("days unit"), T("all time button"))
+            "<span>%s</span></label></div>") % (
+        TA("time window"), e(scope, True), T("time window"), quick, T("all time button"), hs.WINDOW_MAX, TA("number of days"), T("days unit"))
 
 
 def build_hub():
@@ -7479,7 +7480,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
 
     def tab_group(gid, tabs, default, remember="", label="", main=False, badges=None, infos=None):
         """tabs: [(key, label, count|None, heading_level, html)]. Without JS every panel shows stacked."""
-        o3 = ["<div class=\"tabgroup\" data-tabgroup=\"%s\" data-default=\"%s\"%s%s>" % (gid, default, " data-remember=\"%s\"" % remember if remember else "", " data-hash=\"1\"" if main else "")]
+        o3 = ["<div class=\"tabgroup%s\" data-tabgroup=\"%s\" data-default=\"%s\"%s%s>" % (" main" if main else "", gid, default, " data-remember=\"%s\"" % remember if remember else "", " data-hash=\"1\"" if main else "")]
         o3.append("<div class=\"tablist%s\" role=\"tablist\" aria-label=\"%s\" hidden>" % (" main" if main else "", label))
         for k, lab, cnt, lv, body in tabs:
             o3.append("<button type=\"button\" role=\"tab\" id=\"%s-tab-%s\" data-tab=\"%s\" aria-controls=\"%s-panel-%s\" aria-selected=\"false\" tabindex=\"-1\">%s%s</button>" % (
