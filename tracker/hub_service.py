@@ -2,9 +2,11 @@
 # ABOUTME: Reads and edits hub-settings.md, the assistants' global files, the projects list and Claude's chat retention.
 """Settings for the kit hub, and `trail.py serve`.
 
-The settings panel changes five kinds of files and nothing else: ~/.builder/hub-settings.md, ~/.builder/projects.md,
-the global instruction file of each enabled assistant, and the cleanupPeriodDays key of Claude Code's settings.json.
-Every change names the version of each file the page read (a hash); a file that changed since then is refused.
+The service changes these files and nothing else: ~/.builder/hub-settings.md, ~/.builder/projects.md,
+~/.builder/hub-answers.md, the global instruction file of each enabled assistant, the cleanupPeriodDays key of Claude
+Code's settings.json, and in a registered project only its decisions record (an answer is added) and its status record
+(a task is added). Every change names the version of each file the page read (a hash); a file that changed since then
+is refused.
 """
 import hashlib
 import hmac
@@ -32,6 +34,11 @@ PERSONALIZE_END = re.compile(r"<!--\s*/PERSONALIZE\s*-->")
 ABSENT = "absent"
 MAX_BODY = 1 << 20
 SETTINGS_NAME = "hub-settings.md"
+ANSWERS_NAME = "hub-answers.md"
+# The two records of a project the service may change: an answer is added to the first, a task to the second.
+PROJECT_RECORDS = ("decisions", "status")
+# Hub actions that need an assistant become one task in the project's status record. {kind: interface key of its title}
+UTILITY_TASKS = {"tidy": "utility tidy"}
 
 # ---------------------------------------------------------------- hub-settings.md
 # A theme is a named set of design tokens. The page turns each token into a CSS custom property, so a theme added to
@@ -53,6 +60,8 @@ FONT_OK = re.compile(r"^[A-Za-z0-9 ,\"'.-]{1,200}$")
 RADIUS_OK = re.compile(r"^\d{1,2}px$")
 COLUMNS = ("now", "waiting", "tasks", "decisions", "lessons", "tokens", "last active", "assistants")
 SORTS = ("project",) + COLUMNS[1:]
+# The longest time window a number of days may name: ten years.
+WINDOW_MAX = 3650
 
 # section -> [(label, default, allowed values or a check)]
 HUB_FIELDS = {
@@ -60,11 +69,15 @@ HUB_FIELDS = {
                    ("Interface language", "auto", "language"),
                    ("Font size", "15", ("13", "14", "15", "16", "17", "18")), ("Density", "comfortable", ("comfortable", "compact")),
                    ("Reduced motion", "system", ("system", "on", "off"))],
-    "Dashboard": [("Default view", "home", ("home", "last project")), ("Time window", "30", ("7", "30", "90")),
+    "Dashboard": [("Default view", "home", ("home", "last project")), ("Time window", "30", "window"),
                   ("Columns", ", ".join(COLUMNS), "columns"), ("Sort", "last active", SORTS), ("Show inactive", "no", ("yes", "no"))],
     "Data and privacy": [("Read tokens from Claude Code", "on", ("on", "off")), ("Read tokens from Codex", "on", ("on", "off")),
                          ("Read tokens from Antigravity CLI", "on", ("on", "off")), ("Clear token cache", "never", "stamp")],
 }
+# Settings that only change how the page looks. The page applies them at once and keeps them in hub-settings.md, or in
+# the browser without the service; they never become text for an assistant, because no assistant is needed for them.
+VIEW_PREFERENCES = tuple(("Appearance", lab) for lab in ("Theme", "Mode", "Accent", "Font size", "Density", "Reduced motion")) + tuple(
+    ("Dashboard", lab) for lab, _d, _c in HUB_FIELDS["Dashboard"])
 SETTINGS_INTRO = ("# Kit hub settings\n\n"
                   "The kit hub reads this file when it is built and when `trail.py serve` opens it. Change it here or in the\n"
                   "hub's settings panel. A theme is a named set of colours and type; add a `## Theme <name>` section with the\n"
@@ -85,7 +98,40 @@ def _valid(check, value):
         return value == "never" or bool(re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", value))
     if check == "language":
         return value == "auto" or bool(LANGUAGE_CODE.match(value))
+    if check == "window":
+        return window_days(value) is not None
     return False
+
+
+def window_days(value):
+    """Return a time window setting as a number of days, "all" for all time, or None when it names neither.
+
+    A number counts days back from today, today included: 7 is today and the six days before it."""
+    v = str(value or "").strip().lower()
+    if v == "all":
+        return "all"
+    if re.fullmatch(r"[1-9]\d{0,3}", v) and int(v) <= WINDOW_MAX:
+        return int(v)
+    return None
+
+
+def window_start(today, n):
+    """Return the first day ('YYYY-MM-DD') of an n-day window ending on today, a date or 'YYYY-MM-DD'; '' for "all".
+
+    The page's kitWinStart does the same sum in the viewer's calendar."""
+    if n == "all":
+        return ""
+    from datetime import date, timedelta
+    d = today if isinstance(today, date) else date.fromisoformat(str(today)[:10])
+    return (d - timedelta(days=int(n) - 1)).isoformat()
+
+
+def window_total(days, n, today):
+    """Return the sum of {'YYYY-MM-DD': count} over the window of n days ending on today, or over every day for "all".
+
+    Days after today count too, so a count dated tomorrow by another time zone is never lost."""
+    start = window_start(today, n)
+    return sum(int(v or 0) for k, v in (days or {}).items() if str(k)[:10] >= start)
 
 
 def _sections(text):
@@ -248,12 +294,22 @@ def hub_theme_css(settings):
 class Paths:
     """Where each file the panel can change lives, for one home folder and one environment."""
 
-    def __init__(self, home=None, env=None, defaults_dir=None, languages=None):
+    def __init__(self, home=None, env=None, defaults_dir=None, languages=None, projects=None):
         self.env = dict(os.environ if env is None else env)
         self.home = os.path.abspath(home or self.env.get("HOME") or self.env.get("USERPROFILE") or os.path.expanduser("~"))
         self.defaults_dir = defaults_dir if defaults_dir is not None else find_defaults_dir()
         # {code: the language's own name} of the installed packs: the only languages a change may choose.
         self.languages = dict(languages or {"en": "English"})
+        # The tracker's access to project records (see ProjectRecords); without it no project file is ever written.
+        self.projects_access = projects
+
+    def project_list(self):
+        """Return {page key: project} for the projects whose records the service may change, or {} without access."""
+        return self.projects_access.list() if self.projects_access is not None else {}
+
+    @property
+    def answers(self):
+        return os.path.join(self.builder, ANSWERS_NAME)
 
     def host_home(self, host):
         if host == "antigravity":
@@ -295,10 +351,22 @@ class Paths:
 
     def files(self):
         """Return {file id: path} for every file the service may write. Nothing outside this map is ever written."""
-        out = {"hub": self.hub_settings, "projects": self.projects, "claude-settings": self.claude_settings}
+        out = {"hub": self.hub_settings, "projects": self.projects, "claude-settings": self.claude_settings, "answers": self.answers}
         for k, _lab, path in self.enabled_hosts():
             out["global:" + k] = path
+        for key, proj in self.project_list().items():
+            for rec in PROJECT_RECORDS:
+                if proj.get(rec):
+                    out["%s:%s" % (rec, key)] = proj[rec]
         return out
+
+    def project_root_of(self, fid):
+        """Return the project root a project file id belongs to, or None for a file outside every project."""
+        rec, _s, key = fid.partition(":")
+        if rec not in PROJECT_RECORDS:
+            return None
+        proj = self.project_list().get(key)
+        return proj["root"] if proj else None
 
 
 def find_defaults_dir():
@@ -350,6 +418,76 @@ def atomic_write_text(path, text):
         except OSError:
             pass
         raise
+
+
+def inside_root(path, root):
+    """True when path lies inside the folder root and no link sits anywhere on the way to it.
+
+    A link inside a project could point a write at any file of the user, so a path whose real location differs from
+    its spelling is refused, and so is a root that is reached through a link."""
+    ap, rp = os.path.abspath(path), os.path.abspath(root)
+    if os.path.normcase(os.path.realpath(rp)) != os.path.normcase(rp) or os.path.normcase(os.path.realpath(ap)) != os.path.normcase(ap):
+        return False
+    return os.path.normcase(ap).startswith(os.path.normcase(rp).rstrip("\\/") + os.sep)
+
+
+# ---------------------------------------------------------------- hub-answers.md
+ANSWERS_INTRO = ("# Answers from the kit hub\n\n"
+                 "The kit hub adds one line here each time you answer a question on its page, and writes the same answer\n"
+                 "into the project's decisions record. Your assistant treats such an answer as yours only when it is listed\n"
+                 "here, because this file sits outside every project and no project file can add to it.\n\n")
+ANSWER_FIELDS = ("Project", "Question", "Asked", "Choice", "Comment")
+
+
+def _one_line(s):
+    return " ".join(str(s or "").replace("|", "/").replace("｜", "/").split())
+
+
+def answer_line(day, record):
+    """Return the hub-answers.md line for one answer: its date, then Project, Question, Asked, Choice and Comment."""
+    vals = {"Project": record.get("project"), "Question": record.get("question"), "Asked": record.get("asked") or "Needs from you",
+            "Choice": record.get("choice") or "none", "Comment": record.get("comment") or "none"}
+    return "- %s | %s\n" % (day, " | ".join("%s: %s" % (k, _one_line(vals[k])) for k in ANSWER_FIELDS))
+
+
+def parse_answers(text):
+    """Return [{date, project, question, asked, choice, comment}] for the lines of hub-answers.md, oldest first."""
+    out = []
+    for line in (text or "").splitlines():
+        m = re.match(r"^-\s+(\d{4}-\d{2}-\d{2})\s+\|\s+(.*)$", line)
+        if not m:
+            continue
+        rec = {"date": m[1]}
+        for part in m[2].split(" | "):
+            k, _s, v = part.partition(": ")
+            if k in ANSWER_FIELDS:
+                rec[k.lower()] = v.strip()
+        if rec.get("project") and rec.get("question"):
+            rec["asked"] = "" if rec.get("asked") in (None, "Needs from you") else rec["asked"]
+            out.append(rec)
+    return out
+
+
+# The ID a question opens with ("Q-4: ", or a pack's "S-4: "), left out of its key because records kept under a pack
+# write it in the pack's letters while the parsers read it in English.
+QUESTION_ID = re.compile(r"^[\s*_`]*[^\W\d_]{1,12}-\d+[*_`]*\s*[:.：．]\s*")
+
+
+def answer_key(asked, question):
+    """Return the key that names one question across the page, the records and hub-answers.md: its date and words."""
+    return "%s|%s" % (asked or "", QUESTION_ID.sub("", _one_line(question), count=1)[:160].casefold())
+
+
+def append_answer(old, day, record):
+    """Return hub-answers.md text with the answer's line added at the end; a missing file starts with its intro."""
+    text = old if old else ANSWERS_INTRO
+    if not text.endswith("\n"):
+        text += "\n"
+    return text + answer_line(day, record)
+
+
+class Stale(ValueError):
+    """The record no longer holds what the page showed, for example a question answered meanwhile in chat."""
 
 
 # ---------------------------------------------------------------- PERSONALIZE block
@@ -488,6 +626,47 @@ def _norm(s):
     return " ".join((s or "").split())
 
 
+# What each paragraph of the kit's global files does, for the Instructions settings: (opening of its key, item, category).
+# The page shows "instr <item>" as the title and "instr <item> summary" as the one-line summary, both interface strings.
+# A paragraph the user wrote matches none and is listed under "own" with its first sentence.
+INSTRUCTION_CATEGORIES = ("startup", "folder", "records", "safety", "language", "own")
+INSTRUCTION_CATALOGUE = (
+    ("builderprotocolmd", "load protocol", "startup"),
+    ("follow the shared builder protocol", "read protocol", "startup"),
+    ("before working read the shared builder rules", "read protocol", "startup"),
+    ("use project agentsmd instructions", "project files", "startup"),
+    ("open every reply with codename", "reply opening", "startup"),
+    ("be a builder without being asked", "start by itself", "startup"),
+    ("confirm the project id folder", "confirm at start", "startup"),
+    ("confirm instruction sources", "confirm at start", "startup"),
+    ("before anything else at every start", "find the folder", "folder"),
+    ("if that status has no", "add identity", "folder"),
+    ("if status has no", "add identity", "folder"),
+    ("then compare here", "compare folders", "folder"),
+    ("otherwise use the protocols location comparison", "compare folders", "folder"),
+    ("there is outside here", "compare folders", "folder"),
+    ("use the protocols wording and numbered options", "wait for answer", "folder"),
+    ("until the user answers", "wait for answer", "folder"),
+    ("register a fresh folder", "register fresh", "folder"),
+    ("everywhere else ask before you write", "ask elsewhere", "folder"),
+    ("before your first edit or write", "read before edit", "records"),
+    ("checkpoint before you report", "checkpoint", "records"),
+    ("respect existing user instructions", "respect records", "safety"),
+    ("keep the hosts configured permissions", "keep permissions", "safety"),
+    ("your language", "language", "language"),
+)
+
+
+def instruction_meta(key, default_key=""):
+    """Return (item, category) for a paragraph key, also trying the key of the kit paragraph it was matched to."""
+    for k in (key, default_key):
+        k = re.sub(r"\s+#\d+$", "", k or "")
+        for start, item, cat in INSTRUCTION_CATALOGUE:
+            if k.startswith(start):
+                return item, cat
+    return "", "own"
+
+
 def item_key(text):
     """Return the name a paragraph is matched by: its bold opening words, else its first eight words."""
     t = text.strip()
@@ -566,6 +745,9 @@ def instruction_items(text, default_text):
             missing.remove(best)
     for i, k, t in missing:
         items.append({"key": k, "text": "", "status": "removed", "rail": rail_of(t), "default": t.rstrip("\r\n"), "after": kit[i - 1][0] if i else ""})
+    kit_keys = {_norm(t): k for k, _a, _b, t in kit}
+    for it in items:
+        it["item"], it["cat"] = instruction_meta(it["key"], kit_keys.get(_norm(it["default"]), ""))
     return items
 
 
@@ -733,7 +915,27 @@ def state(paths, version=""):
         "claude_settings_exists": os.path.isfile(paths.claude_settings),
         "languages": {"interface": interface_code(paths, parse_hub_settings(hub_text or "")),
                       "records": personal_language(paths, "Records language") or "en"},
+        "live": project_live(paths),
     }
+
+
+def project_live(paths):
+    """Return {page key: {"answered": [answer keys], "utility": [{"kind", "title"}]}} for each writable project.
+
+    The page was built at the last render; this tells it which questions were answered and which utility tasks were
+    added since, so it can show them without another render."""
+    answers = parse_answers(read_text(paths.answers))
+    out = {}
+    for key, proj in paths.project_list().items():
+        pid = proj.get("pid") or key
+        try:
+            utility = paths.projects_access.open_utility(proj, read_text(proj["status"]) or "")
+        except (OSError, ValueError):
+            utility = []
+        out[key] = {"answered": [answer_key(a["asked"], a["question"]) for a in answers if a["project"] == pid],
+                    "choices": {answer_key(a["asked"], a["question"]): a.get("choice") or "" for a in answers if a["project"] == pid},
+                    "utility": utility}
+    return out
 
 
 class Refused(Exception):
@@ -748,8 +950,56 @@ class Refused(Exception):
             self.extra.update(key=key, args=args or {})
 
 
-def plan_change(paths, change):
-    """Return {file id: function(old text) -> new text} for one change from the panel, or raise Refused."""
+def _project(paths, change):
+    key = str(change.get("project") or "")
+    proj = paths.project_list().get(key)
+    if not proj:
+        raise Refused("The hub has no registered project %s it may write to." % key, 404, key="no project", args={"id": key})
+    return key, proj
+
+
+def plan_project_change(paths, change, info):
+    """Plan an answer or a utility task for one registered project (see plan_change)."""
+    access = paths.projects_access
+    key, proj = _project(paths, change)
+    kind = change.get("kind")
+    if kind == "answer":
+        choice, comment = str(change.get("choice") or "").strip(), " ".join(str(change.get("comment") or "").split())[:2000]
+        if not choice and not comment:
+            raise Refused("Choose an option or write an answer first.", key="answer empty")
+        question, today = change.get("question") or {}, datetime.now().strftime("%Y-%m-%d")
+        try:
+            _text, record = access.answer(proj, read_text(proj["decisions"]) or "", question, choice, comment, today)
+        except Stale as exc:
+            raise Refused(str(exc), 409)
+        except ValueError as exc:
+            raise Refused(str(exc), 400)
+        record["project"] = proj.get("pid") or key
+        info["answer"] = {k: record.get(k) for k in ("key", "choice", "comment", "question", "asked")}
+        # hub-answers.md is written first: an answer listed there without its entry asks for nothing, while an entry
+        # without its line is treated as unconfirmed, so a failure between the two writes is safe either way.
+        return {"answers": lambda old: append_answer(old, today, record),
+                "decisions:" + key: lambda old: access.answer(proj, old or "", question, choice, comment, today)[0]}
+    task = str(change.get("task") or "")
+    if task not in UTILITY_TASKS:
+        raise Refused("Unknown task kind: %s" % task)
+    try:
+        new, title = access.utility(proj, read_text(proj["status"]), task)
+    except ValueError as exc:
+        raise Refused(str(exc), 400)
+    info["utility"] = {"kind": task, "title": title, "added": new is not None}
+    if new is None:
+        return {}
+    return {"status:" + key: lambda old: access.utility(proj, old, task)[0] or old}
+
+
+def plan_change(paths, change, info=None):
+    """Return {file id: function(old text) -> new text} for one change from the panel, or raise Refused.
+
+    info, when given, receives what the page needs to show the result of an answer or a utility task."""
+    info = {} if info is None else info
+    if change.get("kind") in ("answer", "utility"):
+        return plan_project_change(paths, change, info)
     files = paths.files()
     kind = change.get("kind")
 
@@ -856,10 +1106,12 @@ class Writer:
         shutil.copy2(path, os.path.join(d, fid.replace(":", "-") + "-" + os.path.basename(path)))
         self.backed.add(path)
 
-    def apply(self, change, base):
-        """Apply one change; base maps each file id to the hash the page read. Returns {file id: new hash}."""
+    def apply(self, change, base, info=None):
+        """Apply one change; base maps each file id to the hash the page read. Returns {file id: new hash}.
+
+        info, when given, receives what the page shows about an answer or a utility task (see plan_change)."""
         with self.lock:
-            plan = plan_change(self.paths, change)
+            plan = plan_change(self.paths, change, info)
             files = self.paths.files()
             allowed = {os.path.normcase(os.path.realpath(p)) for p in files.values()}
             news = {}
@@ -867,6 +1119,10 @@ class Writer:
                 path = files.get(fid)
                 if path is None or os.path.normcase(os.path.realpath(path)) not in allowed:
                     raise Refused("The service does not write %s." % fid, 403)
+                root = self.paths.project_root_of(fid)
+                if fid.partition(":")[0] in PROJECT_RECORDS and (root is None or not inside_root(path, root)):
+                    raise Refused("%s is not inside its project folder, or a link leads to it, so it was left unchanged." % path, 403,
+                                  key="outside project", args={"file": path})
                 seen = (base or {}).get(fid)
                 if seen is None:
                     raise Refused("The page did not say which version of %s it read." % path, 400)
@@ -877,6 +1133,8 @@ class Writer:
                 old = read_text(path)
                 try:
                     news[fid] = (path, fn(old), old)
+                except Stale as exc:
+                    raise Refused(str(exc), 409)
                 except ValueError as exc:
                     raise Refused(str(exc), 400)
             out = {}
@@ -1026,11 +1284,12 @@ class HubService:
                     svc.stopping = True
                     return self._send(200, {"ok": True})
                 if path == "/api/change":
+                    info = {}
                     try:
-                        hashes = svc.writer.apply(body.get("change") or {}, body.get("base") or {})
+                        hashes = svc.writer.apply(body.get("change") or {}, body.get("base") or {}, info)
                     except Refused as exc:
                         return self._send(exc.status, dict({"error": str(exc)}, **exc.extra))
-                    return self._send(200, {"ok": True, "hashes": hashes, "state": state(svc.paths, svc.version)})
+                    return self._send(200, {"ok": True, "hashes": hashes, "info": info, "state": state(svc.paths, svc.version)})
                 return self._send(404, {"error": "Not found."})
 
             def do_PUT(self):
@@ -1109,3 +1368,111 @@ def inject(html):
     The meta tag carries no secret: the page's calls are authorised by the session cookie, which scripts cannot read."""
     html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';", 1)
     return html.replace("<head>", "<head>\n<meta name=\"kit-service\" content=\"cookie\">", 1)
+
+
+# ---------------------------------------------------------------- interface strings no pack carries yet
+# English for the hub's newer words. The tracker lays them under the English pack, so every language shows them in
+# English, marked as English, until its pack has its own words for these keys.
+UI_EN = {
+    "all time": "all time",
+    "all time button": "All time",
+    "window range": "Enter a number of days from 1 to 3650.",
+    "one day window": "1 day",
+    "days unit": "days",
+    "number of days": "Number of days",
+    "week": "Week",
+    "week of": "Week of {day}",
+    "no tokens window": "No token counts in the time window ({window}).",
+    "chart window label": "Tokens over {window}, stacked by assistant. Show as table lists the values.",
+    "time window default help": "The time window the hub opens with. Each view can show another one with the control by its figures.",
+    "view help": "These change this page at once. They are kept in hub-settings.md, or in this browser when the hub was opened as a file.",
+    "saved in browser": "Saved in this browser",
+    "saving view only": "View settings are kept in this browser; other changes become text to paste",
+    "open from shortcut": "Open the hub from its shortcut to save changes.",
+    "saving shortcut help": "This page was opened as a file, so it cannot save to your files. Open the hub from its desktop shortcut to save "
+                            "changes, or run this in a terminal and use the page it opens:",
+    "project settings": "Project settings",
+    "project settings help": "Settings for this project only. The hub settings, behind the gear at the top, apply to every project.",
+    "records language project help": "The language this project keeps its records in. Choosing another asks the assistant to switch them at "
+                                     "the start of its next session here.",
+    "hide project help": "Clear this to hide the project from the hub. It disappears at the next render; your projects list keeps it.",
+    "hide needs list": "Only a project in your projects list, {file}, can be hidden.",
+    "project id": "Project id",
+    "folder": "Folder",
+    "group in progress": "In progress",
+    "group next": "Next",
+    "group blocked": "Blocked",
+    "group done": "Done",
+    "no task details": "No more details in the status record.",
+    "save answer": "Save answer",
+    "answer saved": "Saved. The answer is in the project's decisions record, and the assistant picks it up at its next session.",
+    "answered in hub": "Answered in the kit hub: {choice}.",
+    "answered short": "Answered",
+    "your comment": "your written answer",
+    "answer empty": "Choose an option or write an answer first.",
+    "answer how live": "Write a comment first if you like, then choose an option. Choosing saves the answer to the project's decisions record.",
+    "answer how live text": "Write your answer, then save it to the project's decisions record.",
+    "answer how file": "Choose an option, add a comment if you like, then copy the answer into your assistant's chat. To save answers "
+                       "directly, open the hub from its desktop shortcut.",
+    "answer why default": "answered by the user in the kit hub",
+    "no project": "The hub has no registered project {id} it may write to.",
+    "outside project": "{file} is not inside its project folder, or a link leads to it, so it was left unchanged.",
+    "utility tidy button": "Ask the assistant to tidy the records",
+    "utility tidy": "Tidy the records",
+    "utility tidy why": "run the tidy-records skill on the decisions and lessons records",
+    "utility mark": "(asked from the kit hub)",
+    "utility added": "Added the task \"{title}\" to the project's status record. The assistant picks it up like any other task.",
+    "utility exists": "The task \"{title}\" is already open, so nothing was added.",
+    "utility added row": "Added from the kit hub just now. The list shows it in full after the next render.",
+    "utility open row": "Open in the status record. The list shows it in full after the next render.",
+    "instructions help short": "What each paragraph of your assistant's global instructions does. Select Edit to change one.",
+    "all match kit": "All {n} instructions match the kit's own text.",
+    "some match kit": "{n} of {m} instructions match the kit's own text. The others are marked below.",
+    "rail mark": "Safety rail",
+    "rail explained": "marks a paragraph that protects your work. You confirm before a change to it is saved.",
+    "own instruction": "A paragraph you or an assistant added. It is not part of the kit.",
+    "reset to kit": "Reset to the kit's text",
+    "edit": "Edit",
+    "instr cat startup": "Start-up",
+    "instr cat folder": "Folder check",
+    "instr cat records": "Records",
+    "instr cat safety": "Safety",
+    "instr cat language": "Language",
+    "instr cat own": "Your own additions",
+    "instr load protocol": "Load the Builder protocol",
+    "instr load protocol summary": "Brings the shared rules in builder-protocol.md into every conversation.",
+    "instr read protocol": "Follow the Builder protocol",
+    "instr read protocol summary": "Tells the assistant to read and follow the shared protocol, even when it was not loaded by itself.",
+    "instr project files": "Use the project's own instructions",
+    "instr project files summary": "Points the assistant to the project's instruction file and its five record files.",
+    "instr reply opening": "Start every reply with the codename",
+    "instr reply opening summary": "Puts the assistant's codename and the orchestrator mark first, so a missing opening tells you the "
+                                   "instructions did not load.",
+    "instr start by itself": "Start as a Builder without being asked",
+    "instr start by itself summary": "Looks for Builder records in the folder at the first message, with no command from you.",
+    "instr confirm at start": "Confirm the project at start",
+    "instr confirm at start summary": "Names the project, folder, instructions and records it loaded before it continues your task.",
+    "instr find the folder": "Find the project folder first",
+    "instr find the folder summary": "Takes the nearest folder with a status record as the project and reads only that record before "
+                                     "anything else.",
+    "instr add identity": "Add a missing project identity",
+    "instr add identity summary": "When the status record has no Project block, asks to add one and does nothing else until you answer.",
+    "instr compare folders": "Stop when the folder does not match",
+    "instr compare folders summary": "Compares the folder with the conversation and the recorded project root, and asks you when they differ.",
+    "instr wait for answer": "Wait for your answer before writing",
+    "instr wait for answer summary": "Writes nothing until you pick one of the numbered options; a plain yes is not an answer.",
+    "instr register fresh": "Set up a new empty folder",
+    "instr register fresh summary": "In a new conversation in a folder without records, copies the five records there and carries on.",
+    "instr ask elsewhere": "Ask before writing anywhere else",
+    "instr ask elsewhere summary": "Where a folder has no identity or belongs to another project, creates no task or record without asking.",
+    "instr read before edit": "Read lessons and decisions before the first edit",
+    "instr read before edit summary": "Reads both records in full before it changes any file, and says which entry applies.",
+    "instr checkpoint": "Save a checkpoint before reporting",
+    "instr checkpoint summary": "Updates the status record and the journal, commits, and ends the reply with \"checkpoint saved\".",
+    "instr respect records": "Respect your instructions and records",
+    "instr respect records summary": "Keeps to your existing instructions and project records, and confirms what it loaded at start.",
+    "instr keep permissions": "Keep the assistant's permissions",
+    "instr keep permissions summary": "Works within the permissions you set for the assistant and respects your existing instructions.",
+    "instr language": "Use your language",
+    "instr language summary": "Replies in your Language and writes each project's records in its own records language.",
+}

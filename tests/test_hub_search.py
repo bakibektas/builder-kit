@@ -233,7 +233,7 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q[0], q[1] === nu
                 qid = "%s-7" % words.get("Q", "Q")
                 home = self.hub.read_text(encoding="utf-8").split('<div id="pview"', 1)[0]
                 # Both fixture projects share the hub, so only this project's row of the waiting list counts.
-                row = next(r for r in re.findall(r"<tr>.*?</tr>", home, re.S) if "#project/%s/" % stats["key"] in r)
+                row = next(r for r in re.findall(r"<tr[ >].*?</tr>", home, re.S) if "#project/%s/" % stats["key"] in r)
                 self.assertIn('<td class="qid"><bdi translate="no">%s</bdi></td>' % qid, row)
                 self.assertIn('<bdi class="an" data-qid translate="no">%s</bdi>' % qid, view)
 

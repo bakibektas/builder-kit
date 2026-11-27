@@ -253,7 +253,8 @@ class HomeText(HTMLParser):
         # A skipped element is closed by the end tag that matches it, nested elements of its own tag counted.
         if self.hidden and tag == self.hidden[-1][0]:
             self.hidden[-1][1] += 1
-        elif tag in self.SKIP or "data-wlabel" in dict(attrs):
+        # The time window's name and its control say which window the figures count, so they are not figures.
+        elif tag in self.SKIP or "data-wlabel" in dict(attrs) or "data-wctl" in dict(attrs):
             self.hidden.append([tag, 1])
         if tag == "section":
             self.where.append("strip" if cls == "strip" else "table" if cls == "projects" else self.where[-1])

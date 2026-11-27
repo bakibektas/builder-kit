@@ -9,6 +9,8 @@ The present only: overwrite it freely, never append history here. Cap: about 40 
   Priorities: P0 urgent or blocking, P1 high, P2 normal.
   Statuses: `todo`, `doing`, `blocked: <reason>`, `done <date>`.
 - Add `[epic: <name>]` after the priority only when the project uses named epics.
+- A task marked `(asked from the kit hub)` is a utility task the user added on the kit
+  hub's page, such as tidying the records. Pick it up like any other task.
 - A completed task can leave this list once its title, completion date and outcome are
   saved in JOURNAL or another project task history.
 - In every record, refer to people by role, never by name, and keep personal data out.

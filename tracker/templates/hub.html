@@ -84,16 +84,6 @@ button.quiet:hover{color:var(--ink);background:none}
 .ctip table{min-width:0;font-size:var(--t-b)}.ctip td{border:0;padding:0;padding-inline-end:10px}.ctip td.n{padding-inline-end:0}
 .ctable{max-height:220px;overflow:auto}.ctable table{min-width:0}
 
-.phead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0 0 2px}
-.pfolder,.pupd{font-size:var(--t-s);color:var(--muted);overflow-wrap:anywhere}
-.pnow{display:flex;flex-wrap:wrap;gap:2px 28px;margin:2px 0 0;font-size:var(--t-m)}
-.pnow div{display:flex;gap:8px;min-width:0;max-width:100%}.pnow dt{color:var(--muted)}.pnow dd{margin:0;overflow-wrap:anywhere}
-/* The project's records language: a quiet line under Now, with the selector replacing the plain name once scripts run. */
-.plang{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:var(--t-m)}
-.plang label{color:var(--muted)}.plang select{width:auto;min-height:0;padding:1px 4px;font-size:var(--t-m)}
-.js .plcur{display:none}.plnote{color:var(--muted)}.plnote[hidden]{display:none}
-.plout{flex-basis:100%;width:100%;max-width:640px;height:72px;font-size:var(--t-s)}
-
 /* settings panel */
 .sp-ov{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px}
 .sp{background:var(--bg);color:var(--ink);border:1px solid var(--line);width:min(980px,100%);height:min(680px,100%);display:flex;flex-direction:column}
@@ -118,7 +108,6 @@ button.quiet:hover{color:var(--ink);background:none}
 .sp-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0 0}
 .sp-msg{font-size:var(--t-s);color:var(--muted);min-height:1.2em;margin:6px 0 0}.sp-msg.err{color:var(--bad)}.sp-msg.ok{color:var(--good)}
 .sp-files{font-size:var(--t-s);color:var(--muted);overflow-wrap:anywhere}
-.sp-item{border-top:1px solid var(--line)}.sp-item:last-child{border-bottom:1px solid var(--line)}
 .sp-item>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:12em minmax(0,1fr);gap:0 12px;padding:8px 0;align-items:baseline}
 .sp-item>summary::-webkit-details-marker{display:none}
 .sp-item .sp-first{font-size:var(--t-m)}
@@ -134,10 +123,56 @@ button.quiet:hover{color:var(--ink);background:none}
 .sp-proj{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
 .sp-proj .sp-files{grid-column:1}
 code.sp-cmd{display:block;background:var(--hover);padding:6px 8px;font-size:var(--t-s);overflow-wrap:anywhere;margin:4px 0}
+/* A project's header: its name, folder and freshness, with its own settings button at the top right. */
+.phead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px;margin:0 0 6px}
+.ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;min-width:0}
+.pfolder,.pupd{font-size:var(--t-s);color:var(--muted);overflow-wrap:anywhere}
+.psetbtn{flex:none}
+.pstrip{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:6px}
+/* The time window control, by the figures it changes. */
+.wbar{display:flex;justify-content:flex-end;margin:6px 0 0}
+.wctl{display:none;flex-wrap:wrap;align-items:center;gap:6px}.js .wctl,.wctl.on{display:flex}
+.wctl .wlab{font-size:var(--t-s);color:var(--muted);margin-inline-end:2px}
+.wctl button[aria-pressed=true]{border-color:var(--ink);background:var(--hover)}
+.wnum{display:inline-flex;align-items:center;gap:4px;font-size:var(--t-s);color:var(--muted)}
+.wnum input{width:5.5em;min-height:30px;padding:3px 6px}.wnum input.on{border-color:var(--ink)}
+.kfile{font-size:var(--t-s);color:var(--muted);white-space:nowrap}
+/* Tasks in groups; each row opens to its details. */
+.tgroup{margin:10px 0 0}.tgroup>h4,.tgroup>summary h4{margin:8px 0 4px;font-size:var(--t-m)}
+details.tgroup>summary{list-style:none;cursor:pointer}details.tgroup>summary::-webkit-details-marker{display:none}
+details.tgroup>summary h4::before{content:"\25B8";display:inline-block;margin-inline-end:6px;color:var(--muted)}details.tgroup[open]>summary h4::before{transform:rotate(90deg)}
+.trow{border-top:1px solid var(--line)}.tgroup .trow:last-child{border-bottom:1px solid var(--line)}
+.trow>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:4px 10px;padding:var(--pad) 0;font-size:var(--t-m)}
+.trow>summary::-webkit-details-marker{display:none}.trow>summary:hover{background:var(--hover)}
+.trow .st{flex:none;min-width:7.5em}
+/* In a group the heading names the state, so a row keeps only its dot; the word stays for screen readers. */
+.tgroup .trow .st{min-width:1em;font-size:0}.tgroup .tbody{padding-inline-start:calc(1em + 10px)}.trow .tp{flex:none;font-size:var(--t-s);color:var(--muted);min-width:2.2em}.trow .tt{min-width:0;overflow-wrap:anywhere}
+.tbody{padding:0 0 10px;padding-inline-start:calc(7.5em + 10px);font-size:var(--t-m)}.tbody p{margin:2px 0 6px}
+.tfacts{display:flex;flex-wrap:wrap;gap:2px 20px;margin:0;font-size:var(--t-s)}.tfacts div{display:flex;gap:6px}.tfacts dt{color:var(--muted)}.tfacts dd{margin:0}
+.tnext{margin:2px 0 6px;font-size:var(--t-m)}.tnext .lb{color:var(--muted)}
+.trow.tnew{background:var(--hover)}
+/* Questions: the answer box first, then the options that save it; an answered card says so and stops. */
+.ahelp{font-size:var(--t-s);color:var(--muted);margin:6px 0 4px}
+.adone{font-size:var(--t-m);color:var(--good);margin:6px 0 0}
+.askcard.answered .askopts,.askcard.answered .acomment,.askcard.answered .ahelp{opacity:.55}
+.wtable tr.answered td{color:var(--muted)}
+/* Instructions, by category. */
+.sp-match{font-size:var(--t-m);margin:4px 0 6px}
+.sp-icat{margin:18px 0 4px}
+.sp-ilist{list-style:none;margin:0;padding:0}
+.sp-inst{border-top:1px solid var(--line);padding:8px 0}.sp-ilist .sp-inst:last-child{border-bottom:1px solid var(--line)}
+.sp-ihead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.sp-ititle{font-size:var(--t-m);color:var(--ink)}
+.sp-isum{font-size:var(--t-s);color:var(--muted);margin:2px 0 0;max-width:72ch}
+.sp-edit{margin-inline-start:auto}
+.sp-railmark{font-size:var(--t-s);color:var(--muted);border:1px solid var(--line);border-radius:var(--radius);padding:0 5px;white-space:nowrap}
+.sp-inst textarea{display:block;width:100%;min-height:120px;resize:vertical;font-size:var(--t-m);line-height:1.45;margin-top:8px}
+.psp{width:min(640px,100%);height:auto;max-height:100%}
 
 @media (max-width:1000px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.fig:nth-child(4){border-inline-start:0;padding-inline-start:0}}
 @media (max-width:640px){
-.kupw{display:none}.ksearch{width:auto;flex:1}
+.kupw{display:none}.kfile{display:none}.ksearch{width:auto;flex:1}
+.tbody{padding-inline-start:0}.trow .st{min-width:0}.wbar{justify-content:flex-start}.pstrip{grid-template-columns:repeat(3,minmax(0,1fr))}.pstrip .fig:nth-child(3){border-top:0}
 .strip{grid-template-columns:repeat(2,minmax(0,1fr))}.fig{border-inline-start:0;padding-inline-start:0;border-top:1px solid var(--line)}.fig:nth-child(-n+2){border-top:0}
 .ptable thead{display:none}.ptable,.ptable tbody{display:block}
 .ptable tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line)}
@@ -164,6 +199,7 @@ code.sp-cmd{display:block;background:var(--hover);padding:6px 8px;font-size:var(
 <body>
 <header class="khead"><div class="kbar">
 <a class="kname" href="#home">{{t:kit hub}}</a><span class="kupd"><span class="kupw">{{t:updated}} </span>{{UPDATED}}</span>
+<span class="kfile" id="kit-fileonly" hidden>{{t:open from shortcut}}</span>
 <div class="ksearch" role="search"><input type="search" id="kit-q" placeholder="{{a:search all projects}}" autocomplete="off" spellcheck="false"
  aria-label="{{a:search label}}" aria-controls="kit-results" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></div>
 <button type="button" class="gear" id="kit-gear" aria-label="{{a:settings}}" aria-haspopup="dialog" aria-controls="kit-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -182,6 +218,7 @@ code.sp-cmd{display:block;background:var(--hover);padding:6px 8px;font-size:var(
 {{PROJECTS}}
 </main>
 <div id="kit-settings" class="sp-ov" hidden></div>
+<div id="kit-psettings" class="sp-ov" hidden></div>
 {{SHARED_SCRIPTS}}
 <script nonce="{{NONCE}}">
 /*search-core*/
@@ -231,26 +268,75 @@ function kitLs(k,v){try{if(v===undefined)return localStorage.getItem(k);localSto
 function kitEl(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
 function kitTok(n){n=+n||0;if(n>=1e9)return(n/1e9).toFixed(1)+"G";if(n>=1e6)return(n/1e6).toFixed(1)+"M";if(n>=1e3)return Math.round(n/1e3)+"k";return String(Math.round(n))}
 
+/* The local service, when trail.py serve sent this page: every change goes through it. Opened as a file, live is false
+   and nothing is ever sent. The state holds each file's hash as the page read it, so the service can refuse a file that
+   changed since. */
+(function(){
+var live=!!document.querySelector('meta[name="kit-service"]'),st=kitJSON("kit-settings-data")||{},fresh=false;
+function api(method,path,body){return fetch(path,{method:method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"})
+.then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,body:j}})},function(){return{ok:false,status:0,body:{key:"service not running"}}})}
+function load(){if(!live)return Promise.resolve({ok:false,status:0,body:{}});return api("GET","/api/state").then(function(r){if(r.ok){st=r.body;fresh=true}return r})}
+/* Changes go one after another, so each names the file versions the one before it left; two clicks in quick
+   succession would otherwise name the same version and the second would be refused. */
+var queue=Promise.resolve();
+function send(c){return(fresh?Promise.resolve({ok:true}):load()).then(function(){return api("POST","/api/change",{change:c,base:st.hashes||{}})})
+.then(function(r){if(r.ok)st=r.body.state;else if(r.status===409)return load().then(function(){return r});return r})}
+function change(c){var p=queue.then(function(){return send(c)});queue=p.then(function(){},function(){});return p}
+/* An answer, a utility task or a view preference only adds to a file or sets one value, and the service checks the
+   record itself, so a file that changed meanwhile is read again and the change tried once more. */
+function project(c){return change(c).then(function(r){return r.status===409&&r.body&&r.body.file?load().then(function(){return change(c)}):r})}
+function err(b){b=b||{};return b.key?kitT(b.key,b.args||{}):(b.error||kitT("not saved"))}
+window.kitService={live:live,api:api,load:load,change:change,project:project,err:err,state:function(){return st},fresh:function(){return fresh}};
+var note=document.getElementById("kit-fileonly");if(note)note.hidden=live})();
+
+/*window-core*/
+/* A time window of n days ends today and counts today: 7 is today and the six days before it; "all" counts every day.
+   hub_service.window_total makes the same sum when the page is built. Days are counted in the viewer's calendar. */
+function kitDayStr(d){function z(n){return(n<10?"0":"")+n}return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())}
+function kitDayOf(s){var p=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||"");return p?new Date(+p[1],+p[2]-1,+p[3]):null}
+function kitWinStart(today,n){if(n==="all")return"";var d=kitDayOf(today);d.setDate(d.getDate()-(n-1));return kitDayStr(d)}
+function kitWinSum(map,n,today){var s=kitWinStart(today,n),t=0;for(var k in map)if(k>=s)t+=+map[k]||0;return t}
+function kitWinParse(v){v=String(v==null?"":v).trim().toLowerCase();if(v==="all")return"all";if(/^[1-9][0-9]{0,3}$/.test(v)&&+v<=3650)return +v;return null}
+/*/window-core*/
+function kitWinLabel(n){return n==="all"?kitT("all time"):n===1?kitT("one day window"):kitT("days window",{n:kitNum(n)})}
+/* A time window control: the quick buttons, a box for any number of days and All time. get returns the window shown,
+   set(n) changes it. The quick button of the window on screen is pressed; another number stays in the box. */
+function kitWinCtl(box,get,set){if(!box)return null;var bs=box.querySelectorAll("[data-win]"),inp=box.querySelector("[data-wnum]");
+function mark(){var w=get(),quick=w==="all"||w===7||w===30||w===90;for(var i=0;i<bs.length;i++)bs[i].setAttribute("aria-pressed",bs[i].getAttribute("data-win")===String(w)?"true":"false");
+if(inp){if(document.activeElement!==inp)inp.value=quick?"":String(w);inp.classList.toggle("on",!quick)}}
+for(var i=0;i<bs.length;i++)(function(b){b.addEventListener("click",function(){set(kitWinParse(b.getAttribute("data-win")));mark()})})(bs[i]);
+if(inp){var take=function(){var n=kitWinParse(inp.value);inp.setCustomValidity("");if(n&&n!=="all"){set(n);inp.blur();mark()}
+else if(inp.value.trim()){inp.setCustomValidity(kitT("window range"));if(inp.reportValidity)inp.reportValidity();inp.select()}else mark()};
+inp.addEventListener("change",take);inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();take()}})}
+mark();return mark}
+
 /* The home view: totals, the project table, the questions waiting and the token chart, all for one time window. */
 (function(){
-var H=kitJSON("kit-home")||{days:[],series:[],window:30,sort:"last active",columns:[],show:"active"};
-var table=document.getElementById("ptable"),body=table?table.tBodies[0]:null,chart=document.getElementById("kit-chart"),asTable=false,win=H.window;
-var sortKey=kitLs("kit-sort")||H.sort,sortDir=kitLs("kit-sort-dir")||"";
-var DESC={"waiting":1,"tasks":1,"decisions":1,"lessons":1,"tokens":1,"last active":1};
+var H=kitJSON("kit-home")||{series:[],p:{},window:30,sort:"last active",columns:[],show:"active"};
+var table=document.getElementById("ptable"),body=table?table.tBodies[0]:null,chart=document.getElementById("kit-chart"),asTable=false,win=kitWinParse(H.window)||30;
+var sortKey=kitLs("kit-sort")||H.sort,sortDir=kitLs("kit-sort-dir")||"",markCtl=null;
+var DESC={"waiting":1,"tasks":1,"decisions":1,"lessons":1,"tokens":1,"last active":1},MAP={decisions:"d",lessons:"l",tokens:"t"};
+function today(){return kitDayStr(new Date())}
+function pmap(key,m){var p=(H.p||{})[key];return p&&p[m]||{}}
 /* Project names sort in the order of the page's language, with numbers in a name compared as numbers. */
 var names=window.Intl&&Intl.Collator?new Intl.Collator(kitLang(),{numeric:true,sensitivity:"base"}):{compare:function(x,y){return x.localeCompare(y)}};
 function rowVal(tr,k){if(k==="project")return tr.getAttribute("data-v-project")||"";
-var a=k==="decisions"||k==="lessons"||k==="tokens"?"data-v-"+k+"-"+win:"data-v-"+k.replace(" ","-");return parseFloat(tr.getAttribute(a))||0}
+if(MAP[k])return kitWinSum(pmap(tr.getAttribute("data-key"),MAP[k]),win,today());return parseFloat(tr.getAttribute("data-v-"+k.replace(" ","-")))||0}
 function sortRows(k,dir,save){if(!body)return;sortKey=k;sortDir=dir||(DESC[k]?"descending":"ascending");
 var rs=[].slice.call(body.rows);rs.sort(function(a,b){var x=rowVal(a,k),y=rowVal(b,k),c=typeof x==="string"?names.compare(x,y):x-y;
 if(sortDir==="descending")c=-c;return c||rowVal(b,"last active")-rowVal(a,"last active")});
 for(var i=0;i<rs.length;i++)body.appendChild(rs[i]);cap();
 var ths=table.tHead.rows[0].cells;for(var j=0;j<ths.length;j++){var b=ths[j].querySelector("button[data-sort]");if(b)ths[j].setAttribute("aria-sort",b.getAttribute("data-sort")===k?sortDir:"none")}
 if(save){kitLs("kit-sort",k);kitLs("kit-sort-dir",sortDir)}}
-function setWindow(n){win=n;var els=document.querySelectorAll("#home [data-w"+n+"]");
-for(var i=0;i<els.length;i++){var v=els[i].getAttribute("data-w"+n);els[i].textContent=v;els[i].classList.toggle("zero",v==="0"&&!els[i].classList.contains("fnum"))}
-var ls=document.querySelectorAll("[data-wlabel]");for(var j=0;j<ls.length;j++)ls[j].textContent=kitT("days window",{n:n});
-drawChart();drawTrend();if(sortKey==="decisions"||sortKey==="lessons"||sortKey==="tokens")sortRows(sortKey,sortDir,false)}
+/* Every figure that counts over time is summed again from the day by day data, and every heading names the window. */
+function fill(scope,keys){var t=today(),els=scope.querySelectorAll("[data-wsum]");
+for(var i=0;i<els.length;i++){var m=els[i].getAttribute("data-wsum"),tr=els[i].closest("tr[data-key]"),list=tr?[tr.getAttribute("data-key")]:keys,v=0;
+for(var j=0;j<list.length;j++)v+=kitWinSum(pmap(list[j],m),win,t);
+els[i].textContent=m==="t"?kitTok(v):kitNum(v);if(m==="t")els[i].title=kitT("n tokens",{n:kitNum(v)});
+if(!els[i].classList.contains("fnum"))els[i].classList.toggle("zero",!v)}
+var ls=scope.querySelectorAll("[data-wlabel]");for(var k=0;k<ls.length;k++)ls[k].textContent=kitWinLabel(win)}
+function setWindow(n){n=kitWinParse(n);if(!n)return;win=n;fill(document.getElementById("home"),Object.keys(H.p||{}));
+drawChart();drawTrend();if(MAP[sortKey])sortRows(sortKey,sortDir,false);if(markCtl)markCtl()}
 function setColumns(list){if(!table)return;var all=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
 for(var i=0;i<all.length;i++){var on=list.indexOf(all[i])>=0,cs=table.querySelectorAll(".c-"+all[i].replace(" ","-"));for(var j=0;j<cs.length;j++)cs[j].hidden=!on}}
 function setShow(v){if(!body)return;var bs=document.querySelectorAll("[data-show]"),n=0;
@@ -262,33 +348,41 @@ var CAP=8,capOff=false,pmore=document.querySelector("[data-pmore]");
 function cap(){if(!body)return;var n=0;for(var i=0;i<body.rows.length;i++){var r=body.rows[i],on=r.getAttribute("data-in")!=="0";if(on)n++;r.hidden=!on||(!capOff&&n>CAP)}
 if(pmore){pmore.hidden=n<=CAP;pmore.textContent=kitT(capOff?"show fewer projects":"show all projects");pmore.setAttribute("aria-expanded",capOff?"true":"false")}}
 if(pmore)pmore.addEventListener("click",function(){capOff=!capOff;cap()});
-function totals(n){var d=H.days.slice(-n),out=[];for(var i=0;i<d.length;i++){var t=0;for(var s=0;s<H.series.length;s++)t+=H.series[s].vals[H.days.length-n+i]||0;out.push(t)}return out}
-function drawTrend(){var svg=document.getElementById("kit-trend");if(!svg)return;var v=totals(win),mx=Math.max.apply(null,v.concat([0]));svg.textContent="";
+/* The chart's bars: one per day, or one per week when the window holds more than WEEKS_AFTER days. */
+var WEEKS_AFTER=120;
+function bins(){var t=today(),first=t;for(var s=0;s<H.series.length;s++)for(var k in H.series[s].days)if(k<first)first=k;
+var d=kitDayOf(win==="all"?first:kitWinStart(t,win)),end=kitDayOf(t),days=[];while(d<=end){days.push(kitDayStr(d));d.setDate(d.getDate()+1)}
+var size=days.length>WEEKS_AFTER?7:1,out=[];for(var i=days.length;i>0;i-=size)out.unshift(days.slice(Math.max(0,i-size),i));
+return{size:size,list:out}}
+function binVal(ser,b){var t=0;for(var i=0;i<b.length;i++)t+=+ser.days[b[i]]||0;return t}
+function totals(bs){var out=[];for(var i=0;i<bs.list.length;i++){var t=0;for(var s=0;s<H.series.length;s++)t+=binVal(H.series[s],bs.list[i]);out.push(t)}return out}
+function drawTrend(){var svg=document.getElementById("kit-trend");if(!svg)return;var v=totals(bins()),mx=Math.max.apply(null,v.concat([0]));svg.textContent="";
 if(!mx)return;var pts=[];for(var i=0;i<v.length;i++)pts.push((80*i/Math.max(1,v.length-1)).toFixed(1)+","+(19-17*v[i]/mx).toFixed(1));
 var pl=document.createElementNS("http://www.w3.org/2000/svg","polyline");pl.setAttribute("points",pts.join(" "));svg.appendChild(pl)}
-function dayLabel(k){return kitDay(k,false)}
+function binLabel(bs,b){return bs.size>1?kitT("week of",{day:kitDay(b[0],true)}):kitDay(b[0],false)}
 function nice(mx){if(mx<=0)return 1;var p=Math.pow(10,Math.floor(Math.log10(mx))),f=mx/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
-function drawChart(){if(!chart)return;chart.textContent="";var n=win,days=H.days.slice(-n),off=H.days.length-n,ser=[];
-for(var s=0;s<H.series.length;s++){var any=false;for(var i=off;i<H.days.length;i++)if(H.series[s].vals[i]){any=true;break}if(any)ser.push(H.series[s])}
-if(!ser.length){chart.appendChild(kitEl("p","empty",kitT("no tokens in window",{n:n})));return}
+function drawChart(){if(!chart)return;chart.textContent="";var bs=bins(),n=bs.list.length,ser=[];
+for(var s=0;s<H.series.length;s++){for(var i=0;i<n;i++)if(binVal(H.series[s],bs.list[i])){ser.push(H.series[s]);break}}
+if(!ser.length){chart.appendChild(kitEl("p","empty",kitT("no tokens window",{window:kitWinLabel(win)})));return}
 var lg=kitEl("div","clegend");for(var a=0;a<ser.length;a++){var sp=kitEl("span"),dot=kitEl("i");dot.style.background=ser[a].color;sp.appendChild(dot);sp.appendChild(document.createTextNode(ser[a].label));lg.appendChild(sp)}
-chart.appendChild(lg);var tot=totals(n);
-if(asTable){var wrap=kitEl("div","ctable scroll"),t=kitEl("table"),hr=t.createTHead().insertRow();hr.appendChild(kitEl("th",null,kitT("day")));
+chart.appendChild(lg);var tot=totals(bs);
+if(asTable){var wrap=kitEl("div","ctable scroll"),t=kitEl("table"),hr=t.createTHead().insertRow();hr.appendChild(kitEl("th",null,kitT(bs.size>1?"week":"day")));
 for(var h=0;h<ser.length;h++)hr.appendChild(kitEl("th","n",ser[h].label));hr.appendChild(kitEl("th","n",kitT("all")));var tb=t.createTBody();
-for(var d=days.length-1;d>=0;d--){var r=tb.insertRow();r.appendChild(kitEl("td",null,dayLabel(days[d])));for(var c=0;c<ser.length;c++)r.appendChild(kitEl("td","n",kitNum(ser[c].vals[off+d]||0)));r.appendChild(kitEl("td","n",kitNum(tot[d])))}
+for(var d=n-1;d>=0;d--){var r=tb.insertRow();r.appendChild(kitEl("td",null,binLabel(bs,bs.list[d])));for(var c=0;c<ser.length;c++)r.appendChild(kitEl("td","n",kitNum(binVal(ser[c],bs.list[d]))));r.appendChild(kitEl("td","n",kitNum(tot[d])))}
 wrap.appendChild(t);chart.appendChild(wrap);return}
-var W=Math.max(240,chart.clientWidth||480),Hh=170,L=40,B=20,T=6,iw=W-L,ih=Hh-B-T,top=nice(Math.max.apply(null,tot)),band=iw/n,gap=band>8?2:1,bw=Math.max(1,band-gap);
+var W=Math.max(240,chart.clientWidth||480),Hh=170,L=40,B=20,T=6,iw=W-L,ih=Hh-B-T,top=nice(Math.max.apply(null,tot)),band=iw/n,gap=band>8?2:band>3?1:0,bw=Math.max(0.5,band-gap);
 var NS="http://www.w3.org/2000/svg",svg=document.createElementNS(NS,"svg");svg.setAttribute("viewBox","0 0 "+W+" "+Hh);svg.setAttribute("role","img");
-svg.setAttribute("aria-label",kitT("chart label",{n:n}));
+svg.setAttribute("aria-label",kitT("chart window label",{window:kitWinLabel(win)}));
 function E(tag,at){var x=document.createElementNS(NS,tag);for(var k in at)x.setAttribute(k,at[k]);svg.appendChild(x);return x}
 for(var g=0;g<=2;g++){var y=T+ih-ih*g/2;E("line",{"class":"grid",x1:L,x2:W,y1:y,y2:y});var tx=E("text",{"class":"tick",x:L-6,y:y+4,"text-anchor":"end"});tx.textContent=kitTok(top*g/2)}
-for(var i2=0;i2<n;i2++){var base=T+ih,x=L+i2*band+gap/2;for(var q=0;q<ser.length;q++){var v=ser[q].vals[off+i2]||0;if(!v)continue;var hgt=Math.max(1,ih*v/top);base-=hgt;
+for(var i2=0;i2<n;i2++){var base=T+ih,x=L+i2*band+gap/2;for(var q=0;q<ser.length;q++){var v=binVal(ser[q],bs.list[i2]);if(!v)continue;var hgt=Math.max(1,ih*v/top);base-=hgt;
 E("rect",{x:x.toFixed(1),y:base.toFixed(1),width:bw.toFixed(1),height:Math.max(0.5,hgt-(q<ser.length-1?1:0)).toFixed(1),fill:ser[q].color})}}
-var labs=[[0,"start"],[Math.floor((n-1)/2),"middle"],[n-1,"end"]];for(var l=0;l<labs.length;l++){var lx=L+labs[l][0]*band+band/2,t2=E("text",{"class":"tick",x:lx,y:Hh-4,"text-anchor":labs[l][1]});t2.textContent=labs[l][0]===n-1?kitT("today"):dayLabel(days[labs[l][0]])}
+var labs=[[0,"start"],[Math.floor((n-1)/2),"middle"],[n-1,"end"]];for(var l=0;l<labs.length;l++){if(l===1&&n<3)continue;var lx=L+labs[l][0]*band+band/2,t2=E("text",{"class":"tick",x:lx,y:Hh-4,"text-anchor":labs[l][1]});
+t2.textContent=labs[l][0]===n-1&&bs.size===1?kitT("today"):binLabel(bs,bs.list[labs[l][0]])}
 var tip=kitEl("div","ctip");tip.hidden=true;
 for(var i3=0;i3<n;i3++)(function(i){var hv=E("rect",{"class":"hov",x:(L+i*band).toFixed(1),y:T,width:band.toFixed(1),height:ih,tabindex:"-1"});
-function show(){var tt=kitEl("table"),tb=tt.createTBody(),r0=tb.insertRow();r0.appendChild(kitEl("td",null,dayLabel(days[i])));r0.appendChild(kitEl("td","n",""));
-for(var s=0;s<ser.length;s++){var r=tb.insertRow(),c=kitEl("td"),dd=kitEl("i");dd.style.cssText="display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:5px;background:"+ser[s].color;c.appendChild(dd);c.appendChild(document.createTextNode(ser[s].label));r.appendChild(c);r.appendChild(kitEl("td","n",kitNum(ser[s].vals[off+i]||0)))}
+function show(){var tt=kitEl("table"),tb=tt.createTBody(),r0=tb.insertRow();r0.appendChild(kitEl("td",null,binLabel(bs,bs.list[i])));r0.appendChild(kitEl("td","n",""));
+for(var s=0;s<ser.length;s++){var r=tb.insertRow(),c=kitEl("td"),dd=kitEl("i");dd.style.cssText="display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:5px;background:"+ser[s].color;c.appendChild(dd);c.appendChild(document.createTextNode(ser[s].label));r.appendChild(c);r.appendChild(kitEl("td","n",kitNum(binVal(ser[s],bs.list[i]))))}
 var rt=tb.insertRow();rt.appendChild(kitEl("td",null,kitT("all")));rt.appendChild(kitEl("td","n",kitNum(tot[i])));tip.textContent="";tip.appendChild(tt);tip.hidden=false;
 var px=(L+i*band)/W*chart.clientWidth,w=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(chart.clientWidth-w,px-w/2))+"px";tip.style.top="24px"}
 hv.addEventListener("mouseenter",show);hv.addEventListener("mouseleave",function(){tip.hidden=true})})(i3);
@@ -301,13 +395,20 @@ var shows=document.querySelectorAll("[data-show]");for(var s=0;s<shows.length;s+
 var more=document.querySelector("[data-wmore]");if(more)more.addEventListener("click",function(){var l=document.querySelector(".wtable"),on=!l.classList.contains("all");l.classList.toggle("all",on);more.setAttribute("aria-expanded",on?"true":"false");more.textContent=kitT(on?"show fewer questions":"show all questions")});
 var ct=document.querySelector("[data-chart-table]");if(ct)ct.addEventListener("click",function(){asTable=!asTable;ct.setAttribute("aria-pressed",asTable?"true":"false");ct.textContent=kitT(asTable?"show as chart":"show as table");drawChart()});
 var rz=0;window.addEventListener("resize",function(){clearTimeout(rz);rz=setTimeout(drawChart,150)});
-setShow(kitLs("kit-show")||H.show);sortRows(sortKey,sortDir,false);drawTrend();
-window.kitHome={setWindow:setWindow,setColumns:setColumns,setShow:setShow,sort:function(k){sortRows(k,"",false)},draw:drawChart,view:H.view};
+markCtl=kitWinCtl(document.querySelector('#home [data-wctl="home"]'),function(){return win},setWindow);
+setShow(kitLs("kit-show")||H.show);fill(document.getElementById("home"),Object.keys(H.p||{}));sortRows(sortKey,sortDir,false);drawTrend();
+window.kitHome={setWindow:setWindow,setColumns:setColumns,setShow:setShow,sort:function(k){sortRows(k,"",false)},draw:drawChart,view:H.view,
+/* A project's view has its own window, starting at the default; its figures are that project's own. */
+project:function(scope,key){var pw=kitWinParse(H.window)||30;
+function apply(){var keep=win;win=pw;fill(scope,[key]);win=keep}
+kitWinCtl(scope.querySelector('[data-wctl="project"]'),function(){return pw},function(n){if(n){pw=n;apply()}});apply()},
+setDefault:function(n){n=kitWinParse(n);if(n)H.window=n}};
 setTimeout(drawChart,0)})();
 
 /* Search, and the router that shows the home view or one project. */
 (function(){
 var home=document.getElementById("home"),pv=document.getElementById("pview"),baseTitle=document.title,cur=null,ac=null,hk={sel:{},cur:{}};
+window.kitTab=function(g,n){if(hk.sel[g])hk.sel[g](n,false,true)};
 function setHash(h){try{if((location.hash||"").slice(1)!==h)history.replaceState(null,"","#"+h)}catch(x){}}
 window.kitInit(home,null,{sel:{},cur:{}});
 function tpl(key){var ts=document.querySelectorAll("template[data-project]");
@@ -347,8 +448,8 @@ var chain=[];for(var x=n.parentElement;x&&x!==pv;x=x.parentElement){if(x.getAttr
 for(i=chain.length-1;i>=0;i--){var g=chain[i].parentElement,gid=g&&g.getAttribute("data-tabgroup");if(gid&&hk.sel[gid])hk.sel[gid](chain[i].getAttribute("data-panel"),false,false)}
 if(n.classList.contains("xr")&&window.kitToggleRow)window.kitToggleRow(n,true);
 if(n.hidden){var f=n.closest("[data-filter]");if(f){var bs=f.querySelectorAll("[data-tag][aria-pressed=true]");for(var b=0;b<bs.length;b++)bs[b].click()}}
-if(lastHit)lastHit.classList.remove("hit");n.classList.add("hit");lastHit=n;if(n.scrollIntoView)n.scrollIntoView({block:"center"})}
-function showHome(){if(ac){ac.abort();ac=null}pv.textContent="";pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;setScope();
+if(n.tagName==="DETAILS")n.open=true;if(lastHit)lastHit.classList.remove("hit");n.classList.add("hit");lastHit=n;if(n.scrollIntoView)n.scrollIntoView({block:"center"})}
+function showHome(){if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;setScope();
 if(window.kitHome)window.kitHome.draw()}
 function openProject(key){if(cur===key)return true;var t=tpl(key);if(!t)return false;
 if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
@@ -359,7 +460,8 @@ hk={sel:{},cur:{},onTab:function(g,n){
 if(g==="proj")setHash(base+(n==="research"&&hk.rvCur?"research/"+hk.rvCur:(n==="decisions"&&hk.cur.dec==="trail"?"trail":n)));
 else if(g==="dec")setHash(base+(n==="trail"?"trail":"decisions"))},
 onResearchBack:function(){setHash(base+"research")}};
-window.kitInit(pv,ac?ac.signal:null,hk);if(window.kitProjectLanguage)window.kitProjectLanguage(pv);window.scrollTo(0,0);return true}
+pv.setAttribute("data-pkey",key);window.kitInit(pv,ac?ac.signal:null,hk);if(window.kitHome)window.kitHome.project(pv,key);
+if(window.kitProjectView)window.kitProjectView(pv,key,hk);window.scrollTo(0,0);return true}
 function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}catch(x){}
 var p=h.split("/");
 if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome();return}
@@ -376,60 +478,90 @@ if(!location.hash&&window.kitHome&&window.kitHome.view==="last project"&&kitLs("
 route();
 })();
 
-/* Settings: categories on the left, the chosen category on the right. Changes are saved through `trail.py serve`
-   when the page came from it; otherwise each change becomes text to paste into the assistant's chat. */
+/*prefs-core*/
+/* The settings that only change how the page looks (hub_service.VIEW_PREFERENCES). */
+var KIT_VIEW=["Appearance|Theme","Appearance|Mode","Appearance|Accent","Appearance|Font size","Appearance|Density","Appearance|Reduced motion",
+"Dashboard|Default view","Dashboard|Time window","Dashboard|Columns","Dashboard|Sort","Dashboard|Show inactive"];
+/* Where a hub-settings.md value goes: through the service when there is one; without it a view preference stays in
+   this browser and any other setting becomes text to paste. A view preference never becomes text. */
+function kitPrefRoute(sec,lab,live){return live?"service":KIT_VIEW.indexOf(sec+"|"+lab)>=0?"browser":"text"}
+/* The text to paste holds one line per setting, with its latest value: a second change replaces the first. */
+function kitQueueAdd(queue,key,text){queue[key]=text;return queue}
+function kitPasteText(queue,header){var ks=Object.keys(queue);return ks.length?header+"\n\n- "+ks.map(function(k){return queue[k]}).join("\n- "):""}
+/*/prefs-core*/
+/* Settings: categories on the left, the chosen category on the right. A view preference changes the page at once and
+   is kept in hub-settings.md through the service, or in this browser without it; it never becomes text for an
+   assistant. A kit setting is saved through the service; without it, it becomes one line of text to paste into the
+   assistant's chat, the latest value for each setting. */
 (function(){
-var ov=document.getElementById("kit-settings"),gear=document.getElementById("kit-gear"),st=kitJSON("kit-settings-data")||{};
-var live=!!document.querySelector('meta[name="kit-service"]'),el=kitEl,curRow=null,cat="appearance",queue=[],root=document.documentElement,fresh=false;
+var ov=document.getElementById("kit-settings"),gear=document.getElementById("kit-gear"),svc=window.kitService,st=svc.state();
+var live=svc.live,el=kitEl,curRow=null,cat="appearance",queue={},root=document.documentElement;
 var CATS=[["appearance","cat appearance"],["language","cat language"],["dashboard","cat dashboard"],["you","cat you"],["assistants","cat assistants"],["instructions","cat instructions"],["decisions","cat decisions"],["projects","cat projects"],["data","cat data"],["about","cat about"]];
 var COLS=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"],COLOR_TOKENS=["bg","ink","muted","line","hover","accent","good","warn","bad","s1","s2","s3"];
+var INSTR_CATS=["startup","folder","records","safety","language","own"];
 function S(){return st.settings||{"Appearance":{},"Dashboard":{},"Data and privacy":{},themes:{}}}
+function sync(){st=svc.state()}
 function tilde(p){p=String(p||"");var h=String(st.home||"");return h&&p.indexOf(h)===0?"~"+p.slice(h.length).replace(/\\/g,"/"):p}
 function hostFiles(){var a=[];for(var i=0;i<(st.hosts||[]).length;i++)a.push(tilde(st.hosts[i].file));return a.join(", ")}
 function hubFile(){return tilde((st.paths||{}).hub||"~/.builder/hub-settings.md")}
 function colName(c){return kitT("col "+c)}
 /* A file name, path or command shows as written: a browser's page translation must not change it. */
 function lit(tag,cls,text){var n=el(tag,cls,text);n.setAttribute("translate","no");return n}
-function errText(b){b=b||{};return b.key?kitT(b.key,b.args||{}):(b.error||kitT("not saved"))}
+
+/* View preferences kept in this browser, laid over the settings the page was built with when there is no service. */
+function overlay(){try{return JSON.parse(kitLs("kit-view")||"{}")||{}}catch(x){return{}}}
+function keepView(sec,lab,val){var o=overlay();o[sec]=o[sec]||{};o[sec][lab]=val;kitLs("kit-view",JSON.stringify(o))}
+function isView(sec,lab){return KIT_VIEW.indexOf(sec+"|"+lab)>=0}
+
 var sp,page,nav,conn,out,outText,msgEl;
 function build(){ov.textContent="";sp=el("div","sp");sp.setAttribute("role","dialog");sp.setAttribute("aria-modal","true");sp.setAttribute("aria-labelledby","sp-title");
 var head=el("div","sp-head"),back=el("button","sp-back",kitT("back"));back.type="button";back.addEventListener("click",function(){sp.classList.remove("paged")});
-var h=el("h2",null,kitT("settings"));h.id="sp-title";conn=el("span","sp-conn"+(live?" on":""),kitT(live?"saving to files":"changes become text"));
+var h=el("h2",null,kitT("settings"));h.id="sp-title";conn=el("span","sp-conn"+(live?" on":""),kitT(live?"saving to files":"saving view only"));
 var close=el("button",null,kitT("close"));close.type="button";close.addEventListener("click",hide);head.appendChild(back);head.appendChild(h);head.appendChild(conn);head.appendChild(close);
 var bodyEl=el("div","sp-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label",kitT("settings categories"));
 for(var i=0;i<CATS.length;i++)(function(c){var b=el("button",null,kitT(c[1]));b.type="button";b.setAttribute("data-cat",c[0]);b.addEventListener("click",function(){show(c[0],true)});nav.appendChild(b)})(CATS[i]);
 page=el("section","sp-page");page.tabIndex=-1;
 /* The row the user last touched is where a save reports "Saved" or what went wrong. */
-function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-item"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);bodyEl.appendChild(nav);bodyEl.appendChild(page);
-out=el("div","sp-out");out.hidden=true;out.appendChild(el("p",null,kitT("not saved yet copy")));
-outText=el("textarea");outText.readOnly=true;outText.setAttribute("aria-label",kitT("changes to paste"));out.appendChild(outText);
+function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);bodyEl.appendChild(nav);bodyEl.appendChild(page);
+out=outBox();sp.appendChild(head);sp.appendChild(bodyEl);sp.appendChild(out);ov.appendChild(sp)}
+/* The box of text to paste, for kit settings changed without the service: one line per setting, its latest value. */
+function outBox(){var o=el("div","sp-out");o.hidden=true;o.appendChild(el("p",null,kitT("not saved yet copy")));
+var ta=el("textarea");ta.readOnly=true;ta.setAttribute("aria-label",kitT("changes to paste"));o.appendChild(ta);
 var acts=el("div","sp-actions"),copy=el("button",null,kitT("copy text")),clear=el("button",null,kitT("clear"));copy.type=clear.type="button";
-copy.addEventListener("click",function(){outText.select();try{navigator.clipboard.writeText(outText.value).then(function(){say(kitT("copied paste settings"),"ok")},function(){document.execCommand("copy")})}catch(x){document.execCommand("copy")}});
-clear.addEventListener("click",function(){queue=[];outText.value="";out.hidden=true});acts.appendChild(copy);acts.appendChild(clear);out.appendChild(acts);
-sp.appendChild(head);sp.appendChild(bodyEl);sp.appendChild(out);ov.appendChild(sp)}
-function load(){return api("GET","/api/state").then(function(r){if(r.ok){st=r.body;fresh=true}return r})}
-function open(){if(!sp)build();sp.classList.remove("paged");ov.hidden=false;document.body.style.overflow="hidden";show(cat,false);var b=nav.querySelector('[aria-current="page"]');if(b)b.focus();
-if(live)load().then(function(r){if(r.ok)show(cat,false)})}
+copy.addEventListener("click",function(){ta.select();try{navigator.clipboard.writeText(ta.value).then(function(){say(kitT("copied paste settings"),"ok")},function(){document.execCommand("copy")})}catch(x){document.execCommand("copy")}});
+clear.addEventListener("click",function(){queue={};refreshOut()});acts.appendChild(copy);acts.appendChild(clear);o.appendChild(acts);o.ta=ta;return o}
+var outs=[];function refreshOut(){var t=kitPasteText(queue,kitT("paste header"));
+for(var i=0;i<outs.length;i++){outs[i].ta.value=t;outs[i].hidden=!t}}
+function open(){if(!sp){build();outs.push(out)}sp.classList.remove("paged");ov.hidden=false;document.body.style.overflow="hidden";show(cat,false);var b=nav.querySelector('[aria-current="page"]');if(b)b.focus();
+if(live)svc.load().then(function(r){if(r.ok){sync();show(cat,false)}})}
 function hide(){ov.hidden=true;document.body.style.overflow="";gear.focus()}
 gear.addEventListener("click",open);
 /* The accent swatch shows the accent of the mode on screen, so the page is drawn again when the system mode changes. */
 if(window.matchMedia){var mq=matchMedia("(prefers-color-scheme: dark)");if(mq.addEventListener)mq.addEventListener("change",function(){if(!ov.hidden&&cat==="appearance")show(cat,false)})}
 ov.addEventListener("click",function(ev){if(ev.target===ov)hide()});
 document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&!ov.hidden){ev.preventDefault();hide()}});
-function api(method,path,body){return fetch(path,{method:method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"})
-.then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,body:j}})},function(){return{ok:false,status:0,body:{key:"service not running"}}})}
 function say(t,cls){if(msgEl){msgEl.textContent=t;msgEl.className="sp-msg"+(cls?" "+cls:"")}}
-function rowSay(where,t,cls){if(!where)return;var m=where.querySelector(".sp-st");if(!m){m=el("span","sp-st");m.setAttribute("aria-live","polite");var l=where.querySelector(".sp-row>label,.sp-row>.sp-lab,summary,label");if(l)l.appendChild(m);else where.appendChild(m)}
+function rowSay(where,t,cls){if(!where)return;var m=where.querySelector(".sp-st");if(!m){m=el("span","sp-st");m.setAttribute("aria-live","polite");var l=where.querySelector(".sp-row>label,.sp-row>.sp-lab,.sp-ititle,label");if(l)l.appendChild(m);else where.appendChild(m)}
 m.textContent=t;m.className="sp-st"+(cls?" "+cls:"")}
-function pasteText(){return kitT("paste header")+"\n\n- "+queue.join("\n- ")}
-/* One change: saved through the service at once, or added to the text to paste. where is the row that reports the
-   result; a caller outside the panel (the project page) passes its own row and its own output box. */
-function send(change,text,done,where,box){where=where||curRow;
-if(!live){queue.push(text);if(box){box.value=pasteText();box.hidden=false}else{outText.value=pasteText();out.hidden=false;say(kitT("added below long"))}rowSay(where,kitT("added below"));if(done)done(true);return}
-rowSay(where,kitT("saving"));(fresh?Promise.resolve({ok:true}):load()).then(function(){return api("POST","/api/change",{change:change,base:st.hashes||{}})}).then(function(r){
-if(r.ok){st=r.body.state;rowSay(where,kitT("saved"),"ok");say("");if(done)done(true);return}
-if(r.status===409){rowSay(where,kitT("not saved"),"err");say(errText(r.body),"err");load();if(done)done(false);return}
-rowSay(where,kitT("not saved"),"err");say(errText(r.body),"err");if(!where||!msgEl||!msgEl.isConnected)rowSay(where,errText(r.body),"err");if(done)done(false)})}
+function qkey(c){var k=c.kind;if(k==="hub")return"hub:"+c.values.map(function(v){return v[0]+"|"+v[1]}).join(",");if(k==="you")return"you:"+c.field;
+if(k==="assistant")return"assistant:"+c.host+":"+c.field;if(k==="item")return"item:"+c.host+":"+c.key;if(k==="project")return"project:"+c.folder;if(k==="project-language")return"plang:"+c.project;return k}
+/* One kit setting: saved through the service at once, or its line in the text to paste replaced by this one. where is
+   the row that reports the result. */
+function send(change,text,done,where){where=where||curRow;
+if(!live){kitQueueAdd(queue,qkey(change),text);refreshOut();rowSay(where,kitT("added below"));if(done)done(true);return}
+rowSay(where,kitT("saving"));svc.change(change).then(function(r){sync();
+if(r.ok){rowSay(where,kitT("saved"),"ok");say("");if(done)done(true);return}
+rowSay(where,kitT("not saved"),"err");say(svc.err(r.body),"err");if(!msgEl||!msgEl.isConnected)rowSay(where,svc.err(r.body),"err");if(done)done(false)})}
+/* A view preference: shown at once by the caller, then kept. */
+function hub(sec,lab,val){S()[sec][lab]=val;var where=curRow;
+/* The panel's state is replaced after each save, so the page is drawn again from it here, with this value set. */
+if(sec==="Appearance")applyLook();
+var route=kitPrefRoute(sec,lab,live);
+if(route==="text"||(route==="service"&&!isView(sec,lab))){send({kind:"hub",values:[[sec,lab,val]]},kitT("paste hub",{file:hubFile(),section:sec,label:lab,value:val}));return}
+keepView(sec,lab,val);
+if(route==="browser"){rowSay(where,kitT("saved in browser"),"ok");return}
+/* A view preference sets one value, so a file another program changed meanwhile is read again and the value set on it. */
+rowSay(where,kitT("saving"));svc.project({kind:"hub",values:[[sec,lab,val]]}).then(function(r){sync();rowSay(where,r.ok?kitT("saved"):kitT("not saved"),r.ok?"ok":"err");if(!r.ok)say(svc.err(r.body),"err")})}
 function row(label,ctl,help){var r=el("div","sp-row"),l=el("label",null,label),tg=ctl.id?ctl:ctl.querySelector?ctl.querySelector("select,input"):null;if(tg&&tg.id)l.htmlFor=tg.id;r.appendChild(l);var w=el("div");w.appendChild(ctl);if(help)w.appendChild(el("div","sp-help",help));r.appendChild(w);return r}
 var uid=0;function nid(){return"sp-f"+(++uid)}
 function seg(vals,cur,fn,label){var g=el("div","seg");g.setAttribute("role","group");g.setAttribute("aria-label",label);
@@ -448,8 +580,7 @@ o=el("option",null,kitT("other model"));o.value="";if(!known)o.selected=true;s.a
 var t=input(known?"":cur);t.className="sp-other";t.hidden=known;t.setAttribute("aria-label",kitT("model name",{role:kitT("role "+role.toLowerCase())}));
 s.addEventListener("change",function(){t.hidden=s.value!=="";if(s.value)fn(s.value);else t.focus()});
 t.addEventListener("change",function(){if(t.value.trim())fn(t.value.trim())});w.appendChild(s);w.appendChild(t);return w}
-function button(t,fn){var b=el("button",null,t);b.type="button";b.addEventListener("click",fn);return b}
-function hub(sec,lab,val){S()[sec][lab]=val;send({kind:"hub",values:[[sec,lab,val]]},kitT("paste hub",{file:hubFile(),section:sec,label:lab,value:val}))}
+function button(t,fn,cls){var b=el("button",cls||null,t);b.type="button";b.addEventListener("click",fn);return b}
 /* Appearance shows at once on this page; the theme's tokens become CSS custom properties. */
 function themeCss(){var ap=S()["Appearance"],t=(S().themes||{})[ap["Theme"]]||(S().themes||{}).quiet;if(!t)return null;t=JSON.parse(JSON.stringify(t));
 if(ap["Accent"]&&ap["Accent"]!=="theme"){t["light accent"]=ap["Accent"];t["dark accent"]=ap["Accent"]}
@@ -459,19 +590,27 @@ return":root{color-scheme:light;"+b+";"+blk("light")+"}@media (prefers-color-sch
 function applyLook(){var ap=S()["Appearance"],css=themeCss();if(css)document.getElementById("kit-theme").textContent=css;
 if(ap["Mode"]==="light"||ap["Mode"]==="dark")root.setAttribute("data-theme",ap["Mode"]);else root.removeAttribute("data-theme");
 root.setAttribute("data-density",ap["Density"]);root.setAttribute("data-motion",ap["Reduced motion"]);if(window.kitHome)window.kitHome.draw()}
-function firstSentence(t){t=String(t||"").replace(/\*\*/g,"").replace(/\s+/g," ").trim();var m=/^.*?[.!?](?=\s|$)/.exec(t);
-var f=m?m[0]:t;return f.length<t.length?f+" …":f}
+function applyDash(){var d=S()["Dashboard"],K=window.kitHome;if(!K)return;K.setDefault(d["Time window"]);K.setWindow(d["Time window"]);
+K.setColumns(String(d["Columns"]||"").split(",").map(function(x){return x.trim()}));K.setShow(d["Show inactive"]==="yes"?"all":"active");K.sort(d["Sort"])}
+function firstSentence(t){t=String(t||"").replace(/\*\*/g,"").replace(/`/g,"").replace(/\s+/g," ").trim();var m=/^.*?[.!?:](?=\s|$)/.exec(t);
+var f=m?m[0]:t;return f.length>140?f.slice(0,139)+"…":f}
 /* The theme's own accent for the mode on screen, so the swatch in dark mode shows the dark accent. */
 function themeAccent(){var t=(S().themes||{})[S()["Appearance"]["Theme"]]||(S().themes||{}).quiet||{},m=root.getAttribute("data-theme");
 var dark=m==="dark"||(m!=="light"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
 return t[(dark?"dark":"light")+" accent"]||getComputedStyle(root).getPropertyValue("--accent").trim()||"#1b5fcc"}
 function noHosts(p,key){if((st.hosts||[]).length)return false;p.appendChild(el("p","sp-help",kitT(key||"no global file")));return true}
+/* The same time window control as by the figures, for the default the hub opens with. */
+function windowPick(cur,fn){var box=el("div","wctl on");box.setAttribute("role","group");box.setAttribute("aria-label",kitT("time window"));
+[7,30,90].forEach(function(n){var b=el("button",null,kitWinLabel(n));b.type="button";b.setAttribute("data-win",String(n));box.appendChild(b)});
+var l=el("label","wnum"),i=el("input");i.type="number";i.min="1";i.max="3650";i.step="1";i.setAttribute("data-wnum","");i.setAttribute("aria-label",kitT("number of days"));i.id=nid();
+l.appendChild(i);l.appendChild(el("span",null,kitT("days unit")));box.appendChild(l);var all=el("button",null,kitT("all time button"));all.type="button";all.setAttribute("data-win","all");box.appendChild(all);
+var w=kitWinParse(cur)||30;kitWinCtl(box,function(){return w},function(n){if(n){w=n;fn(String(n))}});return box}
 var PAGES={
 appearance:function(p){var ap=S()["Appearance"],themes=Object.keys(S().themes||{quiet:1});
-p.appendChild(el("h3",null,kitT("cat appearance")));p.appendChild(el("p","sp-help",kitT("appearance help")));
+p.appendChild(el("h3",null,kitT("cat appearance")));p.appendChild(el("p","sp-help",kitT("view help")));
 p.appendChild(row(kitT("theme"),select(themes.map(function(t){return[t,t]}),ap["Theme"],function(v){ap["Theme"]=v;applyLook();hub("Appearance","Theme",v)})));
 p.appendChild(row(kitT("light or dark"),seg([["system",kitT("follow system")],["light",kitT("light")],["dark",kitT("dark")]],ap["Mode"],function(v){ap["Mode"]=v;applyLook();hub("Appearance","Mode",v)},kitT("light or dark"))));
-var col=input(ap["Accent"]!=="theme"?ap["Accent"]:themeAccent(),"color"),useTheme=button(kitT("use theme colour"),function(){ap["Accent"]="theme";applyLook();hub("Appearance","Accent","theme")});
+var col=input(ap["Accent"]!=="theme"?ap["Accent"]:themeAccent(),"color"),useTheme=button(kitT("use theme colour"),function(){ap["Accent"]="theme";applyLook();hub("Appearance","Accent","theme");col.value=themeAccent()});
 col.addEventListener("change",function(){ap["Accent"]=col.value;applyLook();hub("Appearance","Accent",col.value)});var cw=el("div","sp-actions");cw.style.padding="0";cw.appendChild(col);cw.appendChild(useTheme);
 p.appendChild(row(kitT("accent colour"),cw,kitT("accent help")));
 p.appendChild(row(kitT("text size"),select(["13","14","15","16","17","18"].map(function(v){return[v,kitT("px",{n:kitNum(+v)})]}),ap["Font size"],function(v){ap["Font size"]=v;applyLook();hub("Appearance","Font size",v)})));
@@ -484,9 +623,9 @@ send({kind:"language",value:v},kitT("paste language",{name:n,code:v,file:hubFile
 if(noHosts(p,"no global file records"))return;
 p.appendChild(row(kitT("records language new"),select(packList(),L.records||"en",function(v){L.records=v;
 send({kind:"records-language",value:v},kitT("paste records language",{name:packName(v),code:v,files:hostFiles()}))}),kitT("records language help")))},
-dashboard:function(p){var d=S()["Dashboard"];p.appendChild(el("h3",null,kitT("cat dashboard")));p.appendChild(el("p","sp-help",kitT("dashboard help")));
+dashboard:function(p){var d=S()["Dashboard"];p.appendChild(el("h3",null,kitT("cat dashboard")));p.appendChild(el("p","sp-help",kitT("view help")));
 p.appendChild(row(kitT("open on"),seg([["home",kitT("home")],["last project",kitT("last project opened")]],d["Default view"],function(v){d["Default view"]=v;hub("Dashboard","Default view",v)},kitT("open on"))));
-p.appendChild(row(kitT("time window"),seg([["7",kitT("days window",{n:7})],["30",kitT("days window",{n:30})],["90",kitT("days window",{n:90})]],d["Time window"],function(v){d["Time window"]=v;if(window.kitHome)window.kitHome.setWindow(+v);hub("Dashboard","Time window",v)},kitT("time window")),kitT("time window help")));
+p.appendChild(row(kitT("time window"),windowPick(d["Time window"],function(v){hub("Dashboard","Time window",v);if(window.kitHome){window.kitHome.setDefault(v);window.kitHome.setWindow(v)}}),kitT("time window default help")));
 var cur=(d["Columns"]||"").split(",").map(function(x){return x.trim()}),box=el("div","sp-checks");
 COLS.forEach(function(c){var l=el("label"),cb=el("input");cb.type="checkbox";cb.checked=cur.indexOf(c)>=0;cb.addEventListener("change",function(){var on=[];var all=box.querySelectorAll("input");for(var i=0;i<all.length;i++)if(all[i].checked)on.push(COLS[i]);d["Columns"]=on.join(", ");if(window.kitHome)window.kitHome.setColumns(on);hub("Dashboard","Columns",d["Columns"])});
 l.appendChild(cb);l.appendChild(document.createTextNode(" "+colName(c)));box.appendChild(l)});
@@ -496,9 +635,9 @@ p.appendChild(row(kitT("list inactive"),seg([["no",kitT("active only")],["yes",k
 you:function(p){p.appendChild(el("h3",null,kitT("cat you")));var hs=st.hosts||[];
 if(noHosts(p,"no global file save"))return;
 p.appendChild(el("p","sp-help",kitT("you help")));
-p.appendChild(lit("p","sp-files",hostFiles()));var y=hs[0].you,f={};
+p.appendChild(lit("p","sp-files",hostFiles()));var y=hs[0].you;
 if(hs.some(function(h){return JSON.stringify(h.you)!==JSON.stringify(y)}))p.appendChild(el("p","sp-help",kitT("files differ",{file:tilde(hs[0].file)})));
-[["name","you name","you name help"],["role","you role","you role help"],["tone","you tone","you tone help"]].forEach(function(x){var i=input(y[x[0]]);f[x[0]]=i;
+[["name","you name","you name help"],["role","you role","you role help"],["tone","you tone","you tone help"]].forEach(function(x){var i=input(y[x[0]]);
 i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;var l=line(k,i.value);y[k]=i.value;
 send({kind:"you",field:k,value:i.value},kitT("paste personalize",{files:hostFiles(),label:l[0],value:l[1]}))});p.appendChild(row(kitT(x[1]),i,kitT(x[2])))});
 /* The same wording hub_service.you_line writes, so the pasted request and a direct save give the same line. */
@@ -517,26 +656,39 @@ send({kind:"assistant",host:h.key,field:"roles",value:rv},kitT("paste roles",{fi
 p.appendChild(row(kitT("helpers"),seg([["helpers",kitT("hand to helpers")],["solo",kitT("work solo")]],a.helpers,function(v){a.helpers=v;
 send({kind:"assistant",host:h.key,field:"helpers",value:v},kitT("paste helpers",{file:file,value:v==="solo"?"\"work solo\"":"orchestrator with helpers"}))},kitT("helpers"))))});
 p.appendChild(el("p","sp-help",kitT("saved on change")))},
+/* Instructions by category: each paragraph of the global file with a title that says what it does and a one-line
+   summary. Whether the list matches the kit is said once; only changed items are marked. */
 instructions:function(p){p.appendChild(el("h3",null,kitT("cat instructions")));var hs=st.hosts||[];
 if(noHosts(p))return;
-p.appendChild(el("p","sp-help",kitT("instructions help")));
+p.appendChild(el("p","sp-help",kitT("instructions help short")));
 var pick=PAGES._host||hs[0].key,h=hs.filter(function(x){return x.key===pick})[0]||hs[0];
-if(hs.length>1)p.appendChild(seg(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){PAGES._host=v;show("instructions",false)},kitT("assistant")));
-var fl=el("p","sp-files");fl.appendChild(lit("span",null,tilde(h.file)));if(!h.has_defaults)fl.appendChild(document.createTextNode(" "+kitT("no kit copy")));p.appendChild(fl);
+if(hs.length>1)p.appendChild(row(kitT("assistant"),seg(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){PAGES._host=v;show("instructions",false)},kitT("assistant"))));
+var fl=el("p","sp-files");fl.appendChild(lit("span",null,tilde(h.file)));p.appendChild(fl);
 if(h.has_defaults&&h.version&&st.version&&h.version!==st.version)p.appendChild(el("p","sp-help",kitT("version differs",{v:h.version,kit:st.version})));
-var BADGE={"default":kitT("badge default"),changed:kitT("badge changed"),added:kitT("badge added"),removed:kitT("badge removed"),unknown:""};
-h.items.forEach(function(it){var d=el("details","sp-item"),s=el("summary"),b=el("span","sp-badge "+it.status,BADGE[it.status]);
-if(it.rail)b.appendChild(el("span","sp-rail",kitT("safety rail",{rail:kitT("rail "+it.rail)})));s.appendChild(b);
-var fs=el("span","sp-first",firstSentence(it.text||it.default));fs.dir="auto";s.appendChild(fs);d.appendChild(s);
-var bd=el("div","sp-ibody"),ta=el("textarea");ta.value=it.text||it.default;ta.dir="auto";ta.setAttribute("aria-label",kitT("instruction text"));bd.appendChild(ta);
+var items=h.items||[],kept=items.filter(function(it){return it.status==="default"}).length,shown=items.filter(function(it){return it.status!=="removed"}).length;
+p.appendChild(el("p","sp-match",!h.has_defaults?kitT("no kit copy"):kept===items.length?kitT("all match kit",{n:kitNum(items.length)}):kitT("some match kit",{n:kitNum(kept),m:kitNum(items.length)})));
+if(items.some(function(it){return it.rail})){var rh=el("p","sp-help");rh.appendChild(el("span","sp-railmark",kitT("rail mark")));rh.appendChild(document.createTextNode(" "+kitT("rail explained")));p.appendChild(rh)}
+var MARK={changed:kitT("badge changed"),added:kitT("badge added"),removed:kitT("badge removed")};
+INSTR_CATS.forEach(function(c){var its=items.filter(function(it){return(it.cat||"own")===c});if(!its.length)return;
+p.appendChild(el("h4","sp-icat",kitT("instr cat "+c)));var list=el("ul","sp-ilist");
+its.forEach(function(it){var li=el("li","sp-inst"+(it.status!=="default"?" "+it.status:"")),head=el("div","sp-ihead"),title=el("span","sp-ititle",it.item?kitT("instr "+it.item):firstSentence(it.text||it.default));
+if(!it.item)title.dir="auto";head.appendChild(title);if(it.rail){var rm=el("span","sp-railmark",kitT("rail mark"));rm.title=kitT("rail "+it.rail);head.appendChild(rm)}
+if(MARK[it.status])head.appendChild(el("span","sp-badge "+it.status,MARK[it.status]));
+var ed=el("div","sp-ibody");ed.hidden=true;
+var eb=button(kitT(it.status==="removed"?"put back":"edit"),function(){if(it.status==="removed"){go(true,false);return}ed.hidden=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!ed.hidden)ta.focus()},"sp-edit");
+eb.setAttribute("aria-expanded","false");head.appendChild(eb);li.appendChild(head);
+li.appendChild(el("p","sp-isum",it.item?kitT("instr "+it.item+" summary"):kitT("own instruction")));
+var ta=el("textarea");ta.value=it.text||it.default;ta.dir="auto";ta.setAttribute("aria-label",kitT("instruction text"));ed.appendChild(ta);
 var acts=el("div","sp-actions"),conf=el("div","sp-confirm");conf.hidden=true;
 function go(reset,ok){if(it.rail&&!ok){conf.textContent="";conf.appendChild(el("span",null,kitT("rail confirm",{rail:kitT("rail "+it.rail)})+" "));
-conf.appendChild(button(kitT("save anyway"),function(){conf.hidden=true;go(reset,true)}));conf.appendChild(document.createTextNode(" "));conf.appendChild(button(kitT("cancel"),function(){conf.hidden=true}));conf.hidden=false;return}
-var first=(it.text||it.default).split("\n")[0].slice(0,80),file=tilde(h.file),txt=reset?it.default:ta.value;
-send({kind:"item",host:h.key,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok},kitT(it.status==="removed"?"paste put back":reset?"paste reset":"paste replace",{file:file,first:first})+"\n\n"+txt+"\n",function(saved){if(saved&&live)show("instructions",false)})}
-acts.appendChild(button(kitT(it.status==="removed"?"put back":"save"),function(){go(it.status==="removed",false)}));
-if(it.default&&it.status==="changed")acts.appendChild(button(kitT("reset to default"),function(){ta.value=it.default;go(true,false)}));
-bd.appendChild(acts);bd.appendChild(conf);d.appendChild(bd);p.appendChild(d)})},
+conf.appendChild(button(kitT("save anyway"),function(){conf.hidden=true;go(reset,true)}));conf.appendChild(document.createTextNode(" "));conf.appendChild(button(kitT("cancel"),function(){conf.hidden=true}));conf.hidden=false;
+if(it.status==="removed"){ed.hidden=false}return}
+var first=(it.text||it.default).split("\n")[0].slice(0,80),file=tilde(h.file),txt=reset?it.default:ta.value;curRow=li;
+send({kind:"item",host:h.key,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok},kitT(it.status==="removed"?"paste put back":reset?"paste reset":"paste replace",{file:file,first:first})+"\n\n"+txt+"\n",function(saved){if(saved&&live)show("instructions",false)},li)}
+acts.appendChild(button(kitT("save"),function(){go(false,false)},"primary"));
+acts.appendChild(button(kitT("cancel"),function(){ta.value=it.text||it.default;ed.hidden=true;eb.setAttribute("aria-expanded","false")}));
+if(it.default&&it.status==="changed")acts.appendChild(button(kitT("reset to kit"),function(){ta.value=it.default;go(true,false)}));
+ed.appendChild(acts);li.appendChild(conf);li.appendChild(ed);list.appendChild(li)});p.appendChild(list)})},
 decisions:function(p){p.appendChild(el("h3",null,kitT("cat decisions")));var hs=st.hosts||[];
 p.appendChild(el("p","sp-help",kitT("decisions help")));
 if(noHosts(p))return;
@@ -547,7 +699,7 @@ p.appendChild(el("p","sp-help",kitT("projects help",{file:tilde((st.paths||{}).p
 if(!ps.length){p.appendChild(el("p","empty",kitT("no project entries")));return}
 ps.forEach(function(x){var r=el("div","sp-proj"),info=el("div");info.appendChild(lit("div",null,x.id));var fd=el("div","sp-files");fd.appendChild(lit("span",null,tilde(x.folder)));if(x.about){var ab=el("span",null,". "+x.about);ab.dir="auto";fd.appendChild(ab)}info.appendChild(fd);r.appendChild(info);
 var l=el("label"),cb=el("input");cb.type="checkbox";cb.checked=!x.hidden;cb.disabled=!x.folder;cb.addEventListener("change",function(){x.hidden=!cb.checked;
-send({kind:"project",folder:x.folder,hidden:x.hidden},kitT("paste hidden",{file:tilde((st.paths||{}).projects),id:x.id,value:x.hidden?"yes":"no"}))});
+send({kind:"project",folder:x.folder,hidden:x.hidden},kitT("paste hidden",{file:tilde((st.paths||{}).projects),id:x.id,value:x.hidden?"yes":"no"}),null,r)});
 l.appendChild(cb);l.appendChild(document.createTextNode(" "+kitT("show in hub")));r.appendChild(l);p.appendChild(r)})},
 data:function(p){var dp=S()["Data and privacy"];p.appendChild(el("h3",null,kitT("cat data")));
 p.appendChild(el("h4",null,kitT("chat history")));p.appendChild(el("p","sp-help",kitT("chat history help")));
@@ -564,21 +716,76 @@ var names=packList().map(function(x){return x[1]});
 [[kitT("kit version"),st.version||kitT("unknown")],[kitT("language packs"),kitT("packs installed",{n:kitNum(names.length)})]].concat((st.hosts||[]).map(function(h){return[h.label,tilde(h.file)+(h.version?kitT("kit version suffix",{v:h.version}):""),1]})).forEach(function(x){var r=el("div","sp-row");r.appendChild(el("span","sp-lab",x[0]));r.appendChild(x[2]?lit("span",null,x[1]):el("span",null,x[1]));a.appendChild(r)});p.appendChild(a);
 p.appendChild(el("h4",null,kitT("saving heading")));
 if(live){p.appendChild(el("p","sp-help",kitT("saving live help")));
-p.appendChild(button(kitT("stop service"),function(){api("POST","/api/stop",{}).then(function(){live=false;conn.textContent=kitT("service stopped conn");conn.className="sp-conn";say(kitT("service stopped"),"ok")})}))}
-else{p.appendChild(el("p","sp-help",kitT("saving file help")));
+p.appendChild(button(kitT("stop service"),function(){svc.api("POST","/api/stop",{}).then(function(){live=false;svc.live=false;conn.textContent=kitT("service stopped conn");conn.className="sp-conn";say(kitT("service stopped"),"ok")})}))}
+else{p.appendChild(el("p","sp-help",kitT("saving shortcut help")));
 p.appendChild(lit("code","sp-cmd","python3 <tracker folder>/trail.py serve"))}}};
 function show(c,paged){cat=c;var bs=nav.querySelectorAll("button");for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-cat")===c)bs[i].setAttribute("aria-current","page");else bs[i].removeAttribute("aria-current")}
 page.textContent="";PAGES[c](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);if(paged){sp.classList.add("paged");page.focus()}}
-/* The project page's Records language control. Choosing a language asks for the switch: one line under Project
-   languages in hub-settings.md, saved through the service or shown as text to paste. The assistant makes the switch. */
-window.kitProjectLanguage=function(scope){var box=scope.querySelector("[data-plang]");if(!box||box.querySelector("select"))return;
-var pid=box.getAttribute("data-pid"),have=box.getAttribute("data-have"),want=box.getAttribute("data-want")||have,note=box.querySelector(".plnote"),ta=box.querySelector("textarea");
-var s=select(packList(),want,function(v){var n=packName(v);
-send({kind:"project-language",project:pid,value:v},kitT("paste project language",{file:hubFile(),id:pid,code:v,name:n}),function(ok){if(!ok)return;
-note.textContent=v===have?"":kitT("switch requested",{name:n});note.hidden=v===have},box,ta)});
-s.setAttribute("aria-label",kitT("records language"));var lab=box.querySelector("label");if(lab)lab.htmlFor=s.id;box.insertBefore(s,note)};
+
+/* Without the service, the view preferences kept in this browser apply over the ones the page was built with. */
+(function(){if(live)return;var o=overlay(),any=false;for(var sec in o)for(var lab in o[sec])if(isView(sec,lab)&&S()[sec]){S()[sec][lab]=o[sec][lab];any=true}
+if(any){applyLook();applyDash()}})();
+
+/* ---- a project's own page: its settings, answers already given and utility tasks */
+var pov=document.getElementById("kit-psettings");
+function closeP(btn){pov.hidden=true;document.body.style.overflow="";if(btn)btn.focus()}
+pov.addEventListener("click",function(ev){if(ev.target===pov)closeP(pov.kitBtn)});
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&!pov.hidden){ev.preventDefault();closeP(pov.kitBtn)}});
+/* Project settings: the project's records language and whether the hub shows it. Saved like any kit setting. */
+function openP(scope,btn){var d=scope.querySelector("[data-pset]");if(!d)return;var tpl=scope.querySelector("h1"),name=tpl?tpl.textContent:"";
+var pid=d.getAttribute("data-pid"),have=d.getAttribute("data-have"),want=d.getAttribute("data-want")||have,folder=d.getAttribute("data-folder"),listed=d.getAttribute("data-listed")==="1";
+pov.textContent="";pov.kitBtn=btn;var box=el("div","sp psp");box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","ps-title");
+var head=el("div","sp-head"),h=el("h2",null,kitT("project settings"));h.id="ps-title";var nm=el("span","sp-conn",name);nm.dir="auto";
+var close=button(kitT("close"),function(){closeP(btn)});head.appendChild(h);head.appendChild(nm);head.appendChild(close);box.appendChild(head);
+var pg=el("section","sp-page");box.appendChild(pg);
+pg.appendChild(el("p","sp-help",kitT("project settings help")));
+var note=el("div","sp-help");function pending(){note.textContent=want!==have?kitT("switch requested",{name:packName(want)}):kitT("records language project help")}pending();
+var langRow=row(kitT("records language"),select(packList(),want,function(v){curRow=langRow;
+send({kind:"project-language",project:pid,value:v},kitT("paste project language",{file:hubFile(),id:pid,code:v,name:packName(v)}),function(ok){if(ok){want=v;d.setAttribute("data-want",v);pending()}},langRow)}));
+langRow.lastChild.appendChild(note);pg.appendChild(langRow);
+var cb=el("input");cb.type="checkbox";cb.id=nid();cb.checked=true;cb.disabled=!listed;
+var showRow=row(kitT("show in hub"),cb,listed?kitT("hide project help"):kitT("hide needs list",{file:tilde((st.paths||{}).projects||"~/.builder/projects.md")}));
+cb.addEventListener("change",function(){send({kind:"project",folder:folder,hidden:!cb.checked},kitT("paste hidden",{file:tilde((st.paths||{}).projects),id:pid,value:cb.checked?"no":"yes"}),null,showRow)});
+pg.appendChild(showRow);
+var idRow=el("div","sp-row");idRow.appendChild(el("span","sp-lab",kitT("project id")));idRow.appendChild(lit("span",null,pid));pg.appendChild(idRow);
+var fRow=el("div","sp-row");fRow.appendChild(el("span","sp-lab",kitT("folder")));fRow.appendChild(lit("span","sp-files",folder));pg.appendChild(fRow);
+msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");pg.appendChild(msgEl);
+var o=outBox();outs.push(o);box.appendChild(o);refreshOut();
+pov.appendChild(box);pov.hidden=false;document.body.style.overflow="hidden";var f=box.querySelector("select");if(f)f.focus()}
+/* Answers the hub saved since the page was built show as answered, here and in the list waiting on the home view. */
+function markAnswers(scope,key){var L=(st.live||{})[key];if(!L||!scope)return;var cs=scope.querySelectorAll("[data-answer-draft][data-akey]");
+for(var i=0;i<cs.length;i++){var k=cs[i].getAttribute("data-akey");if(L.answered.indexOf(k)>=0&&!cs[i].classList.contains("answered"))window.kitAnswered(cs[i],(L.choices||{})[k]||"")}}
+function markHome(akey,choice){var rs=document.querySelectorAll(".wtable tr[data-akey]");for(var i=0;i<rs.length;i++){if(rs[i].getAttribute("data-akey")!==akey||rs[i].classList.contains("answered"))continue;
+rs[i].classList.add("answered");var a=rs[i].querySelector(".wans");if(a){a.textContent="";a.appendChild(el("span","muted",kitT("answered short")))}}}
+window.kitMarkHome=markHome;
+function markAll(){var L=st.live||{};for(var k in L)for(var i=0;i<L[k].answered.length;i++)markHome(L[k].answered[i]);
+var pv=document.getElementById("pview");if(pv&&!pv.hidden)markAnswers(pv,pv.getAttribute("data-pkey"))}
+/* Show a utility task in the Tasks list and point at it. A task added after the page was built is not in the list
+   yet, so a row stands in for it until the next render. */
+function pointAt(scope,title,added){if(window.kitTab)window.kitTab("proj","tasks");if(window.kitTab)window.kitTab("tsk","list");
+var want=String(title||"").toLowerCase(),rows=scope.querySelectorAll(".trow"),hit=null;
+for(var i=0;i<rows.length;i++){var t=rows[i].querySelector(".tt");if(t&&t.textContent.toLowerCase().indexOf(want)>=0&&rows[i].getAttribute("data-tags")!=="done"){hit=rows[i];break}}
+if(!hit){var grp=scope.querySelector('[data-tgroup="todo"]'),list=scope.querySelector("[data-filter]")||scope.querySelector('[data-panel="list"]');
+if(!grp&&list){grp=el("section","tgroup");grp.setAttribute("data-tgroup","todo");grp.appendChild(el("h4",null,kitT("group next")));list.insertBefore(grp,list.firstChild.nextSibling)}
+if(!grp)return;hit=el("details","trow tnew");var sm=el("summary"),s1=el("span","st st-todo",kitT("state todo"));sm.appendChild(s1);sm.appendChild(el("span","tp","P2"));
+var tt=el("span","tt",title);tt.dir="auto";sm.appendChild(tt);hit.appendChild(sm);var tb=el("div","tbody");tb.appendChild(el("p","muted",kitT(added?"utility added row":"utility open row")));hit.appendChild(tb);
+var after=grp.querySelector(".tnext");grp.insertBefore(hit,after?after.nextSibling:grp.children[1]||null)}
+if(hit.classList.contains("tnew")){var note=hit.querySelector(".tbody p");if(note)note.textContent=kitT(added?"utility added row":"utility open row")}
+var prev=scope.querySelector(".hit");if(prev)prev.classList.remove("hit");hit.classList.add("hit");hit.open=true;if(hit.scrollIntoView)hit.scrollIntoView({block:"center"})}
+window.kitProjectView=function(scope,key){
+var b=scope.querySelector("[data-psettings]");if(b)b.addEventListener("click",function(){openP(scope,b)});
+markAnswers(scope,key);
+var us=scope.querySelectorAll("[data-utility]");for(var i=0;i<us.length;i++)(function(u){var form=u.parentElement,noteEl=form.querySelector(".asnote");
+if(!live)u.textContent=kitT("copy compaction");
+u.addEventListener("click",function(){if(!svc.live){window.kitCopy(kitT("compaction request",{file:u.getAttribute("data-file")||"docs/DECISIONS.md"}),form.querySelector("[data-draft-text]"),noteEl);return}
+noteEl.textContent=kitT("saving");u.disabled=true;
+svc.project({kind:"utility",project:key,task:u.getAttribute("data-utility")}).then(function(r){u.disabled=false;sync();
+if(!r.ok){noteEl.textContent=svc.err(r.body);return}var info=(r.body.info||{}).utility||{};
+noteEl.textContent=kitT(info.added?"utility added":"utility exists",{title:info.title||""});pointAt(scope,info.title,info.added)})})})(us[i])};
 /* A project opened straight from the address bar was shown before this script ran. */
-var pv0=document.getElementById("pview");if(pv0&&!pv0.hidden)window.kitProjectLanguage(pv0);
+var pv0=document.getElementById("pview");if(pv0&&!pv0.hidden&&pv0.getAttribute("data-pkey"))window.kitProjectView(pv0,pv0.getAttribute("data-pkey"));
+markAll();
+if(live)svc.load().then(function(r){if(r.ok){sync();markAll()}});
 })();
 </script>
 </body>

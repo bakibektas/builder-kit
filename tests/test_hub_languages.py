@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from html import escape
 from pathlib import Path
 
 from test_hub_scripts import HomeText, project_root, set_interface, ui_text, write_project
@@ -87,8 +88,12 @@ class TestMixedLanguages(HubRun):
         keys = self.three_projects()
         html = self.hub.read_text(encoding="utf-8")
         self.assertIn('<html lang="tr" dir="ltr"', html)
-        # Every interface string comes from the Turkish pack, so nothing falls back to English.
-        self.assertNotIn('<span lang="en">', html)
+        # Every interface string the Turkish pack has is Turkish. Only the newer strings no pack carries yet
+        # (hub_service.UI_EN) fall back to English, marked as English.
+        newer = [re.compile(re.sub(r"\\{\w+\\}", ".*", re.escape(escape(v, True)))) for v in hs.UI_EN.values()]
+        for fallback in re.findall(r'<span lang="en">(.*?)</span>', html):
+            with self.subTest(fallback=fallback):
+                self.assertTrue(any(p.fullmatch(fallback) for p in newer), fallback)
         home = re.search(r'<div id="home">(.*?)<div id="pview"', html, re.S).group(1)
         self.assertIn(ui_text("tr", "waiting for you"), home)
         self.assertNotIn("Waiting for you", home)
@@ -167,16 +172,13 @@ class TestMixedLanguages(HubRun):
                             encoding="utf-8")
         stats, html = self.render(root)
         view = views(html)[stats["key"]]
+        # Project settings show the pending switch from these: the records language now and the one asked for.
         self.assertIn('data-pid="zh-kiln-2026-11-20" data-have="zh" data-want="tr"', view)
-        note = re.search(r'<span class="plnote">(.*?)</span><textarea', view).group(1)
-        self.assertIn('<span lang="tr">Türkçe</span>', note)
-        self.assertTrue(note.startswith(ui_text("tr", "switch requested").split("{name}")[0]))
-        # Once the project's records are in the requested language the request is done and the note goes.
+        # Once the project's records are in the requested language the request is done and nothing is pending.
         settings.write_text(settings.read_text(encoding="utf-8").replace("zh-kiln-2026-11-20: tr", "zh-kiln-2026-11-20: zh"),
                             encoding="utf-8")
         stats, html = self.render(root)
-        self.assertIn('data-want="zh"><label>', views(html)[stats["key"]])
-        self.assertIn('<span class="plnote" hidden></span>', views(html)[stats["key"]])
+        self.assertIn('data-have="zh" data-want="zh"', views(html)[stats["key"]])
 
 
 class TestHalfSwitched(HubRun):
@@ -263,7 +265,9 @@ class TestProjectPacks(unittest.TestCase):
             used.update(re.findall(r'[,(]\s*key="([^"]+)"', text))
             used.update(re.findall(r'kitT\([\w.]+\?"([^"]+)":"[^"]+"', text) + re.findall(r'kitT\([\w.]+\?"[^"]+":"([^"]+)"', text))
         used = {k for k in used if not k.startswith(("w:", "W:", "s:")) and k != "raw" and not k.endswith(" ")}
-        self.assertEqual(sorted(used - set(english)), [])
+        self.assertEqual(sorted(used - set(english) - set(hs.UI_EN)), [])
+        # A newer string waits in hub_service.UI_EN only until the packs carry it; then it leaves that list.
+        self.assertEqual(sorted(set(hs.UI_EN) & set(english)), [])
 
 
 class TestLanguageRequests(unittest.TestCase):

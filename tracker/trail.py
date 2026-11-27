@@ -20,7 +20,9 @@ import json
 import os
 import re
 import secrets
+import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -547,9 +549,11 @@ def TA(key, **args):
 
 
 def ui_strings(code):
-    """Return ({key: string} of the interface pack of `code`, {key: string} of English)."""
+    """Return ({key: string} of the interface pack of `code`, {key: string} of English).
+
+    English also holds hub_service.UI_EN, the strings no pack carries yet; a pack's own string always wins."""
     packs = all_packs()
-    en = (packs.get("en") or {}).get("_ui") or {}
+    en = dict(hub_module().UI_EN, **((packs.get("en") or {}).get("_ui") or {}))
     return ((packs.get(code) or {}).get("_ui") or {}) if code != "en" else en, en
 
 
@@ -731,6 +735,10 @@ def english_view(text, name, pack):
                 cut = re.search(LPAR, rest)
                 rest = ids(rest) if not cut else ids(rest[:cut.start()]) + rest[cut.start():]
             title = key + rest
+        # An answer opens with the pack's word for DECIDED, then the question's ID ("KARAR S-4: ...").
+        hit = _lead(title, stamps, r"(?=\s)")
+        if hit:
+            title = hit[0] + re.sub(r"^(\s+)(.*)$", lambda m: m[1] + lead_id(m[2]), hit[1], flags=re.S)
         return seg[:start] + title
 
     def decision_field(seg):
@@ -5553,10 +5561,11 @@ def has_open_maint(text, root, phrase="compact decisions"):
     return False
 
 
-def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, todo="todo"):
+def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, todo="todo", kit_line=None, prio="P0"):
     """Return (new_text, format) with one maintenance task (Compact decisions by default) inserted in the file's own task format.
 
-    view: text read back as English line for line (see english_view), used to find the place; todo: the state word to write."""
+    view: text read back as English line for line (see english_view), used to find the place; todo: the state word to write.
+    kit_line replaces the kit-format task line (without its indent); prio is the priority a table or bullet line gets."""
     lines = text.splitlines(True)
     vis = vis_lines((text if view is None else view).splitlines(True))
     default_eol = "\r\n" if "\r\n" in text else "\n"
@@ -5567,6 +5576,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
             cur = hm.group(1).strip().lower()
         secs.append(cur)
     body = body or MAINT_TEXT % n
+    task = kit_line or "- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (body, todo)
 
     def put(idx, new_line, eol):
         if idx >= len(lines) and lines and not lines[-1].endswith(("\n", "\r\n")):
@@ -5578,7 +5588,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
     for i, v in enumerate(vis):
         if "task" in secs[i] and TASK_RE.match(v):
             ind = re.match(r"^\s*", v).group(0)
-            return put(i, "%s- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (ind, body, todo), eol_of(lines[i], default_eol)), "kit"
+            return put(i, ind + task, eol_of(lines[i], default_eol)), "kit"
     # 2. pipe table
     for i in range(len(vis) - 1):
         if "task" in secs[i] and vis[i].strip().startswith("|") and re.search(r"\btask\b", vis[i], re.I):
@@ -5589,7 +5599,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
                 for h_ in hdr:
                     k = h_.lower()
                     if k in ("p", "priority", "prio"):
-                        cells.append("P0")
+                        cells.append(prio)
                     elif k.startswith("task"):
                         cells.append("%s (Maintenance)" % label)
                     elif k.startswith("status"):
@@ -5608,17 +5618,16 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
             m = OLD_BUL2.match(v)
             if m:
                 pre = m.group(1)
-                prio = ("[P0] " if m.group(2) else "P0 ") if (m.group(2) or m.group(3)) else ""
+                mark = ("[%s] " % prio if m.group(2) else "%s " % prio) if (m.group(2) or m.group(3)) else ""
                 sep = m.group(7)
                 lead = "todo" + (": " if sep == ":" else " %s " % sep)
-                return put(i, "%s%s%s%s" % (pre, prio, lead, label + " (Maintenance): " + body.split(": ", 1)[1]), eol_of(lines[i], default_eol)), "bullets"
+                return put(i, "%s%s%s%s" % (pre, mark, lead, label + " (Maintenance): " + body.split(": ", 1)[1]), eol_of(lines[i], default_eol)), "bullets"
     # 4. an empty task or maintenance section
     for i, v in enumerate(vis):
         hm = re.match(r"^##\s+(.*?)\s*$", v)
         if hm and ("task" in hm.group(1).lower() or hm.group(1).strip().lower() == "maintenance"):
             e_ = eol_of(lines[i], default_eol)
             nxt = i + 1
-            task = "- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (body, todo)
             if nxt < len(lines) and not lines[nxt].strip():
                 return put(nxt + 1, task, e_), "kit-empty-section"
             return put(nxt, e_ + task, e_), "kit-empty-section"
@@ -5626,7 +5635,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
     t = text
     if t and not t.endswith("\n"):
         t += default_eol
-    t += default_eol + "## Maintenance" + default_eol + default_eol + "- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (body, todo) + default_eol
+    t += default_eol + "## Maintenance" + default_eol + default_eol + task + default_eol
     return t, "appended-section"
 
 
@@ -5751,6 +5760,198 @@ def batch_maint(root, ledger, setting, write=False):
     return info
 
 
+# ---------------------------------------------------------------- the kit hub's two writes into a project
+def _cut_at_word(s, n):
+    """Return s cut to at most n characters at a word boundary, without an ellipsis: the result stays a prefix of s."""
+    s = " ".join((s or "").split())
+    if len(s) <= n:
+        return s
+    cut = s[:n]
+    return cut.rsplit(" ", 1)[0] if " " in cut[n // 2:] else cut
+
+
+def _record_words(root, name, text):
+    """Return (pack, English view of text) for a record: the pack whose names the record's path uses."""
+    pack = record_file(root, name)[1]
+    return pack, (english_view(text, name, pack) if pack else text)
+
+
+def _open_questions(path, view):
+    """Return the OPEN items of a decisions view that no DECIDED or WITHDRAWN entry resolves."""
+    _out, _sums, opens, _wdr, refs = _dec_file(path, "active", {}, text=view)
+    return resolved_open_items(opens, refs)
+
+
+def answer_entry(root, path, text, question, choice, comment, today):
+    """Return (new decisions text, record) with the user's answer to one open question prepended as a DECIDED entry.
+
+    question names the question as the page showed it: {"src": "decisions", "line": the OPEN line} or {"src":
+    "status", "n", "lead"} for a Needs from you item. The entry is a user-request in the record's own words, with
+    CHOSE and, for an OPEN line, the reference that resolves it. record holds what hub-answers.md lists. Raises
+    hub_service.Stale when the question is no longer open, ValueError for a choice the question does not offer."""
+    hs = hub_module()
+    pack, view = _record_words(root, "DECISIONS.md", text)
+    raw_lines, view_lines = text.splitlines(True), view.splitlines(True)
+    src = question.get("src")
+    qid, asked, opens_ref, tags, options = "", "", "", "", []
+    if src == "decisions":
+        want = " ".join(str(question.get("line") or "").split())
+        hit = next((i for i, l in enumerate(vis_lines(view_lines)) if " ".join(l.split()) == want and want), None)
+        still = [o for o in _open_questions(path, view) if " ".join(o["line"].split()) == want]
+        if hit is None or not still:
+            raise hs.Stale("This question is no longer open in %s, for example because it was answered in chat. Reload the hub." % path)
+        item = still[0]
+        raw = vis_lines(raw_lines)[hit]
+        m, vm = DEC_RE.match(raw), DEC_RE.match(vis_lines(view_lines)[hit])
+        raw_segs, view_segs = split_fields(m.group(3)), split_fields(vm.group(3))
+        title = raw_segs[0].strip()
+        for rs, vs in zip(raw_segs[1:], view_segs[1:]):
+            if field_value(vs, "TAGS") is not None:
+                # The raw field keeps the pack's own tag words; its label is whatever stands before the first colon.
+                tags = re.split(CO, rs, maxsplit=1)[-1].strip()
+        qid, asked, options = entry_id(view_segs[0].strip())[0], item["date"], item["options"]
+        opens_ref = "%s: %s %s" % (pack_word(pack, "OPEN"), item["date"], _cut_at_word(title, 120))
+        question_text = title
+    else:
+        st = parse_status(root)
+        want = " ".join(str(question.get("lead") or "").split())
+        item = next((a for a in st["asks"] if str(a.get("n")) == str(question.get("n")) and " ".join(a["lead"].split()) == want), None)
+        if item is None:
+            raise hs.Stale("This question is no longer in the status record. Reload the hub.")
+        options = item["options"]
+        question_text = legacy_ask_fields(item)["title"]
+    letters = {o["letter"]: re.sub(r"\s*\(recommended\)\s*$", "", o["text"]).strip() for o in options}
+    if choice and choice not in letters:
+        raise ValueError("%s is not one of the options of this question." % choice)
+    shown_q = shown_id(qid, pack) if qid else ""
+    label = ("%s-%s" % (shown_q, choice) if shown_q and choice else choice)
+    said = letters.get(choice) or comment
+    clean = hs._one_line
+    who, stamp = pack_word(pack, "user-request"), pack_word(pack, "DECIDED")
+    head = "%s %s: %s" % (stamp, shown_q, clean(said)) if shown_q else "%s %s: %s" % (stamp, clean(question_text).rstrip(" :.?"), clean(said))
+    why = comment if (comment and choice) else ui_text(pack["_code"] if pack else "en", "answer why default")
+    fields = [head]
+    if label:
+        fields.append("%s: %s" % (pack_word(pack, "CHOSE"), label))
+    fields.append("%s: %s" % (pack_word(pack, "WHY"), clean(why)))
+    if opens_ref:
+        fields.append(opens_ref)
+    if tags:
+        fields.append("%s: %s" % (pack_word(pack, "TAGS"), clean(tags)))
+    eol = "\r\n" if "\r\n" in text else "\n"
+    line = "%s | %s | %s" % (today, who, " | ".join(fields))
+    vis = vis_lines(raw_lines)
+    at = next((i for i, v in enumerate(vis) if DEC_RE.match(v)), None)
+    if at is not None:
+        new = "".join(raw_lines[:at] + [line + eol] + raw_lines[at:])
+    else:
+        base = text if not text or text.endswith(("\n", "\r")) else text + eol
+        new = (base or "# %s%s" % (pack_word(pack, "Decisions"), eol)) + eol + line + eol
+    if src == "decisions":
+        # The entry must resolve the question for the hub and the assistant alike; one that would not is never written.
+        _p, new_view = _record_words(root, "DECISIONS.md", new)
+        if any(" ".join(o["line"].split()) == want for o in _open_questions(path, new_view)):
+            raise ValueError("The answer could not be written in a form that closes the question, so nothing was changed.")
+    record = {"question": clean(question_text), "asked": asked, "choice": (label + " " + clean(letters[choice])).strip() if choice else "",
+              "comment": comment, "key": hs.answer_key(asked, clean(question_text)), "line": line}
+    return new, record
+
+
+def utility_title(code, kind):
+    """Return the status task title of a utility task kind in the language `code`, marked as asked from the kit hub."""
+    hs = hub_module()
+    return "%s %s" % (ui_text(code, hs.UTILITY_TASKS[kind]), ui_text(code, "utility mark"))
+
+
+def open_utility_tasks(root, text):
+    """Return [{"kind", "title"}] for each open task in the status text that a utility task of the hub would repeat."""
+    hs = hub_module()
+    pack, view = _record_words(root, "STATUS.md", text)
+    code = pack["_code"] if pack else "en"
+    out = []
+    for kind, key in hs.UTILITY_TASKS.items():
+        names = {ui_text(code, key).casefold(), ui_text("en", key).casefold()}
+        for t in parse_status(root, view)["tasks"]:
+            if not t["closed"] and any(n in (t["title"] or "").casefold() for n in names):
+                out.append({"kind": kind, "title": t["title"]})
+                break
+    return out
+
+
+def utility_task(root, text, kind):
+    """Return (new status text, title) with one utility task added, or (None, title of the open task of that kind).
+
+    The task is a P2 task in the file's own task format, picked up like any other. Raises ValueError without a status
+    record."""
+    if text is None:
+        raise ValueError("The project has no status record to add the task to.")
+    for t in open_utility_tasks(root, text):
+        if t["kind"] == kind:
+            return None, t["title"]
+    pack, view = _record_words(root, "STATUS.md", text)
+    code = pack["_code"] if pack else "en"
+    title, why, todo = utility_title(code, kind), ui_text(code, hub_module().UTILITY_TASKS[kind] + " why"), pack_word(pack, "todo")
+    line = "- [ ] [P2] %s: %s (%s; owner: none)" % (title, why, todo)
+    new = insert_maint_task(text, 0, "%s: %s" % (title, why), title, view, todo, kit_line=line, prio="P2")[0]
+    return new, title
+
+
+class ProjectRecords:
+    """What the settings service may do in a project: the rendered, registered projects the hub shows, an answer
+    added to the decisions record and a utility task added to the status record (see hub_service.Paths)."""
+
+    _cache = {}
+
+    def list(self):
+        """Return {page key: {key, root, pid, name, decisions, status}}. A project whose folder lost its identity, or
+        whose records path passes a link, is left out, so nothing is ever written there."""
+        try:
+            names = sorted(os.listdir(hub_store()))
+            sig = (hub_store(), read_text(projects_list_path())) + tuple((n, os.stat(os.path.join(hub_store(), n)).st_mtime_ns) for n in names)
+        except OSError:
+            return {}
+        hit = self._cache.get("list")
+        if hit and hit[0] == sig:
+            return hit[1]
+        out = {}
+        for s in load_hub_entries():
+            root = s["root"]
+            if not is_project_dir(root):
+                continue
+            try:
+                dec, sta = record_path(root, "DECISIONS.md"), record_path(root, "STATUS.md")
+            except ValueError:
+                continue
+            out[s["key"]] = {"key": s["key"], "root": root, "pid": s.get("pid") or s.get("id") or "", "name": s.get("name") or "",
+                             "decisions": dec, "status": sta}
+        self._cache["list"] = (sig, out)
+        return out
+
+    @staticmethod
+    def _registered(proj):
+        # The list is cached between calls, so the identity is checked again just before each write is planned.
+        if not is_project_dir(proj["root"]):
+            raise hub_module().Stale("%s no longer carries its project identity, so nothing was written there." % proj["root"])
+
+    def answer(self, proj, text, question, choice, comment, today):
+        self._registered(proj)
+        return answer_entry(proj["root"], proj["decisions"], text, question, choice, comment, today)
+
+    def utility(self, proj, text, kind):
+        self._registered(proj)
+        return utility_task(proj["root"], text, kind)
+
+    def open_utility(self, proj, text):
+        return open_utility_tasks(proj["root"], text)
+
+
+def hub_answered(pid):
+    """Return {answer key: choice} for the answers to project pid listed in ~/.builder/hub-answers.md."""
+    hs = hub_module()
+    return {hs.answer_key(a["asked"], a["question"]): a.get("choice") or "" for a in hs.parse_answers(read_text(os.path.join(hub_dir(), hs.ANSWERS_NAME)))
+            if a["project"] == pid}
+
+
 # ---------------------------------------------------------------- project identity: fill missing Name / About / Works with
 def identity_fill_text(text, entry, pack=None):
     """Return (new_text | None, [lines inserted], note). Inserts only the missing lines after the Project root line.
@@ -5843,10 +6044,21 @@ def ask_id(a):
     return ident
 
 
-def ask_card_html(a, md, entry="", pack=None, ra="", status_name=""):
-    """Render a decision answer draft. The browser only prepares text for the user. entry is the card's search anchor;
-    pack is the language pack the project's records use, so the question shows the ID the project writes. ra holds the
-    lang and dir attributes of the project's records language; status_name is its status record's file name."""
+def ask_akey(a):
+    """Return the answer key of a question as compose_asks gives it (see hub_service.answer_key)."""
+    if a.get("src") == "decisions":
+        return hub_module().answer_key(a.get("date") or "", a.get("lead") or a.get("text") or "")
+    return hub_module().answer_key("", a.get("title") or legacy_ask_fields(a)["title"])
+
+
+def ask_card_html(a, md, entry="", pack=None, ra="", status_name="", answered=None):
+    """Render one open question with its options and a comment box. entry is the card's search anchor; pack is the
+    language pack the project's records use, so the question shows the ID the project writes. ra holds the lang and dir
+    attributes of the project's records language; status_name is its status record's file name. answered is the
+    choice recorded in hub-answers.md when the user answered it in the hub already.
+
+    Served by trail.py serve, choosing an option saves the answer at once; opened as a file, the card prepares text to
+    paste into the chat instead."""
     from html import escape as e
     lead = a["lead"] if a["options"] else a["text"]
     ident = shown_id(ask_id(a), pack)
@@ -5864,15 +6076,22 @@ def ask_card_html(a, md, entry="", pack=None, ra="", status_name=""):
     else:
         meta = '<div class="ameta3">%s</div>' % T("from status", file='<span translate="no">%s</span>' % e(status_name or "STATUS.md"))
     choices = '<div class="askopts" role="group" aria-label="%s">%s</div>' % (TA("options"), "".join(options)) if options else ""
-    return ('<div class="askcard" data-answer-draft%s><div class="ah">%s'
-            '<span class="md" data-question%s>%s</span></div>%s%s'
-            '<textarea class="acomment" rows="1" dir="auto" placeholder="%s" aria-label="%s"></textarea>'
-            '<div class="asave"><button type="button" data-copy-answer disabled>%s</button>'
+    # The page sends these back so the service finds the same question in the record as it is now.
+    who = ' data-src="%s" data-line="%s" data-n="%s" data-lead="%s" data-akey="%s"' % (
+        e(a["src"], True), e(a.get("line") or "", True), e(str(a.get("n") or ""), True), e(a.get("lead") or "", True), e(ask_akey(a), True))
+    done = ('<p class="adone" data-adone>%s</p>' % T("answered in hub", choice=e(answered)) if answered is not None else
+            '<p class="adone" data-adone hidden></p>')
+    return ('<div class="askcard%s" data-answer-draft%s%s><div class="ah">%s'
+            '<span class="md" data-question%s>%s</span></div>%s'
+            '<textarea class="acomment" rows="1" dir="auto" placeholder="%s" aria-label="%s"></textarea>%s%s'
+            '<div class="asave"><button type="button" data-save-answer hidden>%s</button><button type="button" data-copy-answer disabled>%s</button>'
             '<span class="asnote" aria-live="polite"></span></div>'
             '<textarea class="acomment" data-draft-text aria-label="%s" readonly hidden></textarea></div>'
-            % (' data-entry="%s"' % e(entry, True) if entry else "", '<bdi class="an" data-qid translate="no">%s</bdi>' % e(ident) if ident else "",
-               ra or ' dir="auto"', md(lead), meta, choices, TA("comment optional"),
-               TA("comment on", id=e(ident, True)) if ident else TA("comment on question"), T("copy answer"), TA("answer draft")))
+            % (" answered" if answered is not None else "", ' data-entry="%s"' % e(entry, True) if entry else "", who,
+               '<bdi class="an" data-qid translate="no">%s</bdi>' % e(ident) if ident else "",
+               ra or ' dir="auto"', md(lead), meta, TA("comment optional"),
+               TA("comment on", id=e(ident, True)) if ident else TA("comment on question"), choices, done,
+               T("save answer"), T("copy answer"), TA("answer draft")))
 
 
 def saved_block_html(saved, md, ra=""):
@@ -6086,7 +6305,6 @@ def tag_counts(active):
 # ---------------------------------------------------------------- kit hub: one page for every project, from per-project files
 OV_INACTIVE_DAYS = 183  # six months
 HUB_FILE = "kit-hub.html"
-SHORTCUT_FILE = "Kit hub.html"
 HUB_KEY = re.compile(r"[a-z0-9._-]{1,100}")
 
 
@@ -6127,7 +6345,7 @@ def hub_module():
 
 def hub_paths():
     return hub_module().Paths(HOME, dict(os.environ, BUILDER_PROJECTS_LIST=projects_list_path()),
-                              languages={c: p["_name"] for c, p in all_packs().items()})
+                              languages={c: p["_name"] for c, p in all_packs().items()}, projects=ProjectRecords())
 
 
 def hub_settings():
@@ -6229,7 +6447,7 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
         asks.append({"title": cut_words(_plain(title), 200), "date": a.get("date") or "", "src": a.get("src") or ""})
     items = []
     for a in (st.get("asks") or [])[:20]:
-        items.append({"a": a.get("_a") or "", "qid": shown_id(ask_id(a), pack if a.get("src") == "decisions" else spack),
+        items.append({"a": a.get("_a") or "", "akey": ask_akey(a), "qid": shown_id(ask_id(a), pack if a.get("src") == "decisions" else spack),
                       "n": a.get("n") or "", "src": a.get("src") or "", "text": a.get("text") or "", "lead": a.get("lead") or "", "date": a.get("date") or "", "line": a.get("line") or "",
                       "why": a.get("why") or "", "title": a.get("title") or "", "opts": a.get("opts") or "", "rec": a.get("rec") or "", "withdrawn": a.get("withdrawn") or "",
                       "options": [{"letter": o["letter"], "text": o["text"], "rec": bool(o.get("rec"))} for o in a.get("options") or []]})
@@ -6277,7 +6495,6 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
             "last_active": last, "last_day": last_day, "daily": daily, "lang": project_language(root)}
 
 
-HOME_DAYS = 90
 # Record table cells that hold the project's own text. Tag cells are left out: they show tag names in the interface language.
 XROW_TEXT = ("x", "jwho", "lmit", "rtitle")
 WAIT_ROWS = 8  # questions listed before "Show all questions"; eight still fit a 650 px tall window with the strip
@@ -6303,21 +6520,22 @@ def blocked_reason(t):
 
 
 def home_figures(entries, alog, decisions, lessons, tasks):
-    """Return what the hub's home needs per day over the last 90 days, so the page can show 7, 30 or 90 days.
+    """Return what the hub needs per day, over every dated day, so the page can show any time window and all time.
 
     adays holds tokens per assistant per day; Claude Code takes the larger of its logs and the hooks for each day,
     because both count the same sessions. ddays and ldays count the decisions and lessons dated each day. tstate
     counts the tasks done, in progress, blocked and still to do."""
-    keys = {_day_key(time.time() - 86400 * i) for i in range(HOME_DAYS)}
+    def dated(k):
+        return bool(re.match(r"^\d{4}-\d{2}-\d{2}$", str(k)))
     hooks = {}
     for x in entries:
         t = parse_ts(x.get("last_ts") or x.get("ts") or "")
-        if t and _day_key(t) in keys:
+        if t and dated(_day_key(t)):
             k = _day_key(t)
             hooks[k] = hooks.get(k, 0) + sum(v["input"] + v["output"] + v["cache_write"] + v["cache_read"] for v in (x.get("models") or {}).values())
     adays = {}
     for k, _lab in LOG_ASSISTANTS:
-        d = {dk: int(n) for dk, n in ((alog.get(k) or {}).get("days") or {}).items() if dk in keys and n}
+        d = {dk: int(n) for dk, n in ((alog.get(k) or {}).get("days") or {}).items() if dated(dk) and n}
         if k == "claude":
             for dk, n in hooks.items():
                 if n > d.get(dk, 0):
@@ -6328,7 +6546,7 @@ def home_figures(entries, alog, decisions, lessons, tasks):
     def per_day(dates):
         out = {}
         for ds in dates:
-            if ds in keys:
+            if dated(ds):
                 out[ds] = out.get(ds, 0) + 1
         return out
     states = [task_state(t) for t in tasks]
@@ -6429,35 +6647,54 @@ def _bars(vals, days, w, h, cls="", label=None):
     return "".join(out)
 
 
+def window_label(n):
+    """Return the interface marker that names a time window: "30 days", "1 day" or "all time"."""
+    if n == "all":
+        return T("all time")
+    return T("one day window") if n == 1 else T("days window", n=n)
+
+
+def window_control(scope):
+    """Return the time window control that sits by a view's figures: 7, 30 and 90 days, a number of days, All time.
+
+    The page's script makes it work and marks the window on screen; scope names the view it changes."""
+    from html import escape as e
+    hs = hub_module()
+    quick = "".join("<button type=\"button\" data-win=\"%d\" aria-pressed=\"false\">%s</button>" % (n, T("days window", n=n)) for n in (7, 30, 90))
+    return ("<div class=\"wctl\" role=\"group\" aria-label=\"%s\" data-wctl=\"%s\"><span class=\"wlab\">%s</span>%s"
+            "<label class=\"wnum\"><input type=\"number\" min=\"1\" max=\"%d\" step=\"1\" inputmode=\"numeric\" data-wnum aria-label=\"%s\">"
+            "<span>%s</span></label><button type=\"button\" data-win=\"all\" aria-pressed=\"false\">%s</button></div>") % (
+        TA("time window"), e(scope, True), T("time window"), quick, hs.WINDOW_MAX, TA("number of days"), T("days unit"), T("all time button"))
+
+
 def build_hub():
     """Rebuild ~/.builder/kit-hub.html from the stored project files (no logs are read).
 
     The home view answers three questions on one screen: what waits for the user, where each project stands and
     what changed. Every number appears once: totals in the strip, each project's own values in its table row. Each
-    project's full view sits in an inert template that the page's script shows when the project is selected.
+    project's full view sits in an inert template that the page's script shows when the project is selected. Figures
+    that count over time carry their day by day data, so the page can show them for any time window.
     Raises ValueError when the target exists and is not a generated page."""
     from html import escape as e
     hs = hub_module()
     settings = hub_settings()
     dash = settings["Dashboard"]
-    win = int(dash["Time window"])
+    win = hs.window_days(dash["Time window"]) or 30
     sums = load_hub_entries()
     INFO_N[0] = 0
     INFO_PREFIX[0] = "ih"
     now = time.time()
+    today = datetime.fromtimestamp(now).date().isoformat()
     for s in sums:
         s["_la"] = parse_ts(s.get("last_active") or "") or 0
     sums.sort(key=lambda s: (-s["_la"], (s.get("name") or "").lower()))
     active = [s for s in sums if s["_la"] and now - s["_la"] <= OV_INACTIVE_DAYS * 86400]
-    days = [_day_key(now - 86400 * i) for i in range(HOME_DAYS - 1, -1, -1)]
-    windows = (7, 30, 90)
 
-    def wsum(d, n):
-        d = d if isinstance(d, dict) else {}
-        return sum(int(d.get(k) or 0) for k in days[-n:])
+    def days_of(d):
+        return {str(k)[:10]: int(v or 0) for k, v in (d if isinstance(d, dict) else {}).items() if int(v or 0)}
 
     def token_days(s):
-        """Tokens per day over every assistant; a store file from before the 90-day figures gives its 14 days."""
+        """Tokens per day over every assistant; a store file from before the daily figures gives its 14 days."""
         ad = s.get("adays")
         if isinstance(ad, dict) and ad:
             out = {}
@@ -6467,29 +6704,31 @@ def build_hub():
             return out
         return s.get("daily") or {}
 
+    def wsum(d, n=None):
+        return hs.window_total(d, win if n is None else n, today)
+
     rows = []
     for s in sums:
         k = s.get("tasks") or {}
         ts = s.get("tstate") or {"done": int(k.get("closed") or 0), "doing": 0, "todo": int(k.get("open") or 0)}
-        td = token_days(s)
         ad = s.get("adays") if isinstance(s.get("adays"), dict) else {}
         used = [a for a, _l in LOG_ASSISTANTS if ad.get(a) or ((s.get("assistants") or {}).get(a) or {}).get("tokens")]
+        maps = {"d": days_of(s.get("ddays")), "l": days_of(s.get("ldays")), "t": days_of(token_days(s))}
         rows.append({"s": s, "wait": int((s.get("decisions") or {}).get("open") or 0), "done": int(ts.get("done") or 0),
                      "doing": int(ts.get("doing") or 0), "blocked": int(ts.get("blocked") or 0), "todo": int(ts.get("todo") or 0),
-                     "dec": {n: wsum(s.get("ddays"), n) for n in windows}, "les": {n: wsum(s.get("ldays"), n) for n in windows},
-                     "tok": {n: wsum(td, n) for n in windows}, "active": s in active, "used": used})
+                     "maps": maps, "dec": wsum(maps["d"]), "les": wsum(maps["l"]), "tok": wsum(maps["t"]), "active": s in active, "used": used})
     names = dict(LOG_ASSISTANTS)
     series = []
     for a, lab in LOG_ASSISTANTS:
-        vals = [sum(int(((r["s"].get("adays") or {}).get(a) or {}).get(d) or 0) for r in rows) for d in days]
-        if any(vals):
-            series.append({"key": a, "label": lab, "color": LOG_COLORS[a], "vals": vals})
+        per = {}
+        for r in rows:
+            for d, n in days_of(((r["s"].get("adays") or {}).get(a)) or {}).items():
+                per[d] = per.get(d, 0) + n
+        if per:
+            series.append({"key": a, "label": lab, "color": LOG_COLORS[a], "days": per})
 
-    def wattrs(vals, f=str):
-        return "".join(" data-w%d=\"%s\"" % (n, e(f(vals[n]), True)) for n in windows)
-
-    def wlabel(n):
-        return "<span data-wlabel>%s</span>" % T("days window", n=n)
+    def wlabel():
+        return "<span data-wlabel>%s</span>" % window_label(win)
 
     o = []
     A = o.append
@@ -6497,19 +6736,20 @@ def build_hub():
     tot_open = sum(r["doing"] + r["blocked"] + r["todo"] for r in rows)
     tot_doing = sum(r["doing"] for r in rows)
     tot_blocked = sum(r["blocked"] for r in rows)
-    tot = {f: {n: sum(r[f][n] for r in rows) for n in windows} for f in ("dec", "les", "tok")}
+    tot = {f: sum(r[f] for r in rows) for f in ("dec", "les", "tok")}
 
     def fig(key, label, value, extra="", cls=""):
         return "<div class=\"fig%s\" data-fig=\"%s\"><span class=\"fl\">%s</span><span class=\"fv\">%s</span>%s</div>" % (cls, key, label, value, extra)
+    A("<div class=\"wbar\">%s</div>" % window_control("home"))
     A("<section class=\"strip\" aria-label=\"%s\">" % TA("totals"))
     A(fig("waiting", T("waiting for you"), "<span class=\"fnum%s\">%d</span>" % (" hot" if tot_wait else "", tot_wait)))
     A(fig("tasks", T("open tasks"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s%s</span>" % (
         tot_open, T("n in progress", n=tot_doing), ", <span class=\"warn\">%s</span>" % T("n blocked", n=tot_blocked) if tot_blocked else "")))
-    A(fig("decisions", T("decisions window", window=wlabel(win)), "<span class=\"fnum\"%s>%d</span>" % (wattrs(tot["dec"]), tot["dec"][win])))
-    A(fig("lessons", T("lessons window", window=wlabel(win)), "<span class=\"fnum\"%s>%d</span>" % (wattrs(tot["les"]), tot["les"][win])))
-    A(fig("tokens", T("tokens window", window=wlabel(win)),
-          "<span class=\"fnum\"%s title=\"%s\">%s</span><svg class=\"trend\" id=\"kit-trend\" viewBox=\"0 0 80 20\" aria-hidden=\"true\"></svg>" % (
-              wattrs(tot["tok"], tile_n), TA("n tokens", n=e(fmt(tot["tok"][win]), True)), tile_n(tot["tok"][win]))))
+    A(fig("decisions", T("decisions window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"d\">%d</span>" % tot["dec"]))
+    A(fig("lessons", T("lessons window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"l\">%d</span>" % tot["les"]))
+    A(fig("tokens", T("tokens window", window=wlabel()),
+          "<span class=\"fnum\" data-wsum=\"t\" title=\"%s\">%s</span><svg class=\"trend\" id=\"kit-trend\" viewBox=\"0 0 80 20\" aria-hidden=\"true\"></svg>" % (
+              TA("n tokens", n=e(fmt(tot["tok"]), True)), tile_n(tot["tok"]))))
     A(fig("active", T("active projects"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s</span>" % (len(active), T("of n", n=len(sums)))))
     A("</section>")
 
@@ -6523,7 +6763,8 @@ def build_hub():
     for s in sums:
         for it in (s.get("decisions") or {}).get("items") or []:
             text = _plain(it.get("title") if it.get("src") == "status" else (entry_id(it.get("lead") or it.get("text") or "")[1] or it.get("lead") or it.get("text") or ""))
-            waits.append({"s": s, "date": it.get("date") or "", "qid": it.get("qid") or "", "text": cut_words(text.strip(" :.-"), 220), "a": it.get("a") or ""})
+            waits.append({"s": s, "date": it.get("date") or "", "qid": it.get("qid") or "", "text": cut_words(text.strip(" :.-"), 220), "a": it.get("a") or "",
+                          "akey": it.get("akey") or ""})
     waits.sort(key=lambda w: (w["date"] or "9999", (w["s"].get("name") or "").lower()))
     A("<section class=\"waiting\" aria-labelledby=\"wait-h\"><h2 id=\"wait-h\">%s</h2>" % T("waiting for you"))
     if waits:
@@ -6532,10 +6773,11 @@ def build_hub():
         for i, w in enumerate(waits):
             href = "#project/%s/%s" % (w["s"]["key"], ("find/" + w["a"]) if w["a"] else "questions")
             ra = rattr(w["s"])
-            A("<tr%s><td class=\"qid\"><bdi translate=\"no\">%s</bdi></td><td class=\"wproj\"><span%s title=\"%s\">%s</span></td><td class=\"wq\"><span%s title=\"%s\">%s</span></td>"
-              "<td class=\"wage\">%s</td><td class=\"wans\"><a href=\"%s\">%s</a></td></tr>" % (
-                  " data-more" if i >= WAIT_ROWS else "", e(w["qid"]) if w["qid"] else T("question"), ra, e(w["s"].get("name") or "", True), e(w["s"].get("name") or ""),
-                  ra, e(w["text"], True), e(w["text"]), day_tag(w["date"]) if w["date"] else "", e(href, True), T("answer")))
+            A("<tr%s data-akey=\"%s\" data-pkey=\"%s\"><td class=\"qid\"><bdi translate=\"no\">%s</bdi></td><td class=\"wproj\"><span%s title=\"%s\">%s</span></td>"
+              "<td class=\"wq\"><span%s title=\"%s\">%s</span></td><td class=\"wage\">%s</td><td class=\"wans\"><a href=\"%s\">%s</a></td></tr>" % (
+                  " data-more" if i >= WAIT_ROWS else "", e(w["akey"], True), e(w["s"]["key"], True), e(w["qid"]) if w["qid"] else T("question"), ra,
+                  e(w["s"].get("name") or "", True), e(w["s"].get("name") or ""), ra, e(w["text"], True), e(w["text"]),
+                  day_tag(w["date"]) if w["date"] else "", e(href, True), T("answer")))
         A("</tbody></table>")
         if len(waits) > WAIT_ROWS:
             A("<button type=\"button\" class=\"quiet\" data-wmore aria-expanded=\"false\">%s</button>" % T("show all questions"))
@@ -6554,8 +6796,8 @@ def build_hub():
     else:
         heads = [("project", T("project"), "", ""), ("now", T("now"), "", ""), ("waiting", T("waiting"), "n", ""),
                  ("tasks", T("open tasks"), "n", TA("tasks bar help")),
-                 ("decisions", T("decisions window", window=wlabel(win)), "n", ""), ("lessons", T("lessons window", window=wlabel(win)), "n", ""),
-                 ("tokens", T("tokens window", window=wlabel(win)), "n", ""), ("last active", T("last active"), "n", ""), ("assistants", T("assistants"), "", "")]
+                 ("decisions", T("decisions window", window=wlabel()), "n", ""), ("lessons", T("lessons window", window=wlabel()), "n", ""),
+                 ("tokens", T("tokens window", window=wlabel()), "n", ""), ("last active", T("last active"), "n", ""), ("assistants", T("assistants"), "", "")]
         A("<div class=\"twrap\"><table class=\"ptable\" id=\"ptable\"><thead><tr>")
         for key, lab, cls, tip in heads:
             ck = "c-" + key.replace(" ", "-")
@@ -6585,19 +6827,18 @@ def build_hub():
 
             def td(key, inner, cls="", extra=""):
                 return "<td class=\"c-%s%s\"%s%s>%s</td>" % (key.replace(" ", "-"), (" " + cls) if cls else "", "" if key == "project" or key in cols else " hidden", extra, inner)
-            A("<tr data-key=\"%s\" data-active=\"%d\" data-v-project=\"%s\" data-v-waiting=\"%d\" data-v-tasks=\"%d\"%s%s%s data-v-last-active=\"%d\"%s>" % (
-                e(s["key"], True), 1 if r["active"] else 0, e((s.get("name") or "").lower(), True), r["wait"], nopen,
-                "".join(" data-v-decisions-%d=\"%d\"" % (n, r["dec"][n]) for n in windows), "".join(" data-v-lessons-%d=\"%d\"" % (n, r["les"][n]) for n in windows),
-                "".join(" data-v-tokens-%d=\"%d\"" % (n, r["tok"][n]) for n in windows), int(la), "" if r["active"] or show_all else " hidden"))
+            A("<tr data-key=\"%s\" data-active=\"%d\" data-v-project=\"%s\" data-v-waiting=\"%d\" data-v-tasks=\"%d\" data-v-last-active=\"%d\"%s>" % (
+                e(s["key"], True), 1 if r["active"] else 0, e((s.get("name") or "").lower(), True), r["wait"], nopen, int(la),
+                "" if r["active"] or show_all else " hidden"))
             A(td("project", "<a href=\"#project/%s\"%s>%s</a>" % (e(s["key"], True), ra, e(s.get("name") or ""))))
             A(td("now", "<span class=\"clip\"%s title=\"%s\">%s</span>" % (ra, now_tip, e(focus)) if focus else "<span class=\"none\">%s</span>" % T("no focus recorded")))
             A(td("waiting", "<span class=\"%s\" data-after=\"%s\">%d</span>" % ("hot" if r["wait"] else "zero", TA("waiting"), r["wait"]), "n"))
             A(td("tasks", ("<span class=\"tbar\" role=\"img\" aria-label=\"%s\" title=\"%s\">%s</span><span class=\"topen\">%d</span>" % (title, title, bar, nopen))
                  if ntask else "<span class=\"none\">%s</span>" % T("no tasks"), "n"))
-            for key, f in (("decisions", "dec"), ("lessons", "les")):
-                A(td(key, "<span%s class=\"%s\">%d</span>" % (wattrs(r[f]), "zero" if not r[f][win] else "", r[f][win]), "n"))
-            A(td("tokens", "<span%s class=\"%s\" title=\"%s\">%s</span>" % (wattrs(r["tok"], tile_n), "zero" if not r["tok"][win] else "",
-                                                                          TA("n tokens", n=e(fmt(r["tok"][win]), True)), tile_n(r["tok"][win])), "n"))
+            for key, f, m in (("decisions", "dec", "d"), ("lessons", "les", "l")):
+                A(td(key, "<span data-wsum=\"%s\" class=\"%s\">%d</span>" % (m, "zero" if not r[f] else "", r[f]), "n"))
+            A(td("tokens", "<span data-wsum=\"t\" class=\"%s\" title=\"%s\">%s</span>" % ("zero" if not r["tok"] else "",
+                                                                                     TA("n tokens", n=e(fmt(r["tok"]), True)), tile_n(r["tok"])), "n"))
             A(td("last active", (day_tag(s["last_day"]) if s.get("last_day") else dtag(la)) if la else T("never"), "n"))
             A(td("assistants", "<span class=\"adots\" role=\"img\" aria-label=\"%s\">%s</span>" % (alabel, dots)))
             A("</tr>")
@@ -6608,10 +6849,10 @@ def build_hub():
     A("<section class=\"tchart\" aria-labelledby=\"chart-h\"><div class=\"shead\"><h2 id=\"chart-h\">%s</h2>"
       "<button type=\"button\" class=\"quiet\" data-chart-table aria-pressed=\"false\">%s</button></div>"
       "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div></section>" % (
-          T("tokens per day", window=wlabel(win)), T("show as table"), T("turn on javascript chart")))
+          T("tokens per day", window=wlabel()), T("show as table"), T("turn on javascript chart")))
 
-    home_data = {"days": days, "series": series, "window": win, "sort": dash["Sort"], "columns": cols, "show": "all" if show_all else "active",
-                 "view": dash["Default view"]}
+    home_data = {"today": today, "window": win, "series": series, "p": {r["s"]["key"]: r["maps"] for r in rows},
+                 "sort": dash["Sort"], "columns": cols, "show": "all" if show_all else "active", "view": dash["Default view"]}
 
     index = {"p": [], "r": []}
     for s in sums:
@@ -6620,31 +6861,33 @@ def build_hub():
         index["r"].extend([pi] + [str(x) for x in row] for row in s.get("_search") or [] if isinstance(row, list) and len(row) == 7)
 
     asked = settings.get("Project languages") or {}
+    listed = {_nk(f) for f in registered_folders()}
 
-    def project_view(s):
+    def project_view(s, r):
         built = parse_ts(s.get("built") or "")
         ra = rattr(s)
         have = s.get("lang") or "en"
-        nowl = "".join("<div><dt>%s</dt><dd%s>%s</dd></div>" % (lab, ra, e(s[k])) for lab, k in ((T("now"), "focus"), (T("next action"), "next")) if s.get(k))
         label = s["_root_label"]
         if label == os.path.basename(s["root"].rstrip("/\\")):  # a store file from before folder_label
             label = folder_label(s["root"])
         pid = s.get("pid") or s.get("id") or ""
         want = asked.get(pid) if asked.get(pid) in all_packs() else have
-        pack_ = all_packs().get(have) or {}
-        plang = ("<div class=\"plang\" data-plang data-pid=\"%s\" data-have=\"%s\" data-want=\"%s\"><label>%s</label>"
-                 "<span class=\"plcur\" lang=\"%s\">%s</span><span class=\"plnote\"%s>%s</span>"
-                 "<textarea class=\"plout\" readonly hidden aria-label=\"%s\"></textarea></div>") % (
-            e(pid, True), e(have, True), e(want, True), T("records language"), e(have, True), e(pack_.get("_name") or have),
-            "" if want != have else " hidden",
-            T("switch requested", name="<span lang=\"%s\">%s</span>" % (e(want, True), e((all_packs().get(want) or {}).get("_name") or want))) if want != have else "",
-            TA("changes to paste"))
+        # What Project settings shows and changes; the page builds the panel from these attributes.
+        pset = ("<div data-pset hidden data-pid=\"%s\" data-have=\"%s\" data-want=\"%s\" data-folder=\"%s\" data-listed=\"%d\"></div>") % (
+            e(pid, True), e(have, True), e(want, True), e(s["root"], True), 1 if _nk(s["root"]) in listed else 0)
+        strip = ("<section class=\"strip pstrip\" aria-label=\"%s\">%s%s%s</section>") % (
+            TA("totals"),
+            fig("decisions", T("decisions window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"d\">%d</span>" % r["dec"]),
+            fig("lessons", T("lessons window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"l\">%d</span>" % r["les"]),
+            fig("tokens", T("tokens window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"t\" title=\"%s\">%s</span>" % (
+                TA("n tokens", n=e(fmt(r["tok"]), True)), tile_n(r["tok"]))))
         return ("<template data-project=\"%s\" data-name=\"%s\"><a class=\"backlink\" href=\"#home\">%s</a>"
-                "<header class=\"phead\"><h1%s>%s</h1><bdi class=\"pfolder\" translate=\"no\" dir=\"ltr\" title=\"%s\">%s</bdi><span class=\"pupd\">%s</span></header>"
-                "%s%s%s</template>") % (
+                "<header class=\"phead\"><div class=\"ptitle\"><h1%s>%s</h1><bdi class=\"pfolder\" translate=\"no\" dir=\"ltr\" title=\"%s\">%s</bdi>"
+                "<span class=\"pupd\">%s</span></div><button type=\"button\" class=\"psetbtn\" data-psettings aria-haspopup=\"dialog\">%s</button></header>"
+                "%s<div class=\"wbar\">%s</div>%s%s</template>") % (
             e(s["key"], True), e(s["_title"], True), T("all projects"), ra, e(s["_title"]), e(s["root"], True), e(label),
-            T("rendered", when=dtag(built)) if built else T("rendered unknown"),
-            "<dl class=\"pnow\">%s</dl>" % nowl if nowl else "", plang, s["_section"])
+            T("rendered", when=dtag(built)) if built else T("rendered unknown"), T("project settings"),
+            pset, window_control("project"), strip, s["_section"])
 
     try:
         panel = hs.state(hub_paths(), VERSION)
@@ -6656,13 +6899,13 @@ def build_hub():
     upd_text = upd.strftime("%H:%M") if upd.date() == datetime.now().date() else upd.strftime("%Y-%m-%d %H:%M")
     ap = settings["Appearance"]
     lang, direction = page_language(all_packs().get(code))
-    html = render_template("hub", LANG=lang, DIR=direction, HOME="".join(o), PROJECTS="".join(project_view(s) for s in sums), INDEX=script_json(index),
+    html = render_template("hub", LANG=lang, DIR=direction, HOME="".join(o), PROJECTS="".join(project_view(r["s"], r) for r in rows), INDEX=script_json(index),
                            HOMEDATA=script_json(home_data), SETTINGS=script_json(panel), THEME=hs.hub_theme_css(settings),
                            DENSITY=ap["Density"], MOTION=ap["Reduced motion"], MODE=ap["Mode"], UI=script_json(ui_script(code)),
                            UPDATED="<time data-abs datetime=\"%s\">%s</time>" % (datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), upd_text))
     write_dashboard(hub_path(), localize(html, code))
     build_hub.last = {"active": [s["name"] for s in active], "inactive": [s["name"] for s in sums if s not in active],
-                      "open_decisions": tot_wait, "tokens": tot["tok"][win], "links": ["#project/" + s["key"] for s in sums]}
+                      "open_decisions": tot_wait, "tokens": tot["tok"], "links": ["#project/" + s["key"] for s in sums]}
 
 def xdg_desktop():
     """Return the desktop folder named in the XDG user-dirs file or variable, or None when neither names one."""
@@ -6701,50 +6944,125 @@ def desktop_dir():
     return next((c for c in cands if c and os.path.isdir(c)), None)
 
 
-def mode_shortcut():
-    """Write 'Kit hub.html' on the desktop, a page that opens the kit hub. Run only when the user asks for it.
+SHORTCUT_MARK = "generated by the Builder tracker"
+SHORTCUT_NAMES = {"windows": "Kit hub.lnk", "mac": "Kit hub.app", "linux": "kit-hub.desktop"}
 
-    Overwrites only a page the tracker made; raises ValueError for any other existing file or without a desktop."""
-    from html import escape as e
+
+def system_kind():
+    return "windows" if os.name == "nt" else "mac" if sys.platform == "darwin" else "linux"
+
+
+def launcher_python():
+    """Return the Python the desktop shortcut starts the service with: the private one in ~/.builder/python when it is
+    there, else the one running now. On Windows its windowless twin, pythonw.exe, so no terminal window opens."""
+    kind = system_kind()
+    private = os.path.join(hub_dir(), "python", "python.exe" if kind == "windows" else os.path.join("bin", "python3"))
+    exe = private if os.path.isfile(private) else sys.executable
+    if kind == "windows":
+        quiet = os.path.join(os.path.dirname(exe), "pythonw.exe")
+        if os.path.isfile(quiet):
+            return quiet
+    return exe
+
+
+def _powershell(script, env):
+    """Run a PowerShell script with values passed as environment variables, so no value is ever parsed as code."""
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not shell:
+        raise ValueError("PowerShell is needed to make a Windows shortcut and was not found.")
+    res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", script], env=dict(os.environ, **env),
+                         capture_output=True, text=True, timeout=60)
+    if res.returncode:
+        raise ValueError("The shortcut could not be written: %s" % (res.stderr.strip() or res.stdout.strip()))
+    return res.stdout
+
+
+def _ours(path, kind):
+    """True when the shortcut at path was made by this command, so it may be replaced."""
+    if kind == "windows":
+        if not os.path.isfile(path) or os.path.islink(path):
+            return False
+        return SHORTCUT_MARK in _powershell("(New-Object -ComObject WScript.Shell).CreateShortcut($env:KIT_LNK).Description", {"KIT_LNK": path})
+    if kind == "mac":
+        return os.path.isdir(path) and not os.path.islink(path) and SHORTCUT_MARK in read_text(os.path.join(path, "Contents", "Resources", "builder-tracker.txt"))
+    return os.path.isfile(path) and not os.path.islink(path) and SHORTCUT_MARK in read_text(path)
+
+
+def mode_shortcut():
+    """Put a shortcut on the desktop that starts the kit hub's local service and opens the hub through it, so the hub
+    can save. Run only when the user asks for it.
+
+    Windows gets 'Kit hub.lnk', which runs the windowless Python; macOS 'Kit hub.app', a small AppleScript application;
+    Linux 'kit-hub.desktop'. None leaves a terminal open. The command replaces only a shortcut it made itself, and
+    removes the older 'Kit hub.html' page it made, which opened the hub as a file that cannot save. Raises ValueError
+    for a foreign file of the same name or without a desktop."""
     desk = desktop_dir()
     if not desk:
-        raise ValueError("No desktop folder found. Open %s in your browser instead." % hub_path())
-    p = os.path.join(desk, SHORTCUT_FILE)
-    t = e(file_url(hub_path()), True)
-    html = ("<!doctype html>\n%s\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Kit hub</title>"
-            "<meta http-equiv=\"refresh\" content=\"0; url=%s\"></head><body style=\"font:16px -apple-system,Segoe UI,sans-serif;margin:2em\">"
-            "<p>Opening the kit hub. If nothing happens, <a href=\"%s\">open it here</a>.</p></body></html>\n") % (PAGE_MARK, t, t)
-    if os.path.lexists(p) and (not os.path.isfile(p) or os.path.islink(p) or PAGE_MARK not in read_text(p)):
+        raise ValueError("No desktop folder found. Run trail.py serve to open the hub instead.")
+    kind = system_kind()
+    p = os.path.join(desk, SHORTCUT_NAMES[kind])
+    if os.path.lexists(p) and not _ours(p, kind):
         raise ValueError("%s already exists and was not made by the Builder tracker, so it was left unchanged." % p)
-    atomic_write(p, html)
+    exe, script = launcher_python(), str(Path(__file__).resolve())
+    if kind == "windows":
+        _powershell("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KIT_LNK); $s.TargetPath = $env:KIT_EXE; "
+                    "$s.Arguments = $env:KIT_ARGS; $s.WorkingDirectory = $env:KIT_DIR; $s.Description = $env:KIT_NOTE; $s.Save()",
+                    {"KIT_LNK": p, "KIT_EXE": exe, "KIT_ARGS": subprocess.list2cmdline([script, "--host", HOST, "serve"]),
+                     "KIT_DIR": hub_dir(), "KIT_NOTE": "Opens the kit hub so it can save. " + SHORTCUT_MARK})
+    elif kind == "mac":
+        import shlex
+        command = "%s >/dev/null 2>&1 &" % " ".join(shlex.quote(x) for x in (exe, script, "--host", HOST, "serve"))
+        apple = "do shell script \"%s\"" % command.replace("\\", "\\\\").replace("\"", "\\\"")
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+        res = subprocess.run(["osacompile", "-o", p, "-e", apple], capture_output=True, text=True, timeout=60)
+        if res.returncode:
+            raise ValueError("The shortcut could not be written: %s" % res.stderr.strip())
+        atomic_write(os.path.join(p, "Contents", "Resources", "builder-tracker.txt"), SHORTCUT_MARK + "\n")
+    else:
+        def q(x):
+            # The quoting a .desktop Exec line asks for: double quotes, with a backslash before \ " $ and `.
+            return '"%s"' % re.sub(r'([\\"$`])', r"\\\1", x)
+        atomic_write(p, "[Desktop Entry]\n# %s\nType=Application\nName=Kit hub\nComment=Opens the kit hub so it can save\n"
+                        "Exec=%s %s --host %s serve\nTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), HOST))
+        os.chmod(p, 0o755)
     print("Shortcut " + p)
-    if not os.path.isfile(hub_path()):
-        print("Render a project to build the kit hub that it opens.")
+    old = os.path.join(desk, "Kit hub.html")
+    if os.path.isfile(old) and not os.path.islink(old) and PAGE_MARK in read_text(old):
+        os.remove(old)
+        print("Removed the older shortcut %s, which opened the hub without saving." % old)
 
 
 def mode_serve(idle_minutes=30, open_browser=True):
-    """Serve the kit hub from 127.0.0.1 so its settings panel can save changes. Run on request.
+    """Serve the kit hub from 127.0.0.1 so it can save changes. Run on request and by the desktop shortcut.
 
     The browser opens an owner-only launcher page in ~/.builder; the service's secrets are never printed or put on the
     browser's command line. The service writes only the files hub_service.Paths.files names. It stops after
-    idle_minutes without a request or when the panel asks it to. Raises ValueError when the hub page is missing or was
-    not made by the tracker."""
+    idle_minutes without a request or when the panel asks it to. Without a hub page yet, it builds an empty one first.
+    Raises ValueError when the hub page was not made by the tracker."""
     import webbrowser
     hs = hub_module()
+
+    def say(text):
+        # The shortcut starts the windowless Python, which has no output to print to.
+        if sys.stdout is not None:
+            print(text)
+            sys.stdout.flush()
 
     def page():
         text = read_text(hub_path())
         if PAGE_MARK not in text:
             raise ValueError("Render a project first: %s is missing or was not made by the Builder tracker." % hub_path())
         return text
+    if not os.path.lexists(hub_path()):
+        build_hub()
     page()
     svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60)
     try:
         launcher = svc.write_launcher()
-        print("Kit hub with settings, served at %s" % svc.origin)
-        print("To open it, open this file in your browser (it works once): %s" % launcher)
-        print("The service stops after %d minutes without use, or from Settings > About in the hub." % max(1, round(idle_minutes)))
-        sys.stdout.flush()
+        say("Kit hub with settings, served at %s" % svc.origin)
+        say("To open it, open this file in your browser (it works once): %s" % launcher)
+        say("The service stops after %d minutes without use, or from Settings > About in the hub." % max(1, round(idle_minutes)))
         if open_browser:
             webbrowser.open(file_url(launcher))
         svc.serve()
@@ -6753,7 +7071,7 @@ def mode_serve(idle_minutes=30, open_browser=True):
     finally:
         svc.server.server_close()
         svc.remove_launcher()
-    print("Kit hub service stopped.")
+    say("Kit hub service stopped.")
 
 
 def build_html(root, maintain=False, collect=True, hook=False):
@@ -6848,6 +7166,15 @@ def build_html(root, maintain=False, collect=True, hook=False):
     except Exception:
         log_error()
     key = page_key(root, project_sid(root, ident))
+    # A Needs from you question answered in the hub stays in the status record until the assistant tidies it, so it is
+    # shown as answered and no longer counts as waiting. An OPEN line is closed by its DECIDED entry already.
+    try:
+        answered = hub_answered(ident.get("pid") or project_sid(root, ident))
+    except Exception:
+        log_error()
+        answered = {}
+    hub_done = [a for a in st["asks"] if a["src"] == "status" and ask_akey(a) in answered]
+    st["asks"] = [a for a in st["asks"] if a not in hub_done]
     hp = "#project/%s/" % key
     INFO_PREFIX[0] = "ip-%s-" % key
     entries = [x for x in all_entries if x.get("kind") in ("turn", "helper")]
@@ -7351,11 +7678,11 @@ def build_html(root, maintain=False, collect=True, hook=False):
                 dtags[t_] = dtags.get(t_, 0) + 1
         dh.append("<div data-filter>")
         dh.append("<div class=\"dgctl\" data-dgctl><span class=\"lb\">%s</span><span class=\"seg\">%s</span>"
-                  "<button type=\"button\" class=\"cmpbtn\" data-copy-compaction data-file=\"%s\">%s</button> "
+                  "<button type=\"button\" class=\"cmpbtn\" data-utility=\"tidy\" data-copy-compaction data-file=\"%s\">%s</button> "
                   "<span class=\"cmpnote asnote\" aria-live=\"polite\"></span>"
                   "<textarea data-draft-text aria-label=\"%s\" readonly hidden></textarea></div>" % (T("group by"), "".join(
                       "<button type=\"button\" data-g=\"%s\" aria-pressed=\"%s\">%s</button>" %
-                      (k_, "true" if k_ == "epic" else "false", l_) for k_, l_, _h in dmodes), e(rec_rel("DECISIONS.md"), True), T("copy compaction"), TA("compaction request label")))
+                      (k_, "true" if k_ == "epic" else "false", l_) for k_, l_, _h in dmodes), e(rec_rel("DECISIONS.md"), True), T("utility tidy button"), TA("compaction request label")))
         dh.append(filter_bar("decisions", sorted(dtags, key=lambda t_: (-dtags[t_], t_)), tag_word))
         for k_, l_, h_ in dmodes:
             dh.append("<div data-gm=\"%s\"%s>%s</div>" % (k_, "" if k_ == "epic" else " hidden", h_))
@@ -7626,40 +7953,49 @@ def build_html(root, maintain=False, collect=True, hook=False):
     A = o.append
 
     def tasks_list():
-        """One compact row per task in docs/STATUS.md: open work first, then the finished tasks, newest first.
-        A column that is empty on every row is left out."""
-        if not st["tasks"]:
+        """The tasks of docs/STATUS.md in four groups: In progress, Next (the to-do tasks by priority, under the status
+        record's next action), Blocked and Done, which starts folded. Each row opens to its details."""
+        nxt = ident.get("next") or ""
+        if not st["tasks"] and not nxt:
             return "<p class=\"empty\">%s</p>" % T("no tasks in status", file=rec_name("STATUS.md"))
-        order = {"doing": 0, "blocked": 1, "todo": 2}
-        open_ = sorted([t for t in st["tasks"] if not t["closed"]], key=lambda t: (order[task_state(t)], t["prio"] or "P9"))
-        ts_ = open_ + sorted([t for t in st["tasks"] if t["closed"]], key=lambda t: t.get("_d") or "", reverse=True)
         words = {"doing": T("state doing"), "blocked": T("state blocked"), "todo": T("state todo"), "done": T("state done")}
-        rows_ = []
-        for t in ts_:
+
+        def row(t):
+            k_ = task_state(t)
             items = by_task.get(tkey(t["title"]), [])
             done = (t.get("done") or t.get("_d") or "") if t["closed"] else ""
-            rows_.append({"t": t, "k": task_state(t), "prio": t["prio"] or "", "epic": t["epic"] or "", "owner": t["owner"] or "",
-                          "tokens": fmt(agg_totals(merge_models(items))["total"]) if items else "", "done": done})
-        cols_ = [c_ for c_ in ("prio", "epic", "owner", "tokens", "done") if any(r["prio" if c_ == "prio" else c_] for r in rows_)]
-        heads_ = {"prio": "<th>%s</th>" % T("priority"), "epic": "<th>%s</th>" % T("epic"), "owner": "<th>%s</th>" % T("owner"),
-                  "tokens": "<th class=\"n\">%s</th>" % T("tokens"), "done": "<th class=\"n\">%s</th>" % T("state done")}
-        r_ = ["<div data-filter data-one><div class=\"fbar\"><input type=\"search\" data-q placeholder=\"%s\" aria-label=\"%s\">" % (TA("filter tasks"), TA("filter tasks"))]
-        for k_ in ("doing", "blocked", "todo", "done"):
-            if k_ != "blocked" or any(r["k"] == "blocked" for r in rows_):
-                r_.append("<button type=\"button\" class=\"chip\" data-tag=\"%s\" aria-pressed=\"false\">%s</button>" % (k_, words[k_]))
-        r_.append("<span class=\"muted fcount\" aria-live=\"polite\"></span></div><div class=\"scroll\"><table class=\"compact tasks\"><thead><tr><th>%s</th>%s<th>%s</th>%s</tr></thead><tbody>" % (
-            T("state"), heads_["prio"] if "prio" in cols_ else "", T("task"), "".join(heads_[c_] for c_ in cols_ if c_ != "prio")))
-        for r in rows_:
-            t, k_ = r["t"], r["k"]
             reason = blocked_reason(t) if k_ == "blocked" else ""
-            cells = {"prio": "<td class=\"tp\">%s</td>" % e(r["prio"]), "epic": "<td class=\"te\"%s>%s</td>" % (ra, e(r["epic"])),
-                     "owner": "<td class=\"to\" translate=\"no\">%s</td>" % e(r["owner"]),
-                     "tokens": "<td class=\"tk n\">%s</td>" % r["tokens"], "done": "<td class=\"tdn n\">%s</td>" % (day_tag(r["done"]) if r["done"] else "")}
-            r_.append("<tr data-card data-tags=\"%s\"%s><td class=\"ts\"><span class=\"st st-%s\">%s</span></td>%s<td class=\"tt\"%s>%s%s%s</td>%s</tr>" % (
-                k_, " data-entry=\"%s\"" % t["_a"] if t.get("_a") else "", k_, words[k_], cells["prio"] if "prio" in cols_ else "", ra, e(t["title"]),
-                "<span class=\"muted sub2 breason\">%s</span>" % T("blocked reason", reason=e(reason)) if reason else "",
-                "<span class=\"muted sub2\">%s</span>" % e(t["why"]) if t["why"] else "", "".join(cells[c_] for c_ in cols_ if c_ != "prio")))
-        r_.append("</tbody></table></div><p class=\"empty fnone\" hidden>%s</p></div>" % T("no matches"))
+            facts = [(T("priority"), e(t["prio"])) if t["prio"] else None,
+                     (T("epic"), "<span%s>%s</span>" % (ra, e(t["epic"]))) if t["epic"] else None,
+                     (T("owner"), "<span translate=\"no\">%s</span>" % e(t["owner"])) if t["owner"] else None,
+                     (T("tokens"), fmt(agg_totals(merge_models(items))["total"])) if items else None,
+                     (T("state done"), day_tag(done)) if done else None]
+            body = "".join(x for x in (
+                "<p class=\"breason\">%s</p>" % T("blocked reason", reason=e(reason)) if reason else "",
+                "<p%s>%s</p>" % (ra, e(t["why"])) if t["why"] else "",
+                "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "") if x)
+            return ("<details class=\"trow\" data-card data-tags=\"%s\"%s><summary><span class=\"st st-%s\">%s</span>%s"
+                    "<span class=\"tt\"%s>%s</span></summary><div class=\"tbody\">%s</div></details>") % (
+                k_, " data-entry=\"%s\"" % t["_a"] if t.get("_a") else "", k_, words[k_],
+                "<span class=\"tp\">%s</span>" % e(t["prio"]) if t["prio"] else "", ra, e(t["title"]),
+                body or "<p class=\"muted\">%s</p>" % T("no task details"))
+        open_ = [t for t in st["tasks"] if not t["closed"]]
+        by_state = {k_: sorted([t for t in open_ if task_state(t) == k_], key=lambda t: t["prio"] or "P9") for k_ in ("doing", "todo", "blocked")}
+        closed = sorted([t for t in st["tasks"] if t["closed"]], key=lambda t: t.get("_d") or "", reverse=True)
+        r_ = ["<div data-filter><div class=\"fbar\"><input type=\"search\" data-q placeholder=\"%s\" aria-label=\"%s\">"
+              "<span class=\"muted fcount\" aria-live=\"polite\"></span></div>" % (TA("filter tasks"), TA("filter tasks"))]
+        for k_, head in (("doing", T("group in progress")), ("todo", T("group next")), ("blocked", T("group blocked"))):
+            ts_ = by_state[k_]
+            if not ts_ and not (k_ == "todo" and nxt):
+                continue
+            lead = ("<p class=\"tnext\"><span class=\"lb\">%s</span> <span%s>%s</span></p>" % (T("s:Next action"), ra, md_inline(nxt, mdctx))
+                    if k_ == "todo" and nxt else "")
+            r_.append("<section class=\"tgroup\" data-tgroup=\"%s\"><h4>%s <span class=\"cnt\">%d</span></h4>%s%s</section>" % (
+                k_, head, len(ts_), lead, "".join(row(t) for t in ts_)))
+        if closed:
+            r_.append("<details class=\"tgroup tgdone\" data-tgroup=\"done\"><summary><h4>%s <span class=\"cnt\">%d</span></h4></summary>%s</details>" % (
+                T("group done"), len(closed), "".join(row(t) for t in closed)))
+        r_.append("<p class=\"empty fnone\" hidden>%s</p></div>" % T("no matches"))
         return "".join(r_)
 
     def area_body(kind):
@@ -7702,11 +8038,12 @@ def build_html(root, maintain=False, collect=True, hook=False):
     def ask_cards():
         mdp = lambda t: md_inline(t, mdctx)
         saved_html = saved_block_html(st.get("saved"), mdp, ra)
-        if not st["asks"]:
+        if not st["asks"] and not hub_done:
             return "<p class=\"empty\">%s</p>" % T("nothing awaiting") + saved_html
         spack = rec_pack("STATUS.md")
-        return "".join(ask_card_html(a, mdp, a.get("_a", ""), dpack if a["src"] == "decisions" else spack, ra, rec_rel("STATUS.md"))
-                       for a in st["asks"]) + saved_html
+        return "".join(ask_card_html(a, mdp, a.get("_a", ""), dpack if a["src"] == "decisions" else spack, ra, rec_rel("STATUS.md"),
+                                     answered.get(ask_akey(a)))
+                       for a in st["asks"] + hub_done) + saved_html
 
     art_files, art_stats = [], {}
     try:
@@ -7805,7 +8142,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
                          ("lessons", T("lessons"), len(les_cur) + len(les_arc), 2, lessons_body),
                          ("research", T("research"), len(res_cur) + len(res_arc), 2, research_body),
                          ("journal", T("journal"), len(jents), 2, journal_body),
-                         ("files", T("files"), len(art_files), 2, art_body)], "questions" if n_asks else "tasks", "", TA("project sections"), True, {"questions": n_asks}, {
+                         ("files", T("files"), len(art_files), 2, art_body)], "tasks", "", TA("project sections"), True, {"questions": n_asks}, {
         "tasks": T("info tasks", file=rec_name("STATUS.md")),
         "questions": T("info questions", file=rec_name("DECISIONS.md"), status=rec_name("STATUS.md")),
         "decisions": T("info decisions", file=rec_name("DECISIONS.md")),
@@ -8037,7 +8374,7 @@ def main(argv=None):
             command.add_argument("--dry-run", action="store_true")
     for mode in HOOKS:
         commands.add_parser(mode, help="Claude Code integration (JSON on standard input)")
-    commands.add_parser("shortcut", help="write 'Kit hub.html' on the desktop, a page that opens the kit hub")
+    commands.add_parser("shortcut", help="put a shortcut on the desktop that opens the kit hub through its local service")
     serve = commands.add_parser("serve", help="open the kit hub through a local service on 127.0.0.1 so its settings panel can save changes")
     serve.add_argument("--idle", type=float, default=30, help="minutes without a request before the service stops (default 30)")
     serve.add_argument("--no-open", action="store_true", help="print the launcher file to open without opening a browser")

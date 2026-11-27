@@ -54,6 +54,7 @@ document.addEventListener("focusin",function(ev){var b=ibOf(ev.target);if(b){if(
 document.addEventListener("focusout",function(ev){var b=ibOf(ev.target);if(b&&cur===b&&mode==="focus")hide()});
 window.addEventListener("scroll",hide,{passive:true});window.addEventListener("resize",hide)})();
 
+window.kitCopy=function(t,o,s){return copyText(t,o,s)};
 async function copyText(text,output,status){
 try{await navigator.clipboard.writeText(text);output.hidden=true;status.textContent=kitT("copied paste chat")}
 catch(_){output.value=text;output.hidden=false;output.focus();output.select();status.textContent=kitT("copy selected")}}
@@ -145,16 +146,42 @@ function toggleRow(tr,on){var d=tr.nextElementSibling;if(!d||!d.classList.contai
 var b=tr.querySelector("button.xt");if(b)b.setAttribute("aria-expanded",on?"true":"false")}
 window.kitToggleRow=toggleRow;
 
+/* A question answered: its note says so and its controls stop, so the same answer is never sent twice. */
+function answered(card,choice){card.classList.add("answered");var d=card.querySelector("[data-adone]");
+if(d&&choice!==null){d.textContent=kitT("answered in hub",{choice:choice||kitT("your comment")});d.hidden=false}
+var bs=card.querySelectorAll("button,textarea.acomment:not([data-draft-text])");for(var i=0;i<bs.length;i++)bs[i].disabled=true}
+window.kitAnswered=answered;
+
+/* An open question. Served by trail.py serve, choosing an option saves the answer at once, with any comment typed
+   above it; a question without options is saved with its Save button. Opened as a file, the card only prepares text
+   to paste into the chat, because a file cannot write. */
 function initDraft(card){
 var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),copy=card.querySelector("[data-copy-answer]"),
-output=card.querySelector("[data-draft-text]"),status=card.querySelector(".asnote"),selected=null;
-function ready(){copy.disabled=!selected&&!comment.value.trim()}
-for(var i=0;i<options.length;i++)(function(option){option.addEventListener("click",function(){selected=selected===option?null:option;
+save=card.querySelector("[data-save-answer]"),output=card.querySelector("[data-draft-text]"),status=card.querySelector(".asnote"),selected=null,
+svc=window.kitService,live=!!(svc&&svc.live);
+if(card.classList.contains("answered")){answered(card,null);return}
+var help=document.createElement("p");help.className="ahelp";help.textContent=kitT(live?(options.length?"answer how live":"answer how live text"):"answer how file");
+comment.parentNode.insertBefore(help,comment);
+if(live){copy.hidden=true;save.hidden=options.length>0}
+function ready(){copy.disabled=!selected&&!comment.value.trim();if(save)save.disabled=!comment.value.trim()}
+function submit(letter){var pk=card.closest("[data-pkey]");status.textContent=kitT("saving");
+for(var i=0;i<options.length;i++)options[i].disabled=true;
+svc.project({kind:"answer",project:pk?pk.getAttribute("data-pkey"):"",choice:letter,comment:comment.value.trim(),
+question:{src:card.getAttribute("data-src"),line:card.getAttribute("data-line"),n:card.getAttribute("data-n"),lead:card.getAttribute("data-lead")}})
+.then(function(r){if(r.ok){var a=(r.body.info||{}).answer||{};answered(card,a.choice);status.textContent=kitT("answer saved");
+if(window.kitMarkHome)window.kitMarkHome(card.getAttribute("data-akey"),a.choice);
+var badge=pk?pk.querySelector('[data-tab="questions"] .obadge'):null;if(badge){var left=(parseInt(badge.textContent,10)||1)-1;badge.textContent=String(left);badge.hidden=left<1}}
+else{for(var i=0;i<options.length;i++)options[i].disabled=false;status.textContent=svc.err(r.body)}})}
+for(var i=0;i<options.length;i++)(function(option){option.addEventListener("click",function(){
+if(live){for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(options[j]===option));submit(option.getAttribute("data-option-letter"));return}
+selected=selected===option?null:option;
 for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(options[j]===selected));ready()})})(options[i]);
 comment.addEventListener("input",ready);
+if(save)save.addEventListener("click",function(){if(comment.value.trim())submit("")});
 copy.addEventListener("click",function(){var title=card.querySelector("[data-question]").textContent.trim(),qid=card.querySelector("[data-qid]");
 var choice=selected?selected.querySelector("[data-choice]").textContent.trim():"";
-var reply=[kitT(qid?"my answer to id":"my answer to",{id:qid?qid.textContent.trim():"",title:title}),choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)})}
+var reply=[kitT(qid?"my answer to id":"my answer to",{id:qid?qid.textContent.trim():"",title:title}),choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)});
+ready()}
 
 function initArtifacts(scope,sig){var af=scope.querySelector("[data-afilter]");if(!af)return;
 var q=af.querySelector("input[data-q]"),chips=af.querySelectorAll("button[data-atag]"),cards=af.querySelectorAll("[data-acard]"),cnt=af.querySelector(".fcount"),none=af.querySelector(".fnone"),cur="",txt=[];
@@ -212,9 +239,6 @@ hk.showView=function(slug){var found=null;for(var i=0;i<rvs.length;i++){var on=!
 if(rl)rl.hidden=!!found;hk.rvCur=found?slug:null;if(found){var tp=scope.querySelector("#proj-tab-research");if(tp&&tp.scrollIntoView)tp.scrollIntoView()}};
 var backs=scope.querySelectorAll("a.rback");for(i=0;i<backs.length;i++)backs[i].addEventListener("click",function(ev){ev.preventDefault();hk.showView(null);if(hk.onResearchBack)hk.onResearchBack()});
 var drafts=scope.querySelectorAll("[data-answer-draft]");for(i=0;i<drafts.length;i++)initDraft(drafts[i]);
-var compact=scope.querySelector("[data-copy-compaction]");
-if(compact)compact.addEventListener("click",function(){var form=compact.parentElement;
-copyText(kitT("compaction request",{file:compact.getAttribute("data-file")||"docs/DECISIONS.md"}),form.querySelector("[data-draft-text]"),form.querySelector(".asnote"))});
 initArtifacts(scope,sig)};
 })();
 </script>
