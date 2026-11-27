@@ -48,17 +48,37 @@ class ThemeError(ValueError):
 
 
 # ---------------------------------------------------------------- values and parsing
-def value_ok(value):
-    """Return True when value is safe and well formed as a token value (see VALUE_CHARS)."""
+# Only these CSS functions may appear in a token value. An allowlist, because a list of banned words misses
+# functions that load files (image-set, cross-fade, src and the next one CSS adds).
+VALUE_FUNCTIONS = frozenset(("var", "calc", "min", "max", "clamp", "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch",
+                             "oklab", "oklch", "color-mix", "cubic-bezier", "steps"))
+
+
+def quotes_allowed(name):
+    """Return True for the font family tokens, the only tokens whose values may hold quoted names."""
+    return bool(name) and (name.startswith("--kh-font-") or name.endswith("-family"))
+
+
+def value_ok(value, name=None):
+    """Return True when value is safe and well formed as the value of token name (see VALUE_CHARS, VALUE_FUNCTIONS).
+
+    Quoted strings are allowed only in font family tokens; without a name, no quotes are allowed."""
     if not isinstance(value, str) or not VALUE_CHARS.match(value):
-        return False
-    low = value.lower()
-    if any(w in low for w in ("url(", "expression", "image(", "element(", "attr(", "env(", "/*", "*/")):
         return False
     if value.count('"') % 2 or value.count("'") % 2:
         return False
+    if ('"' in value or "'" in value) and not quotes_allowed(name):
+        return False
+    # Quoted font names are data, not code: look for functions and comments only outside them.
+    bare = re.sub(r"\"[^\"]*\"|'[^']*'", '""', value).lower()
+    if "/*" in bare or "*/" in bare or "//" in bare:
+        return False
+    for m in re.finditer(r"([a-z_-][a-z0-9_-]*)?\s*\(", bare):
+        # A bare bracket (grouping inside calc) loads nothing; a named one must be on the list.
+        if m.group(1) and m.group(1) not in VALUE_FUNCTIONS:
+            return False
     depth = 0
-    for ch in value:
+    for ch in bare:
         depth += (ch == "(") - (ch == ")")
         if depth < 0:
             return False
@@ -127,7 +147,7 @@ def parse_theme_css(text):
             if not TOKEN_NAME.match(name):
                 errors.append("Line %d: %s is not a token name; names look like --kh-button-primary-bg." % (line + 1, name))
                 continue
-            if not value_ok(value):
+            if not value_ok(value, name):
                 errors.append("Line %d: the value of %s is not allowed (no url(), quotes in pairs, var() only of --kh- tokens)." % (line + 1, name))
                 continue
             blocks[block][name] = value
@@ -245,7 +265,7 @@ def legacy_blocks(tokens):
         parts = key.split(" ", 1)
         mode, word = (parts[0], parts[1]) if len(parts) == 2 and parts[0] in MODES else ("all", key)
         name = LEGACY_TOKENS.get(word)
-        if name and value_ok(value):
+        if name and value_ok(value, name):
             blocks[mode][name] = value
     return blocks
 
@@ -385,7 +405,7 @@ def overrides_tokens(theme_tokens, overrides):
     blocks = {"all": {}, "light": {}, "dark": {}}
     for mode in blocks:
         for k, v in ((overrides or {}).get(mode) or {}).items():
-            if k in theme_tokens and value_ok(v):
+            if k in theme_tokens and value_ok(v, k):
                 blocks[mode][k] = v
     return diff(merge(theme_tokens, blocks), theme_tokens)
 

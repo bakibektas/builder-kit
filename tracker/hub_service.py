@@ -197,7 +197,7 @@ def parse_hub_settings(text):
             for line in lines[1:]:
                 lab, v = _line_value(line)
                 mode, token = _override_label(lab)
-                if token and hub_theme.value_ok(v.strip()):
+                if token and hub_theme.value_ok(v.strip(), token):
                     overrides[mode][token] = v.strip()
             continue
         tm = re.match(r"^Theme\s+([A-Za-z0-9 _-]{1,40})$", head)
@@ -1114,7 +1114,7 @@ def plan_change(paths, change, info=None):
         known = hub_theme.tokens_of(hub_theme.kit_default()[0])
         if mode not in ("all",) + hub_theme.MODES or token not in known:
             raise Refused("%s is not a design token of the kit." % token, key="invalid token", args={"token": token})
-        if value not in (None, "") and not hub_theme.value_ok(str(value)):
+        if value not in (None, "") and not hub_theme.value_ok(str(value), token):
             raise Refused("%s is not an allowed value for %s." % (value, token), key="invalid token value", args={"token": token, "value": str(value)})
         label = token if mode == "all" else "%s %s" % (mode, token)
         new = None if value in (None, "") else str(value).strip()

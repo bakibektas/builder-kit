@@ -215,7 +215,7 @@ class TestThemeCheck(Home):
         for bad in ("red;}body{", "url(x)", "a<b", "x\\y", '"unbalanced', "var(--other)"):
             self.assertFalse(ht.value_ok(bad), bad)
         for good in ("#336699", "calc(var(--kh-size-base) * 1.2)", '"Segoe UI", sans-serif', "0 1px 2px rgba(0, 0, 0, 0.5)"):
-            self.assertTrue(ht.value_ok(good), good)
+            self.assertTrue(ht.value_ok(good, "--kh-font-text"), good)
 
     def test_the_command_passes_a_kit_theme_and_fails_a_broken_one(self):
         self.user_theme("faint", ':root[data-theme="light"] { --kh-text-primary: #eeeeee; }\n:root[data-theme="dark"] { --kh-text-primary: #ffffff; }\n')
