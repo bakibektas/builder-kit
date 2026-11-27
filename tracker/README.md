@@ -1,6 +1,8 @@
-# Trail HTML dashboard
+# Kit hub
 
-Trail HTML is an optional, off-by-default addition to Builder Kit 3.0.0. The core install leaves dashboard setup to your explicit choice. When enabled, run a manual render to turn a project's records and deliverables into a local HTML page and refresh an all-projects overview for the selected host. Codex, Claude Code, and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the pages through separately enabled hooks.
+The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code or Antigravity CLI. Its home view lists your projects, their recent activity, the decisions waiting for your answer and the totals. Select a project to see its full view, with the tabs Epics, Sessions, Lessons, Decisions, Research and Artifacts.
+
+The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
 
 ## Install Python
 
@@ -16,7 +18,7 @@ The tracker uses Python 3 and its standard library. It has been tested on macOS 
 
 ## Copy the tracker
 
-Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the host whose overview you want to use. Keep `trail.py` and `templates/` together. The versioned destination keeps earlier tracker code available for rollback.
+Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py` and `templates/` together. The versioned destination keeps earlier tracker code available for rollback.
 
 **macOS and Linux**
 
@@ -70,24 +72,17 @@ $BuilderProject = 'C:\Projects\My Builder Project'
 py -3 (Join-Path $BuilderTracker 'trail.py') --host $BuilderHost render $BuilderProject
 ```
 
-Open these files in your browser and rerun `render` after changing the records or deliverables.
+Open `~/.builder/kit-hub.html` in your browser. On Windows, `~` means your user profile, so the page is in `C:\Users\<your name>\.builder\`. Rerun `render` after changing the records or deliverables.
 
-| Page | Location |
-| --- | --- |
-| Project dashboard | `artifacts/trail-map.html` inside the project |
-| Codex overview | `~/.codex/builder-kit/dashboard.html` |
-| Claude Code overview | `~/.claude/builder-kit/dashboard.html` |
-| Antigravity CLI overview | `~/.gemini/builder-kit/dashboard.html` |
+Each render saves the project's view in `~/.builder/kit-hub/`, one file per Project id, and then rebuilds the hub from all of those files. Any of the three assistants can render a project. The hub shows each project once, from its most recent render. The `~/.builder` folder sits beside `.claude`, `.codex` and `.gemini` and also holds the optional projects list, `projects.md`.
 
-On Windows, `~` here means your user profile. The three overviews use separate host state. The project dashboard reflects the host selected for its most recent render.
+The tracker also stores deliverable previews under `artifacts/.dashboard/` and writes `artifacts/task-history.md` when it has task history to report. It reads project records, deliverables and any existing `artifacts/usage-log.jsonl` for charts. Manual rendering leaves the records and usage log as they are and skips host transcripts.
 
-Each successful render refreshes the selected project's entry in the overview. The tracker stores deliverable previews under `artifacts/.dashboard/`, writes `artifacts/task-history.md` when it has task history to report, and keeps per-project summaries under the selected host's `builder-kit/state/`. It reads project records, deliverables and any existing `artifacts/usage-log.jsonl` for charts. Manual rendering leaves the records and usage log as they are and skips host transcripts.
-
-The dashboard shows HTML artifacts as source text, so open trusted standalone pages such as Job Search reports directly in your browser.
+The hub shows HTML artifacts as source text, so open trusted standalone pages such as Job Search reports directly in your browser.
 
 The tracker runs locally. Generated files can contain text from project records and deliverables, full local paths, task and session details, and historical usage data embedded in the HTML. Review the pages and their sources before sharing them.
 
-In the dashboard's Decisions tab, open Awaiting to review the options and draft a reply. Choose **Copy answer for chat**, then paste and send the draft in your trusted chat to confirm it. The dashboard can also display legacy answers already saved in project files. Confirm those answers in chat before the assistant acts on them.
+In a project's Decisions tab, open Awaiting to review the options and draft a reply. Choose **Copy answer for chat**, then paste and send the draft in your trusted chat to confirm it. The dashboard can also display legacy answers already saved in project files. Confirm those answers in chat before the assistant acts on them.
 
 ### Decision ledger
 
@@ -97,13 +92,29 @@ The tracker reads the active `Decision review` bullet in the `PERSONALIZE` block
 
 A project's own entry takes precedence over the user-wide one. The renderer checks the selected host's user configuration and the registered project's root. It supports Codex's same-directory `AGENTS.override.md`, Claude Code's import of the shared `AGENTS.md`, and the `GEMINI.md` and `AGENTS.md` files Antigravity CLI reads by itself. It reads a separate `builder-kit-entry.md` when the active file loads it using the Builder setup instructions. Conflicting entries at the same scope fall back to `every 10, with a blind reviewer`. [Codex instruction files](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 
-Manual renders display whether a batch is due. A Claude Code Stop hook can add a reminder for the oldest complete, conflict-free range when it is due. Reviewers and completion are handled in the Builder conversation and recorded in the decision files. The review procedure works without Trail HTML. [Decision review protocol](../PROTOCOL.md#decisions-and-review)
+Manual renders display whether a batch is due. A Claude Code Stop hook can add a reminder for the oldest complete, conflict-free range when it is due. Reviewers and completion are handled in the Builder conversation and recorded in the decision files. The review procedure works without the kit hub. [Decision review protocol](../PROTOCOL.md#decisions-and-review)
 
 To exercise the same installation and render path with example records in a temporary folder, run `python3 -m unittest discover -s tests` from the kit checkout. In Windows PowerShell use `py -3 -m unittest discover -s tests`.
+
+## Desktop shortcut
+
+A shortcut on the desktop opens every project with one click. The tracker makes it only when you ask, by running the `shortcut` command in the same terminal as the install:
+
+```sh
+python3 "$builder_tracker/trail.py" shortcut
+```
+
+```powershell
+py -3 (Join-Path $BuilderTracker 'trail.py') shortcut
+```
+
+The command writes `Kit hub.html` on your desktop. It is a small page that opens the hub. On Windows the desktop is the `Desktop` folder in your user profile, or `OneDrive\Desktop` when OneDrive keeps your desktop. On macOS and Linux it is `~/Desktop`, or the desktop folder named in your XDG user folder settings. The command replaces only a shortcut it made itself. If you already have a different file called `Kit hub.html` there, the command stops and leaves your file as it is.
 
 ## Optional Claude Code automation
 
 Use the Claude installation of the tracker. The hooks read the JSON Claude Code supplies to them. Usage hooks use local Claude transcripts to record session and subagent usage. The status line is optional. Codex and Antigravity CLI use the manual command above.
+
+The hooks follow the `Kit hub` line in the `PERSONALIZE` block of your Claude instruction file. With `Kit hub: off` they still record usage, but they leave the hub as it is. An older `Trail HTML: on` or `Trail HTML: off` line counts as the same setting. A manual render always updates the hub, because you asked for it.
 
 Back up `~/.claude/settings.json` before editing it. If you already use `CLAUDE_CONFIG_DIR`, use `settings.json` there and adjust the script path. In the existing `hooks` object, append the tracker entry to each event's array, or add that event if it is absent. Keep unrelated entries and settings. Add the `statusLine` only if you want it and have reviewed any existing one. With a fresh settings file, the following is a complete example for macOS or Linux. If Claude Code cannot find `python3`, use the quoted absolute path to the interpreter you verified.
 
@@ -121,11 +132,12 @@ Back up `~/.claude/settings.json` before editing it. If you already use `CLAUDE_
 
 On Windows, use your absolute script path with forward slashes and keep the escaped double quotes around it in JSON. For example, the `Stop` command is `"command": "py -3 \"C:/Users/Your Name/.claude/builder-kit/tracker-3.0.0/trail.py\" stop"`. Use the same form with `subagent`, `notify` and `statusline`. Keep the path quoted if it contains spaces. See the host's documentation for settings scope, shell selection and troubleshooting. [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) · [Claude Code status line](https://code.claude.com/docs/en/statusline#windows-configuration)
 
-Check the edited file with `python3 -m json.tool "$HOME/.claude/settings.json"`. In PowerShell, use `py -3 -m json.tool (Join-Path $env:USERPROFILE '.claude\settings.json')`. Start a new Claude Code session in a registered project and run a test turn. Check that the tracker added an entry to `artifacts/usage-log.jsonl` and refreshed the project and overview pages. The Claude tracker can also create `Builder dashboard.html` in your local `Documents` folder as a shortcut to the overview.
+Check the edited file with `python3 -m json.tool "$HOME/.claude/settings.json"`. In PowerShell, use `py -3 -m json.tool (Join-Path $env:USERPROFILE '.claude\settings.json')`. Start a new Claude Code session in a registered project and run a test turn. Check that the tracker added an entry to `artifacts/usage-log.jsonl` and refreshed the kit hub.
 
 ## Upgrade or remove
 
-- If a previous installation already tracks these projects, keep its tracker files and settings. To try the new renderer alongside it, use `--host codex` on a separate, registered test project. Before switching real projects over, back up the previous installation's `builder-kit` folder and each project's generated dashboard, previews and usage log. The Claude overview and per-project outputs keep their existing names, and the renderer refreshes recognized generated pages in place.
+- If a previous installation already tracks these projects, keep its tracker files and settings. To try the new renderer alongside it, use `--host codex` on a separate, registered test project. Before switching real projects over, back up the previous installation's `builder-kit` folder and each project's previews and usage log.
+- Earlier versions wrote one page per project, `artifacts/trail-map.html`, and one overview per assistant, `builder-kit/dashboard.html` with its summaries in `builder-kit/state/summaries/`. On Claude Code they could also write `Builder dashboard.html` in `Documents`. Version 3.0.0 writes none of these and never deletes them. The kit hub shows everything they showed, so you can delete them. Render each project once to add it to the hub.
 - Enable one set of tracker hooks at a time. To switch versions, replace the old tracker entries in your backed-up Claude settings with the reviewed entries for the new version. Keep earlier usage logs if you want their history in the dashboard.
 - To remove the tracker, remove only its commands from Claude's `hooks` arrays and remove or restore its `statusLine` if you installed it. Verify the JSON. To recover a previous installation, restore its settings entries and point them at its retained tracker directory.
-- Remove `tracker-3.0.0` only after its hook references are removed. Keep `usage-log.jsonl` for historical data. You can remove the generated `trail-map.html`, `task-history.md`, `artifacts/.dashboard/` previews, the selected host's `dashboard.html`, and the optional `Documents` shortcut if you no longer want them. Keep your project records and any other files in `builder-kit/`.
+- Remove `tracker-3.0.0` only after its hook references are removed. Keep `usage-log.jsonl` for historical data. You can remove the generated `~/.builder/kit-hub.html`, the `~/.builder/kit-hub/` folder, `task-history.md`, the `artifacts/.dashboard/` previews and the desktop shortcut if you no longer want them. Keep your project records, `~/.builder/projects.md` and any other files in `builder-kit/`.

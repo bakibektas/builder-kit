@@ -1,3 +1,5 @@
+# ABOUTME: Tests the files a manual Builder setup copies, in isolated folders.
+# ABOUTME: Checks the global entries, their default preferences, the skills and the links between them.
 """Check the files needed by a manual Builder setup in isolated directories."""
 
 import re
@@ -42,7 +44,7 @@ class TestSetup(unittest.TestCase):
                 self.assertIsNotNone(block)
                 fields = dict(re.findall(r"(?m)^- ([^:\n]+): (.+)$", block[1]))
                 self.assertEqual(fields["Decision review"], "every 10, with a blind reviewer")
-                self.assertEqual(fields["Trail HTML"], "off")
+                self.assertEqual(fields["Kit hub"], "off")
                 self.assertEqual(fields["Plans"], f"{host}=unknown")
                 model_host, _, model_choices = fields["Role models"].removesuffix(")").partition(" (")
                 roles = dict(choice.split("=", 1) for choice in model_choices.split(", "))

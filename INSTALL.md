@@ -24,9 +24,9 @@ before you say yes:
 - **Nothing you already have is thrown away.** Existing instructions are kept, and
   anything it replaces is copied to a backup beside the original first.
 - **The core copies text files.** It can also set up a projects list and, where supported,
-  a dedicated edit permission if you choose them. The optional dashboard has its own
+  a dedicated edit permission if you choose them. The optional kit hub has its own
   Python setup and manual commands for all three hosts. Claude Code hooks are a separate choice.
-  [Dashboard setup](#trail-html-dashboard)
+  [Kit hub setup](#kit-hub)
 
 ### What it will ask you, and why
 
@@ -40,7 +40,7 @@ preferences together. Here is what can come up and why.
 | What do you do, and how should I talk to you (tone, language)? | So it speaks to you in the language and level of detail you prefer. |
 | Which plans or tiers do you use, and which models should work in each role? | So it can propose a setup that fits your hosts and allowance. You can skip the plan names and let each host use its defaults. |
 | One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
-| Enable the local Trail HTML dashboard? | Off by default. Enable it if you want `trail-map.html` and a local overview of your projects. |
+| Turn on the kit hub? | Off by default. Turn it on if you want one page on your computer that shows all your projects. |
 | Which assistants should I set up: Claude Code, Codex, Antigravity CLI, or a combination? | They keep their instructions in different folders. |
 | Which project folder, if you want one set up now? | It never guesses a folder; your notes go where you say and nowhere else. |
 | You already have instructions of your own here: merge, keep separate, or skip? | So it does not quietly paint over something you wrote yourself. |
@@ -103,8 +103,8 @@ settles it.
 4. Answer "is it safe?" specifically. The core adds instructions, skills and, when
    requested, local project records. After fetching the kit, the core can be installed
    offline. Explain which files the install touches and how to restore the backups.
-   If the user asks about the dashboard, explain that it runs local Python code and
-   writes HTML pages that can contain project data. Describe the optional Claude Code
+   If the user asks about the kit hub, explain that it runs local Python code and
+   writes a local HTML page that can contain project data. Describe the optional Claude Code
    hooks separately. Say what you have verified.
 5. Install nothing until the user says yes. "Tell me about it" is not a yes. Answer
    follow-up questions and offer the install again; do not press.
@@ -129,8 +129,8 @@ identify the setup. Do not install `agy`, change its sign-in, add an API key or 
 paid overages as part of this install.
 Ask only for missing choices that affect the installation, and give each question a
 one-line reason as you ask it; the reasons are listed at the top of this file.
-The kit is installed user-wide (global), so it works in every project the user opens.
-Set up a project folder on top when the user names one. Do not invent a project path. Inspect existing
+The kit is installed user-wide (global) in every case, so it works in every project the user
+opens. A project folder the user names is set up on top of it, never instead of it. Do not invent a project path. Inspect existing
 instructions first.
 
 - Run `git --version`. If Git is missing, suggest installing it, with its reason: "Git
@@ -232,10 +232,10 @@ missing or malformed, treat the file as custom: show a proposed merge, do not gu
 boundary or erase user text. Preserve all existing personal rules.
 
 For a fresh install, use [Personal preferences](#personal-preferences) to fill the
-instruction file's PERSONALIZE block and ask the [Trail HTML question](#trail-html-dashboard)
+instruction file's PERSONALIZE block and ask the [kit hub question](#kit-hub)
 in the same message. On the first upgrade from a pre-v3 version, offer
 to add the missing plan, role model and decision review preferences in the same prompt.
-Include the Trail HTML choice if there is no earlier dashboard choice or known enabled
+Include the kit hub choice if there is no earlier hub or dashboard choice or known enabled
 setup. Reuse any existing answers. Show the exact additions or edits and apply them
 only when the user approves that merge. Otherwise keep the existing block byte-for-byte,
 including its delimiters, whitespace and line endings. Skip the preference prompt on
@@ -294,7 +294,7 @@ Claude Code families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Op
 Codex families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Astra latest or Sol latest): …
 Antigravity CLI families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Gemini Neon latest or Gemini Flash latest): …
 Helpers (orchestrator with helpers / work solo): …
-Enable local Trail HTML? (yes / no, off if skipped): …
+Turn on the kit hub? (yes / no, off if skipped): …
 ```
 
 Plan names are optional context for allowance and come from what the user actually uses.
@@ -317,7 +317,8 @@ the names to the user with the other preferences. New projects get these names; 
 projects keep theirs.
 
 Use the canonical field labels `Plans:`, `Role models:`, `Decision review:`, `Records:` and
-`Trail HTML:` inside the PERSONALIZE block. Keep the role labels and mode values shown
+`Kit hub:` inside the PERSONALIZE block. An older `Trail HTML:` line is the same setting;
+in an approved merge, rename it to `Kit hub:` and keep its value. Keep the role labels and mode values shown
 above even when the prompt is translated. For multiple hosts in a field, put each
 host's entry on the same line, separated by `; `. Keep the user's other personal rules
 and any existing host choices during an approved merge. The examples below show one
@@ -327,7 +328,7 @@ host with default values.
 - Plans: Codex=unknown
 - Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
 - Decision review: every 10, with a blind reviewer
-- Trail HTML: off
+- Kit hub: off
 ```
 
 Save named choices in family form for all four roles, including when one answer covers
@@ -455,7 +456,7 @@ Copy the chosen instruction file, shared protocol, the project template as
 each containing SKILL.md: checkpoint, log-lesson, next-task, premortem, research-method,
 session-end, session-start and tidy-records. Copy only the files reviewed for this install.
 The core install is offline once you have the source files. Python and hooks belong to
-the optional dashboard setup below. The core can add the projects-list settings
+the optional kit hub setup below. The core can add the projects-list settings
 allowance described below when the user requests it.
 
 For an explicitly named fresh project, copy the project template's shared `AGENTS.md`,
@@ -498,23 +499,27 @@ including `reference/` and `templates/`. Include the individual files in the tar
 list. On updates, include the skill when its installation is known or the user requests
 it. Keep candidate data in the user's private campaign workspace.
 
-### Trail HTML dashboard
+### Kit hub
 
-When the preferences prompt includes Trail HTML, ask in the user's language whether to
-enable the local dashboard. Explain that it creates `artifacts/trail-map.html` for a
-project and a local overview, and is off by default. Reuse any earlier choice. Record
-`Trail HTML: on` or `Trail HTML: off` in a fresh or explicitly approved PERSONALIZE
-block. If the user says no or skips it, leave it off.
-Install no tracker files or templates, skip Python and hooks, and generate no dashboard
-pages. The project records, decision reviews and Job-search research HTML reports work
+When the preferences prompt includes the kit hub, ask in the user's language whether to
+turn it on. Explain that it is one local page, `~/.builder/kit-hub.html`, that shows every
+Builder project with its full records, and that it is off by default. Reuse any earlier
+choice. Record `Kit hub: on` or `Kit hub: off` in a fresh or explicitly approved
+PERSONALIZE block. If the user says no or skips it, leave it off.
+Install no tracker files or templates, skip Python and hooks, and generate no hub.
+The project records, decision reviews and Job-search research HTML reports work
 independently of this option.
 
-If the user enables the dashboard, follow the [tracker guide](tracker/README.md) for
+If the user turns it on, follow the [tracker guide](tracker/README.md) for
 Python, the versioned tracker files and manual rendering with Claude Code, Codex, or
 Antigravity CLI.
 Keep `trail.py` and its HTML templates together. Review the target paths and changes
-before installing. Verify the project dashboard and overview at the
-[documented output locations](tracker/README.md#render-a-project).
+before installing. Verify the hub at its
+[documented location](tracker/README.md#render-a-project).
+
+After the first render, suggest a desktop shortcut with its reason: "May I put a shortcut
+to the kit hub on your desktop? One click opens every project." Make it only when the user
+says yes, with the [shortcut command](tracker/README.md#desktop-shortcut).
 
 Use manual rendering by default. Where Claude Code is selected, offer manual rendering or
 [optional hooks](tracker/README.md#optional-claude-code-automation). Make those settings
@@ -523,9 +528,10 @@ Codex and Antigravity CLI use manual rendering.
 
 On updates, keep the prior choice and manual or hook setup unless the user asks to
 change it. Preserve a known enabled dashboard from an older version even if it has no
-`Trail HTML:` field. For a requested opt-out, follow the
-[removal steps](tracker/README.md#upgrade-or-remove), preserve project records and apply
-an approved edit to set `Trail HTML: off`.
+`Kit hub:` or `Trail HTML:` field. Tell the user that the pages older versions wrote can
+be deleted, as the [upgrade notes](tracker/README.md#upgrade-or-remove) describe. For a
+requested opt-out, follow the [removal steps](tracker/README.md#upgrade-or-remove),
+preserve project records and apply an approved edit to set `Kit hub: off`.
 
 ### The projects list (optional)
 
@@ -560,7 +566,7 @@ To undo: remove the permission line, set the bullet back to `none`, and delete t
 
 Re-read the installed targets. Verify that personalization survived byte-for-byte apart
 from any explicitly approved edits. Confirm that each requested host's role models,
-decision review mode, optional plan and Trail HTML choice match what the user approved.
+decision review mode, optional plan and kit hub choice match what the user approved.
 Check that the shared protocol is beside the instruction file and that file references
 work. Check each installed skill's YAML `name` and `description` and verify its referenced
 files. Confirm that no unrelated file changed and the five project memory files are
@@ -584,8 +590,8 @@ and available using the host's own discovery.
   its instructions say about the reply opening, check that it opens with `<Codename> [O]`,
   and ask it to list the Builder skills it can use.
 
-If the user enabled Trail HTML, verify manual rendering and any explicitly installed
-Claude Code hooks. Report **files verified; fresh-session loading unverified** for each
+If the user turned on the kit hub, verify manual rendering, the desktop shortcut if the
+user asked for one, and any explicitly installed Claude Code hooks. Report **files verified; fresh-session loading unverified** for each
 host where you could check the files only.
 
 Report exact targets, installed version, preserved preferences, backups, skipped conflicts,

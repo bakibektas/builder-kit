@@ -14,7 +14,7 @@ Kit version 3.0.0 (2026-11-25).
 - Plans: Codex=unknown
 - Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
 - Decision review: every 10, with a blind reviewer
-- Trail HTML: off
+- Kit hub: off
 - Projects list: none.
 <!-- /PERSONALIZE -->
 
@@ -28,12 +28,6 @@ Use project `AGENTS.md` instructions and the project's five memory files. Check 
 when applicable; invoke explicitly as `$session-start`, `$next-task`, `$checkpoint`,
 `$log-lesson`, `$research-method`, `$premortem`, `$session-end`, or ask for the skill by name.
 Use the file, shell, patch and search tools actually exposed by this host.
-
-**Your language.** Say and write everything in the `Language` above, including the
-fixed phrases these instructions quote. Where they name a record such as
-`docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
-When `builder-language.md` is beside this file, use its words for every name, label,
-keyword and fixed phrase.
 
 **Open every reply with `<Codename> [O]`,** then the user's chosen name if they gave one:
 `Quiet Anvil [O]: Alex, ...`. The codename is a distinctive two-word name you adopt for the
@@ -117,3 +111,9 @@ user may accept at install, it does not change the host's configuration.
 
 Confirm instruction sources and project records at startup, then continue the authorized
 task. State what was checked and save notes for the next session before ending.
+
+**Your language.** Say and write everything in the `Language` above, including the
+fixed phrases these instructions quote. Where they name a record such as
+`docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
+When `builder-language.md` is beside this file, use its words for every name, label,
+keyword and fixed phrase.

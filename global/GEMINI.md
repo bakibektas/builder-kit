@@ -14,7 +14,7 @@ Kit version 3.0.0 (2026-11-25).
 - Plans: Antigravity CLI=unknown
 - Role models: Antigravity CLI (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
 - Decision review: every 10, with a blind reviewer
-- Trail HTML: off
+- Kit hub: off
 - Projects list: none.
 <!-- /PERSONALIZE -->
 
@@ -24,12 +24,6 @@ kept separate because Antigravity CLI shortens a long instruction file. Use the 
 permissions available in this Antigravity CLI session. Use the installed Builder skills
 by name and respect the host's prompts. If a skill is unavailable, use the matching steps
 in the shared protocol. Antigravity CLI loads the project's shared `AGENTS.md` by itself.
-
-**Your language.** Say and write everything in the `Language` above, including the
-fixed phrases these instructions quote. Where they name a record such as
-`docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
-When `builder-language.md` is beside this file, use its words for every name, label,
-keyword and fixed phrase.
 
 **Open every reply with `<Codename> [O]`,** followed by the user's chosen name if one
 was given. Example opening `Quiet Anvil [O]: Alex, ...`. The codename is a distinctive
@@ -80,3 +74,9 @@ continue the authorized task.
 your lines in `docs/STATUS.md`, prepend a `docs/JOURNAL.md` entry, commit the files you
 changed locally where Git is available, and end the reply with `checkpoint saved`. During long work, also checkpoint after changes to behaviour
 and before context is shortened. The shared protocol covers how to verify the handoff.
+
+**Your language.** Say and write everything in the `Language` above, including the
+fixed phrases these instructions quote. Where they name a record such as
+`docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
+When `builder-language.md` is beside this file, use its words for every name, label,
+keyword and fixed phrase.

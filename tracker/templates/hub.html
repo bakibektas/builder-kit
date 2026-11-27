@@ -7,7 +7,7 @@
 <meta name="generator" content="Builder tracker {{VERSION}}">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
-<title>Builder: all projects</title>
+<title>Kit hub</title>
 <script nonce="{{NONCE}}">document.documentElement.className+=" js"</script>
 {{SHARED_STYLE}}
 <style>
@@ -42,16 +42,49 @@
 .agroup{margin-bottom:16px}.agroup h3{display:flex;align-items:center;gap:2px;flex-wrap:wrap}.agroup h3 a{color:var(--ink)}
 .agroup .dec-item .dt{overflow-wrap:anywhere}
 .ovlink[hidden]{display:none!important}.agroup .asave .ovlink{margin-left:8px}
+#home[hidden],#pview[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<h1>Builder: all projects</h1><div class="sub">{{UPDATED}}{{DESCRIPTION}}</div>
-{{BODY}}
+<div id="home">
+<h1>Kit hub</h1><div class="sub">All your Builder projects &middot; updated {{UPDATED}}{{DESCRIPTION}}</div>
+<noscript><p class="note">Turn on JavaScript in your browser to open a project's full view.</p></noscript>
+{{HOME}}
+</div>
+<div id="pview" hidden></div>
+{{PROJECTS}}
 {{SHARED_SCRIPTS}}
 <script nonce="{{NONCE}}">
 (function(){
-function route(){var h=(location.hash||"").slice(1);if(/^(active|inactive|awaiting)$/.test(h)&&window.mainSel)window.mainSel(h,false,true)}
+var home=document.getElementById("home"),pv=document.getElementById("pview"),baseTitle=document.title,cur=null,ac=null,hk={sel:{},cur:{}};
+function setHash(h){try{if((location.hash||"").slice(1)!==h)history.replaceState(null,"","#"+h)}catch(x){}}
+var homeHk={sel:{},cur:{},onTab:function(g,n){if(g==="main")setHash(n)}};
+window.kitInit(home,null,homeHk);
+function tpl(key){var ts=document.querySelectorAll("template[data-project]");
+for(var i=0;i<ts.length;i++)if(ts[i].getAttribute("data-project")===key)return ts[i];return null}
+function showHome(tab){if(ac){ac.abort();ac=null}pv.textContent="";pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;
+if(tab&&homeHk.sel.main)homeHk.sel.main(tab,false,false)}
+function openProject(key){if(cur===key)return true;var t=tpl(key);if(!t)return false;
+if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
+pv.textContent="";pv.appendChild(document.importNode(t.content,true));home.hidden=true;pv.hidden=false;cur=key;
+document.title=(t.getAttribute("data-name")||"Project")+" · "+baseTitle;
+var base="project/"+key+"/";
+hk={sel:{},cur:{},onTab:function(g,n){
+if(g==="proj")setHash(base+(n==="research"&&hk.rvCur?"research/"+hk.rvCur:(n==="decisions"&&hk.cur.dec==="trail"?"trail":n)));
+else if(g==="dec")setHash(base+(n==="trail"?"trail":"decisions"))},
+onResearchBack:function(){setHash(base+"research")}};
+window.kitInit(pv,ac?ac.signal:null,hk);window.scrollTo(0,0);return true}
+function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}catch(x){}
+var p=h.split("/");
+if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome(null);return}
+var m=p[2]||"",s=hk.sel;
+if(m==="trail"){if(s.proj)s.proj("decisions",false,false);if(s.dec)s.dec("trail",false,false);return}
+if(m==="decisions"){if(s.proj)s.proj("decisions",false,false);if(s.dec&&p.length===3)s.dec("awaiting",false,false);return}
+if(m&&s.proj)s.proj(m,false,false);
+if(m==="research"&&hk.showView)hk.showView(p.length>3?p.slice(3).join("/"):null);
+return}
+showHome(/^(active|inactive|awaiting)$/.test(p[0])?p[0]:null)}
 window.addEventListener("hashchange",route);route();
 var grid=document.getElementById("ov-grid"),btns=document.querySelectorAll("[data-sort]");
 function sortBy(k,save){if(!grid)return;var cs=[].slice.call(grid.children);

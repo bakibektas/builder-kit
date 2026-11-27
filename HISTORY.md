@@ -25,11 +25,11 @@ What changed in each release, and why. Newest first.
 - **Questions keep their number.** Every question for you has a number that never changes,
   such as `Q-23`, with lettered options and a recommendation, so you can answer days later
   with just `Q-23-B`.
-- **Trail HTML.** Opt in to the local `trail-map.html` project dashboard and a local
-  overview across rendered projects. Trail HTML is off by default. Render manually in
-  any of the three hosts, or choose optional Claude Code hooks. Decision cards can
-  prepare replies to copy into your assistant chat. [Installation choice](INSTALL.md#trail-html-dashboard) ·
-  [Tracker guide](tracker/README.md)
+- **Kit hub.** One local page, `~/.builder/kit-hub.html`, shows every Builder project from
+  all three hosts, with each project's full view one click away. It replaces the
+  per-project `trail-map.html` pages and the per-host overviews, so you no longer open
+  one page per project. It is off by default; a desktop shortcut is made only when you
+  ask. [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
 - **Project records.** STATUS supports project descriptions, related projects, task
   grouping, and a list of open questions by number. Completed tasks can leave STATUS once their
   outcomes are recorded in project history.

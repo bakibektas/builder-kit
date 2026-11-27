@@ -2,8 +2,8 @@
 
 The Builder Kit gives the AI coding assistant on your computer instructions and routines
 to remember your project between chats, follow the same steps each time and treat you as
-a partner. The core uses plain-text files. An optional local dashboard turns your project
-records and deliverables into HTML pages if you enable Trail HTML. The kit is free and
+a partner. The core uses plain-text files. An optional kit hub shows all your projects'
+records and deliverables on one page in your browser. The kit is free and
 yours to change.
 
 **Key features**
@@ -195,8 +195,8 @@ where it can pay back.
   itself does not establish a model's availability or API access.
 - **Local models.** Check whether the model can reliably follow the instructions and
   use the file and shell tools your workflow needs.
-- **For the optional dashboard.** Use Python 3 and a browser. The core needs no Python
-  or hooks. See the [dashboard guide](tracker/README.md#install-python).
+- **For the optional kit hub.** Use Python 3 and a browser. The core needs no Python
+  or hooks. See the [kit hub guide](tracker/README.md#install-python).
 
 ---
 
@@ -218,7 +218,7 @@ When you are satisfied, say so:
 > **Go ahead and install it.**
 
 It asks for your personal preferences, models and optional plan names in your language,
-and sets the kit up for all your projects. It also asks whether to enable the local Trail HTML dashboard,
+and sets the kit up for all your projects. It also asks whether to turn on the kit hub,
 which is off by default. It shows you the list of files it wants to write and waits for
 your yes. At the end it
 offers to write a short version of these habits for the assistant you use in a browser or
@@ -273,15 +273,17 @@ or a self-contained HTML plan. Install the whole skill folder to keep its refere
 and report template. [Job-search research](skills/job-search-research/SKILL.md) ·
 [Installation](INSTALL.md#job-search-research)
 
-### Trail HTML dashboard
+### Kit hub
 
-Trail HTML is off by default. Enable it to render `artifacts/trail-map.html` for a
-project and a local overview of the projects you have rendered. Use the tracker manually
-with Claude Code, Codex, or Antigravity CLI. Claude Code users can also opt in to hooks to
-collect usage and refresh the dashboard. A decision card can prepare a reply for you
-to copy into your assistant chat. Builder's project memory and decision review also work
-with Trail HTML off. [Installation choice](INSTALL.md#trail-html-dashboard) · [Tracker guide](tracker/README.md) ·
-[How to remove it](tracker/README.md#upgrade-or-remove)
+The kit hub is one page on your computer, `~/.builder/kit-hub.html`, that shows every
+Builder project. Select a project to see its tasks, sessions, lessons, decisions,
+research and files. It is off by default. Render a project with Claude Code, Codex, or
+Antigravity CLI to add it. Claude Code users can also opt in to hooks to collect usage and
+refresh the hub. A decision card can prepare a reply for you to copy into your assistant
+chat. The install can put a shortcut on your desktop, so one click opens every project.
+Builder's project memory and decision review also work with the hub off.
+[Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md) ·
+[Upgrade and removal](tracker/README.md#upgrade-or-remove)
 
 ---
 
@@ -337,9 +339,9 @@ Every version, with what changed and why, is in [HISTORY.md](HISTORY.md).
 
 **What does it put on my computer?** The core copies instructions and skills to
 the location you choose and keeps project notes in your project folder. The optional
-projects list has its own file and can have a dedicated edit permission. If you enable
-Trail HTML, it copies a Python tracker and HTML templates and writes local HTML pages
-when you render a project. [Installation](INSTALL.md) · [Dashboard files](tracker/README.md#render-a-project)
+projects list has its own file and can have a dedicated edit permission. If you turn on
+the kit hub, it copies a Python tracker and HTML templates and writes the hub page when
+you render a project. [Installation](INSTALL.md) · [Kit hub files](tracker/README.md#render-a-project)
 
 **What does it cost?** The kit is free. It uses more of your assistant's allowance for
 reading and writing notes: see [Cost and savings](#cost-and-savings).
@@ -387,7 +389,7 @@ Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**
 | [PROTOCOL.md](PROTOCOL.md) | The shared working rules all three hosts follow |
 | [skills/](skills/session-start/SKILL.md) | Eight default routines, plus optional Full audit and Job-search research |
 | [editions/](editions/README.md) | Optional guidance for design projects |
-| [tracker/](tracker/README.md) | Optional local project dashboard, Python tracker and HTML templates |
+| [tracker/](tracker/README.md) | Optional kit hub: Python tracker and HTML templates |
 | [HISTORY.md](HISTORY.md) | Every version: what changed, and why |
 | [ROADMAP.md](ROADMAP.md) | What isn't built yet |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where to ask a question, share an idea or report a problem |

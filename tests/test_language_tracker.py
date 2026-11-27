@@ -353,10 +353,15 @@ class TestLanguageRender(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout
 
-    def render(self, script, root, art="artifacts"):
+    def render(self, script, root):
         output = self.run_tracker(script, "--host", "codex", "render", root)
         stats = json.loads(next(line[6:] for line in output.splitlines() if line.startswith("STATS ")))
-        return stats, (root / art / "trail-map.html").read_text(encoding="utf-8")
+        return stats, self.project_view(stats["key"])
+
+    def project_view(self, key):
+        """Return the project's view as the kit hub stores it."""
+        hub = (self.profile / ".builder" / "kit-hub.html").read_text(encoding="utf-8")
+        return re.search(r'<template data-project="%s"[^>]*>(.*?)</template>' % re.escape(key), hub, re.S).group(1)
 
     @staticmethod
     def comparable(stats):
@@ -372,7 +377,7 @@ class TestLanguageRender(unittest.TestCase):
     def test_translated_project_renders_like_the_english_one(self):
         script = self.install("codex")
         english_stats, english_html = self.render(script, self.english)
-        local_stats, local_html = self.render(script, self.local, "werko")
+        local_stats, local_html = self.render(script, self.local)
         self.assertEqual(self.comparable(local_stats), self.comparable(english_stats))
         self.assertTrue(english_stats["batch"]["due"])
         self.assertEqual((english_stats["batch"]["first"], english_stats["batch"]["last"]), (11, 20))
@@ -411,7 +416,8 @@ class TestLanguageRender(unittest.TestCase):
         self.assertEqual(text.count("Arokontrolo: K11-K20"), 1)
         self.assertIn("- [ ] [P0] [epic: Maintenance] Arokontrolo: K11-K20", text)
         self.assertTrue((self.local / "werko" / "usage-log.jsonl").is_file())
-        self.assertTrue((self.local / "werko" / "trail-map.html").is_file())
+        self.assertTrue((self.profile / ".builder" / "kit-hub.html").is_file())
+        self.assertFalse((self.local / "werko" / "trail-map.html").exists())
         self.assertFalse((self.local / "artifacts").exists())
 
 
