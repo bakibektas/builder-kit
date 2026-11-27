@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 import traceback
+import unicodedata
 # Long decision chains make the trail-map layout deeply recursive.
 sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
 from datetime import datetime, timezone, timedelta
@@ -214,31 +215,89 @@ PACK_FIELDS = ("WHY ASKED", "WHY", "OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "
 PACK_ID_FIELDS = ("OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED")
 PACK_REVIEW_HEADS = ("Batch review", "Consistency check", "Tidy")
 AREA_TAGS = ("product", "design", "code", "data", "content", "research", "process", "cost", "legal", "release")
+# Chinese and Japanese writers use the full-width forms of the record marks (\uff1a \uff5c \uff0c \uff1b \uff08 \uff09) and list with the
+# ideographic comma \u3001; Arabic, Persian and Urdu writers list with \u060c and \u061b. Each parser accepts these wherever it
+# accepts the ASCII mark, and the text keeps its own marks.
+CO = "[:\uff1a]"
+BAR = "[|\uff5c]"
+LPAR, RPAR = "[(\uff08]", "[)\uff09]"
+LIST_SEP = "[,;\uff0c\uff1b\u3001\u060c\u061b]"
+# A field separator: ' | ' with spaces, or a full-width bar, which needs none because the mark carries its own space.
+FIELD_SEP = re.compile(r"\s+\|\s+|\s*\uff5c\s*")
+FOCUS_LINE = re.compile(r"\*\*Focus\s*%s\*\*\s*(.+)" % CO)
 PACK_HEADING_LINE = re.compile(r"^(#{1,6}[ \t]+)(.*?)([ \t]*)$")
-PACK_BOLD_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*]+?)(:\*\*|\*\*\s*:)")
-PACK_PAREN_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*(]+?)(\s*\()")
-PACK_TASK_PAREN = re.compile(r"^(\s*[-*]\s*\[[ xX]\].*\()([^()]*)(\)\s*\.?\s*)$")
+PACK_BOLD_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*]+?)(\s*%s\s*\*\*|\*\*\s*%s)" % (CO, CO))
+PACK_PAREN_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*(\uff08]+?)(\s*%s)" % LPAR)
+PACK_TASK_PAREN = re.compile(r"^(\s*[-*]\s*\[[ xX]\].*%s)([^()\uff08\uff09]*)(%s\s*[.\u3002]?\s*)$" % (LPAR, RPAR))
 PACK_LIST_ITEM = re.compile(r"^(\s*[-*]\s+(?:\*\*)?)(?!\[)")
-PACK_DECISION = re.compile(r"^(\s*\d{4}-\d{2}-\d{2}\s*\|\s*)([^|]*?)(\s*\|\s*)(.*)$")
+PACK_DECISION = re.compile(r"^(\s*\d{4}-\d{2}-\d{2}\s*%s\s*)([^|\uff5c]*?)(\s*%s\s*)(.*)$" % (BAR, BAR))
+# Right-to-left scripts among the pack languages; the page and the text direction follow this one list.
+RTL_LANGUAGES = ("ar", "fa", "ur", "he", "yi", "ps", "sd", "ug", "ckb", "dv")
+PACK_CODE = re.compile(r"^#\s+.*\(([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\)\s*$")
+
+
+def nfc(s):
+    """Return s in Unicode's composed form (NFC). A name or word typed on one system may be stored decomposed on
+    another (macOS writes file names that way, and Devanagari nukta letters have two spellings), and both must match."""
+    return unicodedata.normalize("NFC", s) if s and not s.isascii() else s
+
+
+def disk_name(parent, name):
+    """Return the name under which `name` exists in the folder parent, composed or decomposed, or name itself when
+    nothing there matches. Only the lookup ignores the form: the user's files keep the names they have."""
+    if not name or name.isascii() or os.path.exists(os.path.join(parent, name)):
+        return name
+    want = nfc(name)
+    try:
+        for entry in os.listdir(parent):
+            if nfc(entry) == want:
+                return entry
+    except OSError:
+        pass
+    return name
+
+
+def pack_path(root, *names):
+    """Return project_path(root, *names) with each part spelled as it is on disk (see disk_name)."""
+    parts, at = [], root
+    for name in names:
+        name = disk_name(at, name)
+        parts.append(name)
+        at = os.path.join(at, name)
+    return project_path(root, *parts)
 
 
 def language_pack():
     """Return the installed language pack as {English key: translated word}, or None without a usable pack.
 
     The pack is builder-language.md in HOST_HOME. A missing, unreadable or malformed file, or one that only repeats the
-    English words, counts as no pack, so the tracker then behaves exactly as without one."""
+    English words, counts as no pack, so the tracker then behaves exactly as without one. Words are in composed form
+    (NFC); the language code from the pack's first heading, such as "ar" in "# \u0627\u0644\u0639\u0631\u0628\u064a\u0629 (ar)", is under "_code"."""
     path = os.path.join(HOST_HOME, LANGUAGE_FILE)
     if path not in _LANGUAGE_PACKS:
-        words, in_section = {}, False
-        for line in read_text(path).lstrip("\ufeff").splitlines():
+        words, in_section, code = {}, False, ""
+        for line in nfc(read_text(path)).lstrip("\ufeff").splitlines():
             if line.startswith("## "):
                 in_section = True
+                continue
+            m = PACK_CODE.match(line) if not in_section and not code else None
+            if m:
+                code = m[1].lower()
                 continue
             m = PACK_LINE.match(line) if in_section else None
             if m:
                 words.setdefault(m[1], m[2])
-        _LANGUAGE_PACKS[path] = words if any(key != word for key, word in words.items()) else None
+        usable = any(key != word for key, word in words.items())
+        if usable and code:
+            words["_code"] = code
+        _LANGUAGE_PACKS[path] = words if usable else None
     return _LANGUAGE_PACKS[path]
+
+
+def page_language(pack):
+    """Return (lang, dir) for a page from the installed pack: ("en", "ltr") without one, ("ar", "rtl") for Arabic."""
+    code = (pack or {}).get("_code") or "en"
+    return code, "rtl" if code.split("-")[0] in RTL_LANGUAGES else "ltr"
 
 
 def pack_word(pack, key):
@@ -256,7 +315,7 @@ def pack_name(pack, key):
 def uses_pack_names(root, pack):
     """True when root keeps its status record only under the pack's names."""
     english = project_path(root, "docs", "STATUS.md")
-    local = project_path(root, pack_name(pack, "docs"), pack_name(pack, "STATUS.md"))
+    local = pack_path(root, pack_name(pack, "docs"), pack_name(pack, "STATUS.md"))
     return local != english and not os.path.exists(english) and os.path.isfile(local)
 
 
@@ -264,13 +323,14 @@ def record_file(root, name):
     """Return (path, pack) for the record with English file name `name` in project root.
 
     The English path wins when it exists. Otherwise the pack's folder and file names are used when that file exists or
-    the project keeps its status record under them. pack is set only for a path under the pack's names, whose words
-    must be read back as English. Raises ValueError for a linked path, as project_path does."""
+    the project keeps its status record under them, whether the names on disk are composed or decomposed. pack is set
+    only for a path under the pack's names, whose words must be read back as English. Raises ValueError for a linked
+    path, as project_path does."""
     english = project_path(root, "docs", name)
     pack = language_pack()
     if not pack or os.path.exists(english):
         return english, None
-    local = project_path(root, pack_name(pack, "docs"), pack_name(pack, name))
+    local = pack_path(root, pack_name(pack, "docs"), pack_name(pack, name))
     if local != english and (os.path.exists(local) or uses_pack_names(root, pack)):
         return local, pack
     return english, None
@@ -288,24 +348,28 @@ def artifacts_dir(root):
     pack = language_pack()
     if not pack or os.path.exists(english):
         return english
-    local = project_path(root, pack_name(pack, "artifacts"))
+    local = pack_path(root, pack_name(pack, "artifacts"))
     return local if os.path.exists(local) or uses_pack_names(root, pack) else english
 
 
 def read_record(root, name):
-    """Return the text of a record, with the structural words of one kept under the pack's names read back as English."""
+    """Return the text of a record in composed form (NFC), with the structural words of one kept under the pack's
+    names read back as English. The text is for reading; positions in it can differ from the file's."""
     path, pack = record_file(root, name)
-    text = read_text(path)
+    text = nfc(read_text(path))
     return english_view(text, name, pack) if pack else text
 
 
 def _back(pack, keys):
-    """{translated word: English key} for the keys the pack translates; the first key keeps a word two keys share."""
+    """{translated word: English key} for the keys the pack translates; the first key keeps a word two keys share.
+
+    Each word is listed composed and decomposed, so text read straight from a file matches in either form."""
     out = {}
     for key in keys:
         word = pack.get(key)
         if word and word != key:
-            out.setdefault(word, key)
+            for form in (word, unicodedata.normalize("NFD", word)):
+                out.setdefault(form, key)
     return out
 
 
@@ -323,7 +387,8 @@ def tag_values(rest, table):
         word = part.strip()
         key = table.get(word.lower()) if word else None
         return part.replace(word, key, 1) if key else part
-    return "".join(one(p) if p not in ",;:" else p for p in re.split(r"([,;:])", rest))
+    marks = ",;:，；：、،؛"
+    return "".join(one(p) if p not in marks else p for p in re.split("([%s])" % marks, rest))
 
 
 def english_view(text, name, pack):
@@ -341,8 +406,10 @@ def english_view(text, name, pack):
     fields, heads = _back(pack, PACK_FIELDS), _back(pack, PACK_REVIEW_HEADS)
     tags = {word.lower(): key for word, key in _back(pack, AREA_TAGS).items()}
     d_word, q_word, back_to = pack_word(pack, "D"), pack_word(pack, "Q"), pack_word(pack, "back to")
-    q_any = re.compile(r"(?<!\w)%s-(?=\d)" % re.escape(q_word)) if q_word != "Q" else None
-    d_any = re.compile(r"(?<!\w)%s(?=\d)" % re.escape(d_word)) if d_word != "D" else None
+    def either(word):
+        return "(?:%s)" % "|".join(re.escape(f) for f in sorted({word, unicodedata.normalize("NFD", word)}, key=len, reverse=True))
+    q_any = re.compile(r"(?<!\w)%s-(?=\d)" % either(q_word)) if q_word != "Q" else None
+    d_any = re.compile(r"(?<!\w)%s(?=\d)" % either(d_word)) if d_word != "D" else None
 
     def ids(s):
         # Q first: when both prefixes are the same word, only the Q form carries the hyphen.
@@ -350,10 +417,12 @@ def english_view(text, name, pack):
         return d_any.sub("D", s) if d_any else s
 
     def lead_id(s):
-        if q_any and q_any.match(s):
-            return "Q-" + s[len(q_word) + 1:]
-        if d_any and d_any.match(s):
-            return "D" + s[len(d_word):]
+        m = q_any.match(s) if q_any else None
+        if m:
+            return "Q-" + s[m.end():]
+        m = d_any.match(s) if d_any else None
+        if m:
+            return "D" + s[m.end():]
         return s
 
     def heading(m):
@@ -374,11 +443,11 @@ def english_view(text, name, pack):
         if m and m[2] in parens:
             rest = line[m.end():]
             if back_to != "back to":
-                rest = re.sub(r"(\|\s*)%s(?=\s*:)" % re.escape(back_to), lambda b: b[1] + "back to", rest)
+                rest = re.sub(r"(%s\s*)%s(?=\s*%s)" % (BAR, re.escape(back_to), CO), lambda b: b[1] + "back to", rest)
             return m[1] + parens[m[2]] + m[3] + rest
         m = PACK_TASK_PAREN.match(line)
         if m:
-            hit = _lead(m[2], states, r"(?=$|[\s;:,])")
+            hit = _lead(m[2], states, r"(?=$|[\s;:,；：，])")
             return m[1] + (hit[0] + hit[1] if hit else m[2]) + m[3]
         m = PACK_LIST_ITEM.match(line) if section[0] == "Needs from you" else None
         if m:
@@ -399,20 +468,20 @@ def english_view(text, name, pack):
         start = re.match(r"^[\s*_`]*", seg).end()
         title = lead_id(seg[start:])
         # A compacted line opens with every ID it covers ("K9, K10: ..."); they are the entry's IDs, not free text.
-        listed = re.match(r"^D\d+(?:\s*(?:,|and|&)\s*[^\s,:]+\d+)+(?=[*_`]*\s*:)", title)
+        listed = re.match(r"^D\d+(?:\s*(?:,|and|&|\uff0c|\u3001|\u060c)\s*[^\s,:\uff0c\uff1a\u3001\u060c]+\d+)+(?=[*_`]*\s*%s)" % CO, title)
         if listed:
             title = ids(listed.group(0)) + title[listed.end():]
-        hit = _lead(title, heads, r"(?=$|[\s:\[(\-\u2013\u2014])")
+        hit = _lead(title, heads, r"(?=$|[\s:\[(\-\u2013\u2014\uff1a\uff08])")
         if hit:
             key, rest = hit
             if key == "Batch review":
-                cut = rest.find("(")
-                rest = ids(rest) if cut < 0 else ids(rest[:cut]) + rest[cut:]
+                cut = re.search(LPAR, rest)
+                rest = ids(rest) if not cut else ids(rest[:cut.start()]) + rest[cut.start():]
             title = key + rest
         return seg[:start] + title
 
     def decision_field(seg):
-        hit = _lead(seg, fields, r"(?=\s*:)")
+        hit = _lead(seg, fields, r"(?=\s*%s)" % CO)
         if not hit:
             return seg
         key, rest = hit
@@ -421,7 +490,7 @@ def english_view(text, name, pack):
         elif key == "TAGS":
             rest = tag_values(rest, tags)
         elif key == "OPEN":
-            m = re.match(r"^(\s*:\s*\d{4}-\d{2}-\d{2}\s*[|:\-\u2013\u2014]?\s*)(.*)$", rest)
+            m = re.match(r"^(\s*%s\s*\d{4}-\d{2}-\d{2}\s*[|:\-\u2013\u2014\uff5c\uff1a]?\s*)(.*)$" % CO, rest)
             rest = m[1] + lead_id(m[2]) if m else rest
         return key + rest
 
@@ -434,7 +503,7 @@ def english_view(text, name, pack):
         if who is None:
             hit = _lead(m[2], stamps, r"(?=$|\s)")
             who = hit[0] + hit[1] if hit else m[2]
-        parts = re.split(r"(\s+\|\s+)", m[4])
+        parts = re.split("(%s)" % FIELD_SEP.pattern, m[4])
         parts[0] = decision_title(parts[0])
         for i in range(2, len(parts), 2):
             parts[i] = decision_field(parts[i])
@@ -662,7 +731,8 @@ def is_project_dir(d):
             return False
         if recorded.casefold() == "any clone of this repository":
             return True
-        return os.path.isabs(recorded) and os.path.normcase(os.path.realpath(recorded)) == os.path.normcase(d)
+        # The record is read composed while the folder's name on disk may be decomposed; both name the same folder.
+        return os.path.isabs(recorded) and nfc(os.path.normcase(os.path.realpath(recorded))) == nfc(os.path.normcase(d))
     except (OSError, ValueError):
         return False
 
@@ -1625,7 +1695,7 @@ def current_task(root, st=None, persist=False, texts=None):
     if st.get("last_task") and st.get("last_root") in (None, root):
         return st["last_task"], st.get("last_epic") or ""
     try:
-        m = re.search(r"\*\*Focus:\*\*\s*(.+)", text)
+        m = re.search(FOCUS_LINE,text)
         if m and not has_placeholder(m.group(1)):
             f = m.group(1).strip()
             if len(f) > 60:
@@ -1650,12 +1720,18 @@ def read_text(path):
 
 
 TASK_RE = re.compile(r"^\s*[-*]\s*\[([ xX])\]\s*(.*)$")
-OPT_PAREN = re.compile(r"\(([A-Z])((?:,[^)]*)?)\)\s*")
-OPT_PLAIN = re.compile(r"(?:^|[\s;:])(?:Q-\d+-)?([A-Z])\)\s+")
+OPT_PAREN = re.compile(r"[(（]([A-Z])((?:[,，][^)）]*)?)[)）]\s*")
+OPT_PLAIN = re.compile(r"(?:^|[\s;:；：、؛،])(?:Q-\d+-)?([A-Z])(?:\)\s+|）\s*)")
 # One option letter, alone ("B") or in a question label ("Q-31-B"), as RECOMMEND and CHOSE give it.
 OPTION_LETTER = re.compile(r"\s*(?:Q-\d+-)?([A-Z])(?![a-z])")
-OPT_WORD = re.compile(r"Option\s+([A-Z])\s*:\s*")
-DEC_RE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([^|]*?)\s*\|\s*(.*)$")
+OPT_WORD = re.compile(r"Option\s+([A-Z])\s*%s\s*" % CO)
+DEC_RE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})\s*%s\s*([^|｜]*?)\s*%s\s*(.*)$" % (BAR, BAR))
+
+
+def field_value(seg, key):
+    """Return the text after `KEY:` (any case, either colon form) at the start of a decision field, else None."""
+    m = re.match(r"\s*%s\s*%s" % (re.escape(key), CO), seg, re.I)
+    return seg[m.end():].strip() if m else None
 
 
 def tkey(title):
@@ -1672,8 +1748,8 @@ def split_options(text, minn=2):
         opts = []
         for i, m in enumerate(ms):
             end = ms[i + 1].start() if i + 1 < len(ms) else len(text)
-            seg = text[m.end():end].strip().strip(";").strip()
-            seg = re.sub(r"[;,]\s*$", "", seg).strip()
+            seg = text[m.end():end].strip().strip(";；؛").strip()
+            seg = re.sub(LIST_SEP + r"\s*$", "", seg).strip()
             if i + 1 == len(ms):
                 seg = re.split(r"\.\s+(?=Reply\b)", seg)[0].rstrip(". ") or seg
             rec = "recommended" in (m.group(2) if rx is OPT_PAREN and m.lastindex >= 2 else "").lower() or "recommended" in seg.lower()
@@ -1689,29 +1765,35 @@ def parse_task(closed, s):
         if not mm:
             break
         tag = mm.group(1).strip()
-        if tag.lower().startswith("epic:"):
-            epic = tag.split(":", 1)[1].strip()
+        em = re.match(r"epic\s*%s" % CO, tag, re.I)
+        if em:
+            epic = tag[em.end():].strip()
         elif re.match(r"^P\d$", tag, re.I):
             prio = tag.upper()
         s = s[mm.end():]
     status, owner, body = "", "", s.strip()
-    pm = re.search(r"\(([^()]*)\)\s*\.?\s*$", body)
+    pm = re.search(r"%s([^()（）]*)%s\s*[.。]?\s*$" % (LPAR, RPAR), body)
     if pm:
         status = pm.group(1).strip()
         body = body[:pm.start()].rstrip()
-        om = re.search(r";\s*owner:\s*(.*)$", status)
+        om = re.search(r"[;；]\s*owner\s*%s\s*(.*)$" % CO, status)
         if om:
             owner = om.group(1).strip()
             status = status[:om.start()].strip()
-        elif status.lower().startswith("owner:"):
-            owner, status = status.split(":", 1)[1].strip(), ""
-    title, why = (body.split(": ", 1) + [""])[:2] if ": " in body else (body, "")
+        else:
+            om = re.match(r"owner\s*%s" % CO, status, re.I)
+            if om:
+                owner, status = status[om.end():].strip(), ""
+    # The title ends at the first ": " (a colon then a space) or full-width colon, which needs no space after it.
+    tm = re.search(r":\s|：", body)
+    title, why = (body[:tm.start()], body[tm.end():]) if tm else (body, "")
     dm = re.search(r"done\s+(\d{4}-\d{2}-\d{2})", status)
     return {"closed": closed, "prio": prio, "epic": epic, "title": title.strip(), "why": why.strip(),
             "status": status, "owner": owner, "done": dm.group(1) if dm else ""}
 
 
-OLD_BUL = re.compile(r"^\s*[-*]\s*(?:\[(P\d)\]\s*|(P\d)\s+)?(todo|doing|blocked|done|waiting)\b\s*(\d{4}-\d{2}-\d{2})?\s*(\([^)]*\))?\s*[:\u2014\u2013-]\s*(.+)$", re.I)
+OLD_BUL = re.compile(r"^\s*[-*]\s*(?:\[(P\d)\]\s*|(P\d)\s+)?(todo|doing|blocked|done|waiting)\b\s*(\d{4}-\d{2}-\d{2})?\s*"
+                     r"([(\uff08][^)\uff09]*[)\uff09])?\s*[:\u2014\u2013\uff1a-]\s*(.+)$", re.I)
 
 
 def parse_old_task(line, tcols):
@@ -1760,7 +1842,7 @@ def parse_status(root, text=None):
     try:
         if text is None:
             text = read_record(root, "STATUS.md")
-        m = re.search(r"\*\*Focus:\*\*\s*(.+)", text)
+        m = re.search(FOCUS_LINE,text)
         if m:
             res["focus"] = m.group(1).strip()
         section, in_c, cur, old_last, tcols = "", False, None, None, {}
@@ -1781,10 +1863,10 @@ def parse_status(root, text=None):
                 continue
             if section.startswith("needs from you"):
                 named = re.match(r"^\s*[-*]\s+\*\*Ask\s+(\d+)\s*[-–—]\s*(.+?)\*\*\s*(.*)$", line, re.I)
-                nm = re.match(r"^\s*(\d+)[.)]\s+(.*)$", line)
+                nm = re.match(r"^\s*(\d+)(?:[.)]\s+|[）．、]\s*)(.*)$", line)
                 if named:
-                    title = named[2].rstrip().rstrip(":")
-                    body = named[3].lstrip(": ")
+                    title = named[2].rstrip().rstrip(":：")
+                    body = named[3].lstrip(": ：")
                     cur = {"n": named[1], "text": ("**%s** %s" % (title, body)).strip()}
                     res["asks"].append(cur)
                 elif nm:
@@ -1836,30 +1918,29 @@ DECIDED_RE = re.compile(r"^DECIDED\s+(\d{4}-\d{2}-\d{2})\b\s*(.*)$", re.I)
 
 
 def split_fields(rest):
-    """Fields of a decision line after the date and who columns, split on ' | '."""
-    return re.split(r"\s+\|\s+", rest.strip())
+    """Fields of a decision line after the date and who columns, split on ' | ' or a full-width bar."""
+    return FIELD_SEP.split(rest.strip())
 
 
 def open_item(date, segs, line):
     """An OPEN line: question title, why asked, options, recommended letter. line = the exact line text."""
     it = {"date": date, "text": segs[0].strip(), "why": "", "options": [], "rec": "", "line": line, "src": "decisions", "opts_raw": "", "withdrawn": "", "tags": ""}
     for x in segs[1:]:
-        x = x.strip()
-        u = x.upper()
-        if u.startswith("TAGS:"):
-            it["tags"] = x[5:].strip()
-        elif u.startswith("WHY ASKED:"):
-            it["why"] = x[10:].strip()
-        elif u.startswith("WHY:"):
-            it["why"] = x[4:].strip()
-        elif u.startswith("OPTIONS:"):
-            it["opts_raw"] = x[8:].strip()
+        f = lambda key: field_value(x, key)
+        if f("TAGS") is not None:
+            it["tags"] = f("TAGS")
+        elif f("WHY ASKED") is not None:
+            it["why"] = f("WHY ASKED")
+        elif f("WHY") is not None:
+            it["why"] = f("WHY")
+        elif f("OPTIONS") is not None:
+            it["opts_raw"] = f("OPTIONS")
             it["options"] = split_options(" " + it["opts_raw"], 1)[1]
-        elif u.startswith("RECOMMEND:"):
-            rm = OPTION_LETTER.match(x[10:])
+        elif f("RECOMMEND") is not None:
+            rm = OPTION_LETTER.match(f("RECOMMEND"))
             it["rec"] = rm.group(1) if rm else ""
-        elif u.startswith("WITHDRAWN:"):
-            it["withdrawn"] = x[10:].strip() or "yes"
+        elif f("WITHDRAWN") is not None:
+            it["withdrawn"] = f("WITHDRAWN") or "yes"
     for o in it["options"]:
         if it["rec"] and o["letter"] == it["rec"]:
             o["rec"] = True
@@ -1902,8 +1983,8 @@ def compose_asks(st, opens):
     return out
 
 
-OPEN_REF = re.compile(r"^(?:OPEN|RESOLVES|ANSWER TO|REF(?:ERENCE)?)\s*:\s*(\d{4}-\d{2}-\d{2})\s*[|:–—-]?\s*(\S.*)$", re.I)
-CONFIRMED_DECIDED = re.compile(r"^(?:\**D\d+\**[.:\s–—-]+)?\**DECIDED\b", re.I)
+OPEN_REF = re.compile(r"^(?:OPEN|RESOLVES|ANSWER TO|REF(?:ERENCE)?)\s*%s\s*(\d{4}-\d{2}-\d{2})\s*[|:–—｜：-]?\s*(\S.*)$" % CO, re.I)
+CONFIRMED_DECIDED = re.compile(r"^(?:\**D\d+\**[.:\s–—：-]+)?\**DECIDED\b", re.I)
 
 
 def open_reference(segs):
@@ -1953,7 +2034,7 @@ def _dec_file(path, src, used, text=None):
         m = DEC_RE.match(line)
         if not m:
             continue
-        segs = re.split(r"\s+\|\s+", m.group(3).strip())
+        segs = split_fields(m.group(3))
         who_raw, ddate, via, asked = m.group(2).strip(), m.group(1), False, ""
         if who_raw.upper() == "OPEN":
             if src == "active":
@@ -1965,13 +2046,13 @@ def _dec_file(path, src, used, text=None):
                 refs.append(ref)
             # '<date> | WITHDRAWN <stamp> by user via dashboard | <title> | FROM: STATUS [| AFTER PICK-UP BY: <who>]': informational, not a decision
             if src == "active":
-                wsegs = re.split(r"\s+\|\s+", m.group(3).strip())
+                wsegs = split_fields(m.group(3))
                 wd = {"date": m.group(1), "title": wsegs[0].strip(), "stamp": "", "who": "", "line": line.strip()}
                 sm_ = re.search(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2})", who_raw)
                 wd["stamp"] = sm_.group(1) if sm_ else ""
                 for x in wsegs[1:]:
-                    if x.strip().upper().startswith("AFTER PICK-UP BY:"):
-                        wd["who"] = x.strip()[17:].strip()
+                    if field_value(x, "AFTER PICK-UP BY") is not None:
+                        wd["who"] = field_value(x, "AFTER PICK-UP BY")
                 wdr.append(wd)
             continue
         if who_raw.lower() in ("user-request", "joint") and CONFIRMED_DECIDED.match(segs[0]):
@@ -1984,21 +2065,19 @@ def _dec_file(path, src, used, text=None):
             tail = dm_.group(2).lower()
             via = "via dashboard" in tail
             who_raw = "agent-decision" if re.search(r"\bby\s+agent", tail) else "joint" if re.search(r"\bby\s+joint", tail) else "user-request"
-        comp = next((x.strip() for x in segs[1:] if x.strip().upper().startswith("COMPACTED:")), None)
+        comp = next((v for v in (field_value(x, "COMPACTED") for x in segs[1:]) if v is not None), None)
         if comp is not None:
             if src == "active":
-                sd = {"date": m.group(1), "who": m.group(2).strip(), "text": segs[0].strip(), "why": "", "compacted": comp[len("COMPACTED:"):].strip(),
+                sd = {"date": m.group(1), "who": m.group(2).strip(), "text": segs[0].strip(), "why": "", "compacted": comp,
                       "category": cat or "Uncategorised", "idx": len(sums), "tags": "", "revises": ""}
                 for x in segs[1:]:
-                    if x.strip().upper().startswith("WHY:"):
-                        sd["why"] = x.strip()[4:].strip()
-                    elif x.strip().upper().startswith("TAGS:"):
-                        sd["tags"] = x.strip()[5:].strip()
-                    elif x.strip().upper().startswith("REVISES:"):
-                        sd["revises"] = x.strip()[8:].strip()
+                    for key, name in (("WHY", "why"), ("TAGS", "tags"), ("REVISES", "revises")):
+                        if field_value(x, key) is not None:
+                            sd[name] = field_value(x, key)
+                            break
                 sums.append(sd)
             continue
-        ntext = re.split(r"\s+(?:WHY ASKED|WHY|OPTIONS|CHOSE|REVISES|RECOMMEND|COMMENT):", segs[0].strip(), maxsplit=1)[0]
+        ntext = re.split(r"\s+(?:WHY ASKED|WHY|OPTIONS|CHOSE|REVISES|RECOMMEND|COMMENT)%s" % CO, segs[0].strip(), maxsplit=1)[0]
         ntext = " ".join(ntext.lower().split())
         base = ddate + "|" + ntext
         dup = used.get(base, 0)
@@ -2010,29 +2089,28 @@ def _dec_file(path, src, used, text=None):
              "key": hashlib.sha1(base.encode("utf-8", "replace")).hexdigest(), "src": src,
              "okey": hashlib.sha1(line.strip().encode("utf-8", "replace")).hexdigest(), "idx": len(out)}
         for x in segs[1:]:
-            x = x.strip()
-            u = x.upper()
-            if u.startswith("WHY ASKED:"):
-                d["why"] = x[10:].strip()
-            elif u.startswith("WHY:"):
-                d["why"] = x[4:].strip()
-            elif u.startswith("OPTIONS:"):
-                d["options"] = split_options(" " + x[8:].strip(), 1)[1]
-            elif u.startswith("REVISES:"):
-                d["revises"] = x[8:].strip()
-            elif u.startswith("TAGS:"):
-                d["tags"] = x[5:].strip()
-            elif u.startswith("RECOMMEND:"):
-                rm = OPTION_LETTER.match(x[10:])
+            f = lambda key: field_value(x, key)
+            if f("WHY ASKED") is not None:
+                d["why"] = f("WHY ASKED")
+            elif f("WHY") is not None:
+                d["why"] = f("WHY")
+            elif f("OPTIONS") is not None:
+                d["options"] = split_options(" " + f("OPTIONS"), 1)[1]
+            elif f("REVISES") is not None:
+                d["revises"] = f("REVISES")
+            elif f("TAGS") is not None:
+                d["tags"] = f("TAGS")
+            elif f("RECOMMEND") is not None:
+                rm = OPTION_LETTER.match(f("RECOMMEND"))
                 d["rec"] = rm.group(1) if rm else ""
-            elif u.startswith("COMMENT:"):
-                d["comment"] = x[8:].strip()
-            elif u.startswith("PICKED UP:"):
-                d["picked"] = x[10:].strip() or "yes"
-            elif u.startswith("FROM:"):
-                d["from"] = x[5:].strip().lower()
-            elif u.startswith("CHOSE:"):
-                cm = OPTION_LETTER.match(x[6:])
+            elif f("COMMENT") is not None:
+                d["comment"] = f("COMMENT")
+            elif f("PICKED UP") is not None:
+                d["picked"] = f("PICKED UP") or "yes"
+            elif f("FROM") is not None:
+                d["from"] = f("FROM").lower()
+            elif f("CHOSE") is not None:
+                cm = OPTION_LETTER.match(f("CHOSE"))
                 d["chose"] = cm.group(1) if cm else ""
         if d["rec"]:
             for o in d["options"]:
@@ -2095,14 +2173,14 @@ def parse_decisions(root):
 BATCH_AT = 10
 DECISION_NUMBER = r"0{0,8}[1-9][0-9]{0,8}"
 DNUM_OWN = re.compile(
-    rf"^[\s*_`]*D({DECISION_NUMBER})(?=[*_`:\s.]|$)"
+    rf"^[\s*_`]*D({DECISION_NUMBER})(?=[*_`:\s.：，、]|$)"
     r"(?!\s*(?:[-–—]|to\b)\s*D?\d)", re.I,
 )
 REVIEW_HEAD = re.compile(
-    r"^batch reviews?\s*(?:[:\-–—]\s*|(?:of|for)\s+)?\[?D(" + DECISION_NUMBER +
-    r")\b(?:\s*(?:[-–—]|to)\s*D?(" + DECISION_NUMBER + r")\b|(?!\s*(?:[-–—]|to\b)))(?=$|[\s:.,)\]])", re.I,
+    r"^batch reviews?\s*(?:[:\-–—：]\s*|(?:of|for)\s+)?\[?D(" + DECISION_NUMBER +
+    r")\b(?:\s*(?:[-–—]|to)\s*D?(" + DECISION_NUMBER + r")\b|(?!\s*(?:[-–—]|to\b)))(?=$|[\s:.,)\]：，（）])", re.I,
 )
-ASK_NUM = re.compile(r"\*\*\s*Ask\s+(\d{1,4})\b\s*[-–—:]?\s*([^*]*)\*\*", re.I)
+ASK_NUM = re.compile(r"\*\*\s*Ask\s+(\d{1,4})\b\s*[-–—:：]?\s*([^*]*)\*\*", re.I)
 REVIEW_BLIND = "every 10, with a blind reviewer"
 REVIEW_SELF = "every 10, no blind reviewer"
 REVIEW_MODES = (REVIEW_BLIND, REVIEW_SELF)
@@ -2185,7 +2263,7 @@ def decision_ledger(root):
             ):
                 continue
             segs = split_fields(m.group(3))
-            if any(x.strip().upper().startswith("COMPACTED:") for x in segs[1:]):
+            if any(field_value(x, "COMPACTED") is not None for x in segs[1:]):
                 continue
             head = EPIC_TAG.sub("", segs[0]).strip()
             raw = line.strip()
@@ -2390,7 +2468,7 @@ def day_figures(entries, day):
     return c, tk, op
 
 
-EPIC_TAG = re.compile(r"\[\s*epic\s*:\s*([^\]]+?)\s*\]", re.I)
+EPIC_TAG = re.compile(r"\[\s*epic\s*[:：]\s*([^\]]+?)\s*\]", re.I)
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
@@ -3745,8 +3823,8 @@ DATE_PAT = r"\d{4}-\d{2}-\d{2}"
 HEAD_LINE = re.compile(r"^(#{2,3})\s+(\S.*?)\s*#*\s*$")
 PLACEHOLDER = re.compile(r"<[^>]*>|YYYY", re.I)
 SKIP_UNDATED = re.compile(r"^(archived|moved|how to|format|template|example|entries|contents|index)\b", re.I)
-FIELD_A = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)[.:]\*\*\s*(.*)$")      # **Label:** text   /  **Label.** text
-FIELD_B = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)\*\*\s*:\s*(.*)$")       # **Label**: text
+FIELD_A = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)[.:：]\*\*\s*(.*)$")      # **Label:** text   /  **Label.** text
+FIELD_B = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)\*\*\s*[:：]\s*(.*)$")       # **Label**: text
 FIELD_C = re.compile(r"^\s*(?:[-*]\s+)?([A-Z][A-Za-z][\w'/&-]*(?: [\w'/&-]+){0,3}):\s+(\S.*)$")  # Label: text
 ITEM_BOLD = re.compile(r"^\*\*([^*]+?)\*\*(.*)$")
 
@@ -3754,13 +3832,13 @@ ITEM_BOLD = re.compile(r"^\*\*([^*]+?)\*\*(.*)$")
 def split_heading(t):
     """Heading text -> (date, title) for the date forms we accept, else None."""
     t = (t or "").strip()
-    m = re.match(r"^(%s)(?!\d)\s*(?:[:—–-]+\s*)?(.*)$" % DATE_PAT, t)
+    m = re.match(r"^(%s)(?!\d)\s*(?:[:—–：-]+\s*)?(.*)$" % DATE_PAT, t)
     if m:
         return m.group(1), m.group(2).strip().replace("**", "")
-    m = re.match(r"^(.*?\S)\s*[:—–-]\s*(%s)\s*$" % DATE_PAT, t)
+    m = re.match(r"^(.*?\S)\s*[:—–：-]\s*(%s)\s*$" % DATE_PAT, t)
     if m:
         return m.group(2), m.group(1).strip().replace("**", "")
-    m = re.match(r"^(.*?\S)\s*[(\[]\s*(%s)\s*[)\]]\s*$" % DATE_PAT, t)
+    m = re.match(r"^(.*?\S)\s*[(\[（]\s*(%s)\s*[)\]）]\s*$" % DATE_PAT, t)
     if m:
         return m.group(2), m.group(1).strip().replace("**", "")
     return None
@@ -3819,7 +3897,7 @@ def split_items(body):
                 cur.append(l)
             continue
         mb = ITEM_BOLD.match(l)
-        label = bool(mb) and mb.group(1).rstrip()[-1:] in ".:" and len(mb.group(1).split()) <= 3
+        label = bool(mb) and mb.group(1).rstrip()[-1:] in ".:：" and len(mb.group(1).split()) <= 3
         is_item = bool(re.match(r"^[-*]\s+\S", l) or re.match(r"^\d+[.)]\s+\S", l) or (mb and prev_blank and not label))
         if is_item:
             cur = [l]
@@ -3867,8 +3945,8 @@ def bold_entries(lines, spans):
         if m and (m.group(1) or prev_blank):
             title = m.group(2).strip()
             rest = m.group(3)
-            label = title[-1:] in ".:" and len(title.split()) <= 3
-            sep = bool(re.match(r"^[-\u2014\u2013:]", rest)) or not rest.strip()
+            label = title[-1:] in ".:\uff1a" and len(title.split()) <= 3
+            sep = bool(re.match(r"^[-\u2014\u2013:\uff1a]", rest)) or not rest.strip()
             if not label and not PLACEHOLDER.search(title) and (len(title.split()) >= 3 or title.endswith("?") or sep):
                 j, body = i + 1, []
                 while j < n:
@@ -3888,7 +3966,7 @@ def bold_entries(lines, spans):
                         break
                     body.append(lj)
                     j += 1
-                rest = re.sub(r"^[-\u2014\u2013:]+\s*", "", rest.strip())
+                rest = re.sub(r"^[-\u2014\u2013:\uff1a]+\s*", "", rest.strip())
                 bl = ([rest] if rest else []) + textwrap.dedent("\n".join(body)).splitlines()
                 dm = re.search(DATE_PAT, " ".join([title] + bl))
                 out.append((i, mk_entry(dm.group(0) if dm else "", title.rstrip(" ."), bl)))
@@ -4270,7 +4348,8 @@ def _q(rel):
 
 def view_page(title, src_href, body, note=""):
     from html import escape as e
-    return render_template("artifact", TITLE=e(title), SOURCE=e(src_href),
+    lang, direction = page_language(language_pack())
+    return render_template("artifact", LANG=lang, DIR=direction, TITLE=e(title), SOURCE=e(src_href),
                            BODY=("<p class=\"note\">%s</p>" % e(note) if note else "") + body)
 
 
@@ -4349,7 +4428,9 @@ def scan_artifacts(root):
             low = f.lower()
             typ, how = art_kind(low)
             rel = os.path.relpath(ap, art).replace(os.sep, "/")
-            recs.append({"ap": ap, "rel": rel, "name": f, "folder": os.path.dirname(rel) or os.path.basename(art), "size": stt.st_size, "mtime": stt.st_mtime,
+            # name and folder are for showing and searching, so they are composed; ap and rel keep the name on disk.
+            recs.append({"ap": ap, "rel": rel, "name": nfc(f), "folder": nfc(os.path.dirname(rel) or os.path.basename(art)),
+                         "size": stt.st_size, "mtime": stt.st_mtime,
                          "type": typ, "how": how, "view": "", "note": ""})
     stats["files"] = len(recs)
     recs.sort(key=lambda r: -r["mtime"])
@@ -4424,7 +4505,7 @@ def artifacts_html(recs, stats):
             acts.append("<span class=\"muted\">%s</span>" % e(r["note"]))
         acts.append("<a class=\"btn\" href=\"%s\" download>Download</a>" % raw)
         o.append("<div class=\"acard\" data-acard data-type=\"%s\" data-kind=\"%s\" data-name=\"%s\" data-src=\"%s\" data-open=\"%s\">%s"
-                 "<div class=\"ainfo\"><b class=\"aname\">%s</b><span class=\"ameta2\"><span>%s</span><span>%s</span><span>%s</span><span>%s</span></span></div><div class=\"aact\">%s</div></div>" % (
+                 "<div class=\"ainfo\"><b class=\"aname\" dir=\"auto\">%s</b><span class=\"ameta2\"><span>%s</span><span dir=\"auto\">%s</span><span>%s</span><span>%s</span></span></div><div class=\"aact\">%s</div></div>" % (
                      r["type"], kind, e(r["name"], True), src, raw, "<span class=\"aico\">%s</span>" % ART_ICONS[r["type"]], e(r["name"]),
                      e(r["type"]), e(r["folder"]), fmt_size(r["size"]), dtag(r["mtime"]), "".join(acts)))
     o.append("</div><p class=\"empty fnone\" hidden>No matches.</p></div>")
@@ -4739,7 +4820,7 @@ def project_block(text):
             continue
         if not inb:
             continue
-        m = re.match(r"^\s*\*\*([^*:]{1,40}?):\*\*\s*(.*)$", l)
+        m = re.match(r"^\s*\*\*([^*:：]{1,40}?)%s\*\*\s*(.*)$" % CO, l)
         if m:
             cur = m.group(1).strip().lower()
             out[cur] = m.group(2).strip()
@@ -4847,7 +4928,7 @@ def project_identity(root):
         if nm:
             res["name"], res["name_src"] = nm, "projects list entry"
     if not res["name"]:
-        res["name"], res["name_src"] = os.path.basename(root.rstrip("/")) or root, "folder name"
+        res["name"], res["name_src"] = nfc(os.path.basename(root.rstrip("/"))) or root, "folder name"
     # description
     v = clean_val(pb.get("about"))
     if v:
@@ -4865,19 +4946,19 @@ def project_identity(root):
     # meta
     pid = pb.get("project id") or ""
     res["pid"] = "" if PH_RE.search(pid) else pid
-    fm = re.search(r"\*\*Focus:\*\*\s*(.+)", status)
+    fm = re.search(FOCUS_LINE, status)
     foc = fm.group(1).strip() if fm else section_para(status, ("current focus", "focus"))
-    nm_ = re.search(r"\*\*Next(?: action)?:\*\*\s*(.+)", status)
+    nm_ = re.search(r"\*\*Next(?: action)?\s*%s\*\*\s*(.+)" % CO, status)
     nxt = nm_.group(1).strip() if nm_ else section_para(status, ("next action", "next"))
     res["focus"], res["next"] = one_line(clean_val(foc)), one_line(clean_val(nxt))
     res["trail"], res["parked"] = [], []
     for l in strip_comments(status).splitlines():
-        m = re.match(r"^\s*(?:[-*]\s+)?\*\*(Trail|Parked)\s*\(([^)]*)\)\s*(?::\*\*|\*\*\s*:?)\s*(.*)$", l)
+        m = re.match(r"^\s*(?:[-*]\s+)?\*\*(Trail|Parked)\s*%s([^)）]*)%s\s*(?:%s\*\*|\*\*\s*%s?)\s*(.*)$" % (LPAR, RPAR, CO, CO), l)
         if m:
             chain = m.group(3).strip()
-        elif re.match(r"^\s*\*\*(Trail|Parked) \(", l):
+        elif re.match(r"^\s*\*\*(Trail|Parked) ?%s" % LPAR, l):
             m = re.match(r"^\s*\*\*(Trail|Parked)", l)
-            chain = re.sub(r"^\s*\*\*[^*]*\*\*\s*:?\s*", "", l).strip()
+            chain = re.sub(r"^\s*\*\*[^*]*\*\*\s*%s?\s*" % CO, "", l).strip()
         else:
             continue
         if chain and not PH_RE.search(chain):
@@ -4937,7 +5018,7 @@ def ctx_estimate(root, instructions):
         archives = {pack_name(pack, fn).lower() for fn in ("decisions-archive.md", "lessons-archive.md", "journal-archive.md",
                                                             "research-archive.md")} if pack else set()
         for fn in sorted(os.listdir(dd)):
-            if fn.lower().endswith("-archive.md") or fn.lower() in archives:
+            if fn.lower().endswith("-archive.md") or nfc(fn).lower() in archives:
                 arc += len(read_text(os.path.join(dd, fn)))
     except Exception:
         pass
@@ -5447,21 +5528,21 @@ def ask_card_html(a, md, entry="", pack=None):
         rec = ' <span class="rectag">recommended</span>' if opt.get("rec") else ""
         label = re.sub(r"\s*\(recommended\)\s*$", "", opt["text"])
         options.append('<button type="button" class="achip" data-option-letter="%s" aria-pressed="false">'
-                       '<span data-choice>%s) %s</span>%s</button>' % (e(opt["letter"]), e(opt["letter"]), md(label), rec))
+                       '<span data-choice>%s) <bdi>%s</bdi></span>%s</button>' % (e(opt["letter"]), e(opt["letter"]), md(label), rec))
     if a["src"] == "decisions":
         meta = '<div class="ameta3">Asked %s</div>' % day_tag(a["date"])
         if a["why"]:
-            meta += '<div class="ameta3">Why asked: %s</div>' % md(a["why"])
+            meta += '<div class="ameta3">Why asked: <bdi>%s</bdi></div>' % md(a["why"])
     else:
         meta = '<div class="ameta3">From STATUS</div>'
     choices = '<div class="askopts" role="group" aria-label="Options">%s</div>' % "".join(options) if options else ""
     return ('<div class="askcard" data-answer-draft%s><div class="ah">%s'
-            '<span class="md" data-question>%s</span></div>%s%s'
-            '<textarea class="acomment" rows="1" placeholder="Comment (optional)" aria-label="Comment on %s"></textarea>'
+            '<span class="md" data-question dir="auto">%s</span></div>%s%s'
+            '<textarea class="acomment" rows="1" dir="auto" placeholder="Comment (optional)" aria-label="Comment on %s"></textarea>'
             '<div class="asave"><button type="button" data-copy-answer disabled>Copy answer for chat</button>'
             '<span class="asnote" aria-live="polite"></span></div>'
             '<textarea class="acomment" data-draft-text aria-label="Answer draft" readonly hidden></textarea></div>'
-            % (' data-entry="%s"' % e(entry, True) if entry else "", '<span class="an" data-qid>%s</span>' % e(ident) if ident else "",
+            % (' data-entry="%s"' % e(entry, True) if entry else "", '<bdi class="an" data-qid>%s</bdi>' % e(ident) if ident else "",
                md(lead), meta, choices, e(ident or "this question", True)))
 
 
@@ -5483,8 +5564,8 @@ def saved_block_html(saved, md):
 # ---------------------------------------------------------------- kit hub search rows and active records by area tag
 SEARCH_TITLE_MAX = 200  # characters of a record's headline kept in the page's search index
 SEARCH_TEXT_MAX = 300   # characters of the rest; a word past the cap is not found, which keeps 30 large projects small
-ENTRY_ID = re.compile(r"^[\s*_`]*((?:D\d+|Q-\d+)(?:\s*(?:,|and|&)\s*(?:D\d+|Q-\d+))*)[*_`]*\s*[:.]\s*")
-REVIEW_LINE = re.compile(r"^(?:batch reviews?\s*(?:[:(\[]|of\b|for\b|d\d)|consistency check\s*:|tidy\s*:)", re.I)
+ENTRY_ID = re.compile(r"^[\s*_`]*((?:D\d+|Q-\d+)(?:\s*(?:,|and|&|，|、|،)\s*(?:D\d+|Q-\d+))*)[*_`]*\s*[:.：．]\s*")
+REVIEW_LINE = re.compile(r"^(?:batch reviews?\s*(?:[:(\[：（]|of\b|for\b|d\d)|consistency check\s*%s|tidy\s*%s)" % (CO, CO), re.I)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\b")
 RETIRED_RE = re.compile(r"^\s*[-*_>\s]*\**_?Retired\s+\d{4}-\d{2}-\d{2}", re.I | re.M)
 TAG_GROUPS = AREA_TAGS + ("other", "untagged")
@@ -5492,7 +5573,7 @@ TAG_GROUPS = AREA_TAGS + ("other", "untagged")
 
 def split_tags(raw):
     """Return the tags of a TAGS field or Tags line, lower case, in the order written."""
-    return [t.strip().lower() for t in re.split(r"[,;]", raw or "") if t.strip()]
+    return [t.strip().lower() for t in re.split(LIST_SEP, raw or "") if t.strip()]
 
 
 def tag_group(tags):
@@ -5681,7 +5762,7 @@ HUB_KEY = re.compile(r"[a-z0-9._-]{1,100}")
 
 def folder_label(root):
     """Return a project folder as its parent's name and its own, such as 'projects/Pottery shop site'."""
-    path = os.path.abspath(root).rstrip("/\\")
+    path = nfc(os.path.abspath(root).rstrip("/\\"))
     name, parent = os.path.basename(path), os.path.basename(os.path.dirname(path))
     return "%s/%s" % (parent, name) if parent and name else (name or root)
 
@@ -5866,6 +5947,7 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
 
 
 HOME_DAYS = 90
+XROW_TEXT = ("x", "dtags", "jwho", "lmit", "ltags", "rtitle")  # record table cells that hold the user's own text
 WAIT_ROWS = 8  # questions listed before "Show all questions"; eight still fit a 650 px tall window with the strip
 IN_PROGRESS = re.compile(r"\b(doing|in progress|in-progress|started|working on)\b", re.I)
 BLOCKED = re.compile(r"^\s*blocked\b[\s:;,.\-\u2013\u2014]*", re.I)
@@ -6112,7 +6194,7 @@ def build_hub():
           "<th scope=\"col\">Asked</th><th scope=\"col\">Answer</th></tr></thead><tbody>")
         for i, w in enumerate(waits):
             href = "#project/%s/%s" % (w["s"]["key"], ("find/" + w["a"]) if w["a"] else "questions")
-            A("<tr%s><td class=\"qid\">%s</td><td class=\"wproj\"><span title=\"%s\">%s</span></td><td class=\"wq\"><span title=\"%s\">%s</span></td>"
+            A("<tr%s><td class=\"qid\"><bdi>%s</bdi></td><td class=\"wproj\"><span dir=\"auto\" title=\"%s\">%s</span></td><td class=\"wq\"><span dir=\"auto\" title=\"%s\">%s</span></td>"
               "<td class=\"wage\">%s</td><td class=\"wans\"><a href=\"%s\">Answer</a></td></tr>" % (
                   " data-more" if i >= WAIT_ROWS else "", e(w["qid"] or "Question"), e(w["s"].get("name") or "", True), e(w["s"].get("name") or ""),
                   e(w["text"], True), e(w["text"]), day_tag(w["date"]) if w["date"] else "", e(href, True)))
@@ -6169,8 +6251,8 @@ def build_hub():
                 e(s["key"], True), 1 if r["active"] else 0, e((s.get("name") or "").lower(), True), r["wait"], nopen,
                 "".join(" data-v-decisions-%d=\"%d\"" % (n, r["dec"][n]) for n in windows), "".join(" data-v-lessons-%d=\"%d\"" % (n, r["les"][n]) for n in windows),
                 "".join(" data-v-tokens-%d=\"%d\"" % (n, r["tok"][n]) for n in windows), int(la), "" if r["active"] or show_all else " hidden"))
-            A(td("project", "<a href=\"#project/%s\">%s</a>" % (e(s["key"], True), e(s.get("name") or ""))))
-            A(td("now", "<span class=\"clip\" title=\"%s\">%s</span>" % (e(now_tip, True), e(focus)) if focus else "<span class=\"none\">no focus recorded</span>"))
+            A(td("project", "<a href=\"#project/%s\" dir=\"auto\">%s</a>" % (e(s["key"], True), e(s.get("name") or ""))))
+            A(td("now", "<span class=\"clip\" dir=\"auto\" title=\"%s\">%s</span>" % (e(now_tip, True), e(focus)) if focus else "<span class=\"none\">no focus recorded</span>"))
             A(td("waiting", "<span class=\"%s\">%d</span>" % ("hot" if r["wait"] else "zero", r["wait"]), "n"))
             A(td("tasks", ("<span class=\"tbar\" role=\"img\" aria-label=\"%s\" title=\"%s\">%s</span><span class=\"topen\">%d</span>" % (e(title, True), e(title, True), bar, nopen))
                  if ntask else "<span class=\"none\">no tasks</span>", "n"))
@@ -6200,12 +6282,12 @@ def build_hub():
 
     def project_view(s):
         built = parse_ts(s.get("built") or "")
-        nowl = "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (lab, e(s[k])) for lab, k in (("Now", "focus"), ("Next action", "next")) if s.get(k))
+        nowl = "".join("<div><dt>%s</dt><dd dir=\"auto\">%s</dd></div>" % (lab, e(s[k])) for lab, k in (("Now", "focus"), ("Next action", "next")) if s.get(k))
         label = s["_root_label"]
         if label == os.path.basename(s["root"].rstrip("/\\")):  # a store file from before folder_label
             label = folder_label(s["root"])
         return ("<template data-project=\"%s\" data-name=\"%s\"><a class=\"backlink\" href=\"#home\">All projects</a>"
-                "<header class=\"phead\"><h1>%s</h1><span class=\"pfolder\" title=\"%s\">%s</span><span class=\"pupd\">rendered %s</span></header>"
+                "<header class=\"phead\"><h1 dir=\"auto\">%s</h1><bdi class=\"pfolder\" title=\"%s\">%s</bdi><span class=\"pupd\">rendered %s</span></header>"
                 "%s%s</template>") % (
             e(s["key"], True), e(s["_title"], True), e(s["_title"]), e(s["root"], True), e(label), dtag(built) if built else "at an unknown time",
             "<dl class=\"pnow\">%s</dl>" % nowl if nowl else "", s["_section"])
@@ -6218,7 +6300,8 @@ def build_hub():
     upd = datetime.fromtimestamp(now)
     upd_text = upd.strftime("%H:%M") if upd.date() == datetime.now().date() else short_date(upd.date()) + upd.strftime(" %H:%M")
     ap = settings["Appearance"]
-    html = render_template("hub", HOME="".join(o), PROJECTS="".join(project_view(s) for s in sums), INDEX=script_json(index),
+    lang, direction = page_language(language_pack())
+    html = render_template("hub", LANG=lang, DIR=direction, HOME="".join(o), PROJECTS="".join(project_view(s) for s in sums), INDEX=script_json(index),
                            HOMEDATA=script_json(home_data), SETTINGS=script_json(panel), THEME=hs.hub_theme_css(settings),
                            DENSITY=ap["Density"], MOTION=ap["Reduced motion"], MODE=ap["Mode"],
                            UPDATED="<time data-abs datetime=\"%s\">%s</time>" % (datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), upd_text))
@@ -6791,10 +6874,12 @@ def build_html(root, maintain=False, collect=True, hook=False):
         for cls, html_ in cells:
             if cls == "x" and more:
                 html_ = "<button type=\"button\" class=\"xt\" aria-expanded=\"false\">%s</button>" % html_
-            tds.append("<td class=\"%s\">%s</td>" % (cls, html_))
+            # Record text takes its direction from its own first letters, so Arabic in an English page and English in
+            # an Arabic page each read in their own direction with IDs and numbers in place.
+            tds.append("<td class=\"%s\"%s>%s</td>" % (cls, " dir=\"auto\"" if cls in XROW_TEXT else "", html_))
         row = "<tr class=\"xr%s\" data-card data-tags=\"%s\"%s>%s</tr>" % (" xm" if more else "", e("|".join(tags), True),
                                                                           " data-entry=\"%s\"" % entry if entry else "", "".join(tds))
-        return row + ("<tr class=\"xd\" hidden><td></td><td colspan=\"%d\">%s</td></tr>" % (len(cells) - 1, more) if more else "")
+        return row + ("<tr class=\"xd\" hidden><td></td><td colspan=\"%d\" dir=\"auto\">%s</td></tr>" % (len(cells) - 1, more) if more else "")
 
     def dec_row(d, summary=False):
         ident, rest = entry_id(d["text"])
@@ -6808,7 +6893,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
             more += "<div><b>Compacted:</b> %s</div>" % e(d["compacted"])
         more += picked_html(d.get("picked"))
         who = (d.get("who") or "").strip()
-        return xrow([("did", e(shown_id(ident, dpack))), ("ddate", day_tag(d["date"])), ("x", e(rest or d["text"])),
+        return xrow([("did", "<bdi>%s</bdi>" % e(shown_id(ident, dpack))), ("ddate", day_tag(d["date"])), ("x", e(rest or d["text"])),
                      ("dtags", e(dtag_words(tags))), ("dwho", e(who_words.get(who.lower(), who) or "unknown"))], more, d.get("_a", ""), tags)
 
     dinfo, dctx_n = [], 0
@@ -6944,7 +7029,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
             for h in gh:
                 ht = agg_totals(h.get("models"))
                 depth = max(1, int(h.get("spawn_depth") or 1))
-                ind = ("<span style=\"margin-left:%dpx\" class=\"nest\">&#8627;</span>" % ((depth - 2) * 14)) if depth > 1 else ""
+                ind = ("<span style=\"margin-inline-start:%dpx\" class=\"nest\">&#8627;</span>" % ((depth - 2) * 14)) if depth > 1 else ""
                 sh.append("<tr>%s<td>%s%s <span class=\"muted\">%s</span></td><td>%s</td><td class=\"n\">%s<span class=\"muted sub2\">(%s written)</span></td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td></tr>" % (
                     cell, ind, e(h.get("description") or "(no description)"), e(h.get("agent_type") or ""), pill(h.get("model")),
                     fmt(ht["total"]), fmt(ht["output"]), money(models_cost(h.get("models"))), tools_cell(h.get("tools"), h.get("tool_uses")),
@@ -7071,8 +7156,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
             if srcs:
                 parts_ = [p_.strip() for p_ in re.split(r";\s+|\n", srcs) if p_.strip()]
                 srcl = "<h4 class=\"rdh\">%s (%d)</h4><ul>%s</ul>" % (e(sentence(pack_word(rpack, "Sources"))), len(parts_), "".join("<li>%s</li>" % md_inline(p_, mdctx) for p_ in parts_))
-            rviews.append("<section class=\"rview\" id=\"research/%s\" data-slug=\"%s\"><a class=\"rback\" href=\"%sresearch\">All research</a><h3>%s</h3>"
-                          "<div class=\"dh\">%s</div>%s%s%s<div class=\"md\">%s</div>%s</section>" % (
+            rviews.append("<section class=\"rview\" id=\"research/%s\" data-slug=\"%s\"><a class=\"rback\" href=\"%sresearch\">All research</a><h3 dir=\"auto\">%s</h3>"
+                          "<div class=\"dh\">%s</div>%s%s%s<div class=\"md\" dir=\"auto\">%s</div>%s</section>" % (
                               sl, sl, hp, e(en["title"]), dline(en["date"]), "".join(meta), vbox, srcl, md_render(en["body"], mdctx), lh))
         return rs
 
@@ -7190,9 +7275,10 @@ def build_html(root, maintain=False, collect=True, hook=False):
         for r in rows_:
             t, k_ = r["t"], r["k"]
             reason = blocked_reason(t) if k_ == "blocked" else ""
-            cells = {"prio": "<td class=\"tp\">%s</td>" % e(r["prio"]), "epic": "<td class=\"te\">%s</td>" % e(r["epic"]), "owner": "<td class=\"to\">%s</td>" % e(r["owner"]),
+            cells = {"prio": "<td class=\"tp\">%s</td>" % e(r["prio"]), "epic": "<td class=\"te\" dir=\"auto\">%s</td>" % e(r["epic"]),
+                     "owner": "<td class=\"to\" dir=\"auto\">%s</td>" % e(r["owner"]),
                      "tokens": "<td class=\"tk n\">%s</td>" % r["tokens"], "done": "<td class=\"tdn n\">%s</td>" % (day_tag(r["done"]) if r["done"] else "")}
-            r_.append("<tr data-card data-tags=\"%s\"%s><td class=\"ts\"><span class=\"st st-%s\">%s</span></td>%s<td class=\"tt\">%s%s%s</td>%s</tr>" % (
+            r_.append("<tr data-card data-tags=\"%s\"%s><td class=\"ts\"><span class=\"st st-%s\">%s</span></td>%s<td class=\"tt\" dir=\"auto\">%s%s%s</td>%s</tr>" % (
                 k_, " data-entry=\"%s\"" % t["_a"] if t.get("_a") else "", k_, words[k_], cells["prio"] if "prio" in cols_ else "", e(t["title"]),
                 "<span class=\"muted sub2 breason\">Blocked: %s</span>" % e(reason) if reason else "",
                 "<span class=\"muted sub2\">%s</span>" % e(t["why"]) if t["why"] else "", "".join(cells[c_] for c_ in cols_ if c_ != "prio")))
@@ -7214,12 +7300,13 @@ def build_html(root, maintain=False, collect=True, hook=False):
             inner = []
             for x in its:
                 more = ", ".join(e(pack_word(vpack, t_) if t_ in AREA_TAGS else t_) for t_ in x["tags"] if t_ != g)
-                inner.append("<div class=\"dec-item\"><div class=\"dh\">%s%s%s</div><div>%s</div>%s</div>" % (
-                    "<span class=\"did\">%s</span> " % e(shown_id(x["id"], dpack)) if x["id"] else "", dline(x["date"]) if x["date"] else "",
-                    ", also %s" % more if more else "", e(_plain(x["text"])), "<div class=\"muted\"><b>%s:</b> %s</div>" % (e(note_w), e(_plain(x["note"]))) if x["note"] else ""))
+                inner.append("<div class=\"dec-item\"><div class=\"dh\">%s%s%s</div><div dir=\"auto\">%s</div>%s</div>" % (
+                    "<bdi class=\"did\">%s</bdi> " % e(shown_id(x["id"], dpack)) if x["id"] else "", dline(x["date"]) if x["date"] else "",
+                    ", also <bdi>%s</bdi>" % more if more else "", e(_plain(x["text"])),
+                    "<div class=\"muted\" dir=\"auto\"><b>%s:</b> %s</div>" % (e(note_w), e(_plain(x["note"]))) if x["note"] else ""))
             top = its[0]
-            h_.append("<details class=\"area\"><summary><span class=\"aname\">%s</span><span class=\"n acount\">%d</span>"
-                      "<span class=\"alatest\"><span class=\"atitle\">%s</span>%s</span></summary><div class=\"abody\">%s</div></details>" % (
+            h_.append("<details class=\"area\"><summary><bdi class=\"aname\">%s</bdi><span class=\"n acount\">%d</span>"
+                      "<span class=\"alatest\"><bdi class=\"atitle\">%s</bdi>%s</span></summary><div class=\"abody\">%s</div></details>" % (
                           e(tag_label(g, vpack)), len(its), e(cut_words(_plain(top["text"]), 140)),
                           (" <span class=\"adate\">%s</span>" % dline(top["date"])) if top["date"] else "", "".join(inner)))
         h_.append("</div>")

@@ -179,6 +179,8 @@ An entry is in force when it is in `docs/DECISIONS.md` or `docs/LESSONS.md` itse
 
 With a language pack, a project kept under the pack's names shows its tags, IDs and labels in the pack's words, and a search finds them by the pack's words or the English ones.
 
+The hub reads records in every pack's script. It accepts the full-width marks Chinese and Japanese writers use, such as `：` and `｜`, and it finds a file or folder name whichever way the computer stored its letters, without renaming anything. With the Arabic, Urdu or Persian pack the page runs right to left, while numbers stay right-aligned and charts keep time running to the right; a search also matches letters written in more than one way, such as the forms of alef or a Persian and an Arabic yeh.
+
 ### Decision ledger
 
 Open **Decisions → Ledger** to see the configured review mode, next decision ID, completed batch ranges, archive count, duplicate IDs, and progress toward the oldest batch. The numbered originals in `docs/DECISIONS.md` and `docs/decisions-archive.md` supply the batch count. Completed review ranges provide coverage and preserve evidence of issued IDs. An authorized `Batch review from` cutoff sets the start of batch scheduling.

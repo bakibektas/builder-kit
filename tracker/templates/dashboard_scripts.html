@@ -102,12 +102,14 @@ listen(document,"fullscreenchange",fsch,sig);listen(document,"webkitfullscreench
 listen(document,"keydown",function(ev){if(ev.key==="Escape"&&box.classList.contains("fx"))closeFs()},sig);
 zoom(1);applyO(false)}
 
+/* The page's search folding (kitFold) when it is there, so a filter matches letter variants as the search does. */
+function fold(s){return window.kitFold?window.kitFold(s):String(s||"").toLowerCase()}
 /* Rows inside a grouping that is not shown (data-gm) take no part in the count. */
 function initFilter(f){
 var q=f.querySelector("input[data-q]"),chips=f.querySelectorAll("[data-tag]"),all=f.querySelectorAll("[data-card]"),cnt=f.querySelector(".fcount"),none=f.querySelector(".fnone"),on={},txt=[];
-for(var i=0;i<all.length;i++)txt.push((all[i].textContent||"").toLowerCase());
+for(var i=0;i<all.length;i++)txt.push(fold(all[i].textContent));
 function any(){for(var t in on)if(on[t])return true;return false}
-function run(){var s=q?q.value.toLowerCase().trim():"",words=s?s.split(/\s+/):[],n=0,tot=0;
+function run(){var s=q?fold(q.value).trim():"",words=s?s.split(/\s+/):[],n=0,tot=0;
 for(var i=0;i<all.length;i++){var gm=all[i].closest("[data-gm]");if(gm&&gm.hidden)continue;tot++;var ok=true;
 for(var w=0;w<words.length;w++){if(txt[i].indexOf(words[w])<0){ok=false;break}}
 if(ok){var tg="|"+(all[i].getAttribute("data-tags")||"")+"|";for(var t in on){if(on[t]&&tg.indexOf("|"+t+"|")<0){ok=false;break}}}
@@ -140,8 +142,8 @@ var reply=["My answer to "+(qid?qid.textContent.trim()+" ":"")+"“"+title+"”:
 
 function initArtifacts(scope,sig){var af=scope.querySelector("[data-afilter]");if(!af)return;
 var q=af.querySelector("input[data-q]"),chips=af.querySelectorAll("button[data-atag]"),cards=af.querySelectorAll("[data-acard]"),cnt=af.querySelector(".fcount"),none=af.querySelector(".fnone"),cur="",txt=[];
-for(var i=0;i<cards.length;i++)txt.push((cards[i].textContent||"").toLowerCase());
-function run(){var s=q?q.value.toLowerCase().trim():"",words=s?s.split(/\s+/):[],n=0;
+for(var i=0;i<cards.length;i++)txt.push(fold(cards[i].textContent));
+function run(){var s=q?fold(q.value).trim():"",words=s?s.split(/\s+/):[],n=0;
 for(var i=0;i<cards.length;i++){var ok=!cur||cards[i].getAttribute("data-type")===cur;
 for(var w=0;ok&&w<words.length;w++){if(txt[i].indexOf(words[w])<0)ok=false}
 cards[i].hidden=!ok;if(ok)n++}

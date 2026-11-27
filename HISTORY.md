@@ -30,7 +30,9 @@ What changed in each release, and why. Newest first.
   per-project `trail-map.html` pages and the per-host overviews, so you no longer open
   one page per project. It is off by default; a desktop shortcut is made only when you
   ask. A search box finds any decision, lesson, task, question, research or journal entry,
-  and each project lists its decisions and lessons in force by area tag. [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
+  and each project lists its decisions and lessons in force by area tag. It reads every
+  pack's script, including full-width punctuation, and lays the page out right to left for
+  Arabic, Urdu and Persian. [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
 - **No Python to install on Windows and macOS.** Each release has one package per system
   (Windows, Mac with Apple chip, Mac with Intel) that carries its own Python, because
   installing Python fails for many people who do not program. The assistant downloads the
