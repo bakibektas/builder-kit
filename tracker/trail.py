@@ -212,6 +212,7 @@ PACK_STAMPS = ("DECIDED", "WITHDRAWN")
 PACK_FIELDS = ("WHY ASKED", "WHY", "OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED", "TAGS", "OPEN", "WITHDRAWN")
 PACK_ID_FIELDS = ("OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED")
 PACK_REVIEW_HEADS = ("Batch review", "Consistency check", "Tidy")
+AREA_TAGS = ("product", "design", "code", "data", "content", "research", "process", "cost", "legal", "release")
 PACK_HEADING_LINE = re.compile(r"^(#{1,6}[ \t]+)(.*?)([ \t]*)$")
 PACK_BOLD_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*]+?)(:\*\*|\*\*\s*:)")
 PACK_PAREN_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*(]+?)(\s*\()")
@@ -315,12 +316,21 @@ def _lead(text, table, boundary):
     return None
 
 
+def tag_values(rest, table):
+    """Return the text after a tags label with each tag that is exactly a pack word (ignoring case) read back as English."""
+    def one(part):
+        word = part.strip()
+        key = table.get(word.lower()) if word else None
+        return part.replace(word, key, 1) if key else part
+    return "".join(one(p) if p not in ",;:" else p for p in re.split(r"([,;:])", rest))
+
+
 def english_view(text, name, pack):
     """Return text with the pack's words read back as English at the places the parsers look, line for line.
 
-    Only exact pack words are mapped, and only in headings, bold labels, task states, decision cells and fields, and
-    the D and Q prefixes of IDs; free text is left as written. Every line keeps its place and line ending, so a position
-    found in the result is the same position in text."""
+    Only exact pack words are mapped, and only in headings, bold labels, task states, decision cells and fields, tags,
+    and the D and Q prefixes of IDs; free text is left as written. Every line keeps its place and line ending, so a
+    position found in the result is the same position in text."""
     kind = RECORD_KIND.get(name, "")
     headings = _back(pack, PACK_HEADINGS.get(kind, ()))
     labels = _back(pack, PACK_LABELS.get(kind, ()))
@@ -328,6 +338,7 @@ def english_view(text, name, pack):
     states = _back(pack, PACK_TASK_STATES)
     who_words, stamps = _back(pack, PACK_WHO), _back(pack, PACK_STAMPS)
     fields, heads = _back(pack, PACK_FIELDS), _back(pack, PACK_REVIEW_HEADS)
+    tags = {word.lower(): key for word, key in _back(pack, AREA_TAGS).items()}
     d_word, q_word, back_to = pack_word(pack, "D"), pack_word(pack, "Q"), pack_word(pack, "back to")
     q_any = re.compile(r"(?<!\w)%s-(?=\d)" % re.escape(q_word)) if q_word != "Q" else None
     d_any = re.compile(r"(?<!\w)%s(?=\d)" % re.escape(d_word)) if d_word != "D" else None
@@ -379,12 +390,17 @@ def english_view(text, name, pack):
             return heading(m)
         m = PACK_BOLD_LABEL.match(line)
         if m and m[2] in labels:
-            return m[1] + labels[m[2]] + m[3] + line[m.end():]
+            rest = line[m.end():]
+            return m[1] + labels[m[2]] + m[3] + (tag_values(rest, tags) if labels[m[2]] == "Tags" else rest)
         return line
 
     def decision_title(seg):
         start = re.match(r"^[\s*_`]*", seg).end()
         title = lead_id(seg[start:])
+        # A compacted line opens with every ID it covers ("K9, K10: ..."); they are the entry's IDs, not free text.
+        listed = re.match(r"^D\d+(?:\s*(?:,|and|&)\s*[^\s,:]+\d+)+(?=[*_`]*\s*:)", title)
+        if listed:
+            title = ids(listed.group(0)) + title[listed.end():]
         hit = _lead(title, heads, r"(?=$|[\s:\[(\-\u2013\u2014])")
         if hit:
             key, rest = hit
@@ -401,6 +417,8 @@ def english_view(text, name, pack):
         key, rest = hit
         if key in PACK_ID_FIELDS:
             rest = ids(rest)
+        elif key == "TAGS":
+            rest = tag_values(rest, tags)
         elif key == "OPEN":
             m = re.match(r"^(\s*:\s*\d{4}-\d{2}-\d{2}\s*[|:\-\u2013\u2014]?\s*)(.*)$", rest)
             rest = m[1] + lead_id(m[2]) if m else rest
@@ -1814,11 +1832,13 @@ def split_fields(rest):
 
 def open_item(date, segs, line):
     """An OPEN line: question title, why asked, options, recommended letter. line = the exact line text."""
-    it = {"date": date, "text": segs[0].strip(), "why": "", "options": [], "rec": "", "line": line, "src": "decisions", "opts_raw": "", "withdrawn": ""}
+    it = {"date": date, "text": segs[0].strip(), "why": "", "options": [], "rec": "", "line": line, "src": "decisions", "opts_raw": "", "withdrawn": "", "tags": ""}
     for x in segs[1:]:
         x = x.strip()
         u = x.upper()
-        if u.startswith("WHY ASKED:"):
+        if u.startswith("TAGS:"):
+            it["tags"] = x[5:].strip()
+        elif u.startswith("WHY ASKED:"):
             it["why"] = x[10:].strip()
         elif u.startswith("WHY:"):
             it["why"] = x[4:].strip()
@@ -1863,7 +1883,8 @@ def compose_asks(st, opens):
     out = []
     for o in opens:
         out.append({"n": str(len(out) + 1), "src": "decisions", "text": o["text"] + ((": " + o["why"]) if o["why"] else ""), "lead": o["text"],
-                    "options": o["options"], "date": o["date"], "line": o["line"], "why": o["why"], "rec": o["rec"], "withdrawn": o.get("withdrawn") or ""})
+                    "options": o["options"], "date": o["date"], "line": o["line"], "why": o["why"], "rec": o["rec"], "withdrawn": o.get("withdrawn") or "",
+                    "tags": o.get("tags") or ""})
     for a in st.get("asks") or []:
         f = legacy_ask_fields(a)
         out.append({"n": a["n"], "src": "status", "text": a["text"], "lead": a["lead"], "options": a["options"], "date": "", "line": "",
@@ -1957,10 +1978,14 @@ def _dec_file(path, src, used, text=None):
         if comp is not None:
             if src == "active":
                 sd = {"date": m.group(1), "who": m.group(2).strip(), "text": segs[0].strip(), "why": "", "compacted": comp[len("COMPACTED:"):].strip(),
-                      "category": cat or "Uncategorised", "idx": len(sums)}
+                      "category": cat or "Uncategorised", "idx": len(sums), "tags": "", "revises": ""}
                 for x in segs[1:]:
                     if x.strip().upper().startswith("WHY:"):
                         sd["why"] = x.strip()[4:].strip()
+                    elif x.strip().upper().startswith("TAGS:"):
+                        sd["tags"] = x.strip()[5:].strip()
+                    elif x.strip().upper().startswith("REVISES:"):
+                        sd["revises"] = x.strip()[8:].strip()
                 sums.append(sd)
             continue
         ntext = re.split(r"\s+(?:WHY ASKED|WHY|OPTIONS|CHOSE|REVISES|RECOMMEND|COMMENT):", segs[0].strip(), 1)[0]
@@ -1970,7 +1995,7 @@ def _dec_file(path, src, used, text=None):
         used[base] = dup + 1
         if dup:
             base += "|#%d" % dup  # identical date and text twice: keep the keys apart
-        d = {"date": ddate, "who": who_raw, "text": segs[0].strip(), "why": "", "options": [], "chose": "", "revises": "", "rec": "", "comment": "",
+        d = {"date": ddate, "who": who_raw, "text": segs[0].strip(), "why": "", "options": [], "chose": "", "revises": "", "rec": "", "comment": "", "tags": "",
              "asked": asked, "via": via, "decided_line": bool(dm_), "line": line.strip(), "picked": "", "from": "",
              "key": hashlib.sha1(base.encode("utf-8", "replace")).hexdigest(), "src": src,
              "okey": hashlib.sha1(line.strip().encode("utf-8", "replace")).hexdigest(), "idx": len(out)}
@@ -1985,6 +2010,8 @@ def _dec_file(path, src, used, text=None):
                 d["options"] = split_options(" " + x[8:].strip(), 1)[1]
             elif u.startswith("REVISES:"):
                 d["revises"] = x[8:].strip()
+            elif u.startswith("TAGS:"):
+                d["tags"] = x[5:].strip()
             elif u.startswith("RECOMMEND:"):
                 rm = OPTION_LETTER.match(x[10:])
                 d["rec"] = rm.group(1) if rm else ""
@@ -2019,7 +2046,7 @@ def _dec_file(path, src, used, text=None):
             if dup:
                 base += "|#%d" % dup
             out.append({"date": en["date"], "who": f_.get("who", ""), "text": en["title"], "detail": f_.get("decision") or f_.get("chose") or "",
-                        "why": f_.get("why", ""), "options": split_options(" " + f_["options"], 1)[1] if f_.get("options") else [], "chose": "",
+                        "why": f_.get("why", ""), "tags": f_.get("tags", ""), "options": split_options(" " + f_["options"], 1)[1] if f_.get("options") else [], "chose": "",
                         "revises": f_.get("revises", ""), "key": hashlib.sha1(base.encode("utf-8", "replace")).hexdigest(), "src": src,
                         "okey": hashlib.sha1(("H|" + base).encode("utf-8", "replace")).hexdigest(),
                         "idx": base_idx + ((len(hents) - 1 - pos) if asc else pos)})
@@ -5336,8 +5363,8 @@ LIST_KEYS = ("Folder", "About", "Works with", "Status", "Last active", "Start-up
 
 
 
-def ask_card_html(a, md):
-    """Render a decision answer draft. The browser only prepares text for the user."""
+def ask_card_html(a, md, entry=""):
+    """Render a decision answer draft. The browser only prepares text for the user. entry is the card's search anchor."""
     from html import escape as e
     lead = a["lead"] if a["options"] else a["text"]
     options = []
@@ -5354,13 +5381,13 @@ def ask_card_html(a, md):
     else:
         meta = '<div class="ameta3">From STATUS</div>'
     choices = '<div class="askopts" role="group" aria-label="Options">%s</div>' % "".join(options) if options else ""
-    return ('<div class="askcard" data-answer-draft><div class="ah"><span class="an">%s.</span>'
+    return ('<div class="askcard" data-answer-draft%s><div class="ah"><span class="an">%s.</span>'
             '<span class="md" data-question>%s</span></div>%s%s'
             '<textarea class="acomment" rows="2" placeholder="Comment (optional)" aria-label="Comment on question %s"></textarea>'
             '<div class="asave"><button type="button" data-copy-answer disabled>Copy answer for chat</button>'
             '<span class="asnote" aria-live="polite"></span></div>'
             '<textarea class="acomment" data-draft-text aria-label="Answer draft" readonly hidden></textarea></div>'
-            % (e(a["n"]), md(lead), meta, choices, e(a["n"])))
+            % (' data-entry="%s"' % e(entry, True) if entry else "", e(a["n"]), md(lead), meta, choices, e(a["n"])))
 
 
 def saved_block_html(saved, md):
@@ -5376,6 +5403,192 @@ def saved_block_html(saved, md):
                       (" &middot; Option " + e(item["chose"])) if item.get("chose") else "",
                       md(item["comment"]) if item.get("comment") else ""))
     return "".join(parts)
+
+
+# ---------------------------------------------------------------- kit hub search rows and active records by area tag
+SEARCH_TITLE_MAX = 200  # characters of a record's headline kept in the page's search index
+SEARCH_TEXT_MAX = 300   # characters of the rest; a word past the cap is not found, which keeps 30 large projects small
+ENTRY_ID = re.compile(r"^[\s*_`]*((?:D\d+|Q-\d+)(?:\s*(?:,|and|&)\s*(?:D\d+|Q-\d+))*)[*_`]*\s*[:.]\s*")
+REVIEW_LINE = re.compile(r"^(?:batch reviews?\s*(?:[:(\[]|of\b|for\b|d\d)|consistency check\s*:|tidy\s*:)", re.I)
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\b")
+RETIRED_RE = re.compile(r"^\s*[-*_>\s]*\**_?Retired\s+\d{4}-\d{2}-\d{2}", re.I | re.M)
+TAG_GROUPS = AREA_TAGS + ("other", "untagged")
+
+
+def split_tags(raw):
+    """Return the tags of a TAGS field or Tags line, lower case, in the order written."""
+    return [t.strip().lower() for t in re.split(r"[,;]", raw or "") if t.strip()]
+
+
+def tag_group(tags):
+    """Return the group of an entry: its first area tag, 'other' when it has only other tags, else 'untagged'."""
+    return next((t for t in tags if t in AREA_TAGS), "other" if tags else "untagged")
+
+
+def tag_label(key, pack):
+    """Return how a tag group is named on the page, in the project's language when its records use a pack."""
+    if key == "other":
+        return "Other tags"
+    if key == "untagged":
+        return "Untagged"
+    word = pack_word(pack, key)
+    return word[:1].upper() + word[1:]
+
+
+def entry_id(text):
+    """Return (the IDs that open a decision or question such as 'D9, D10' or 'Q-7', the text after them)."""
+    m = ENTRY_ID.match(text or "")
+    return (m.group(1), text[m.end():]) if m else ("", text or "")
+
+
+def shown_id(ident, pack):
+    """Return English IDs ('D4', 'Q-7') with the pack's D and Q prefixes, as the project writes them."""
+    if not pack or not ident:
+        return ident
+    q, d = pack_word(pack, "Q"), pack_word(pack, "D")
+    return re.sub(r"\bD(?=\d)", lambda _m: d, re.sub(r"\bQ-(?=\d)", lambda _m: q + "-", ident))
+
+
+def entry_anchor(*parts):
+    """Return the value of a card's data-entry attribute, which a search result's link opens."""
+    return "e" + hashlib.sha1("\x1f".join(parts).encode("utf-8", "replace")).hexdigest()[:10]
+
+
+def assign_anchors(recs):
+    """Give every record in recs an _a anchor that stays the same between renders while its text does."""
+    seen = {}
+
+    def put(kind, x, *parts):
+        if not x.get("_a"):
+            base = entry_anchor(kind, *parts)
+            n = seen.get(base, 0)
+            seen[base] = n + 1
+            x["_a"] = base if not n else entry_anchor(kind, str(n), *parts)
+
+    for d in recs.get("decisions") or []:
+        put("decision", d, d.get("key") or d.get("date", "") + d.get("text", ""))
+    for s in recs.get("summaries") or []:
+        put("summary", s, s.get("date", ""), s.get("text", ""))
+    for kind in ("lessons", "lessons_archive", "journal", "research"):
+        for en in recs.get(kind) or []:
+            put(kind, en, en.get("date", ""), en.get("title", ""))
+    for t in recs.get("tasks") or []:
+        put("task", t, tkey(t.get("title", "")))
+    for a in recs.get("asks") or []:
+        put("question", a, a.get("src", ""), a.get("date", ""), a.get("lead") or a.get("text", ""))
+
+
+def _cap(s, n):
+    return cut_words(_plain(s).replace("`", ""), n)
+
+
+def _joined(*parts):
+    return " · ".join(p for p in parts if p)
+
+
+def search_rows(recs, pack):
+    """Return the search index rows of one project: [kind, date, ID, headline, text, keywords, link].
+
+    recs holds the parsed records: decisions, summaries, lessons, lessons_archive, tasks, asks, research, journal.
+    pack is the project's language pack or None; IDs and labels are shown in its words and the English ones are kept as
+    keywords. The link is the part after '#project/<key>/': 'research/<slug>' or 'find/<anchor>'."""
+    assign_anchors(recs)
+    why_w, tags_w, mit_w = pack_word(pack, "WHY"), pack_word(pack, "TAGS"), pack_word(pack, "Mitigation")
+    rows = []
+
+    def tag_text(tags):
+        shown = [pack_word(pack, t) if t in AREA_TAGS else t for t in tags]
+        return ("%s: %s" % (tags_w, ", ".join(shown)) if shown else ""), " ".join(tags)
+
+    def add(kind, date, ident, title, text, kw, link):
+        rows.append([kind, date or "", shown_id(ident, pack), _cap(title, SEARCH_TITLE_MAX), _cap(text, SEARCH_TEXT_MAX),
+                     " ".join(x for x in (ident, kw) if x), link])
+
+    for d in list(recs.get("decisions") or []) + list(recs.get("summaries") or []):
+        ident, rest = entry_id(d.get("text", ""))
+        shown, kw = tag_text(split_tags(d.get("tags")))
+        add("decision", d.get("date"), ident, rest or d.get("text", ""), _joined("%s: %s" % (why_w, d["why"]) if d.get("why") else "", shown),
+            kw + (" archive" if d.get("src") == "archive" else ""), "find/" + d["_a"])
+    for kind, archived in (("lessons", False), ("lessons_archive", True)):
+        for en in recs.get(kind) or []:
+            f_ = en.get("fields") or {}
+            mit = f_.get("mitigation") or f_.get("how to apply") or f_.get("do instead") or ""
+            shown, kw = tag_text(split_tags(f_.get("tags")))
+            other = [f_[k] for k in (en.get("order") or []) if k not in ("mitigation", "tags", "how to apply", "do instead")]
+            body = "" if f_ and not en.get("prose") else plain_snip(en.get("body", ""), SEARCH_TEXT_MAX)
+            add("lesson", en.get("date"), "", en.get("title", ""), _joined("%s: %s" % (mit_w, mit) if mit else "", shown, *other, body),
+                kw + (" archive" if archived else ""), "find/" + en["_a"])
+    for t in recs.get("tasks") or []:
+        add("task", t.get("_d", ""), "", t.get("title", ""), _joined(t.get("why"), t.get("status"), t.get("prio"), t.get("epic")), "",
+            "find/" + t["_a"])
+    for a in recs.get("asks") or []:
+        ident, rest = entry_id(a.get("lead") or a.get("text", ""))
+        if not ident and a.get("src") == "status" and str(a.get("n", "")).isdigit():
+            ident = "Ask %d" % int(a["n"])
+        opts = "; ".join("%s) %s" % (o["letter"], o["text"]) for o in a.get("options") or [])
+        shown, kw = tag_text(split_tags(a.get("tags")))
+        add("question", a.get("date"), ident, rest, _joined(a.get("why"), opts, shown), kw, "find/" + a["_a"])
+    for en in recs.get("research") or []:
+        f_ = en.get("fields") or {}
+        verdict = f_.get("verdict") or f_.get("finding") or f_.get("answer") or plain_snip(en.get("body", ""), SEARCH_TEXT_MAX)
+        link = ("research/" + en["_slug"]) if en.get("_slug") else "find/" + en["_a"]
+        add("research", en.get("date"), "", en.get("title", ""), verdict, "", link)
+    for en in recs.get("journal") or []:
+        f_ = en.get("fields") or {}
+        add("journal", en.get("date"), "", en.get("title", ""), f_.get("summary") or plain_snip(en.get("body", ""), SEARCH_TEXT_MAX), "",
+            "find/" + en["_a"])
+    return rows
+
+
+def active_records(decisions, summaries, lessons):
+    """Return {"decisions": [...], "lessons": [...]}: the entries in force, each with its tag group, newest first.
+
+    decisions are the parsed originals of the record and its archive, summaries its compacted lines, lessons the
+    current lessons. An entry in force is in the record itself, not only in the archive; is not replaced by a later
+    REVISES or by a compacted line naming its ID; is no review, tidy or consistency line; and is no lesson marked
+    superseded or retired."""
+    originals = {id(d) for d in decisions}
+    replaced_ids, replaced_keys = set(), set()
+    for d in list(decisions) + list(summaries):
+        rev = d.get("revises") or ""
+        replaced_ids.update(int(n) for n in re.findall(r"\bD(\d+)", rev))
+        old = find_old_decision(rev, [(c, None) for c in decisions if c is not d]) if DATE_RE.match(rev.strip()) else None
+        if old:
+            replaced_keys.add(id(old[0]))
+    for s in summaries:
+        replaced_ids.update(int(n) for n in re.findall(r"\bD(\d+)", entry_id(s.get("text", ""))[0]))
+    out_d = []
+    for d in list(decisions) + list(summaries):
+        if d.get("src", "active") != "active" or id(d) in replaced_keys:
+            continue
+        ident, rest = entry_id(d.get("text", ""))
+        if not ident and REVIEW_LINE.match(_norm(rest)):  # review lines never carry a decision number of their own
+            continue
+        if id(d) in originals and any(int(n) in replaced_ids for n in re.findall(r"\bD(\d+)", ident)):
+            continue
+        tags = split_tags(d.get("tags"))
+        out_d.append({"group": tag_group(tags), "tags": tags, "id": ident, "date": d.get("date", ""), "text": rest or d.get("text", ""),
+                      "note": d.get("why", ""), "_a": d.get("_a", "")})
+    out_l = []
+    for en in lessons:
+        if en.get("sup") or RETIRED_RE.search(en.get("body", "")):
+            continue
+        f_ = en.get("fields") or {}
+        tags = split_tags(f_.get("tags"))
+        out_l.append({"group": tag_group(tags), "tags": tags, "id": "", "date": en.get("date", ""), "text": en.get("title", ""),
+                      "note": f_.get("mitigation") or f_.get("how to apply") or f_.get("do instead") or "", "_a": en.get("_a", "")})
+    for lst in (out_d, out_l):
+        lst.sort(key=lambda x: x["date"], reverse=True)
+    return {"decisions": out_d, "lessons": out_l}
+
+
+def tag_counts(active):
+    """Return {group: {"decisions": n, "lessons": n}} for the groups that hold any entry."""
+    out = {}
+    for kind in ("decisions", "lessons"):
+        for x in active[kind]:
+            out.setdefault(x["group"], {"decisions": 0, "lessons": 0})[kind] += 1
+    return {g: out[g] for g in TAG_GROUPS if g in out}
 
 
 # ---------------------------------------------------------------- kit hub: one page for every project, from per-project files
@@ -5421,12 +5634,51 @@ def hub_key(sid):
     return key if key == low else "%s-%s" % (key, hashlib.sha1(low.encode("utf-8")).hexdigest()[:8])
 
 
+def root_hash(root):
+    """Return a short hash of the project folder, the same for every spelling of one folder on this computer."""
+    return hashlib.sha1(_nk(root).encode("utf-8", "surrogatepass")).hexdigest()[:8]
+
+
+def store_file(sid, root):
+    """Return the hub store file of one project folder.
+
+    The name carries the folder's hash as well as the id key, because a copied project keeps the original's
+    Project id until the user resolves it, and one folder must never overwrite the other's view."""
+    return os.path.join(hub_store(), "project-%s-%s.json" % (hub_key(sid), root_hash(root)))
+
+
+def _stored_entries(prefix):
+    """Yield (path, summary) for the store files whose names start with prefix; unreadable files are skipped."""
+    try:
+        names = sorted(os.listdir(hub_store()))
+    except OSError:
+        return
+    for fn in names:
+        if fn.startswith(prefix) and fn.endswith(".json"):
+            en = read_json(os.path.join(hub_store(), fn))
+            s = en.get("summary") if isinstance(en, dict) else None
+            if isinstance(s, dict) and isinstance(s.get("root"), str):
+                yield os.path.join(hub_store(), fn), s
+
+
+def page_key(root, sid):
+    """Return the key that names the project's view and links in the hub.
+
+    It is the id key unless another existing project folder already shows under that key; that folder keeps it and
+    this one gets the id key with its folder's hash, so both appear and earlier links keep working."""
+    base, mine = hub_key(sid), _nk(root)
+    for _path, s in _stored_entries("project-%s" % base):
+        if s.get("key") == base and _nk(s["root"]) != mine and os.path.isdir(s["root"]) and is_project_dir(_nk(s["root"])):
+            return "%s-%s" % (base, root_hash(root))
+    return base
+
+
 def _day_key(t):
     return datetime.fromtimestamp(t).strftime("%Y-%m-%d")
 
 
-def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famtot, tot, nsess, cost, tspent, ntools, atspent=0):
-    """Everything the hub's home view needs about one project, nothing more."""
+def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famtot, tot, nsess, cost, tspent, ntools, atspent=0, key=None):
+    """Everything the hub's home view needs about one project, nothing more. key is its page_key."""
     pid = ident.get("pid") or ""
     sid = project_sid(root, ident)
     asks = []
@@ -5468,7 +5720,7 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
         if k in keep:
             n = sum(v["input"] + v["output"] + v["cache_write"] + v["cache_read"] for v in (x.get("models") or {}).values())
             daily[k] = daily.get(k, 0) + n
-    return {"v": 1, "id": sid, "key": hub_key(sid), "name": ident.get("name") or os.path.basename(root), "about": cut_words(_plain(ident.get("about") or "").replace("`", ""), 400),
+    return {"v": 1, "id": sid, "key": key or hub_key(sid), "name": ident.get("name") or os.path.basename(root), "about": cut_words(_plain(ident.get("about") or "").replace("`", ""), 400),
             "root": os.path.abspath(root),
             "focus": cut_words(_plain(ident.get("focus") or "").replace("`", ""), 300), "next": cut_words(_plain(ident.get("next") or "").replace("`", ""), 300),
             "built": now_iso(),
@@ -5482,12 +5734,21 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
             "last_active": last, "daily": daily}
 
 
-def write_hub_entry(summary, section, title, root_label):
-    """Store one project's home-view summary and full view in the hub folder, replacing its earlier render.
+def write_hub_entry(summary, section, title, root_label, search=None):
+    """Store one project's home-view summary, full view and search rows in the hub folder, replacing its earlier render.
 
-    The file is named by the project key, so a render from any assistant replaces the one before it."""
-    entry = {"v": 1, "host": HOST, "summary": summary, "title": title, "root_label": root_label, "section": section}
-    write_json(os.path.join(hub_store(), "project-%s.json" % summary["key"]), entry)
+    The file is named by the Project id and the folder (store_file), so a render from any assistant replaces the one
+    before it. A file of the older name, the id key alone, is removed once it holds this same folder."""
+    entry = {"v": 1, "host": HOST, "summary": summary, "title": title, "root_label": root_label, "section": section,
+             "search": search or []}
+    write_json(store_file(summary["id"], summary["root"]), entry)
+    legacy = os.path.join(hub_store(), "project-%s.json" % hub_key(summary["id"]))
+    s = (read_json(legacy) or {}).get("summary") if os.path.isfile(legacy) else None
+    if isinstance(s, dict) and isinstance(s.get("root"), str) and _nk(s["root"]) == _nk(summary["root"]):
+        try:
+            os.remove(legacy)
+        except OSError:
+            log_error()
 
 
 def registered_folders():
@@ -5505,7 +5766,8 @@ def _nk(p):
 
 def load_hub_entries():
     """Return the summaries of every stored project that still exists, one per project folder, the newest render
-    winning. Each carries its stored view as _section, _title and _root_label."""
+    winning, each under a key no other project uses. Each carries its stored view as _section, _title, _root_label
+    and its search rows as _search."""
     d = hub_store()
     best = {}
     try:
@@ -5525,10 +5787,29 @@ def load_hub_entries():
         if not is_project_dir(k):
             continue
         if k not in best or (s.get("built") or "") > (best[k].get("built") or ""):
+            rows = en.get("search")
             best[k] = dict(s, _section=en["section"], _title=str(en.get("title") or s.get("name") or ""),
-                           _root_label=str(en.get("root_label") or s["root"]))
-    return list(best.values())
+                           _root_label=str(en.get("root_label") or s["root"]), _search=rows if isinstance(rows, list) else [])
+    out, keys = sorted(best.values(), key=lambda s: (s.get("built") or "", s["root"])), set()
+    for s in out:
+        if s["key"] in keys:
+            # Two renders racing past page_key can still pick one key; the later one moves aside, links included.
+            new = "%s-%s" % (s["key"][:91], root_hash(s["root"]))
+            s["_section"] = s["_section"].replace("#project/%s/" % s["key"], "#project/%s/" % new)
+            s["key"] = new
+        keys.add(s["key"])
+    return out
 
+
+
+def script_json(obj):
+    """Return obj as JSON for a <script type="application/json"> block, read by the page with JSON.parse.
+
+    Record text goes into the page here, so every character that could end the block or start markup is escaped."""
+    text = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    for ch, esc in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026"), (" ", "\\u2028"), (" ", "\\u2029")):
+        text = text.replace(ch, esc)
+    return text
 
 
 def _bars(vals, days, w, h, cls="", label=None):
@@ -5726,13 +6007,19 @@ def build_hub():
     g.append("</div>")
     A("".join(g))
 
+    index = {"p": [], "r": []}
+    for s in sums:
+        pi = len(index["p"])
+        index["p"].append([s["key"], s.get("name") or ""])
+        index["r"].extend([pi] + [str(x) for x in row] for row in s.get("_search") or [] if isinstance(row, list) and len(row) == 7)
+
     def project_view(s):
         built = parse_ts(s.get("built") or "")
         return ("<template data-project=\"%s\" data-name=\"%s\"><a class=\"backlink\" href=\"#home\">&larr; All projects</a>"
                 "<h1>%s</h1><div class=\"sub\">%s &middot; updated %s</div>%s</template>") % (
             e(s["key"], True), e(s["_title"], True), e(s["_title"]), e(s["_root_label"]), time_tag(built) if built else "unknown", s["_section"])
 
-    html = render_template("hub", HOME="".join(o), PROJECTS="".join(project_view(s) for s in sums),
+    html = render_template("hub", HOME="".join(o), PROJECTS="".join(project_view(s) for s in sums), INDEX=script_json(index),
                            UPDATED=time_tag(now, datetime.fromtimestamp(now).strftime("%d.%m.%y %H:%M")),
                            DESCRIPTION=info_btn("Built from the latest render of each project, by any assistant. Each render reads the tokens Claude Code, Codex and Antigravity CLI used from their own logs on this computer. Active means activity in the last 6 months (183 days); Awaiting lists open decisions."))
     write_dashboard(hub_path(), html)
@@ -5825,6 +6112,16 @@ def build_html(root, maintain=False, collect=True, hook=False):
     st = parse_status(root)
     st["asks"] = compose_asks(st, dsets["opens"])
     st["saved"] = dsets["saved"]
+    assign_anchors({"decisions": decs, "summaries": dsums, "tasks": st["tasks"], "asks": st["asks"]})
+
+    def rec_pack(name):
+        """The pack whose words a record is written in, or None for one under the English names."""
+        try:
+            return record_file(root, name)[1]
+        except ValueError:
+            return None
+    dpack, lpack = rec_pack("DECISIONS.md"), rec_pack("LESSONS.md")
+    vpack = dpack or lpack
     try:
         if migrate_keys(all_entries, decs) and collect:
             rewrite_log(root, all_entries)
@@ -5862,7 +6159,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         ident = project_identity(root)
     except Exception:
         log_error()
-    key = hub_key(project_sid(root, ident))
+    key = page_key(root, project_sid(root, ident))
     hp = "#project/%s/" % key
     INFO_PREFIX[0] = "ip-%s-" % key
     entries = [x for x in all_entries if x.get("kind") in ("turn", "helper")]
@@ -6042,7 +6339,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
     for t in st["tasks"]:
         order += 1
         r = {"title": t["title"], "why": t["why"], "prio": t["prio"], "status": t["status"], "owner": t["owner"],
-             "epic": t["epic"], "items": by_task.get(tkey(t["title"]), []), "order": order}
+             "epic": t["epic"], "items": by_task.get(tkey(t["title"]), []), "order": order, "anchor": t.get("_a", "")}
+        done_m = re.search(r"\d{4}-\d{2}-\d{2}", t["status"] or "")
+        t["_d"] = done_m.group(0) if done_m else last_of(r["items"])[:10]
         if lfrom.get(tkey(t["title"])):
             r["renamed"] = lfrom[tkey(t["title"])]
         (cards_closed if t["closed"] else cards_open).setdefault(t["epic"], []).append(r)
@@ -6093,9 +6392,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
             hl = "%d %s" % (len(hs), fam_chips(hm)) if hs else "0"
             tt = agg_totals(merge_models(items))
             tl, n = tools_total(items)
-            o2.append("<tr><td class=\"tk\">%s%s</td><td>%s</td><td>%s</td><td>%s</td><td class=\"n\">%d</td><td>%s</td><td class=\"n\">%s<span class=\"muted sub2\">(%s written)</span></td>"
+            o2.append("<tr%s><td class=\"tk\">%s%s</td><td>%s</td><td>%s</td><td>%s</td><td class=\"n\">%d</td><td>%s</td><td class=\"n\">%s<span class=\"muted sub2\">(%s written)</span></td>"
                       "<td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td></tr>" % (
-                          e(r["title"]), ("<span class=\"muted sub2\">%s</span>" % e(r["why"]) if r["why"] else "") + (
+                          " data-entry=\"%s\"" % r["anchor"] if r.get("anchor") else "", e(r["title"]), ("<span class=\"muted sub2\">%s</span>" % e(r["why"]) if r["why"] else "") + (
                               "<span class=\"muted sub2\">renamed from %s</span>" % e("; ".join(r["renamed"])) if r.get("renamed") else ""), e(r["prio"] or "-"), e(r["status"] or "-"),
                           e(r["owner"] or "-"), len({x.get("session_id") for x in items}), hl, fmt(tt["total"]), fmt(tt["output"]),
                           money(items_cost(items)) if items else "-", tools_cell(tl, n), e(fmt_dur(utime_of(items))) if items else "-", e(fmt_dur(time_of(items))) if items else "-", time_tag(last_of(items)) if items else "-"))
@@ -6263,8 +6562,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
         ep = canon.setdefault(ep.strip().lower(), ep.strip()) if ep.strip() else ""
         wl = (d["who"] or "").lower()
         who = "user-request" if "user" in wl else "agent-decision" if "agent" in wl else "joint" if "joint" in wl else "other"
-        card = "<div class=\"dec-item\"><div class=\"dh\">%s <span class=\"tag\">%s</span></div><div>%s</div>%s%s</div>" % (
-            time_tag(dseen.get(d["key"]) or (d["date"] + "T12:00:00Z")), e(d["who"] or "unknown"), e(d["text"]),
+        card = "<div class=\"dec-item\" data-entry=\"%s\"><div class=\"dh\">%s <span class=\"tag\">%s</span></div><div>%s</div>%s%s</div>" % (
+            d["_a"], time_tag(dseen.get(d["key"]) or (d["date"] + "T12:00:00Z")), e(d["who"] or "unknown"), e(d["text"]),
             ("<div class=\"muted\">WHY: %s</div>" % e(d["why"]) if d["why"] else "") + ("<div class=\"muted\">Comment: %s</div>" % e(d["comment"]) if d.get("comment") else "") + picked_html(d.get("picked")), (chips(d["options"], d["chose"], False) if d["options"] else "") + dec_stretch(d["key"]))
         dinfo.append({"task": task, "tk": tkey(task), "epic": ep, "who": who, "month": (d["date"] or "")[:7], "card": card, "node": mm["dec_tip"].get(d["key"]), "src": d.get("src", "active")})
     known_lc = {k_.lower() for k_ in ecols}
@@ -6347,8 +6646,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
         for cname in cats:
             its = []
             for sd in [x_ for x_ in dsums if x_["category"] == cname]:
-                card_ = ("<div class=\"dec-item\"><div class=\"dh\">%s <span class=\"tag\">%s</span></div><div>%s</div>%s<div class=\"muted\">COMPACTED: %s</div></div>" % (
-                    time_tag(sd["date"] + "T12:00:00Z"), e(sd["who"] or "unknown"), e(sd["text"]),
+                card_ = ("<div class=\"dec-item\" data-entry=\"%s\"><div class=\"dh\">%s <span class=\"tag\">%s</span></div><div>%s</div>%s<div class=\"muted\">COMPACTED: %s</div></div>" % (
+                    sd["_a"], time_tag(sd["date"] + "T12:00:00Z"), e(sd["who"] or "unknown"), e(sd["text"]),
                     "<div class=\"muted\">WHY: %s</div>" % e(sd["why"]) if sd["why"] else "", e(sd["compacted"])))
                 its.append({"node": None, "card": card_})
             h_.append(dgroup(cname, its, cards_of(its), ccol.get(cname, "")))
@@ -6456,17 +6755,17 @@ def build_html(root, maintain=False, collect=True, hook=False):
                     o_.append(lab)
         return o_
 
-    def filter_bar(what, tags=()):
+    def filter_bar(what, tags=(), label=lambda t_: t_):
         o_ = ["<div class=\"fbar\"><input type=\"search\" data-q placeholder=\"Search %s\" aria-label=\"Search %s\">" % (what, what)]
         for tg in tags:
-            o_.append("<button type=\"button\" class=\"chip\" data-tag=\"%s\" aria-pressed=\"false\">%s</button>" % (e(tg, True), e(tg)))
+            o_.append("<button type=\"button\" class=\"chip\" data-tag=\"%s\" aria-pressed=\"false\">%s</button>" % (e(tg, True), e(label(tg))))
         o_.append("<span class=\"muted fcount\" aria-live=\"polite\"></span></div>")
         return "".join(o_)
 
     def split_group(cards, tags, what, ncards):
         if not ncards:
             return "<p class=\"empty\">Nothing recorded yet.</p>"
-        return "<div data-filter>%s<div>%s</div><p class=\"empty fnone\" hidden>No matches.</p></div>" % (filter_bar(what, tags), "".join(cards))
+        return "<div data-filter>%s<div>%s</div><p class=\"empty fnone\" hidden>No matches.</p></div>" % (filter_bar(what, tags, tag_word), "".join(cards))
 
     art_dir = artifacts_dir(root)
     docs_dir = os.path.dirname(record_path(root, "STATUS.md"))
@@ -6483,23 +6782,26 @@ def build_html(root, maintain=False, collect=True, hook=False):
     for tx in jtxt:
         jents += parse_records(tx)
     jents.sort(key=lambda en: en["date"], reverse=True)
+    assign_anchors({"journal": jents})
     jh = []
     for en in jents:
         f_ = en["fields"]
         plain_f = bool(f_) and not en["prose"]
-        jh.append("<div class=\"dec-item\"><div class=\"dh\">%s \u00b7 <b>%s</b></div>%s%s%s</div>" % (
-            dline(en["date"]), e(en["title"] or "(no title)"),
+        jh.append("<div class=\"dec-item\" data-entry=\"%s\"><div class=\"dh\">%s \u00b7 <b>%s</b></div>%s%s%s</div>" % (
+            en["_a"], dline(en["date"]), e(en["title"] or "(no title)"),
             "<div>%s</div>" % e(f_["summary"]) if f_.get("summary") else "",
             field_html(en, [l_ for l_ in en["order"] if l_ != "summary"], True) if plain_f else "",
             "" if plain_f else md_details(en)))
     journal_body = "".join(jh) if jh else "<p class=\"empty\">Nothing recorded yet.</p>"
 
+    def tag_word(t_):
+        return pack_word(lpack, t_) if t_ in AREA_TAGS else t_
+
     def lesson_cards(ents):
         cs, alltags = [], {}
         for en in ents:
             f_ = en["fields"]
-            tg = [t_.strip() for t_ in re.split(r"[,;]", f_.get("tags", "")) if t_.strip()]
-            tg = [t_.lower().replace("|", "/") for t_ in tg]
+            tg = [t_.replace("|", "/") for t_ in split_tags(f_.get("tags", ""))]
             for t_ in tg:
                 alltags[t_] = alltags.get(t_, 0) + 1
             mit = f_.get("mitigation") or f_.get("how to apply") or f_.get("do instead") or ""
@@ -6510,8 +6812,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
             else:
                 more_h = "<details class=\"more\"><summary>Context and what happened</summary>%s</details>" % more if more else ""
             snip = "" if mit or plain_f else ("<div class=\"muted\">%s</div>" % e(plain_snip(en["body"], 240)) if en["body"] else "")
-            cs.append("<div class=\"dec-item\" data-card data-tags=\"%s\"><div class=\"dh\">%s%s %s</div><h4 class=\"ct\">%s</h4>%s%s%s%s</div>" % (
-                e("|".join(tg), True), dline(en["date"]), " \u00b7 " if tg and en["date"] else "", "".join("<span class=\"chip\">%s</span>" % e(t_) for t_ in tg),
+            cs.append("<div class=\"dec-item\" data-card data-entry=\"%s\" data-tags=\"%s\"><div class=\"dh\">%s%s %s</div><h4 class=\"ct\">%s</h4>%s%s%s%s</div>" % (
+                en["_a"], e("|".join(tg), True), dline(en["date"]), " \u00b7 " if tg and en["date"] else "", "".join("<span class=\"chip\">%s</span>" % e(tag_word(t_)) for t_ in tg),
                 e(en["title"]),
                 "<div class=\"note\">%s</div>" % e(en["sup"]) if en["sup"] else "",
                 "<div class=\"mit\"><b>Mitigation:</b> %s</div>" % e(mit) if mit else "", snip, more_h))
@@ -6520,6 +6822,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
     ltxt = read_records(root, ["LESSONS.md", "lessons-archive.md"])
     les_cur = parse_records(ltxt[0], True)
     les_arc = parse_records(ltxt[1], True)
+    assign_anchors({"lessons": les_cur, "lessons_archive": les_arc})
     lc_cards, lc_tags = lesson_cards(les_cur)
     la_cards, la_tags = lesson_cards(les_arc)
     lessons_tabs = [("current", "Current", len(les_cur), 3, split_group(lc_cards, lc_tags, "lessons", len(les_cur))),
@@ -6547,6 +6850,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         for en in ents:
             f_ = en["fields"]
             sl = slug_of(en)
+            en["_slug"] = sl
             srcs = f_.get("sources") or f_.get("source") or ""
             ns = count_sources(srcs) if srcs else 0
             verdict = f_.get("verdict") or f_.get("finding") or f_.get("answer") or plain_snip(en["body"], 240)
@@ -6579,6 +6883,52 @@ def build_html(root, maintain=False, collect=True, hook=False):
     research_tabs = [("current", "Current", len(res_cur), 3, split_group(research_cards(res_cur, "research_cur"), (), "research", len(res_cur))),
                      ("archived", "Archived", len(res_arc), 3, split_group(research_cards(res_arc, "research_arc"), (), "archived research", len(res_arc)))]
     pstats["journal"], pstats["lessons_cur"], pstats["lessons_arc"] = len(jents), len(les_cur), len(les_arc)
+
+    # ---------------- decisions and lessons in force, by area tag
+    active = {"decisions": [], "lessons": []}
+    try:
+        active = active_records(decs, dsums, les_cur)
+    except Exception:
+        log_error()
+    bytag = tag_counts(active)
+
+    def tags_body():
+        if not bytag:
+            return "<p class=\"empty\">No decisions or lessons in force yet.</p>"
+        notes = {"decisions": pack_word(dpack, "WHY"), "lessons": pack_word(lpack, "Mitigation")}
+        heads = {"decisions": pack_word(vpack, "Decisions"), "lessons": pack_word(vpack, "Lessons")}
+        h_ = ["<p class=\"muted\">Each decision and lesson in force appears once, under its first area tag. Entries kept only in an "
+              "archive, entries a later one replaces, and review lines are left out.</p>"]
+        for g in TAG_GROUPS:
+            if g not in bytag:
+                continue
+            inner = []
+            for kind in ("decisions", "lessons"):
+                items = [x for x in active[kind] if x["group"] == g]
+                if items:
+                    inner.append("<h4 class=\"savedh\">%s (%d)</h4>" % (e(heads[kind]), len(items)))
+                for x in items:
+                    more = "".join(" <span class=\"chip\">%s</span>" % e(pack_word(vpack, t_) if t_ in AREA_TAGS else t_) for t_ in x["tags"] if t_ != g)
+                    inner.append("<div class=\"dec-item\"><div class=\"dh\">%s%s%s</div><div>%s</div>%s</div>" % (
+                        "<b>%s</b>%s" % (e(shown_id(x["id"], dpack)), " · " if x["date"] else "") if x["id"] else "", dline(x["date"]) if x["date"] else "",
+                        more, e(_plain(x["text"])), "<div class=\"muted\"><b>%s:</b> %s</div>" % (e(notes[kind]), e(_plain(x["note"]))) if x["note"] else ""))
+            n_ = bytag[g]
+            color = "var(--c%d)" % (AREA_TAGS.index(g) % 8 + 1) if g in AREA_TAGS else "var(--neutral)"
+            counts = "".join("<span>%s</span>" % plural(n_[k], w_) for k, w_ in (("decisions", "decision"), ("lessons", "lesson")) if n_[k])
+            h_.append("<details class=\"epic dg\" open style=\"--ec:%s\"><summary><i class=\"edot\"></i><b>%s</b><span class=\"cnt\">%d</span>%s</summary>"
+                      "<div class=\"epbody\">%s</div></details>" % (color, e(tag_label(g, vpack)), n_["decisions"] + n_["lessons"], counts, "".join(inner)))
+        return "".join(h_)
+    tags_html = tags_body()
+    n_active = len(active["decisions"]) + len(active["lessons"])
+    pstats["by_tag"] = bytag
+
+    search = []
+    try:
+        search = search_rows({"decisions": decs, "summaries": dsums, "lessons": les_cur, "lessons_archive": les_arc, "tasks": st["tasks"],
+                              "asks": st["asks"], "research": res_cur + res_arc, "journal": jents}, vpack)
+    except Exception:
+        log_error()
+    pstats["search"] = len(search)
 
     try:
         write_task_history(root, snapshots, st, by_task, lambda it: "your time %s, agent time %s" % (fmt_dur(utime_of(it)), fmt_dur(time_of(it))), merge_models, agg_totals, lineage)
@@ -6653,7 +7003,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         saved_html = saved_block_html(st.get("saved"), mdp)
         if not st["asks"]:
             return "<p class=\"empty\">Nothing awaiting your answer.</p>" + saved_html
-        return "".join(ask_card_html(a, mdp) for a in st["asks"]) + saved_html
+        return "".join(ask_card_html(a, mdp, a.get("_a", "")) for a in st["asks"]) + saved_html
 
     art_files, art_stats = [], {}
     try:
@@ -6739,12 +7089,14 @@ def build_html(root, maintain=False, collect=True, hook=False):
     A(tab_group("proj", [("epics", "Epics", len(egroups), 2, epics_body), ("sessions", "Sessions", len(by), 2, sess_body),
                          ("lessons", "Lessons", len(les_cur) + len(les_arc), 2, lessons_body),
                          ("decisions", "Decisions", len(decs), 2, decisions_body),
+                         ("tags", "By tag", n_active, 2, tags_html),
                          ("research", "Research", len(res_cur) + len(res_arc), 2, research_body),
                          ("artifacts", "Artifacts", len(art_files), 2, art_body)], "epics", "main-tab", "Dashboard sections", True, {"decisions": n_asks}, {
         "epics": "Work grouped by epic, most recent activity first. Open a row for its totals and tasks.",
         "sessions": "Each session with the work of the orchestrator and its helpers, newest first.",
         "lessons": "Rules learned from corrections and wrong turns, from docs/LESSONS.md and its archive.",
         "decisions": "Decisions and open questions with what each stretch of work cost, from docs/DECISIONS.md (OPEN and DECIDED lines) and docs/STATUS.md.",
+        "tags": "The decisions and lessons in force, grouped by area tag (product, design, code, data, content, research, process, cost, legal, release), for reading by area.",
         "research": "Questions answered so far, from docs/RESEARCH.md and its archive. Open an entry for the full write-up.",
         "artifacts": "Files under artifacts/, newest first. Preview shows documents, images, or escaped source. Download saves the original file."}))
     section = "".join(o)
@@ -6762,14 +7114,14 @@ def build_html(root, maintain=False, collect=True, hook=False):
             hbf = {}
             for h_ in helpers:
                 hbf[fam(h_.get("model"))] = hbf.get(fam(h_.get("model")), 0) + 1
-            sm_ = make_summary(root, ident, entries, events, st, ctx, n_asks, hbf, famtot, head, len(sessions), items_cost(entries), utime_of(entries) or 0, tools_total(entries)[1], time_of(entries) or 0)
+            sm_ = make_summary(root, ident, entries, events, st, ctx, n_asks, hbf, famtot, head, len(sessions), items_cost(entries), utime_of(entries) or 0, tools_total(entries)[1], time_of(entries) or 0, key)
             merge_assistant_summary(sm_, arows, alog)
             sm_["daily_cost"] = {k_: round(v_, 4) for k_, v_ in dcost.items()}
             sm_["guard"] = {"day": today_k, "today": round(t_cost, 4), "alert": g_cost, "opus_share": round(100.0 * t_opus / t_tok, 1) if t_tok else 0, "opus_alert": g_opus}
             sm_["ledger"] = {"in_use": bool(ledger.get("in_use")), "next": ledger.get("next", 1), "since": ledger.get("since", 0),
                              "clashes": len(ledger.get("clashes") or []), "due": bool((bmaint or {}).get("due"))}
             write_hub_entry(sm_, section, ident["name"],
-                            os.environ.get("TRAIL_DISPLAY_ROOT") or os.path.basename(os.path.abspath(root).rstrip("/\\")) or root)
+                            os.environ.get("TRAIL_DISPLAY_ROOT") or os.path.basename(os.path.abspath(root).rstrip("/\\")) or root, search)
             build_hub()
         except Exception:
             if not collect:

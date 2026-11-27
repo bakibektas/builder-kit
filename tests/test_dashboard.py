@@ -665,8 +665,8 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("Inspect the prototype.", self.project_view())
         self.assertIn("Second focus.", self.project_view("glaze-log-2026-10-01"))
         self.assertIn("#project/glaze-log-2026-10-01", hub.links)
-        self.assertEqual(sorted(p.name for p in (self.profile / ".builder" / "kit-hub").iterdir()),
-                         ["project-ceramic-gauge-2026-09-17.json", "project-glaze-log-2026-10-01.json"])
+        self.assertEqual(sorted(re.sub(r"-[0-9a-f]{8}\.json$", "", p.name) for p in self.store().iterdir()),
+                         ["project-ceramic-gauge-2026-09-17", "project-glaze-log-2026-10-01"])
         self.assert_local_links_exist(hub)
         self.assertFalse((other / "artifacts" / "trail-map.html").exists())
 
@@ -681,8 +681,55 @@ class TestDashboard(unittest.TestCase):
         self.assertNotIn("Inspect the prototype.", hub_html)
         self.assertEqual(hub_html.count('<article class="pcard" data-pid="ceramic-gauge-2026-09-17"'), 1)
 
+    def store(self):
+        return self.profile / ".builder" / "kit-hub"
+
     def stored_summary(self, key=PROJECT_KEY):
-        return json.loads((self.profile / ".builder" / "kit-hub" / f"project-{key}.json").read_text(encoding="utf-8"))["summary"]
+        found = list(self.store().glob(f"project-{key}-*.json"))
+        self.assertEqual(len(found), 1, found)
+        return json.loads(found[0].read_text(encoding="utf-8"))["summary"]
+
+    def test_two_folders_with_one_project_id_both_appear(self):
+        _, script = self.install("codex")
+        copy = self.second_project(PROJECT_KEY, "Copied gauge")
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.run_tracker(script, "--host", "codex", "render", copy)
+        hub = Page(self.hub)
+        self.assertEqual(len(hub.projects), 2)
+        self.assertIn(PROJECT_KEY, hub.projects)
+        other = next(key for key in hub.projects if key != PROJECT_KEY)
+        self.assertTrue(other.startswith(PROJECT_KEY + "-"))
+        self.assertIn("Inspect the prototype.", self.project_view())
+        self.assertIn("Second focus.", self.project_view(other))
+        self.assertEqual(len(list(self.store().glob(f"project-{PROJECT_KEY}-*.json"))), 2)
+        self.assert_local_links_exist(hub)
+        # Rendering either again keeps both, each under the key it had.
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.assertEqual(sorted(Page(self.hub).projects), sorted([PROJECT_KEY, other]))
+
+    def test_store_file_with_the_older_name_loads_once_and_is_replaced(self):
+        _, script = self.install("codex")
+        other = self.second_project("glaze-log-2026-10-01", "Glaze Log")
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        current = next(self.store().glob(f"project-{PROJECT_KEY}-*.json"))
+        legacy = self.store() / f"project-{PROJECT_KEY}.json"
+        current.rename(legacy)
+        # A copy with the same id renders while only the older file exists; it must not take the original's place.
+        copy = self.second_project(PROJECT_KEY, "Copied gauge")
+        self.run_tracker(script, "--host", "codex", "render", other)
+        self.run_tracker(script, "--host", "codex", "render", copy)
+        hub = Page(self.hub)
+        self.assertEqual(len(hub.projects), 3)
+        self.assertIn(PROJECT_KEY, hub.projects)
+        self.assertIn("Inspect the prototype.", self.project_view())
+        self.assertTrue(legacy.exists())
+
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.assertFalse(legacy.exists())
+        self.assertEqual(len(list(self.store().glob(f"project-{PROJECT_KEY}-*.json"))), 2)
+        hub = Page(self.hub)
+        self.assertEqual(len(hub.projects), 3)
+        self.assertEqual(self.hub.read_text(encoding="utf-8").count('<h3><a href="#project/%s"' % PROJECT_KEY), 1)
 
     def test_render_counts_tokens_from_each_assistants_own_logs(self):
         _, script = self.install("codex")

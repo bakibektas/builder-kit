@@ -367,7 +367,8 @@ class TestLanguageRender(unittest.TestCase):
 
     @staticmethod
     def comparable(stats):
-        drop = ("bytes", "ctx_total", "ctx_ld_share", "ctx_research", "ctx_archives", "est_cost")
+        # Both fixture folders carry one Project id, so the folder rendered second shows under its own hub key.
+        drop = ("bytes", "ctx_total", "ctx_ld_share", "ctx_research", "ctx_archives", "est_cost", "key")
         return {k: v for k, v in stats.items() if k not in drop}
 
     @staticmethod

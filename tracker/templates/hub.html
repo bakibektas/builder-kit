@@ -43,10 +43,31 @@
 .agroup .dec-item .dt{overflow-wrap:anywhere}
 .ovlink[hidden]{display:none!important}.agroup .asave .ovlink{margin-left:8px}
 #home[hidden],#pview[hidden]{display:none!important}
+.ksearch{display:none}.js .ksearch{display:flex}
+.ksearch{position:sticky;top:0;z-index:20;align-items:center;gap:8px;margin:0 -4px 6px;padding:8px 4px;background:var(--bg)}
+.ksearch input{flex:1;min-width:0;font:inherit;font-size:15px;padding:7px 10px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+.ksearch input:focus{outline:2px solid var(--accent);outline-offset:1px}
+#kit-results{position:relative;z-index:15;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 14px;max-height:70vh;overflow:auto}
+#kit-results[hidden]{display:none}
+#kit-results .kcount{font-size:13px;color:var(--muted);margin:2px 0 6px}
+#kit-results ol{list-style:none;margin:0;padding:0}
+#kit-results li{border-top:1px solid var(--line)}
+#kit-results li:first-child{border-top:0}
+#kit-results a{display:block;padding:7px 2px;color:var(--ink);text-decoration:none}
+#kit-results a:hover,#kit-results a:focus{background:var(--hover)}
+#kit-results .kmeta{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;color:var(--muted)}
+#kit-results .ktype{font-weight:600;color:var(--accent)}
+#kit-results .ksnip{font-size:14px;overflow-wrap:anywhere}
+#kit-results mark,.hit mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;border-radius:2px}
+.hit{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 </style>
 </head>
 <body>
 <main>
+<div class="ksearch" role="search"><input type="search" id="kit-q" placeholder="Search all projects" autocomplete="off" spellcheck="false"
+ aria-label="Search decisions, lessons, tasks, open questions, research and journal entries" aria-controls="kit-results"></div>
+<div id="kit-results" hidden></div>
+<script type="application/json" id="kit-index">{{INDEX}}</script>
 <div id="home">
 <h1>Kit hub</h1><div class="sub">All your Builder projects &middot; updated {{UPDATED}}{{DESCRIPTION}}</div>
 <noscript><p class="note">Turn on JavaScript in your browser to open a project's full view.</p></noscript>
@@ -56,6 +77,36 @@
 {{PROJECTS}}
 {{SHARED_SCRIPTS}}
 <script nonce="{{NONCE}}">
+/*search-core*/
+/* The index is {p: [[key, name]], r: [[project, kind, date, ID, headline, text, keywords, link]]}, built at render time.
+   Matching is plain substring search on lower-cased text, every word of the query required. */
+var KIT_ORDER={decision:0,question:1,lesson:2,task:3,research:4,journal:5};
+function kitPrep(idx){var r=idx.r,low=new Array(r.length);
+for(var i=0;i<r.length;i++)low[i]=(r[i][4]+"\n"+r[i][5]+"\n"+r[i][6]+"\n"+r[i][3]).toLowerCase();idx.low=low;return idx}
+function kitWords(q){var a=String(q||"").toLowerCase().split(/\s+/),out=[];for(var i=0;i<a.length;i++)if(a[i])out.push(a[i]);return out}
+/* Returns [[text, marked]] around the first match. Lower-casing can change a string's length (for example the Turkish
+   dotted I), so positions are mapped back character by character. */
+function kitSnippet(text,words,max){var low="",map=[],i,j;
+for(i=0;i<text.length;i++){var c=text.charAt(i).toLowerCase();low+=c;for(j=0;j<c.length;j++)map.push(i)}map.push(text.length);
+var marks=[],first=-1;
+for(i=0;i<words.length;i++){var from=0,p;while((p=low.indexOf(words[i],from))>=0){marks.push([map[p],map[p+words[i].length]]);if(first<0||map[p]<first)first=map[p];from=p+words[i].length}}
+marks.sort(function(x,y){return x[0]-y[0]||y[1]-x[1]});
+var a=first>0?Math.max(0,first-Math.floor(max/3)):0,b=Math.min(text.length,a+max);if(b-a<max)a=Math.max(0,b-max);
+var segs=[],at=a;if(a>0)segs.push(["…",false]);
+for(i=0;i<marks.length;i++){var s=Math.max(marks[i][0],at),e=Math.min(marks[i][1],b);if(e<=s)continue;
+if(s>at)segs.push([text.slice(at,s),false]);segs.push([text.slice(s,e),true]);at=e}
+if(at<b)segs.push([text.slice(at,b),false]);if(b<text.length)segs.push(["…",false]);return segs}
+/* scope is a project's place in idx.p, or -1 for every project. An exact ID match comes first, then newest first. */
+function kitSearch(idx,q,scope,limit){var words=kitWords(q),r=idx.r,low=idx.low,hits=[],i,k;
+if(!words.length)return{n:0,items:[]};
+for(i=0;i<r.length;i++){if(scope>=0&&r[i][0]!==scope)continue;var s=low[i];for(k=0;k<words.length;k++)if(s.indexOf(words[k])<0)break;if(k===words.length)hits.push(i)}
+function exact(row){var ids=(row[3]+" "+row[6]).toLowerCase().split(/[\s,]+/);for(var w=0;w<words.length;w++)if(ids.indexOf(words[w])>=0&&/\d/.test(words[w]))return 0;return 1}
+var ex={};for(i=0;i<hits.length;i++)ex[hits[i]]=exact(r[hits[i]]);
+hits.sort(function(x,y){var a=r[x],b=r[y];return ex[x]-ex[y]||(a[2]<b[2]?1:a[2]>b[2]?-1:0)||(KIT_ORDER[a[1]]-KIT_ORDER[b[1]])||x-y});
+var items=[];for(i=0;i<hits.length&&i<limit;i++){var row=r[hits[i]];
+items.push({p:row[0],t:row[1],d:row[2],i:row[3],h:row[7],s:kitSnippet(row[4]+(row[5]?" · "+row[5]:""),words,180)})}
+return{n:hits.length,items:items}}
+/*/search-core*/
 (function(){
 var home=document.getElementById("home"),pv=document.getElementById("pview"),baseTitle=document.title,cur=null,ac=null,hk={sel:{},cur:{}};
 function setHash(h){try{if((location.hash||"").slice(1)!==h)history.replaceState(null,"","#"+h)}catch(x){}}
@@ -63,11 +114,44 @@ var homeHk={sel:{},cur:{},onTab:function(g,n){if(g==="main")setHash(n)}};
 window.kitInit(home,null,homeHk);
 function tpl(key){var ts=document.querySelectorAll("template[data-project]");
 for(var i=0;i<ts.length;i++)if(ts[i].getAttribute("data-project")===key)return ts[i];return null}
-function showHome(tab){if(ac){ac.abort();ac=null}pv.textContent="";pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;
+var qbox=document.getElementById("kit-q"),res=document.getElementById("kit-results"),idx=null,timer=0,lastHit=null;
+var KIT_LABEL={decision:"Decision",question:"Open question",lesson:"Lesson",task:"Task",research:"Research",journal:"Journal"};
+function index(){if(idx)return idx;var el=document.getElementById("kit-index");
+try{idx=kitPrep(JSON.parse(el?el.textContent:""))}catch(x){idx=kitPrep({p:[],r:[]})}return idx}
+function scope(){if(cur===null)return -1;var p=index().p;for(var i=0;i<p.length;i++)if(p[i][0]===cur)return i;return p.length}
+function setScope(){qbox.placeholder=cur===null?"Search all projects":"Search this project";if(qbox.value.trim()&&!res.hidden)search()}
+function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
+/* Record text reaches the page only through textContent and text nodes, never as markup. */
+function search(){var q=qbox.value;res.textContent="";if(!q.trim()){res.hidden=true;return}
+var ix=index(),out=kitSearch(ix,q,scope(),100),i,j;
+res.appendChild(el("p","kcount",out.n?(out.n+" result"+(out.n===1?"":"s")+(out.n>out.items.length?", the newest "+out.items.length+" shown":"")):"No matches."));
+var ol=el("ol");
+for(i=0;i<out.items.length;i++){var it=out.items[i],a=el("a"),meta=el("span","kmeta"),snip=el("div","ksnip");
+a.setAttribute("href","#project/"+ix.p[it.p][0]+"/"+it.h);
+meta.appendChild(el("span","ktype",KIT_LABEL[it.t]||it.t));meta.appendChild(el("span","kproj",ix.p[it.p][1]));
+if(it.d)meta.appendChild(el("span","kdate",it.d));if(it.i)meta.appendChild(el("span","kid",it.i));
+for(j=0;j<it.s.length;j++)snip.appendChild(it.s[j][1]?el("mark",null,it.s[j][0]):document.createTextNode(it.s[j][0]));
+a.appendChild(meta);a.appendChild(snip);var li=el("li");li.appendChild(a);ol.appendChild(li)}
+res.appendChild(ol);res.hidden=false}
+qbox.addEventListener("input",function(){clearTimeout(timer);timer=setTimeout(search,120)});
+qbox.addEventListener("focus",function(){index();if(qbox.value.trim()&&res.hidden)search()});
+qbox.addEventListener("keydown",function(ev){if(ev.key==="Escape"){qbox.value="";search()}
+else if(ev.key==="Enter"){clearTimeout(timer);search()}});
+res.addEventListener("click",function(ev){var a=ev.target.closest?ev.target.closest("a"):null;if(!a)return;res.hidden=true;
+if(a.getAttribute("href")===location.hash){ev.preventDefault();route()}});
+/* Open the card a search result names: pick its grouping, open its tabs and folded sections, then show it. */
+function findEntry(aid){if(!/^e[0-9a-f]{10}$/.test(aid))return;var all=pv.querySelectorAll('[data-entry="'+aid+'"]'),n=null,i;
+for(i=0;i<all.length;i++){var gm=all[i].closest("[data-gm]");if(!gm||!gm.hidden){n=all[i];break}}
+if(!n)n=all[0];if(!n)return;
+var gm2=n.closest("[data-gm]");if(gm2&&gm2.hidden){var gb=pv.querySelector('[data-dgctl] button[data-g="'+gm2.getAttribute("data-gm")+'"]');if(gb)gb.click()}
+var chain=[];for(var x=n.parentElement;x&&x!==pv;x=x.parentElement){if(x.getAttribute("role")==="tabpanel")chain.push(x);if(x.tagName==="DETAILS")x.open=true}
+for(i=chain.length-1;i>=0;i--){var g=chain[i].parentElement,gid=g&&g.getAttribute("data-tabgroup");if(gid&&hk.sel[gid])hk.sel[gid](chain[i].getAttribute("data-panel"),false,false)}
+if(lastHit)lastHit.classList.remove("hit");n.classList.add("hit");lastHit=n;if(n.scrollIntoView)n.scrollIntoView({block:"center"})}
+function showHome(tab){if(ac){ac.abort();ac=null}pv.textContent="";pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;setScope();
 if(tab&&homeHk.sel.main)homeHk.sel.main(tab,false,false)}
 function openProject(key){if(cur===key)return true;var t=tpl(key);if(!t)return false;
 if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
-pv.textContent="";pv.appendChild(document.importNode(t.content,true));home.hidden=true;pv.hidden=false;cur=key;
+pv.textContent="";pv.appendChild(document.importNode(t.content,true));home.hidden=true;pv.hidden=false;cur=key;lastHit=null;setScope();
 document.title=(t.getAttribute("data-name")||"Project")+" · "+baseTitle;
 var base="project/"+key+"/";
 hk={sel:{},cur:{},onTab:function(g,n){
@@ -79,6 +163,7 @@ function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}
 var p=h.split("/");
 if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome(null);return}
 var m=p[2]||"",s=hk.sel;
+if(m==="find"){findEntry(p[3]||"");return}
 if(m==="trail"){if(s.proj)s.proj("decisions",false,false);if(s.dec)s.dec("trail",false,false);return}
 if(m==="decisions"){if(s.proj)s.proj("decisions",false,false);if(s.dec&&p.length===3)s.dec("awaiting",false,false);return}
 if(m&&s.proj)s.proj(m,false,false);

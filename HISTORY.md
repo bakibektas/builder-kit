@@ -29,7 +29,8 @@ What changed in each release, and why. Newest first.
   all three hosts, with each project's full view one click away. It replaces the
   per-project `trail-map.html` pages and the per-host overviews, so you no longer open
   one page per project. It is off by default; a desktop shortcut is made only when you
-  ask. [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
+  ask. A search box finds any decision, lesson, task, question, research or journal entry,
+  and each project lists its decisions and lessons in force by area tag. [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
 - **Project records.** STATUS supports project descriptions, related projects, task
   grouping, and a list of open questions by number. Completed tasks can leave STATUS once their
   outcomes are recorded in project history.

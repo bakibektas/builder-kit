@@ -1,6 +1,6 @@
 # Kit hub
 
-The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code or Antigravity CLI. Its home view lists your projects, their recent activity, the decisions waiting for your answer and the totals. Select a project to see its full view, with the tabs Epics, Sessions, Lessons, Decisions, Research and Artifacts.
+The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code or Antigravity CLI. Its home view lists your projects, their recent activity, the decisions waiting for your answer and the totals. Select a project to see its full view, with the tabs Epics, Sessions, Lessons, Decisions, By tag, Research and Artifacts. A [search box](#search) at the top of the page finds entries in every project.
 
 The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
 
@@ -74,7 +74,7 @@ py -3 (Join-Path $BuilderTracker 'trail.py') --host $BuilderHost render $Builder
 
 Open `~/.builder/kit-hub.html` in your browser. On Windows, `~` means your user profile, so the page is in `C:\Users\<your name>\.builder\`. Rerun `render` after changing the records or deliverables.
 
-Each render saves the project's view in `~/.builder/kit-hub/`, one file per Project id, and then rebuilds the hub from all of those files. Any of the three assistants can render a project. The hub shows each project once, from its most recent render. The `~/.builder` folder sits beside `.claude`, `.codex` and `.gemini` and also holds the optional projects list, `projects.md`.
+Each render saves the project's view in `~/.builder/kit-hub/`, one file per project folder, and then rebuilds the hub from all of those files. Any of the three assistants can render a project. The hub shows each project folder once, from its most recent render. A copied folder that still carries the original's Project id appears as a project of its own until you resolve its identity. The `~/.builder` folder sits beside `.claude`, `.codex` and `.gemini` and also holds the optional projects list, `projects.md`.
 
 The tracker also stores deliverable previews under `artifacts/.dashboard/` and writes `artifacts/task-history.md` when it has task history to report. It reads project records, deliverables, any existing `artifacts/usage-log.jsonl` for charts, and the assistants' own logs for [token counts](#token-counts). Manual rendering leaves the records and usage log as they are.
 
@@ -83,6 +83,20 @@ The hub shows HTML artifacts as source text, so open trusted standalone pages su
 The tracker runs locally. Generated files can contain text from project records and deliverables, full local paths, task and session details, and historical usage data embedded in the HTML. Review the pages and their sources before sharing them.
 
 In a project's Decisions tab, open Awaiting to review the options and draft a reply. Choose **Copy answer for chat**, then paste and send the draft in your trusted chat to confirm it. The dashboard can also display legacy answers already saved in project files. Confirm those answers in chat before the assistant acts on them.
+
+### Search
+
+The search box stays at the top of the page. On the home view it searches every project; in a project's view it searches only that project. It finds decisions, lessons, tasks, open questions, research and journal entries by any word in them, by ID such as `D14` or `Q-23`, and by area tag. Every word you type must appear. Results show the kind of entry, the project, the date, the ID and a short extract with your words marked, newest first. An ID you type exactly comes first. Select a result to open the entry in its project and tab.
+
+Search works offline. Each render stores a short text index of the project's records, and the page searches it in your browser. The index keeps the first 200 characters of an entry's title and the next 300 of its text, so a word further down a long entry is not found.
+
+### Decisions and lessons by tag
+
+The **By tag** tab lists the project's decisions and lessons in force, grouped by area tag in this order: product, design, code, data, content, research, process, cost, legal, release, then other tags and untagged. Each group shows its count. An entry appears once, under its first area tag, with any other tags beside it. Each entry shows its ID, date, text, and its WHY or Mitigation.
+
+An entry is in force when it is in `docs/DECISIONS.md` or `docs/LESSONS.md` itself, not only in an archive. A decision that a later entry names in `REVISES`, or that a compacted line names among its IDs, is left out. So are batch review, consistency check and tidy lines, and lessons marked superseded or retired.
+
+With a language pack, a project kept under the pack's names shows its tags, IDs and labels in the pack's words, and a search finds them by the pack's words or the English ones.
 
 ### Decision ledger
 
