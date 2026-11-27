@@ -1,9 +1,15 @@
 <script nonce="{{NONCE}}">
 (function(){
-function rel(ts){var t=Date.parse(ts);if(isNaN(t))return null;var d=Date.now()-t;if(d<0)d=0;
-var m=Math.floor(d/60000);if(m<1)return"just now";if(m<60)return m+" min ago";var h=Math.floor(d/3600000);if(h<24)return h+" h ago";
-var dd=Math.floor(d/86400000);if(dd<2)return"yesterday";if(dd<30)return dd+" days ago";
-var x=new Date(t),p=function(n){return(n<10?"0":"")+n};return p(x.getDate())+"."+p(x.getMonth()+1)+"."+p(x.getFullYear()%100)}
+/* The same words as when_text in trail.py. A date without a time of day (day is its YYYY-MM-DD) counts in calendar
+   days of the viewer's time zone, so 24 November reads "3 days ago" all day on 27 November. */
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function rel(ts,day){var now=new Date(),then,p;
+if(day){p=/^(\d{4})-(\d{2})-(\d{2})/.exec(day);if(!p)return null;then=new Date(+p[1],+p[2]-1,+p[3])}
+else{var t=Date.parse(ts);if(isNaN(t))return null;then=new Date(t);var d=Math.max(0,now-t);
+if(d<60000)return"just now";if(d<3600000)return Math.floor(d/60000)+" min ago";if(then.toDateString()===now.toDateString())return Math.floor(d/3600000)+" h ago"}
+var a=new Date(now.getFullYear(),now.getMonth(),now.getDate()),b=new Date(then.getFullYear(),then.getMonth(),then.getDate()),n=Math.round((a-b)/86400000);
+if(n<=0)return"today";if(n===1)return"yesterday";if(n<=7)return n+" days ago";
+return then.getDate()+" "+MON[then.getMonth()]+(then.getFullYear()===now.getFullYear()?"":" "+then.getFullYear())}
 function lsGet(k){try{return localStorage.getItem(k)}catch(x){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(x){}}
 /* Listeners on the document outlive a project view; the view's abort signal removes them when another view opens. */
@@ -71,7 +77,7 @@ if(save)lsSet("trail-mm-orient",ori);hideP();scrollEnd()}
 if(lsGet("trail-mm-orient")==="tb")ori="tb";
 if(ob)ob.addEventListener("click",function(){ori=ori==="lr"?"tb":"lr";scrolled=false;applyO(true)});
 function showP(t){var src=document.getElementById(t.getAttribute("data-p"));if(!src||!pop)return;pop.innerHTML=src.innerHTML;
-var tm=pop.querySelectorAll("time[data-ts]");for(var i=0;i<tm.length;i++){var r=rel(tm[i].getAttribute("data-ts")),o0=tm[i].textContent;if(r&&r!==o0&&o0.indexOf("(")<0)tm[i].textContent=r+" ("+o0+")"}
+var tm=pop.querySelectorAll("time[data-ts]");for(var i=0;i<tm.length;i++){var r=rel(tm[i].getAttribute("data-ts"),tm[i].getAttribute("data-day"));if(r)tm[i].textContent=r}
 pop.style.display="block";var rc=t.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight,vw=window.innerWidth,vh=window.innerHeight;
 var l=Math.max(8,Math.min(rc.left,vw-w-8)),tp=rc.bottom+6;if(tp+h>vh-8){tp=rc.top-h-6;if(tp<8)tp=Math.max(8,Math.min(vh-h-8,rc.top))}
 pop.style.left=l+"px";pop.style.top=tp+"px";cur=t}
@@ -96,21 +102,30 @@ listen(document,"fullscreenchange",fsch,sig);listen(document,"webkitfullscreench
 listen(document,"keydown",function(ev){if(ev.key==="Escape"&&box.classList.contains("fx"))closeFs()},sig);
 zoom(1);applyO(false)}
 
+/* Rows inside a grouping that is not shown (data-gm) take no part in the count. */
 function initFilter(f){
-var q=f.querySelector("input[data-q]"),chips=f.querySelectorAll("[data-tag]"),cards=f.querySelectorAll("[data-card]"),cnt=f.querySelector(".fcount"),none=f.querySelector(".fnone"),on={},txt=[];
-for(var i=0;i<cards.length;i++)txt.push((cards[i].textContent||"").toLowerCase());
+var q=f.querySelector("input[data-q]"),chips=f.querySelectorAll("[data-tag]"),all=f.querySelectorAll("[data-card]"),cnt=f.querySelector(".fcount"),none=f.querySelector(".fnone"),on={},txt=[];
+for(var i=0;i<all.length;i++)txt.push((all[i].textContent||"").toLowerCase());
 function any(){for(var t in on)if(on[t])return true;return false}
-function run(){var s=q?q.value.toLowerCase().trim():"",words=s?s.split(/\s+/):[],n=0;
-for(var i=0;i<cards.length;i++){var ok=true;for(var w=0;w<words.length;w++){if(txt[i].indexOf(words[w])<0){ok=false;break}}
-if(ok){var tg="|"+(cards[i].getAttribute("data-tags")||"")+"|";for(var t in on){if(on[t]&&tg.indexOf("|"+t+"|")<0){ok=false;break}}}
-cards[i].hidden=!ok;if(ok)n++}
-if(cnt)cnt.textContent=(s||any())?n+" of "+cards.length+" shown":"";if(none)none.hidden=n>0}
+function run(){var s=q?q.value.toLowerCase().trim():"",words=s?s.split(/\s+/):[],n=0,tot=0;
+for(var i=0;i<all.length;i++){var gm=all[i].closest("[data-gm]");if(gm&&gm.hidden)continue;tot++;var ok=true;
+for(var w=0;w<words.length;w++){if(txt[i].indexOf(words[w])<0){ok=false;break}}
+if(ok){var tg="|"+(all[i].getAttribute("data-tags")||"")+"|";for(var t in on){if(on[t]&&tg.indexOf("|"+t+"|")<0){ok=false;break}}}
+all[i].hidden=!ok;if(ok)n++}
+var gh=f.querySelectorAll("tr.gh");for(var g=0;g<gh.length;g++){var tb=gh[g].parentNode;gh[g].hidden=!tb.querySelector("tr[data-card]:not([hidden])")}
+if(cnt)cnt.textContent=(s||any())?n+" of "+tot+" shown":"";if(none)none.hidden=n>0}
+f.kitRun=run;
 if(q)q.addEventListener("input",run);
 /* With data-one the chips are alternatives, such as task states: choosing one clears the others. */
 var one=f.hasAttribute("data-one");
 for(var c=0;c<chips.length;c++)(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-tag"),v=!on[t];
 if(one){on={};for(var k=0;k<chips.length;k++)chips[k].setAttribute("aria-pressed","false")}
 on[t]=v;b.setAttribute("aria-pressed",v?"true":"false");run()})})(chips[c])}
+
+/* A table row with more to show opens a details row under it; on is true to open, false to close, absent to switch. */
+function toggleRow(tr,on){var d=tr.nextElementSibling;if(!d||!d.classList.contains("xd"))return;if(on===undefined)on=d.hidden;d.hidden=!on;
+var b=tr.querySelector("button.xt");if(b)b.setAttribute("aria-expanded",on?"true":"false")}
+window.kitToggleRow=toggleRow;
 
 function initDraft(card){
 var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),copy=card.querySelector("[data-copy-answer]"),
@@ -119,9 +134,9 @@ function ready(){copy.disabled=!selected&&!comment.value.trim()}
 for(var i=0;i<options.length;i++)(function(option){option.addEventListener("click",function(){selected=selected===option?null:option;
 for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(options[j]===selected));ready()})})(options[i]);
 comment.addEventListener("input",ready);
-copy.addEventListener("click",function(){var title=card.querySelector("[data-question]").textContent.trim();
+copy.addEventListener("click",function(){var title=card.querySelector("[data-question]").textContent.trim(),qid=card.querySelector("[data-qid]");
 var choice=selected?selected.querySelector("[data-choice]").textContent.trim():"";
-var reply=["My answer to “"+title+"”:",choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)})}
+var reply=["My answer to "+(qid?qid.textContent.trim()+" ":"")+"“"+title+"”:",choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)})}
 
 function initArtifacts(scope,sig){var af=scope.querySelector("[data-afilter]");if(!af)return;
 var q=af.querySelector("input[data-q]"),chips=af.querySelectorAll("button[data-atag]"),cards=af.querySelectorAll("[data-acard]"),cnt=af.querySelector(".fcount"),none=af.querySelector(".fnone"),cur="",txt=[];
@@ -156,7 +171,9 @@ listen(document,"keydown",function(ev){if(ev.key==="Escape"&&!v.hidden&&!nat())c
 /* Make one view live: the hub's home view, or a project view just copied out of its template. */
 window.kitInit=function(scope,sig,hk){
 var i,els=scope.querySelectorAll("time[data-ts]");
-for(i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"));if(r){var o0=els[i].textContent;els[i].textContent=(els[i].hasAttribute("data-both")&&r!==o0)?r+" ("+o0+")":r}}
+for(i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r)els[i].textContent=r}
+listen(scope,"click",function(ev){var tr=ev.target.closest?ev.target.closest("tr.xm"):null;if(!tr||!scope.contains(tr))return;
+if(ev.target.closest("a")||(ev.target.closest("button")&&!ev.target.closest("button.xt")))return;toggleRow(tr)},sig);
 var b=scope.querySelector("#toggle-all");
 if(b){b.hidden=false;b.addEventListener("click",function(){var ds=scope.querySelectorAll("details.sess");var open=b.getAttribute("data-open")!=="1";
 for(var i=0;i<ds.length;i++)ds[i].open=open;b.setAttribute("data-open",open?"1":"0");b.textContent=open?"Collapse all":"Expand all"})}
@@ -166,7 +183,7 @@ if(dgc){var dgm=scope.querySelectorAll("[data-gm]"),dgb=dgc.querySelectorAll("bu
 var setG=function(m,save){var ok=false,i;for(i=0;i<dgb.length;i++)if(dgb[i].getAttribute("data-g")===m)ok=true;if(!ok)m="epic";
 for(i=0;i<dgb.length;i++)dgb[i].setAttribute("aria-pressed",dgb[i].getAttribute("data-g")===m?"true":"false");
 for(i=0;i<dgm.length;i++)dgm[i].hidden=dgm[i].getAttribute("data-gm")!==m;
-if(save)lsSet("dec-group",m)};
+if(save)lsSet("dec-group",m);var fq=dgc.closest("[data-filter]");if(fq&&fq.kitRun)fq.kitRun()};
 for(i=0;i<dgb.length;i++)(function(b){b.addEventListener("click",function(){setG(b.getAttribute("data-g"),true)})})(dgb[i]);
 setG(lsGet("dec-group")||"epic",false)}
 var box=scope.querySelector("#trailbox");if(box)initTrail(box,sig,hk);

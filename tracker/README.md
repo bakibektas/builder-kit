@@ -2,9 +2,15 @@
 
 The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code or Antigravity CLI.
 
-The home view fits on one laptop screen. A line of totals at the top says how many questions wait for you, how many tasks are open and in progress, and how many decisions, lessons and tokens the last 30 days brought. Below it, a table has one row per project: what it is working on now, its open questions, its tasks as a thin bar of done, in progress and to do, its decisions, lessons and tokens in the last 30 days, when it was last active and which assistants worked on it. Select a column heading to sort by it, and choose Active or All to list only the projects active in the last six months or every project. The questions waiting for you are listed below the table, oldest first, each with a link that opens it. Beside them, one chart shows the tokens used per day, split by assistant.
+The home view fits on one laptop screen. A line of totals at the top says how many questions wait for you, how many tasks are open, how many of those are in progress or blocked, and how many decisions, lessons and tokens the last 30 days brought. A blocked task is one whose state in `docs/STATUS.md` starts with `blocked`, such as `(blocked: waiting for the supplier)`; it is still open, and it shows in amber.
 
-Select a project's row to open its view. Its first line gives the project's name, folder, current focus and next action. Its tabs are Tasks, Questions, Decisions, Lessons, Research, Journal and Files. A [search box](#search) at the top of the page finds entries in every project, and the gear beside it opens the [settings](#settings).
+Below the totals, the questions waiting for you come first, oldest first, each with its project, when it was asked and a link that opens it. A project kept under a language pack shows its questions with the pack's letter, such as `F-2`.
+
+Then a table has one row per project: what it is working on now, its open questions, its open tasks with a thin bar of the tasks done, in progress, blocked and to do, its decisions, lessons and tokens in the last 30 days, when it was last active and which assistants worked on it. Rest the pointer on a project's current focus to see its latest journal entry. Last active is the newest dated journal entry, decision, open question or assistant log of the project; the times of its files count only when it has none of these, because copying or syncing a folder gives every file a new time. Select a column heading to sort by it; a count sorts from high to low first. Choose Active or All to list only the projects active in the last six months or every project. The table shows eight projects; **Show all projects** lists the rest. Under the table, one chart shows the tokens used per day, split by assistant.
+
+Dates read as "today", "yesterday" or "3 days ago" for the last seven days, and as "19 Nov" before that. A date without a time of day counts in calendar days, so an entry of 24 November reads "3 days ago" all day on 27 November.
+
+Select a project's row to open its view. Its first line gives the project's name, folder, current focus and next action. Its tabs are Tasks, Questions, Decisions, Lessons, Research, Journal and Files. Decisions, Lessons, Research and Journal are compact tables with a filter; select a row to see the rest of the entry, such as a decision's reasons and options. A [search box](#search) at the top of the page finds entries in every project, and the gear beside it opens the [settings](#settings).
 
 The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
 
@@ -167,7 +173,7 @@ Search works offline. Each render stores a short text index of the project's rec
 
 ### Decisions and lessons by area
 
-The Decisions and Lessons tabs each have a **By area** view. It lists the decisions or lessons in force, one row per area tag in this order: product, design, code, data, content, research, process, cost, legal, release, then other tags and untagged. Each row shows the area, how many entries it holds and its latest entry; select the row to see every entry. An entry appears once, under its first area tag, with any other tags beside it. Each entry shows its ID, date, text, and its WHY or Mitigation.
+The Decisions and Lessons tabs each have a **By area** view. It lists the decisions or lessons in force, one row per area tag in this order: product, design, code, data, content, research, process, cost, legal, release, then other tags and untagged. Each row shows the area, how many entries it holds and its latest entry; select the row to see every entry. An entry appears once, under its first area tag, with any other tags beside it. Each entry shows its ID, date, text, and its reason (Why) or Mitigation.
 
 An entry is in force when it is in `docs/DECISIONS.md` or `docs/LESSONS.md` itself, not only in an archive. A decision that a later entry names in `REVISES`, or that a compacted line names among its IDs, is left out. So are batch review, consistency check and tidy lines, and lessons marked superseded or retired.
 
@@ -219,7 +225,7 @@ An enabled assistant is one whose global instruction file holds the Builder entr
 
 A theme is a named set of colours and type. `hub-settings.md` is plain text and lists the quiet theme in full; copy its section under a new `## Theme <name>` heading, change the values and choose the theme in Appearance. A hidden project, a new theme or a changed token setting shows from the next render.
 
-The settings save only when the hub is opened through `trail.py serve`. When the hub is opened as a file, each change you make becomes text in a box at the bottom of the settings, ready to copy into a chat with your assistant, so nothing is lost and nothing is written without you.
+The settings save only when the hub is opened through `trail.py serve`. Each setting is saved as soon as you change it, or leave its field, and "Saved" appears beside it. An instruction paragraph is the exception: it is saved with its own Save button, because it is edited as text. When the hub is opened as a file, each change you make becomes text in a box at the bottom of the settings, ready to copy into a chat with your assistant, so nothing is lost and nothing is written without you.
 
 ### Open the hub with the settings service
 

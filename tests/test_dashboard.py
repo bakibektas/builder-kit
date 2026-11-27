@@ -375,7 +375,7 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(stats["batch"]["blocked"], ["missing originals D15", "duplicate IDs D12"])
         self.assertIn("Batch review blocked for D11-D20", html)
         self.assertIn("Decision IDs used more than once: D12.", html)
-        self.assertEqual(html.count("<li>2026-09-21 &middot; Batch review"), 1)
+        self.assertEqual(len(re.findall(r'<li><time [^>]*data-day="2026-09-21"[^>]*>[^<]*</time>: Batch review', html)), 1)
 
         self.write(archive, first_review + self.numbered_decisions(1))
         active += self.numbered_decisions(15)
@@ -840,12 +840,42 @@ class TestDashboard(unittest.TestCase):
         for value in ("75k", "5k", "70k"):
             with self.subTest(value=value):
                 self.assertEqual(len(re.findall(r"(?<![\w.])%s(?!\w)" % value, everything)), 1)
-        # Outside the strip and the table the only figures are question numbers, ages and the time window.
-        bare = re.sub(r"\b(?:Q-\d+|Ask \d+|\d+ days?)\b", "", rest)
+        # Outside the strip and the table the only figures are question numbers, dates and the time window.
+        bare = re.sub(r"\b(?:Q-\d+|Ask \d+|\d+ days?(?: ago)?|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: \d{4})?)\b", "", rest)
         self.assertFalse(re.search(r"\d", bare), bare)
         # Each unit and time window is named in the column heading.
         for heading in ("Decisions, 30 days", "Lessons, 30 days", "Tokens, 30 days"):
             self.assertIn(heading, table)
+
+    def test_blocked_tasks_show_on_home_strip_and_tasks_tab(self):
+        _, script = self.install("codex")
+        status = self.docs / "STATUS.md"
+        self.write(status, status.read_text(encoding="utf-8").replace(
+            "- [x] [P2] Check the clay",
+            "- [ ] [P2] Order the glaze: Needed for the test (blocked: the supplier is closed)\n- [x] [P2] Check the clay"))
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        self.assertEqual(self.stored_summary()["tstate"], {"done": 1, "doing": 1, "blocked": 1, "todo": 0})
+        home, strip, table, rest = self.home_parts()
+        # The strip counts the blocked task among the open ones, and says so once.
+        self.assertIn("Open tasks 2 1 in progress, 1 blocked", strip)
+        self.assertNotIn("blocked", table + rest)  # visible text only: the bar names it in its hover title
+        self.assertIn('title="1 done, 1 in progress, 1 blocked, 0 to do"', home)
+        self.assertIn('class="tblocked"', home)
+        view = self.project_view()
+        self.assertIn('<span class="st st-blocked">Blocked</span>', view)
+        self.assertIn("Blocked: the supplier is closed", view)
+        self.assertIn('data-tag="blocked"', view)
+        self.assertIn('Tasks <span class="cnt">2 open</span>', view)
+
+    def test_last_active_comes_from_the_records_not_the_file_times(self):
+        _, script = self.install("codex")
+        self.run_tracker(script, "--host", "codex", "render", self.project)
+        # The records were written just now, but their newest dated entry is the journal of 2026-09-21.
+        summary = self.stored_summary()
+        self.assertEqual(summary["last_day"], "2026-09-21")
+        self.assertTrue(summary["last_active"].startswith("2026-09-2"))
+        row = re.search(r'<tr data-key="%s".*?</tr>' % PROJECT_KEY, self.hub.read_text(encoding="utf-8"), re.S).group(0)
+        self.assertIn('data-day="2026-09-21"', row)
 
     def test_render_follows_the_hub_settings_file(self):
         _, script = self.install("codex")
