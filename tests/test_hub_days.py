@@ -50,29 +50,42 @@ class TestHubDays(unittest.TestCase):
         self.assertIn('title="24 November 2026"', tag)
         self.assertEqual(self.trail.day_tag("someday"), "someday")
 
-    def test_page_script_counts_the_same_calendar_days(self):
-        if not NODE:
-            self.skipTest("Node.js is not installed; the page's date code runs only in a browser here")
+    def page_rel(self, lang, cases, hour, minute):
+        """Run the page's own rel() under Node with the clock at the given time of 27 November 2026 and the interface
+        in `lang`; returns its words for each date."""
         script = (TEMPLATES / "dashboard_scripts.html").read_text(encoding="utf-8")
-        rel = re.search(r"(var MON=.*?)function lsGet", script, re.S).group(1)
-        results = {}
+        code = re.search(r"(var KIT_UI=.*?)function lsGet", script, re.S).group(1)
         with tempfile.TemporaryDirectory(prefix="builder-days-") as tmp:
-            for hour, minute in HOURS:
-                runner = Path(tmp) / "rel.js"
-                runner.write_text("""
+            runner = Path(tmp) / "rel.js"
+            runner.write_text("""
 const RealDate = Date, FIXED = new RealDate(2026, 10, 27, %d, %d).getTime();
 class FixedDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(FIXED); } static now() { return FIXED; } }
 globalThis.Date = FixedDate;
+globalThis.window = globalThis;
+globalThis.document = {getElementById: () => ({textContent: JSON.stringify({lang: %s, dir: "ltr", s: {"just now": "just now"}, en: [], packs: []})})};
 %s
 process.stdout.write(JSON.stringify(%s.map(c => rel(c[0] + "T12:00:00", c[0]))));
-""" % (hour, minute, rel, json.dumps([[c[0]] for c in DAY_CASES])),
-                                  encoding="utf-8")
-                out = subprocess.run([NODE, str(runner)], capture_output=True, text=True, encoding="utf-8", timeout=60)
-                self.assertEqual(out.returncode, 0, out.stderr)
-                results[hour] = json.loads(out.stdout)
-        for hour, words in results.items():
+})();
+""" % (hour, minute, json.dumps(lang), code, json.dumps([[c[0]] for c in cases])), encoding="utf-8")
+            out = subprocess.run([NODE, str(runner)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_page_script_counts_the_same_calendar_days(self):
+        if not NODE:
+            self.skipTest("Node.js is not installed; the page's date code runs only in a browser here")
+        for hour, minute in HOURS:
             with self.subTest(hour=hour):
-                self.assertEqual(words, [c[1] for c in DAY_CASES])
+                self.assertEqual(self.page_rel("en", DAY_CASES, hour, minute), [c[1] for c in DAY_CASES])
+
+    def test_page_script_names_dates_in_the_interface_language(self):
+        if not NODE:
+            self.skipTest("Node.js is not installed; the page's date code runs only in a browser here")
+        # The browser's own Intl words, so every pack language reads its dates naturally.
+        words = self.page_rel("tr", DAY_CASES, 9, 0)
+        self.assertEqual(words[:3], ["bugün", "dün", "3 gün önce"])
+        self.assertIn("Kas", words[4])
+        self.assertNotIn("Nov", " ".join(words))
 
 
 if __name__ == "__main__":

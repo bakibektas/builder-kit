@@ -187,6 +187,8 @@ class TestDashboard(unittest.TestCase):
         base = self.profile / config / "builder-kit"
         installed = base / "tracker-3.0.0"
         shutil.copytree(TRACKER_SOURCE, installed, ignore=shutil.ignore_patterns("__pycache__"))
+        # The tracker reads its interface strings from the language packs copied beside it, as the install does.
+        shutil.copytree(TRACKER_SOURCE.parent / "languages", installed / "languages")
         return base, installed / "trail.py"
 
     def invoke(self, args, payload=None):
@@ -263,7 +265,7 @@ class TestDashboard(unittest.TestCase):
                     self.assertEqual(stats["ledger"]["since"], 10)
                     expected_due = mode in (BLIND_REVIEW, SELF_REVIEW)
                     self.assertEqual(stats["batch"]["due"], expected_due)
-                    self.assertEqual("Batch review due for D1-D10." in html, expected_due)
+                    self.assertEqual("Batch review due for <bdi translate=\"no\">D1-D10</bdi>." in html, expected_due)
                     self.assertFalse((self.artifacts / "usage-log.jsonl").exists())
                     self.assertTrue(self.hub.is_file())
                     for path, original in retained.items():
@@ -373,9 +375,9 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(stats["ledger"]["since"], 0)
         self.assertFalse(stats["batch"]["due"])
         self.assertEqual(stats["batch"]["blocked"], ["missing originals D15", "duplicate IDs D12"])
-        self.assertIn("Batch review blocked for D11-D20", html)
-        self.assertIn("Decision IDs used more than once: D12.", html)
-        self.assertEqual(len(re.findall(r'<li><time [^>]*data-day="2026-09-21"[^>]*>[^<]*</time>: Batch review', html)), 1)
+        self.assertIn("Batch review blocked for <bdi translate=\"no\">D11-D20</bdi>", html)
+        self.assertIn("Decision IDs used more than once: <bdi translate=\"no\">D12</bdi>.", html)
+        self.assertEqual(len(re.findall(r'<li><time [^>]*data-day="2026-09-21"[^>]*>[^<]*</time>: <span[^>]*>Batch review', html)), 1)
 
         self.write(archive, first_review + self.numbered_decisions(1))
         active += self.numbered_decisions(15)
@@ -383,15 +385,15 @@ class TestDashboard(unittest.TestCase):
         stats, html = self.render_ledger(script, "codex")
         self.assertEqual(stats["batch"]["count"], 10)
         self.assertTrue(stats["batch"]["due"])
-        self.assertIn("Batch review due for D11-D20.", html)
+        self.assertIn("Batch review due for <bdi translate=\"no\">D11-D20</bdi>.", html)
         self.assertIn("self review and blind reviewer Model A", html)
-        self.assertIn('<b>D21-D30</b><span class="s">last batch review</span>', html)
+        self.assertIn('<b><bdi translate="no">D21-D30</bdi></b><span class="s">last batch review</span>', html)
 
         self.write(decisions, active + "2026-09-26 | agent-decision | Batch review D17-D18 | WHY: Legacy partial batch\n")
         stats, html = self.render_ledger(script, "codex")
         self.assertEqual(stats["batch"]["blocked"], ["already reviewed D17-D18"])
         self.assertFalse(stats["batch"]["due"])
-        self.assertIn("Batch review blocked for D11-D20 by already reviewed D17-D18.", html)
+        self.assertIn("Batch review blocked for <bdi translate=\"no\">D11-D20</bdi> by already reviewed D17-D18.", html)
 
     def test_batch_ledger_honors_project_cutoff_threshold_and_off_override(self):
         base, script = self.install("codex")
@@ -407,8 +409,8 @@ class TestDashboard(unittest.TestCase):
                 stats, html = self.render_ledger(script, "codex")
                 self.assertEqual(stats["batch"]["at"], 10)
                 self.assertTrue(stats["batch"]["due"])
-                self.assertIn("Batch review due for D5-D14.", html)
-                self.assertIn("Project batch review starts at D5.", html)
+                self.assertIn("Batch review due for <bdi translate=\"no\">D5-D14</bdi>.", html)
+                self.assertIn("Project batch review starts at <bdi translate=\"no\">D5</bdi>.", html)
                 self.assertIn('<b>none yet</b><span class="s">last batch review</span>', html)
                 self.assertIn("<td>before batch start</td>", html)
                 self.assertIn(f"Decision review <strong>{SELF_REVIEW}</strong>", html)
@@ -841,7 +843,8 @@ class TestDashboard(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(len(re.findall(r"(?<![\w.])%s(?!\w)" % value, everything)), 1)
         # Outside the strip and the table the only figures are question numbers, dates and the time window.
-        bare = re.sub(r"\b(?:Q-\d+|Ask \d+|\d+ days?(?: ago)?|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: \d{4})?)\b", "", rest)
+        # A date older than a week is written as YYYY-MM-DD in the file; the page script shows it in the interface language.
+        bare = re.sub(r"\b(?:Q-\d+|Ask \d+|\d+ days?(?: ago)?|\d{4}-\d{2}-\d{2}|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: \d{4})?)\b", "", rest)
         self.assertFalse(re.search(r"\d", bare), bare)
         # Each unit and time window is named in the column heading.
         for heading in ("Decisions, 30 days", "Lessons, 30 days", "Tokens, 30 days"):
@@ -912,7 +915,7 @@ class TestDashboard(unittest.TestCase):
         if zstd:
             self.assertEqual(self.stored_summary()["assistants"]["codex"]["tokens"], 1000)
         else:
-            self.assertIn("1 older Codex session is compressed and could not be read. Python 3.14 or later reads them.", self.project_view())
+            self.assertIn("1 older Codex session is compressed and could not be read. Python 3.14 or later reads it.", self.project_view())
 
     def test_render_without_assistant_logs_shows_no_assistant_table(self):
         _, script = self.install("codex")

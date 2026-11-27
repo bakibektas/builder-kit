@@ -13,7 +13,7 @@ import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
-from test_language_tracker import load_tracker, pack_words
+from test_language_tracker import install_tracker, load_tracker, pack_words
 
 ROOT = Path(__file__).resolve().parents[1]
 TRACKER_SOURCE = ROOT / "tracker"
@@ -22,6 +22,23 @@ NODE = shutil.which("node")
 
 def pack_text(code):
     return (ROOT / "languages" / (code + ".md")).read_text(encoding="utf-8")
+
+
+def ui_text(code, key):
+    """The interface string `key` in the pack of `code`, as the hub shows it (the English one when the pack lacks it)."""
+    words = {}
+    for name in ("en", code):
+        text = pack_text(name)
+        part = text.split("\n## Interface\n", 1)[1] if "\n## Interface\n" in text else ""
+        words.update(pack_words(part))
+    return words[key]
+
+
+def set_interface(profile, code):
+    """Choose the hub's interface language in hub-settings.md, as the Language setting does."""
+    path = profile / ".builder" / "hub-settings.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# Kit hub settings\n\n## Appearance\n\n- Interface language: %s\n" % code, encoding="utf-8")
 
 
 def nfd(s):
@@ -135,9 +152,9 @@ class TestPackReading(unittest.TestCase):
         self.trail = load_tracker()
 
     def use(self, code):
+        # Every pack ships with the tracker, so a project in any of them is read without installing anything.
         host = self.sandbox / ("host-" + code)
         host.mkdir()
-        (host / "builder-language.md").write_text(pack_text(code), encoding="utf-8")
         self.trail.HOST_HOME = str(host)
         self.trail._LANGUAGE_PACKS.clear()
         root = project_root(self.sandbox, code)
@@ -199,36 +216,53 @@ class TestPackReading(unittest.TestCase):
         self.assertEqual(d3["why"], "साफ़ पकाई")
 
     def test_page_language_and_direction(self):
+        packs = self.trail.all_packs()
         for code, want in (("ar", ("ar", "rtl")), ("zh", ("zh", "ltr")), ("hi", ("hi", "ltr")), ("ur", ("ur", "rtl")),
                            ("fa", ("fa", "rtl"))):
             with self.subTest(code=code):
-                host = self.sandbox / ("lang-" + code)
-                host.mkdir()
-                (host / "builder-language.md").write_text(pack_text(code), encoding="utf-8")
-                self.trail.HOST_HOME = str(host)
-                self.trail._LANGUAGE_PACKS.clear()
-                self.assertEqual(self.trail.page_language(self.trail.language_pack()), want)
+                self.assertEqual(self.trail.page_language(packs[code]), want)
         self.assertEqual(self.trail.page_language(None), ("en", "ltr"))
+
+    def test_project_language_comes_from_the_file_names(self):
+        # The fixtures carry no Records language line, so each project's pack is found from its status file.
+        for code in ("zh", "ar", "hi"):
+            with self.subTest(code=code):
+                root = self.use(code)
+                self.assertEqual(self.trail.project_language(root), code)
+                self.assertTrue(self.trail.is_project_dir(root))
 
 
 class HomeText(HTMLParser):
-    """The visible text of the home view, split into the strip of totals, the project table and the rest."""
+    """The visible text of the home view, split into the strip of totals, the project table and the rest.
+
+    Dates (time elements) and the time window's label are left out: they carry figures that are not counts."""
+
+    SKIP = ("script", "style", "noscript", "template", "time")
 
     def __init__(self, html):
         super().__init__()
-        self.parts, self.where, self.skip = {"strip": [], "table": [], "rest": []}, ["rest"], 0
+        self.parts, self.where, self.hidden = {"strip": [], "table": [], "rest": []}, ["rest"], []
         self.feed(html)
+
+    @property
+    def skip(self):
+        return bool(self.hidden)
 
     def handle_starttag(self, tag, attrs):
         cls = dict(attrs).get("class") or ""
-        if tag in ("script", "style", "noscript", "template"):
-            self.skip += 1
+        # A skipped element is closed by the end tag that matches it, nested elements of its own tag counted.
+        if self.hidden and tag == self.hidden[-1][0]:
+            self.hidden[-1][1] += 1
+        elif tag in self.SKIP or "data-wlabel" in dict(attrs):
+            self.hidden.append([tag, 1])
         if tag == "section":
             self.where.append("strip" if cls == "strip" else "table" if cls == "projects" else self.where[-1])
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style", "noscript", "template"):
-            self.skip -= 1
+        if self.hidden and tag == self.hidden[-1][0]:
+            self.hidden[-1][1] -= 1
+            if not self.hidden[-1][1]:
+                self.hidden.pop()
         if tag == "section":
             self.where.pop()
 
@@ -252,8 +286,9 @@ class TestPackHubs(unittest.TestCase):
         profile = self.sandbox / ("profile-" + code)
         (profile / ".builder").mkdir(parents=True)
         installed = profile / ".codex" / "builder-kit" / "tracker-3.0.0"
-        shutil.copytree(TRACKER_SOURCE, installed, ignore=shutil.ignore_patterns("__pycache__"))
-        (profile / ".codex" / "builder-language.md").write_text(pack_text(code), encoding="utf-8")
+        install_tracker(installed)
+        # The interface follows the project's language here, so labels, tags and IDs all read in one script.
+        set_interface(profile, code)
         root = project_root(self.sandbox, code)
         write_project(code, root)
         before = sorted(str(p.relative_to(root)) for p in root.rglob("*"))
@@ -301,10 +336,10 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q, -1, 50).items.
         self.assertIn('<html lang="ar" dir="rtl"', html)
         self.assertEqual(stats["awaiting"], 1)
         # IDs and tags show in the pack's words; record text carries its own direction.
-        self.assertIn("<bdi>ق3</bdi>", view)
-        self.assertIn('<td class="dtags" dir="auto">تصميم, تكلفة</td>', view)
-        self.assertIn('<h1 dir="auto">ar kiln</h1>', view)
-        self.assertIn('<bdi class="an" data-qid>س-4</bdi>', view)
+        self.assertIn('<bdi translate="no">ق3</bdi>', view)
+        self.assertIn('<td class="dtags">تصميم, تكلفة</td>', view)
+        self.assertIn('<h1 lang="ar" dir="auto">ar kiln</h1>', view)
+        self.assertIn('<bdi class="an" data-qid translate="no">س-4</bdi>', view)
         alef, yeh, digits, plain = self.search(html, ["اصدار", "فارسي", "ق٣", "طلاء"])
         self.assertEqual([r[1] for r in alef], ["ق3"])
         self.assertIn("إصدار", alef[0][3])
@@ -316,8 +351,8 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q, -1, 50).items.
     def test_chinese_hub_shows_pack_ids_and_finds_text_inside_words(self):
         stats, html, view = self.render("zh")
         self.assertIn('<html lang="zh" dir="ltr"', html)
-        self.assertIn("<bdi>决3</bdi>", view)
-        self.assertIn('<td class="dtags" dir="auto">设计, 成本</td>', view)
+        self.assertIn('<bdi translate="no">决3</bdi>', view)
+        self.assertIn('<td class="dtags">设计, 成本</td>', view)
         self.assertIn("烧得更干净", view)
         self.assertEqual(stats["awaiting"], 1)
         inside, full_width, why = self.search(html, ["电窑", "决３", "干净"])
@@ -329,8 +364,8 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q, -1, 50).items.
     def test_hindi_hub_finds_words_with_or_without_nukta(self):
         stats, html, view = self.render("hi")
         self.assertIn('<html lang="hi" dir="ltr"', html)
-        self.assertIn("<bdi>नि3</bdi>", view)
-        self.assertIn('<td class="dtags" dir="auto">डिज़ाइन, लागत</td>', view)
+        self.assertIn('<bdi translate="no">नि3</bdi>', view)
+        self.assertIn('<td class="dtags">डिज़ाइन, लागत</td>', view)
         bare, nukta = self.search(html, ["साफ", "सा%s" % PHA])
         self.assertEqual([r[1] for r in bare], ["नि3"])
         self.assertEqual([r[1] for r in nukta], ["नि3"])
@@ -343,10 +378,10 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q, -1, 50).items.
         self.assertEqual(re.findall(r'<td class="(c-[a-z-]+)', row),
                          ["c-project", "c-now", "c-waiting", "c-tasks", "c-decisions", "c-lessons", "c-tokens", "c-last-active", "c-assistants"])
         parts = HomeText(home)
-        self.assertIn("Waiting for you 1", parts.text("strip"))
-        # Outside the strip and the table the only figures are question IDs, dates and the time window.
-        rest = re.sub(r"(?:س-\d+|\d+ days?(?: ago)?|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: \d{4})?)", "",
-                      parts.text("rest"))
+        self.assertIn("%s 1" % ui_text("ar", "waiting for you"), parts.text("strip"))
+        # Outside the strip and the table the only figures are question IDs, dates and the time window, which the
+        # reader leaves out.
+        rest = re.sub(r"س-\d+", "", parts.text("rest"))
         self.assertFalse(re.search(r"\d", rest), rest)
 
 

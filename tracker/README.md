@@ -94,7 +94,7 @@ The private Windows Python ignores the `PYTHONPATH` and `PYTHONHOME` settings, s
 
 ## Copy the tracker
 
-Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py` and `templates/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text. The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
+Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py` and `templates/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text, and its `languages/` folder, so the hub can read records and show its interface in every [language](#languages). The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
 
 **macOS and Linux**
 
@@ -109,7 +109,8 @@ builder_tracker="$HOME/$builder_dir/builder-kit/tracker-3.0.0"
 if [ -e "$builder_tracker" ] || [ -L "$builder_tracker" ]; then
   printf 'Already exists: %s\n' "$builder_tracker"
 else
-  mkdir -p "${builder_tracker%/*}" && cp -R ./tracker "$builder_tracker" && cp -R ./global "$builder_tracker/global"
+  mkdir -p "${builder_tracker%/*}" && cp -R ./tracker "$builder_tracker" && cp -R ./global "$builder_tracker/global" &&
+    cp -R ./languages "$builder_tracker/languages"
 fi
 "$builder_python" "$builder_tracker/trail.py" version
 ```
@@ -130,6 +131,7 @@ if (Test-Path -LiteralPath $BuilderTracker) {
     New-Item -ItemType Directory -Path $BuilderBase -Force -ErrorAction Stop | Out-Null
     Copy-Item -LiteralPath '.\tracker' -Destination $BuilderTracker -Recurse -ErrorAction Stop
     Copy-Item -LiteralPath '.\global' -Destination (Join-Path $BuilderTracker 'global') -Recurse -ErrorAction Stop
+    Copy-Item -LiteralPath '.\languages' -Destination (Join-Path $BuilderTracker 'languages') -Recurse -ErrorAction Stop
 }
 & $BuilderPython (Join-Path $BuilderTracker 'trail.py') version
 ```
@@ -177,6 +179,21 @@ The Decisions and Lessons tabs each have a **By area** view. It lists the decisi
 
 An entry is in force when it is in `docs/DECISIONS.md` or `docs/LESSONS.md` itself, not only in an archive. A decision that a later entry names in `REVISES`, or that a compacted line names among its IDs, is left out. So are batch review, consistency check and tidy lines, and lessons marked superseded or retired.
 
+### Languages
+
+The kit has a language pack for each of 21 languages, English included. A pack is one file that holds every translated word the kit uses, from the names of the record files to the hub's buttons. The hub reads the packs from the `languages/` folder you copied beside the tracker, and from the `builder-languages/` folder that the kit installs beside each assistant's instructions.
+
+The hub uses two languages, and they can differ:
+
+- **Language** is the language of the hub's buttons, labels and headings, and of your assistant's replies. A word that a pack does not have yet shows in English.
+- **Records language** is the language a project keeps its records in: its folder and file names, headings, labels and entries. Each project has its own, so the hub can show projects in several languages at once. A new project starts in the records language you set for new projects.
+
+A project's entries show as they are written, in the project's own language. Field names, tags and tab names show in your Language. IDs such as `D14` stay as they are in the files, so you and the assistant name the same entry.
+
+To move one project's records to another language, choose the language on the **Records language** line at the top of the project's view. The hub saves this request as one line under `## Project languages` in `~/.builder/hub-settings.md`, and the line under the selector says the switch is requested. The hub never changes the project's records itself. At the start of the next session in that project, the assistant commits the records first, so the switch can be undone, then renames the folders and files to the new pack's names, translates the records and tells you in one line. Archive files keep their text word for word and only get the new names. Without the [settings service](#open-the-hub-with-the-settings-service), the hub shows the request as text to paste into your assistant's chat. You can also ask your assistant for the switch in chat.
+
+While a switch is half done, the hub reads the project under its old names and its new ones, so the project never disappears from the hub.
+
 With a language pack, a project kept under the pack's names shows its tags, IDs and labels in the pack's words, and a search finds them by the pack's words or the English ones.
 
 The hub reads records in every pack's script. It accepts the full-width marks Chinese and Japanese writers use, such as `：` and `｜`, and it finds a file or folder name whichever way the computer stored its letters, without renaming anything. With the Arabic, Urdu or Persian pack the page runs right to left, while numbers stay right-aligned and charts keep time running to the right; a search also matches letters written in more than one way, such as the forms of alef or a Persian and an Arabic yeh.
@@ -214,14 +231,15 @@ The gear at the top right of the hub opens its settings. The categories are on t
 | Category | What you can set | Saved in |
 | --- | --- | --- |
 | Appearance | theme, light or dark, accent colour, text size, density, reduced motion | `~/.builder/hub-settings.md` |
+| Language | the [Language](#languages) of the hub and of your assistant's replies, and the records language for new projects | `~/.builder/hub-settings.md` and the PERSONALIZE block of each enabled assistant's global file |
 | Dashboard | what the hub opens on, time window of 7, 30 or 90 days, visible columns, sort order, whether inactive projects are listed | `~/.builder/hub-settings.md` |
-| You | your name, role, the tone of replies, your language | the PERSONALIZE block of each enabled assistant's global file |
+| You | your name, role and the tone of replies | the PERSONALIZE block of each enabled assistant's global file |
 | Assistants | for each enabled assistant: its plan, the model for each role, helpers or work solo | that assistant's global file |
 | Instructions | every paragraph of each enabled assistant's global instructions, marked kit default or changed, with an edit box and a reset to the kit's text | that assistant's global file |
 | Decisions | the decision reviewer: a blind reviewer or self review | the PERSONALIZE block of each enabled assistant's global file |
 | Projects | the entries of your projects list, and whether the hub shows each project | `~/.builder/projects.md` |
 | Data and privacy | how long Claude Code keeps chats (`cleanupPeriodDays`), whether each assistant's logs are read for token counts, clearing the token cache | Claude Code's `settings.json`, `~/.builder/hub-settings.md` |
-| About | the kit version, the installed language pack and the files the settings use | nothing; it only shows |
+| About | the kit version, how many language packs are installed, and the files the settings use | nothing; it only shows |
 
 An enabled assistant is one whose global instruction file holds the Builder entry: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.gemini/GEMINI.md`, or `builder-kit-entry.md` beside it. The Instructions category compares each paragraph with the same file in the kit's `global/` folder that you copied beside the tracker. Three safety rails ask you to confirm before a change is saved: the folder check, which stops work in the wrong project; the write rules, which keep the records up to date; and the reply opening, which shows that the instructions loaded.
 

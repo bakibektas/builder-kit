@@ -185,6 +185,19 @@ def write_project(root, words):
         path.write_text(text, encoding="utf-8")
 
 
+def install_tracker(installed):
+    """Copy the tracker as the install does: its code, templates and the language packs beside it."""
+    shutil.copytree(TRACKER_SOURCE, installed, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(TRACKER_SOURCE.parent / "languages", installed / "languages")
+
+
+def install_test_pack(config, text=TEST_PACK, code="zz"):
+    """Put a pack among the host's installed packs, builder-languages/ beside its protocol."""
+    folder = config / "builder-languages"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / (code + ".md")).write_text(text, encoding="utf-8")
+
+
 def load_tracker():
     spec = importlib.util.spec_from_file_location("trail_language_under_test", TRACKER_SOURCE / "trail.py")
     module = importlib.util.module_from_spec(spec)
@@ -212,18 +225,23 @@ class TestLanguageTracker(unittest.TestCase):
         self.install_pack(TEST_PACK)
 
     def install_pack(self, text):
-        path = self.host / "builder-language.md"
+        path = self.host / "builder-languages" / "zz.md"
         if text is None:
             path.unlink(missing_ok=True)
         else:
+            path.parent.mkdir(exist_ok=True)
             path.write_text(text, encoding="utf-8")
         self.trail._LANGUAGE_PACKS.clear()
+        self.trail._PROJECT_PACKS.clear()
+
+    def pack(self):
+        return self.trail.records_pack("zz")
 
     def read_both(self, reader):
         return reader(str(self.english)), reader(str(self.local))
 
     def test_pack_words_and_paths(self):
-        pack = self.trail.language_pack()
+        pack = self.pack()
         self.assertEqual(pack["DECISIONS.md"], "ΑΠΟΦΑΣΕΙΣ.md")
         self.assertEqual(self.trail.record_path(str(self.local), "DECISIONS.md"),
                          str(self.local / "notizo" / "ΑΠΟΦΑΣΕΙΣ.md"))
@@ -241,13 +259,13 @@ class TestLanguageTracker(unittest.TestCase):
         for text in (None, "", "not a pack\n- docs = notizo\n", "## Names\n\n- docs = docs\n- STATUS.md = STATUS.md\n"):
             with self.subTest(text=text):
                 self.install_pack(text)
-                self.assertIsNone(self.trail.language_pack())
+                self.assertIsNone(self.pack())
                 self.assertFalse(self.trail.is_project_dir(str(self.local)))
                 self.assertTrue(self.trail.is_project_dir(str(self.english)))
 
     def test_unsafe_pack_names_keep_english_names(self):
         self.install_pack(TEST_PACK.replace("- docs = notizo", "- docs = ../notizo"))
-        self.assertEqual(self.trail.pack_name(self.trail.language_pack(), "docs"), "docs")
+        self.assertEqual(self.trail.pack_name(self.pack(), "docs"), "docs")
 
     def test_same_tasks_questions_ledger_and_batch_state(self):
         english, local = self.read_both(self.trail.parse_status)
@@ -278,11 +296,11 @@ class TestLanguageTracker(unittest.TestCase):
         view = self.trail.english_view(
             "## Taskoj\n\nThe word Taskoj stays, as does K12 and S-4 here.\n- [ ] Farata job (farata)\n- S-5 note\n"
             "## Bezonoj\n\n- S-5: Which glaze?\n",
-            "STATUS.md", self.trail.language_pack())
+            "STATUS.md", self.pack())
         self.assertEqual(view, "## Tasks\n\nThe word Taskoj stays, as does K12 and S-4 here.\n- [ ] Farata job (doing)\n- S-5 note\n"
                                "## Needs from you\n\n- Q-5: Which glaze?\n")
         line = "2026-09-21 | komuna | K7: Keep K8 apart | ΓΙΑΤΙ: K9 is fragile | REVIZIAS: K3\r\n"
-        self.assertEqual(self.trail.english_view(line, "DECISIONS.md", self.trail.language_pack()),
+        self.assertEqual(self.trail.english_view(line, "DECISIONS.md", self.pack()),
                          "2026-09-21 | joint | D7: Keep K8 apart | WHY: K9 is fragile | REVISES: D3\r\n")
 
     def test_writes_use_the_pack_words(self):
@@ -312,7 +330,7 @@ class TestLanguageTracker(unittest.TestCase):
 
         status.write_text(status.read_text(encoding="utf-8").replace("**Nomo:** Language demo\n", "")
                           .replace("**Pri:** Compare two notebooks.\n", ""), encoding="utf-8")
-        new, want, _note = trail.identity_fill_text(status.read_text(encoding="utf-8"), None, trail.language_pack())
+        new, want, _note = trail.identity_fill_text(status.read_text(encoding="utf-8"), None, self.pack())
         self.assertEqual(want, ["**Nomo:** lang-demo", "**Pri:** Not described yet."])
         self.assertIn("**Projekta radiko:** %s\n**Nomo:** lang-demo\n" % root, new)
 
@@ -343,9 +361,9 @@ class TestLanguageRender(unittest.TestCase):
     def install(self, host, pack=True):
         config = self.profile / ("." + host)
         installed = config / "builder-kit" / "tracker-3.0.0"
-        shutil.copytree(TRACKER_SOURCE, installed, ignore=shutil.ignore_patterns("__pycache__"))
+        install_tracker(installed)
         if pack:
-            (config / "builder-language.md").write_text(TEST_PACK, encoding="utf-8")
+            install_test_pack(config)
         return installed / "trail.py"
 
     def run_tracker(self, script, *args, cwd=None, payload=None):
@@ -386,11 +404,16 @@ class TestLanguageRender(unittest.TestCase):
         self.assertEqual((english_stats["batch"]["first"], english_stats["batch"]["last"]), (11, 20))
         self.assertEqual(english_stats["ledger"]["next"], 22)
         self.assertEqual(english_stats["awaiting"], 1)
-        for visible in ("Measure the sample", "Q-4: Which finish should the team use?", "Batch review due for D11-D20.",
+        for visible in ("Measure the sample", "Which finish should the team use?", "Batch review due for <bdi",
                         "Let the clay cool", "Surface finish experiment", "Recorded the gauge measurement", "notes.md"):
             with self.subTest(visible=visible):
                 self.assertIn(visible, english_html)
                 self.assertIn(visible, local_html)
+        # IDs show as each project writes them.
+        self.assertIn('Batch review due for <bdi translate="no">D11-D20</bdi>.', english_html)
+        self.assertIn('Batch review due for <bdi translate="no">K11-K20</bdi>.', local_html)
+        self.assertIn('data-qid translate="no">Q-4</bdi>', english_html)
+        self.assertIn('data-qid translate="no">S-4</bdi>', local_html)
         self.assertFalse((self.local / "artifacts").exists())
         self.assertFalse((self.local / "docs").exists())
 
@@ -411,7 +434,7 @@ class TestLanguageRender(unittest.TestCase):
         self.render(bare, self.english)  # the first render also writes the artifact view pages
         bare_stats, bare_html = self.render(bare, self.english)
         files = {p: p.read_bytes() for p in self.english.rglob("*.md")}
-        (self.profile / ".codex" / "builder-language.md").write_text(TEST_PACK, encoding="utf-8")
+        install_test_pack(self.profile / ".codex")
         stats, html = self.render(bare, self.english)
         self.assertEqual(stats, bare_stats)
         self.assertEqual(self.steady(html), self.steady(bare_html))

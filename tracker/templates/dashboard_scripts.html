@@ -1,15 +1,31 @@
 <script nonce="{{NONCE}}">
+/* Interface strings come from the pack of the interface language, embedded by the tracker; a key the pack lacks has
+   its English string here. Numbers and dates use the same language, through the browser's Intl. */
+var KIT_UI=(function(){try{return JSON.parse(document.getElementById("kit-ui").textContent)}catch(x){return null}})()||{lang:"en",dir:"ltr",s:{},en:[],packs:[]};
+window.KIT_UI=KIT_UI;
+window.kitT=function(k,a){var s=KIT_UI.s[k];if(s==null)s=k;return a?s.replace(/\{([a-z_]+)\}/g,function(m,n){return a[n]!=null?String(a[n]):m}):s};
+/* English writes dates day first, as the rest of the kit does. */
+window.kitLang=function(){return KIT_UI.lang==="en"?"en-GB":KIT_UI.lang||undefined};
+window.kitNum=function(n){try{return Number(n).toLocaleString(kitLang())}catch(x){return String(n)}};
 (function(){
-/* The same words as when_text in trail.py. A date without a time of day (day is its YYYY-MM-DD) counts in calendar
-   days of the viewer's time zone, so 24 November reads "3 days ago" all day on 27 November. */
-var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+/* The same moments as when_text in trail.py, in the interface language. A date without a time of day (day is its
+   YYYY-MM-DD) counts in calendar days of the viewer's time zone, so 24 November reads "3 days ago" all day on
+   27 November. After seven days a short date shows, with the year when it is not this year. */
+var RTF=null,RTS=null;
+function fmt(v,u,short){try{if(!RTF){RTF=new Intl.RelativeTimeFormat(kitLang(),{numeric:"auto"});RTS=new Intl.RelativeTimeFormat(kitLang(),{numeric:"auto",style:"short"})}
+return(short?RTS:RTF).format(v,u)}catch(x){return null}}
+function shortDate(then,now){try{var o={day:"numeric",month:"short"};if(then.getFullYear()!==now.getFullYear())o.year="numeric";return new Intl.DateTimeFormat(kitLang(),o).format(then)}
+catch(x){return then.toISOString().slice(0,10)}}
+window.kitDay=function(day,year){var p=/^(\d{4})-(\d{2})-(\d{2})/.exec(day||"");if(!p)return day||"";var d=new Date(+p[1],+p[2]-1,+p[3]);
+return year?shortDate(d,new Date()):shortDate(d,d)};
+window.kitLongDate=function(d){try{return new Intl.DateTimeFormat(kitLang(),{dateStyle:"long"}).format(d)}catch(x){return d.toDateString()}};
 function rel(ts,day){var now=new Date(),then,p;
 if(day){p=/^(\d{4})-(\d{2})-(\d{2})/.exec(day);if(!p)return null;then=new Date(+p[1],+p[2]-1,+p[3])}
 else{var t=Date.parse(ts);if(isNaN(t))return null;then=new Date(t);var d=Math.max(0,now-t);
-if(d<60000)return"just now";if(d<3600000)return Math.floor(d/60000)+" min ago";if(then.toDateString()===now.toDateString())return Math.floor(d/3600000)+" h ago"}
+if(d<60000)return kitT("just now");if(d<3600000)return fmt(-Math.floor(d/60000),"minute",true);if(then.toDateString()===now.toDateString())return fmt(-Math.floor(d/3600000),"hour",true)}
 var a=new Date(now.getFullYear(),now.getMonth(),now.getDate()),b=new Date(then.getFullYear(),then.getMonth(),then.getDate()),n=Math.round((a-b)/86400000);
-if(n<=0)return"today";if(n===1)return"yesterday";if(n<=7)return n+" days ago";
-return then.getDate()+" "+MON[then.getMonth()]+(then.getFullYear()===now.getFullYear()?"":" "+then.getFullYear())}
+if(n<=7)return fmt(-Math.max(0,n),"day");
+return shortDate(then,now)}
 function lsGet(k){try{return localStorage.getItem(k)}catch(x){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(x){}}
 /* Listeners on the document outlive a project view; the view's abort signal removes them when another view opens. */
@@ -39,8 +55,8 @@ document.addEventListener("focusout",function(ev){var b=ibOf(ev.target);if(b&&cu
 window.addEventListener("scroll",hide,{passive:true});window.addEventListener("resize",hide)})();
 
 async function copyText(text,output,status){
-try{await navigator.clipboard.writeText(text);output.hidden=true;status.textContent="Copied. Paste it into your conversation and send it when ready."}
-catch(_){output.value=text;output.hidden=false;output.focus();output.select();status.textContent="Copy the selected text into your conversation."}}
+try{await navigator.clipboard.writeText(text);output.hidden=true;status.textContent=kitT("copied paste chat")}
+catch(_){output.value=text;output.hidden=false;output.focus();output.select();status.textContent=kitT("copy selected")}}
 
 /* hk carries a view's state to the page: sel[group] selects a tab, cur[group] is the selected tab, onTab(group, tab)
    reports a tab the user picked, and the research view is reached through showView and rvCur. */
@@ -72,7 +88,7 @@ if(zi)zi.addEventListener("click",function(){zoom(z+0.25)});if(zo)zo.addEventLis
 function scrollEnd(){if(!wrap||!wrap.clientWidth)return;if(ori==="lr"){wrap.scrollLeft=wrap.scrollWidth;wrap.scrollTop=0}else{wrap.scrollTop=wrap.scrollHeight;wrap.scrollLeft=0}scrolled=true}
 hk.mmScroll=function(){if(!scrolled)scrollEnd()};
 function applyO(save){for(var i=0;i<svs.length;i++){if(svs[i].getAttribute("data-o")===ori)svs[i].classList.remove("mmh");else svs[i].classList.add("mmh")}
-if(ob){ob.hidden=false;ob.textContent=ori==="lr"?"Top to bottom":"Left to right"}
+if(ob){ob.hidden=false;ob.textContent=kitT(ori==="lr"?"top to bottom":"left to right")}
 if(save)lsSet("trail-mm-orient",ori);hideP();scrollEnd()}
 if(lsGet("trail-mm-orient")==="tb")ori="tb";
 if(ob)ob.addEventListener("click",function(){ori=ori==="lr"?"tb":"lr";scrolled=false;applyO(true)});
@@ -91,7 +107,7 @@ box.addEventListener("click",function(ev){var t=pt(ev);if(!t){hideP();return}if(
 if(wrap)wrap.addEventListener("scroll",hideP);
 listen(document,"keydown",function(ev){if(ev.key==="Escape")hideP()},sig);
 function nat(){return document.fullscreenElement||document.webkitFullscreenElement}
-function lab(){var on=box.classList.contains("fs");if(fb){fb.textContent=on?"Close":"Full screen";fb.setAttribute("aria-pressed",on?"true":"false")}}
+function lab(){var on=box.classList.contains("fs");if(fb){fb.textContent=kitT(on?"close":"full screen");fb.setAttribute("aria-pressed",on?"true":"false")}}
 function openFs(){box.classList.add("fs");var rq=box.requestFullscreen||box.webkitRequestFullscreen;
 if(rq){try{var p=rq.call(box);if(p&&p.catch)p.catch(function(){box.classList.add("fx");lab()})}catch(x){box.classList.add("fx")}}else box.classList.add("fx");lab()}
 function closeFs(){if(nat()){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(x){}}
@@ -115,7 +131,7 @@ for(var w=0;w<words.length;w++){if(txt[i].indexOf(words[w])<0){ok=false;break}}
 if(ok){var tg="|"+(all[i].getAttribute("data-tags")||"")+"|";for(var t in on){if(on[t]&&tg.indexOf("|"+t+"|")<0){ok=false;break}}}
 all[i].hidden=!ok;if(ok)n++}
 var gh=f.querySelectorAll("tr.gh");for(var g=0;g<gh.length;g++){var tb=gh[g].parentNode;gh[g].hidden=!tb.querySelector("tr[data-card]:not([hidden])")}
-if(cnt)cnt.textContent=(s||any())?n+" of "+tot+" shown":"";if(none)none.hidden=n>0}
+if(cnt)cnt.textContent=(s||any())?kitT("n of m shown",{n:kitNum(n),m:kitNum(tot)}):"";if(none)none.hidden=n>0}
 f.kitRun=run;
 if(q)q.addEventListener("input",run);
 /* With data-one the chips are alternatives, such as task states: choosing one clears the others. */
@@ -138,7 +154,7 @@ for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(o
 comment.addEventListener("input",ready);
 copy.addEventListener("click",function(){var title=card.querySelector("[data-question]").textContent.trim(),qid=card.querySelector("[data-qid]");
 var choice=selected?selected.querySelector("[data-choice]").textContent.trim():"";
-var reply=["My answer to "+(qid?qid.textContent.trim()+" ":"")+"“"+title+"”:",choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)})}
+var reply=[kitT(qid?"my answer to id":"my answer to",{id:qid?qid.textContent.trim():"",title:title}),choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)})}
 
 function initArtifacts(scope,sig){var af=scope.querySelector("[data-afilter]");if(!af)return;
 var q=af.querySelector("input[data-q]"),chips=af.querySelectorAll("button[data-atag]"),cards=af.querySelectorAll("[data-acard]"),cnt=af.querySelector(".fcount"),none=af.querySelector(".fnone"),cur="",txt=[];
@@ -147,14 +163,14 @@ function run(){var s=q?fold(q.value).trim():"",words=s?s.split(/\s+/):[],n=0;
 for(var i=0;i<cards.length;i++){var ok=!cur||cards[i].getAttribute("data-type")===cur;
 for(var w=0;ok&&w<words.length;w++){if(txt[i].indexOf(words[w])<0)ok=false}
 cards[i].hidden=!ok;if(ok)n++}
-if(cnt)cnt.textContent=(s||cur)?n+" of "+cards.length+" shown":"";if(none)none.hidden=n>0}
+if(cnt)cnt.textContent=(s||cur)?kitT("n of m shown",{n:kitNum(n),m:kitNum(cards.length)}):"";if(none)none.hidden=n>0}
 if(q)q.addEventListener("input",run);
 for(var c=0;c<chips.length;c++)(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-atag"),was=cur===t;cur=was?"":t;
 for(var k=0;k<chips.length;k++)chips[k].setAttribute("aria-pressed",chips[k]===b&&!was?"true":"false");run()})})(chips[c]);
 var v=scope.querySelector("#aviewer");if(!v)return;
 var vb=v.querySelector(".avbody"),vt=v.querySelector(".avt"),vo=v.querySelector(".avopen"),vf=v.querySelector("[data-avfs]"),vc=v.querySelector("[data-avclose]");
 function nat(){return document.fullscreenElement||document.webkitFullscreenElement}
-function flab(){if(vf)vf.textContent=nat()===v?"Exit full screen":"Full screen"}
+function flab(){if(vf)vf.textContent=kitT(nat()===v?"exit full screen":"full screen")}
 function closeV(){if(nat()===v){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(x){}}
 v.hidden=true;vb.textContent="";flab()}
 function openV(card){var kind=card.getAttribute("data-kind"),name=card.getAttribute("data-name"),el;
@@ -173,12 +189,12 @@ listen(document,"keydown",function(ev){if(ev.key==="Escape"&&!v.hidden&&!nat())c
 /* Make one view live: the hub's home view, or a project view just copied out of its template. */
 window.kitInit=function(scope,sig,hk){
 var i,els=scope.querySelectorAll("time[data-ts]");
-for(i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r)els[i].textContent=r}
+for(i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r)els[i].textContent=r;var dd=els[i].getAttribute("data-day"),tt=dd?new Date(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)):new Date(Date.parse(els[i].getAttribute("data-ts")));if(!isNaN(tt))els[i].title=kitLongDate(tt)}
 listen(scope,"click",function(ev){var tr=ev.target.closest?ev.target.closest("tr.xm"):null;if(!tr||!scope.contains(tr))return;
 if(ev.target.closest("a")||(ev.target.closest("button")&&!ev.target.closest("button.xt")))return;toggleRow(tr)},sig);
 var b=scope.querySelector("#toggle-all");
 if(b){b.hidden=false;b.addEventListener("click",function(){var ds=scope.querySelectorAll("details.sess");var open=b.getAttribute("data-open")!=="1";
-for(var i=0;i<ds.length;i++)ds[i].open=open;b.setAttribute("data-open",open?"1":"0");b.textContent=open?"Collapse all":"Expand all"})}
+for(var i=0;i<ds.length;i++)ds[i].open=open;b.setAttribute("data-open",open?"1":"0");b.textContent=kitT(open?"collapse all":"expand all")})}
 var groups=scope.querySelectorAll("[data-tabgroup]");for(i=0;i<groups.length;i++)initTabs(groups[i],hk);
 var dgc=scope.querySelector("[data-dgctl]");
 if(dgc){var dgm=scope.querySelectorAll("[data-gm]"),dgb=dgc.querySelectorAll("button[data-g]");
@@ -198,7 +214,7 @@ var backs=scope.querySelectorAll("a.rback");for(i=0;i<backs.length;i++)backs[i].
 var drafts=scope.querySelectorAll("[data-answer-draft]");for(i=0;i<drafts.length;i++)initDraft(drafts[i]);
 var compact=scope.querySelector("[data-copy-compaction]");
 if(compact)compact.addEventListener("click",function(){var form=compact.parentElement;
-copyText("Please review whether to compact docs/DECISIONS.md and tell me which entries you would archive.",form.querySelector("[data-draft-text]"),form.querySelector(".asnote"))});
+copyText(kitT("compaction request",{file:compact.getAttribute("data-file")||"docs/DECISIONS.md"}),form.querySelector("[data-draft-text]"),form.querySelector(".asnote"))});
 initArtifacts(scope,sig)};
 })();
 </script>

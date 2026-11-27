@@ -218,6 +218,7 @@ class TestIsolatedPython(unittest.TestCase):
             (profile / ".builder").mkdir(parents=True)
             installed = profile / ".codex" / "builder-kit" / ("tracker-%s" % VERSION)
             shutil.copytree(ROOT / "tracker", installed, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "languages", installed / "languages")
             project = sandbox / "kiln"
             write_project(project, {})
             env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "BUILDER_", "TRAIL_", "XDG_"))}

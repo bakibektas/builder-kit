@@ -270,7 +270,8 @@ svg.spark{display:block;flex:none}
 
 /* questions: the one place the accent marks what needs the user */
 .askcard{border-top:1px solid var(--line);padding:var(--pad) 0;margin:0 0 6px}
-.askcard .ah{font-size:var(--t-b)}.askcard .ah .an{color:var(--muted);margin-inline-end:8px;font-variant-numeric:tabular-nums}
+.askcard .ah{font-size:var(--t-b);display:flex;align-items:baseline;gap:8px}.askcard .ah>.md{min-width:0}
+.askcard .ah .an{color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 .askopts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 button.achip{border-radius:var(--radius);padding:3px 12px;text-align:start;line-height:1.35;white-space:normal;max-width:100%}
 button.achip[aria-pressed=true]{border-color:var(--ink);background:var(--hover)}

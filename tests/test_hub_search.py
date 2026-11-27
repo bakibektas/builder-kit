@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from test_language_tracker import TEST_PACK, load_tracker, pack_words
+from test_language_tracker import TEST_PACK, install_test_pack, install_tracker, load_tracker, pack_words
 
 TRACKER_SOURCE = Path(__file__).resolve().parents[1] / "tracker"
 NODE = shutil.which("node")
@@ -148,8 +148,8 @@ class TestHubSearch(unittest.TestCase):
         write_project(self.english, {})
         write_project(self.local, WORDS)
         installed = self.profile / ".codex" / "builder-kit" / "tracker-3.0.0"
-        shutil.copytree(TRACKER_SOURCE, installed, ignore=shutil.ignore_patterns("__pycache__"))
-        (self.profile / ".codex" / "builder-language.md").write_text(PACK, encoding="utf-8")
+        install_tracker(installed)
+        install_test_pack(self.profile / ".codex", PACK)
         self.script = installed / "trail.py"
         self.hub = self.profile / ".builder" / "kit-hub.html"
 
@@ -215,17 +215,16 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q[0], q[1] === nu
                                  "Consistency check", "batch review", "Measure straight from the kiln", "Archived advice",
                                  "Which glaze colour"):
                     self.assertNotIn(left_out, panel)
-                # Groups follow the fixed tag order and end with the untagged entries.
-                labels = ["Design", "Data", "Content", "Process", "Untagged", "Design", "Process"]
-                if words:
-                    labels = ["Dezajno", "Datumoj", "Content", "Procezo", "Untagged", "Dezajno", "Procezo"]
+                # Groups follow the fixed tag order and end with the untagged entries. Tag and field names show in
+                # the interface language, English here, whatever language the project's records use.
                 heads = re.findall(r'<summary><bdi class="aname">([^<]+)</bdi>', panel)
-                self.assertEqual(heads, labels)
-                # Field names show in sentence case, in the project's words.
-                self.assertIn("%s:</b> The new clay body needs it" % words.get("WHY", "WHY").capitalize(), panel)
-                self.assertIn("%s:</b> Wait an hour" % (words.get("Mitigation", "Mitigation")), panel)
+                self.assertEqual(heads, ["Design", "Data", "Content", "Process", "Untagged", "Design", "Process"])
+                self.assertIn("Why:</b> <span lang=", panel)
+                self.assertIn(">The new clay body needs it", panel)
+                self.assertIn("Mitigation:</b> <span lang=", panel)
+                # IDs show as the project writes them.
                 self.assertIn("%s4" % words.get("D", "D"), panel)
-                self.assertIn('<bdi class="did">{0}9, {0}10</bdi>'.format(words.get("D", "D")), panel)
+                self.assertIn('<bdi class="did" translate="no">{0}9, {0}10</bdi>'.format(words.get("D", "D")), panel)
 
     def test_pack_question_ids_show_on_home_and_in_the_questions_tab(self):
         for root, words in ((self.english, {}), (self.local, WORDS)):
@@ -235,8 +234,8 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q[0], q[1] === nu
                 home = self.hub.read_text(encoding="utf-8").split('<div id="pview"', 1)[0]
                 # Both fixture projects share the hub, so only this project's row of the waiting list counts.
                 row = next(r for r in re.findall(r"<tr>.*?</tr>", home, re.S) if "#project/%s/" % stats["key"] in r)
-                self.assertIn('<td class="qid"><bdi>%s</bdi></td>' % qid, row)
-                self.assertIn('<bdi class="an" data-qid>%s</bdi>' % qid, view)
+                self.assertIn('<td class="qid"><bdi translate="no">%s</bdi></td>' % qid, row)
+                self.assertIn('<bdi class="an" data-qid translate="no">%s</bdi>' % qid, view)
 
     def test_search_finds_entries_of_every_kind_in_both_languages(self):
         # Both fixture folders carry the same Project id, as a copied project does.

@@ -1,4 +1,5 @@
-"""Check that every language pack matches the English reference pack."""
+# ABOUTME: Checks that every language pack matches the English reference pack key by key.
+# ABOUTME: Covers file names, record words, chat phrases and the kit hub's Interface strings.
 
 import re
 import unicodedata
@@ -17,6 +18,14 @@ PRODUCTS = ("Claude Code", "Codex", "Antigravity CLI", "Builder")
 UNSAFE_NAME = re.compile(r'[/\\:*?"<>|\s]')
 PLACEHOLDER = re.compile(r"`[^`]+`|<[^<>]+>")
 LONG_DASHES = (chr(0x2014), chr(0x2013))
+UI_PLACEHOLDER = re.compile(r"\{[a-z_]+\}")
+QUOTED = re.compile(r'"([^"]+)"')
+# The assistant searches the settings files for these words, so a request text that
+# translates them sends it looking for a line that does not exist.
+SETTINGS_WORDS = ("PERSONALIZE", "Plans", "Role models", "Helpers line")
+# Commands, paths and product names the reader types or looks for exactly as written.
+VERBATIM = ("trail.py serve", "hub-settings.md", "~/.builder/backups", "cleanupPeriodDays",
+            "Claude Code", "Codex", "Python 3.14")
 
 
 def read_pack(path):
@@ -129,6 +138,41 @@ class TestLanguages(unittest.TestCase):
                     for product in PRODUCTS:
                         if product in source:
                             self.assertIn(product, value, key)
+
+    def test_every_pack_has_every_interface_key(self):
+        expected = [key for key, _ in values(self.reference, "Interface")]
+        self.assertGreater(len(expected), 0)
+        for code, _, entries in self.packs():
+            with self.subTest(language=code):
+                self.assertEqual([key for key, _ in values(entries, "Interface")], expected)
+
+    def test_interface_placeholders_match_english(self):
+        for code, _, entries in self.packs():
+            with self.subTest(language=code):
+                for key, value in values(entries, "Interface"):
+                    self.assertEqual(sorted(UI_PLACEHOLDER.findall(value)),
+                                     sorted(UI_PLACEHOLDER.findall(self.english[key])), key)
+
+    def test_request_texts_keep_their_file_words(self):
+        for code, _, entries in self.packs():
+            with self.subTest(language=code):
+                for key, value in values(entries, "Interface"):
+                    if not key.startswith("paste"):
+                        continue
+                    source = self.english[key]
+                    for quoted in QUOTED.findall(source):
+                        self.assertIn(quoted, value, key)
+                    for word in SETTINGS_WORDS:
+                        if word in source:
+                            self.assertIn(word, value, key)
+
+    def test_interface_keeps_commands_paths_and_product_names(self):
+        for code, _, entries in self.packs():
+            with self.subTest(language=code):
+                for key, value in values(entries, "Interface"):
+                    for word in VERBATIM:
+                        if word in self.english[key]:
+                            self.assertIn(word, value, key)
 
     def test_no_long_dashes_in_any_pack(self):
         for path in sorted(LANGUAGES.glob("*.md")):

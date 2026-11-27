@@ -7,7 +7,7 @@
 <meta name="generator" content="Builder tracker {{VERSION}}">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
-<title>Kit hub</title>
+<title>{{a:kit hub}}</title>
 <script nonce="{{NONCE}}">(function(d){d.className+=" js";var m=d.getAttribute("data-mode");if(m==="light"||m==="dark")d.setAttribute("data-theme",m)})(document.documentElement)</script>
 {{SHARED_STYLE}}
 <style id="kit-theme">{{THEME}}</style>
@@ -88,6 +88,11 @@ button.quiet:hover{color:var(--ink);background:none}
 .pfolder,.pupd{font-size:var(--t-s);color:var(--muted);overflow-wrap:anywhere}
 .pnow{display:flex;flex-wrap:wrap;gap:2px 28px;margin:2px 0 0;font-size:var(--t-m)}
 .pnow div{display:flex;gap:8px;min-width:0;max-width:100%}.pnow dt{color:var(--muted)}.pnow dd{margin:0;overflow-wrap:anywhere}
+/* The project's records language: a quiet line under Now, with the selector replacing the plain name once scripts run. */
+.plang{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:var(--t-m)}
+.plang label{color:var(--muted)}.plang select{width:auto;min-height:0;padding:1px 4px;font-size:var(--t-m)}
+.js .plcur{display:none}.plnote{color:var(--muted)}.plnote[hidden]{display:none}
+.plout{flex-basis:100%;width:100%;max-width:640px;height:72px;font-size:var(--t-s)}
 
 /* settings panel */
 .sp-ov{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -141,7 +146,7 @@ code.sp-cmd{display:block;background:var(--hover);padding:6px 8px;font-size:var(
 .ptable td.c-project{grid-column:1;grid-row:1}.ptable td.c-waiting{grid-column:2;grid-row:1}.ptable td.c-last-active{grid-column:3;grid-row:1}
 .ptable td.c-now{grid-column:1/3;grid-row:2;font-size:var(--t-m);color:var(--muted)}.ptable td.c-tasks{grid-column:3;grid-row:2}
 .ptable td.c-decisions,.ptable td.c-lessons,.ptable td.c-tokens,.ptable td.c-assistants{display:none}
-.ptable td.c-waiting span::after{content:" waiting";color:var(--muted);font-size:var(--t-m)}
+.ptable td.c-waiting span::after{content:" " attr(data-after);color:var(--muted);font-size:var(--t-m)}
 .ptable td.c-tasks .tbar{width:44px;margin-inline-end:6px}
 .wtable,.wtable tbody{display:block}
 .wtable tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;padding:var(--pad) 0;border-top:1px solid var(--line)}
@@ -158,18 +163,19 @@ code.sp-cmd{display:block;background:var(--hover);padding:6px 8px;font-size:var(
 </head>
 <body>
 <header class="khead"><div class="kbar">
-<a class="kname" href="#home">Kit hub</a><span class="kupd"><span class="kupw">updated </span>{{UPDATED}}</span>
-<div class="ksearch" role="search"><input type="search" id="kit-q" placeholder="Search all projects" autocomplete="off" spellcheck="false"
- aria-label="Search decisions, lessons, tasks, open questions, research and journal entries" aria-controls="kit-results" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></div>
-<button type="button" class="gear" id="kit-gear" aria-label="Settings" aria-haspopup="dialog" aria-controls="kit-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+<a class="kname" href="#home">{{t:kit hub}}</a><span class="kupd"><span class="kupw">{{t:updated}} </span>{{UPDATED}}</span>
+<div class="ksearch" role="search"><input type="search" id="kit-q" placeholder="{{a:search all projects}}" autocomplete="off" spellcheck="false"
+ aria-label="{{a:search label}}" aria-controls="kit-results" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></div>
+<button type="button" class="gear" id="kit-gear" aria-label="{{a:settings}}" aria-haspopup="dialog" aria-controls="kit-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </div></header>
 <main>
 <div id="kit-results" hidden></div>
+<script type="application/json" id="kit-ui">{{UI}}</script>
 <script type="application/json" id="kit-index">{{INDEX}}</script>
 <script type="application/json" id="kit-home">{{HOMEDATA}}</script>
 <script type="application/json" id="kit-settings-data">{{SETTINGS}}</script>
 <div id="home">
-<noscript><p class="note">Turn on JavaScript in your browser to open a project's full view.</p></noscript>
+<noscript><p class="note">{{t:turn on javascript}}</p></noscript>
 {{HOME}}
 </div>
 <div id="pview" hidden></div>
@@ -232,7 +238,7 @@ var table=document.getElementById("ptable"),body=table?table.tBodies[0]:null,cha
 var sortKey=kitLs("kit-sort")||H.sort,sortDir=kitLs("kit-sort-dir")||"";
 var DESC={"waiting":1,"tasks":1,"decisions":1,"lessons":1,"tokens":1,"last active":1};
 /* Project names sort in the order of the page's language, with numbers in a name compared as numbers. */
-var names=window.Intl&&Intl.Collator?new Intl.Collator(document.documentElement.lang||undefined,{numeric:true,sensitivity:"base"}):{compare:function(x,y){return x.localeCompare(y)}};
+var names=window.Intl&&Intl.Collator?new Intl.Collator(kitLang(),{numeric:true,sensitivity:"base"}):{compare:function(x,y){return x.localeCompare(y)}};
 function rowVal(tr,k){if(k==="project")return tr.getAttribute("data-v-project")||"";
 var a=k==="decisions"||k==="lessons"||k==="tokens"?"data-v-"+k+"-"+win:"data-v-"+k.replace(" ","-");return parseFloat(tr.getAttribute(a))||0}
 function sortRows(k,dir,save){if(!body)return;sortKey=k;sortDir=dir||(DESC[k]?"descending":"ascending");
@@ -243,7 +249,7 @@ var ths=table.tHead.rows[0].cells;for(var j=0;j<ths.length;j++){var b=ths[j].que
 if(save){kitLs("kit-sort",k);kitLs("kit-sort-dir",sortDir)}}
 function setWindow(n){win=n;var els=document.querySelectorAll("#home [data-w"+n+"]");
 for(var i=0;i<els.length;i++){var v=els[i].getAttribute("data-w"+n);els[i].textContent=v;els[i].classList.toggle("zero",v==="0"&&!els[i].classList.contains("fnum"))}
-var ls=document.querySelectorAll("[data-wlabel]");for(var j=0;j<ls.length;j++)ls[j].textContent=n+" days";
+var ls=document.querySelectorAll("[data-wlabel]");for(var j=0;j<ls.length;j++)ls[j].textContent=kitT("days window",{n:n});
 drawChart();drawTrend();if(sortKey==="decisions"||sortKey==="lessons"||sortKey==="tokens")sortRows(sortKey,sortDir,false)}
 function setColumns(list){if(!table)return;var all=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
 for(var i=0;i<all.length;i++){var on=list.indexOf(all[i])>=0,cs=table.querySelectorAll(".c-"+all[i].replace(" ","-"));for(var j=0;j<cs.length;j++)cs[j].hidden=!on}}
@@ -254,36 +260,36 @@ var none=document.getElementById("ptable-none");if(none)none.hidden=n>0;cap()}
 /* Only the first CAP listed projects show, so the table never pushes the chart far down; the button lists the rest. */
 var CAP=8,capOff=false,pmore=document.querySelector("[data-pmore]");
 function cap(){if(!body)return;var n=0;for(var i=0;i<body.rows.length;i++){var r=body.rows[i],on=r.getAttribute("data-in")!=="0";if(on)n++;r.hidden=!on||(!capOff&&n>CAP)}
-if(pmore){pmore.hidden=n<=CAP;pmore.textContent=capOff?"Show fewer projects":"Show all projects";pmore.setAttribute("aria-expanded",capOff?"true":"false")}}
+if(pmore){pmore.hidden=n<=CAP;pmore.textContent=kitT(capOff?"show fewer projects":"show all projects");pmore.setAttribute("aria-expanded",capOff?"true":"false")}}
 if(pmore)pmore.addEventListener("click",function(){capOff=!capOff;cap()});
 function totals(n){var d=H.days.slice(-n),out=[];for(var i=0;i<d.length;i++){var t=0;for(var s=0;s<H.series.length;s++)t+=H.series[s].vals[H.days.length-n+i]||0;out.push(t)}return out}
 function drawTrend(){var svg=document.getElementById("kit-trend");if(!svg)return;var v=totals(win),mx=Math.max.apply(null,v.concat([0]));svg.textContent="";
 if(!mx)return;var pts=[];for(var i=0;i<v.length;i++)pts.push((80*i/Math.max(1,v.length-1)).toFixed(1)+","+(19-17*v[i]/mx).toFixed(1));
 var pl=document.createElementNS("http://www.w3.org/2000/svg","polyline");pl.setAttribute("points",pts.join(" "));svg.appendChild(pl)}
-function dayLabel(k){var p=k.split("-");var m=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+p[1]-1];return(+p[2])+" "+m}
+function dayLabel(k){return kitDay(k,false)}
 function nice(mx){if(mx<=0)return 1;var p=Math.pow(10,Math.floor(Math.log10(mx))),f=mx/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
 function drawChart(){if(!chart)return;chart.textContent="";var n=win,days=H.days.slice(-n),off=H.days.length-n,ser=[];
 for(var s=0;s<H.series.length;s++){var any=false;for(var i=off;i<H.days.length;i++)if(H.series[s].vals[i]){any=true;break}if(any)ser.push(H.series[s])}
-if(!ser.length){chart.appendChild(kitEl("p","empty","No token counts in the last "+n+" days."));return}
+if(!ser.length){chart.appendChild(kitEl("p","empty",kitT("no tokens in window",{n:n})));return}
 var lg=kitEl("div","clegend");for(var a=0;a<ser.length;a++){var sp=kitEl("span"),dot=kitEl("i");dot.style.background=ser[a].color;sp.appendChild(dot);sp.appendChild(document.createTextNode(ser[a].label));lg.appendChild(sp)}
 chart.appendChild(lg);var tot=totals(n);
-if(asTable){var wrap=kitEl("div","ctable scroll"),t=kitEl("table"),hr=t.createTHead().insertRow();hr.appendChild(kitEl("th",null,"Day"));
-for(var h=0;h<ser.length;h++)hr.appendChild(kitEl("th","n",ser[h].label));hr.appendChild(kitEl("th","n","All"));var tb=t.createTBody();
-for(var d=days.length-1;d>=0;d--){var r=tb.insertRow();r.appendChild(kitEl("td",null,dayLabel(days[d])));for(var c=0;c<ser.length;c++)r.appendChild(kitEl("td","n",(ser[c].vals[off+d]||0).toLocaleString()));r.appendChild(kitEl("td","n",tot[d].toLocaleString()))}
+if(asTable){var wrap=kitEl("div","ctable scroll"),t=kitEl("table"),hr=t.createTHead().insertRow();hr.appendChild(kitEl("th",null,kitT("day")));
+for(var h=0;h<ser.length;h++)hr.appendChild(kitEl("th","n",ser[h].label));hr.appendChild(kitEl("th","n",kitT("all")));var tb=t.createTBody();
+for(var d=days.length-1;d>=0;d--){var r=tb.insertRow();r.appendChild(kitEl("td",null,dayLabel(days[d])));for(var c=0;c<ser.length;c++)r.appendChild(kitEl("td","n",kitNum(ser[c].vals[off+d]||0)));r.appendChild(kitEl("td","n",kitNum(tot[d])))}
 wrap.appendChild(t);chart.appendChild(wrap);return}
 var W=Math.max(240,chart.clientWidth||480),Hh=170,L=40,B=20,T=6,iw=W-L,ih=Hh-B-T,top=nice(Math.max.apply(null,tot)),band=iw/n,gap=band>8?2:1,bw=Math.max(1,band-gap);
 var NS="http://www.w3.org/2000/svg",svg=document.createElementNS(NS,"svg");svg.setAttribute("viewBox","0 0 "+W+" "+Hh);svg.setAttribute("role","img");
-svg.setAttribute("aria-label","Tokens per day for the last "+n+" days, stacked by assistant. Show as table lists the values.");
+svg.setAttribute("aria-label",kitT("chart label",{n:n}));
 function E(tag,at){var x=document.createElementNS(NS,tag);for(var k in at)x.setAttribute(k,at[k]);svg.appendChild(x);return x}
 for(var g=0;g<=2;g++){var y=T+ih-ih*g/2;E("line",{"class":"grid",x1:L,x2:W,y1:y,y2:y});var tx=E("text",{"class":"tick",x:L-6,y:y+4,"text-anchor":"end"});tx.textContent=kitTok(top*g/2)}
 for(var i2=0;i2<n;i2++){var base=T+ih,x=L+i2*band+gap/2;for(var q=0;q<ser.length;q++){var v=ser[q].vals[off+i2]||0;if(!v)continue;var hgt=Math.max(1,ih*v/top);base-=hgt;
 E("rect",{x:x.toFixed(1),y:base.toFixed(1),width:bw.toFixed(1),height:Math.max(0.5,hgt-(q<ser.length-1?1:0)).toFixed(1),fill:ser[q].color})}}
-var labs=[[0,"start"],[Math.floor((n-1)/2),"middle"],[n-1,"end"]];for(var l=0;l<labs.length;l++){var lx=L+labs[l][0]*band+band/2,t2=E("text",{"class":"tick",x:lx,y:Hh-4,"text-anchor":labs[l][1]});t2.textContent=labs[l][0]===n-1?"today":dayLabel(days[labs[l][0]])}
+var labs=[[0,"start"],[Math.floor((n-1)/2),"middle"],[n-1,"end"]];for(var l=0;l<labs.length;l++){var lx=L+labs[l][0]*band+band/2,t2=E("text",{"class":"tick",x:lx,y:Hh-4,"text-anchor":labs[l][1]});t2.textContent=labs[l][0]===n-1?kitT("today"):dayLabel(days[labs[l][0]])}
 var tip=kitEl("div","ctip");tip.hidden=true;
 for(var i3=0;i3<n;i3++)(function(i){var hv=E("rect",{"class":"hov",x:(L+i*band).toFixed(1),y:T,width:band.toFixed(1),height:ih,tabindex:"-1"});
 function show(){var tt=kitEl("table"),tb=tt.createTBody(),r0=tb.insertRow();r0.appendChild(kitEl("td",null,dayLabel(days[i])));r0.appendChild(kitEl("td","n",""));
-for(var s=0;s<ser.length;s++){var r=tb.insertRow(),c=kitEl("td"),dd=kitEl("i");dd.style.cssText="display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:5px;background:"+ser[s].color;c.appendChild(dd);c.appendChild(document.createTextNode(ser[s].label));r.appendChild(c);r.appendChild(kitEl("td","n",(ser[s].vals[off+i]||0).toLocaleString()))}
-var rt=tb.insertRow();rt.appendChild(kitEl("td",null,"All"));rt.appendChild(kitEl("td","n",tot[i].toLocaleString()));tip.textContent="";tip.appendChild(tt);tip.hidden=false;
+for(var s=0;s<ser.length;s++){var r=tb.insertRow(),c=kitEl("td"),dd=kitEl("i");dd.style.cssText="display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:5px;background:"+ser[s].color;c.appendChild(dd);c.appendChild(document.createTextNode(ser[s].label));r.appendChild(c);r.appendChild(kitEl("td","n",kitNum(ser[s].vals[off+i]||0)))}
+var rt=tb.insertRow();rt.appendChild(kitEl("td",null,kitT("all")));rt.appendChild(kitEl("td","n",kitNum(tot[i])));tip.textContent="";tip.appendChild(tt);tip.hidden=false;
 var px=(L+i*band)/W*chart.clientWidth,w=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(chart.clientWidth-w,px-w/2))+"px";tip.style.top="24px"}
 hv.addEventListener("mouseenter",show);hv.addEventListener("mouseleave",function(){tip.hidden=true})})(i3);
 chart.appendChild(svg);chart.appendChild(tip)}
@@ -292,8 +298,8 @@ if(tr&&tr.getAttribute("data-key"))location.hash="#project/"+tr.getAttribute("da
 var sbs=table.querySelectorAll("button[data-sort]");for(var i=0;i<sbs.length;i++)(function(b){b.addEventListener("click",function(){var k=b.getAttribute("data-sort");
 sortRows(k,k===sortKey?(sortDir==="ascending"?"descending":"ascending"):"",true)})})(sbs[i])}
 var shows=document.querySelectorAll("[data-show]");for(var s=0;s<shows.length;s++)(function(b){b.addEventListener("click",function(){setShow(b.getAttribute("data-show"));kitLs("kit-show",b.getAttribute("data-show"))})})(shows[s]);
-var more=document.querySelector("[data-wmore]");if(more)more.addEventListener("click",function(){var l=document.querySelector(".wtable"),on=!l.classList.contains("all");l.classList.toggle("all",on);more.setAttribute("aria-expanded",on?"true":"false");more.textContent=on?"Show fewer questions":"Show all questions"});
-var ct=document.querySelector("[data-chart-table]");if(ct)ct.addEventListener("click",function(){asTable=!asTable;ct.setAttribute("aria-pressed",asTable?"true":"false");ct.textContent=asTable?"Show as chart":"Show as table";drawChart()});
+var more=document.querySelector("[data-wmore]");if(more)more.addEventListener("click",function(){var l=document.querySelector(".wtable"),on=!l.classList.contains("all");l.classList.toggle("all",on);more.setAttribute("aria-expanded",on?"true":"false");more.textContent=kitT(on?"show fewer questions":"show all questions")});
+var ct=document.querySelector("[data-chart-table]");if(ct)ct.addEventListener("click",function(){asTable=!asTable;ct.setAttribute("aria-pressed",asTable?"true":"false");ct.textContent=kitT(asTable?"show as chart":"show as table");drawChart()});
 var rz=0;window.addEventListener("resize",function(){clearTimeout(rz);rz=setTimeout(drawChart,150)});
 setShow(kitLs("kit-show")||H.show);sortRows(sortKey,sortDir,false);drawTrend();
 window.kitHome={setWindow:setWindow,setColumns:setColumns,setShow:setShow,sort:function(k){sortRows(k,"",false)},draw:drawChart,view:H.view};
@@ -307,20 +313,20 @@ window.kitInit(home,null,{sel:{},cur:{}});
 function tpl(key){var ts=document.querySelectorAll("template[data-project]");
 for(var i=0;i<ts.length;i++)if(ts[i].getAttribute("data-project")===key)return ts[i];return null}
 var qbox=document.getElementById("kit-q"),res=document.getElementById("kit-results"),idx=null,timer=0,lastHit=null;
-var KIT_LABEL={decision:"Decision",question:"Open question",lesson:"Lesson",task:"Task",research:"Research",journal:"Journal"};
+var KIT_LABEL={decision:kitT("kind decision"),question:kitT("kind question"),lesson:kitT("kind lesson"),task:kitT("kind task"),research:kitT("kind research"),journal:kitT("kind journal")};
 function index(){if(idx)return idx;idx=kitPrep(kitJSON("kit-index")||{p:[],r:[]});return idx}
 function scope(){if(cur===null)return -1;var p=index().p;for(var i=0;i<p.length;i++)if(p[i][0]===cur)return i;return p.length}
-function setScope(){qbox.placeholder=cur===null?"Search all projects":"Search this project";if(qbox.value.trim()&&!res.hidden)search()}
+function setScope(){qbox.placeholder=kitT(cur===null?"search all projects":"search this project");if(qbox.value.trim()&&!res.hidden)search()}
 var el=kitEl;
 /* Record text reaches the page only through textContent and text nodes, never as markup. */
 function search(){var q=qbox.value;res.textContent="";if(!q.trim()){res.hidden=true;return}
 var ix=index(),out=kitSearch(ix,q,scope(),100),i,j;
-res.appendChild(el("p","kcount",out.n?(out.n+" result"+(out.n===1?"":"s")+(out.n>out.items.length?", the newest "+out.items.length+" shown":"")):"No matches."));
+res.appendChild(el("p","kcount",!out.n?kitT("no matches"):out.n>out.items.length?kitT("results newest",{n:kitNum(out.n),shown:kitNum(out.items.length)}):kitT(out.n===1?"result one":"results",{n:kitNum(out.n)})));
 var ol=el("ol");
 for(i=0;i<out.items.length;i++){var it=out.items[i],a=el("a"),meta=el("span","kmeta"),snip=el("div","ksnip");
 a.setAttribute("href","#project/"+ix.p[it.p][0]+"/"+it.h);
-meta.appendChild(el("span","ktype",KIT_LABEL[it.t]||it.t));meta.appendChild(el("bdi","kproj",ix.p[it.p][1]));snip.dir="auto";
-if(it.d)meta.appendChild(el("span","kdate",it.d));if(it.i)meta.appendChild(el("bdi","kid",it.i));
+meta.appendChild(el("span","ktype",KIT_LABEL[it.t]||it.t));meta.appendChild(el("bdi","kproj",ix.p[it.p][1]));snip.dir="auto";var pl=ix.p[it.p][2];if(pl){snip.lang=pl;meta.lastChild.lang=pl}
+if(it.d)meta.appendChild(el("span","kdate",kitDay(it.d,true)));if(it.i){var kid=el("bdi","kid",it.i);kid.setAttribute("translate","no");meta.appendChild(kid)}
 for(j=0;j<it.s.length;j++)snip.appendChild(it.s[j][1]?el("mark",null,it.s[j][0]):document.createTextNode(it.s[j][0]));
 a.appendChild(meta);a.appendChild(snip);var li=el("li");li.appendChild(a);ol.appendChild(li)}
 res.appendChild(ol);res.hidden=false}
@@ -347,13 +353,13 @@ if(window.kitHome)window.kitHome.draw()}
 function openProject(key){if(cur===key)return true;var t=tpl(key);if(!t)return false;
 if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
 pv.textContent="";pv.appendChild(document.importNode(t.content,true));home.hidden=true;pv.hidden=false;cur=key;lastHit=null;setScope();kitLs("kit-last",key);
-document.title=(t.getAttribute("data-name")||"Project")+" · "+baseTitle;
+document.title=(t.getAttribute("data-name")||kitT("project"))+" · "+baseTitle;
 var base="project/"+key+"/";
 hk={sel:{},cur:{},onTab:function(g,n){
 if(g==="proj")setHash(base+(n==="research"&&hk.rvCur?"research/"+hk.rvCur:(n==="decisions"&&hk.cur.dec==="trail"?"trail":n)));
 else if(g==="dec")setHash(base+(n==="trail"?"trail":"decisions"))},
 onResearchBack:function(){setHash(base+"research")}};
-window.kitInit(pv,ac?ac.signal:null,hk);window.scrollTo(0,0);return true}
+window.kitInit(pv,ac?ac.signal:null,hk);if(window.kitProjectLanguage)window.kitProjectLanguage(pv);window.scrollTo(0,0);return true}
 function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}catch(x){}
 var p=h.split("/");
 if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome();return}
@@ -374,30 +380,36 @@ route();
    when the page came from it; otherwise each change becomes text to paste into the assistant's chat. */
 (function(){
 var ov=document.getElementById("kit-settings"),gear=document.getElementById("kit-gear"),st=kitJSON("kit-settings-data")||{};
-var live=!!document.querySelector('meta[name="kit-service"]'),el=kitEl,curRow=null,cat="appearance",queue=[],root=document.documentElement;
-var CATS=[["appearance","Appearance"],["dashboard","Dashboard"],["you","You"],["assistants","Assistants"],["instructions","Instructions"],["decisions","Decisions"],["projects","Projects"],["data","Data and privacy"],["about","About"]];
+var live=!!document.querySelector('meta[name="kit-service"]'),el=kitEl,curRow=null,cat="appearance",queue=[],root=document.documentElement,fresh=false;
+var CATS=[["appearance","cat appearance"],["language","cat language"],["dashboard","cat dashboard"],["you","cat you"],["assistants","cat assistants"],["instructions","cat instructions"],["decisions","cat decisions"],["projects","cat projects"],["data","cat data"],["about","cat about"]];
 var COLS=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"],COLOR_TOKENS=["bg","ink","muted","line","hover","accent","good","warn","bad","s1","s2","s3"];
 function S(){return st.settings||{"Appearance":{},"Dashboard":{},"Data and privacy":{},themes:{}}}
 function tilde(p){p=String(p||"");var h=String(st.home||"");return h&&p.indexOf(h)===0?"~"+p.slice(h.length).replace(/\\/g,"/"):p}
 function hostFiles(){var a=[];for(var i=0;i<(st.hosts||[]).length;i++)a.push(tilde(st.hosts[i].file));return a.join(", ")}
+function hubFile(){return tilde((st.paths||{}).hub||"~/.builder/hub-settings.md")}
+function colName(c){return kitT("col "+c)}
+/* A file name, path or command shows as written: a browser's page translation must not change it. */
+function lit(tag,cls,text){var n=el(tag,cls,text);n.setAttribute("translate","no");return n}
+function errText(b){b=b||{};return b.key?kitT(b.key,b.args||{}):(b.error||kitT("not saved"))}
 var sp,page,nav,conn,out,outText,msgEl;
 function build(){ov.textContent="";sp=el("div","sp");sp.setAttribute("role","dialog");sp.setAttribute("aria-modal","true");sp.setAttribute("aria-labelledby","sp-title");
-var head=el("div","sp-head"),back=el("button","sp-back","Back");back.type="button";back.addEventListener("click",function(){sp.classList.remove("paged")});
-var h=el("h2",null,"Settings");h.id="sp-title";conn=el("span","sp-conn"+(live?" on":""),live?"Saving to your files":"Changes become text to paste into your assistant's chat");
-var close=el("button",null,"Close");close.type="button";close.addEventListener("click",hide);head.appendChild(back);head.appendChild(h);head.appendChild(conn);head.appendChild(close);
-var bodyEl=el("div","sp-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label","Settings categories");
-for(var i=0;i<CATS.length;i++)(function(c){var b=el("button",null,c[1]);b.type="button";b.setAttribute("data-cat",c[0]);b.addEventListener("click",function(){show(c[0],true)});nav.appendChild(b)})(CATS[i]);
+var head=el("div","sp-head"),back=el("button","sp-back",kitT("back"));back.type="button";back.addEventListener("click",function(){sp.classList.remove("paged")});
+var h=el("h2",null,kitT("settings"));h.id="sp-title";conn=el("span","sp-conn"+(live?" on":""),kitT(live?"saving to files":"changes become text"));
+var close=el("button",null,kitT("close"));close.type="button";close.addEventListener("click",hide);head.appendChild(back);head.appendChild(h);head.appendChild(conn);head.appendChild(close);
+var bodyEl=el("div","sp-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label",kitT("settings categories"));
+for(var i=0;i<CATS.length;i++)(function(c){var b=el("button",null,kitT(c[1]));b.type="button";b.setAttribute("data-cat",c[0]);b.addEventListener("click",function(){show(c[0],true)});nav.appendChild(b)})(CATS[i]);
 page=el("section","sp-page");page.tabIndex=-1;
 /* The row the user last touched is where a save reports "Saved" or what went wrong. */
 function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-item"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);bodyEl.appendChild(nav);bodyEl.appendChild(page);
-out=el("div","sp-out");out.hidden=true;out.appendChild(el("p",null,"Not saved yet. Copy this text into a chat with your assistant and send it; the assistant makes the change. To save directly instead, open the hub with trail.py serve."));
-outText=el("textarea");outText.readOnly=true;outText.setAttribute("aria-label","Changes to paste into your assistant's chat");out.appendChild(outText);
-var acts=el("div","sp-actions"),copy=el("button",null,"Copy text"),clear=el("button",null,"Clear");copy.type=clear.type="button";
-copy.addEventListener("click",function(){outText.select();try{navigator.clipboard.writeText(outText.value).then(function(){say("Copied. Paste it into your assistant's chat.","ok")},function(){document.execCommand("copy")})}catch(x){document.execCommand("copy")}});
+out=el("div","sp-out");out.hidden=true;out.appendChild(el("p",null,kitT("not saved yet copy")));
+outText=el("textarea");outText.readOnly=true;outText.setAttribute("aria-label",kitT("changes to paste"));out.appendChild(outText);
+var acts=el("div","sp-actions"),copy=el("button",null,kitT("copy text")),clear=el("button",null,kitT("clear"));copy.type=clear.type="button";
+copy.addEventListener("click",function(){outText.select();try{navigator.clipboard.writeText(outText.value).then(function(){say(kitT("copied paste settings"),"ok")},function(){document.execCommand("copy")})}catch(x){document.execCommand("copy")}});
 clear.addEventListener("click",function(){queue=[];outText.value="";out.hidden=true});acts.appendChild(copy);acts.appendChild(clear);out.appendChild(acts);
 sp.appendChild(head);sp.appendChild(bodyEl);sp.appendChild(out);ov.appendChild(sp)}
+function load(){return api("GET","/api/state").then(function(r){if(r.ok){st=r.body;fresh=true}return r})}
 function open(){if(!sp)build();sp.classList.remove("paged");ov.hidden=false;document.body.style.overflow="hidden";show(cat,false);var b=nav.querySelector('[aria-current="page"]');if(b)b.focus();
-if(live)api("GET","/api/state").then(function(r){if(r.ok){st=r.body;show(cat,false)}})}
+if(live)load().then(function(r){if(r.ok)show(cat,false)})}
 function hide(){ov.hidden=true;document.body.style.overflow="";gear.focus()}
 gear.addEventListener("click",open);
 /* The accent swatch shows the accent of the mode on screen, so the page is drawn again when the system mode changes. */
@@ -405,34 +417,39 @@ if(window.matchMedia){var mq=matchMedia("(prefers-color-scheme: dark)");if(mq.ad
 ov.addEventListener("click",function(ev){if(ev.target===ov)hide()});
 document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&!ov.hidden){ev.preventDefault();hide()}});
 function api(method,path,body){return fetch(path,{method:method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"})
-.then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,body:j}})},function(){return{ok:false,status:0,body:{error:"The service is not running. Start it again with trail.py serve."}}})}
+.then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,body:j}})},function(){return{ok:false,status:0,body:{key:"service not running"}}})}
 function say(t,cls){if(msgEl){msgEl.textContent=t;msgEl.className="sp-msg"+(cls?" "+cls:"")}}
-function rowSay(where,t,cls){if(!where)return;var m=where.querySelector(".sp-st");if(!m){m=el("span","sp-st");m.setAttribute("aria-live","polite");var l=where.querySelector(".sp-row>label,.sp-row>.sp-lab,summary");if(l)l.appendChild(m);else where.appendChild(m)}
+function rowSay(where,t,cls){if(!where)return;var m=where.querySelector(".sp-st");if(!m){m=el("span","sp-st");m.setAttribute("aria-live","polite");var l=where.querySelector(".sp-row>label,.sp-row>.sp-lab,summary,label");if(l)l.appendChild(m);else where.appendChild(m)}
 m.textContent=t;m.className="sp-st"+(cls?" "+cls:"")}
-/* One change: saved through the service at once, or added to the text to paste. */
-function send(change,text,done){var where=curRow;
-if(!live){queue.push(text);outText.value="Please make these changes to my Builder settings files exactly as written, change nothing else, and tell me when it is done:\n\n- "+queue.join("\n- ");out.hidden=false;rowSay(where,"Added to the text below");say("Added to the text below. Nothing is saved until your assistant makes the change.");if(done)done(true);return}
-rowSay(where,"Saving…");api("POST","/api/change",{change:change,base:st.hashes||{}}).then(function(r){
-if(r.ok){st=r.body.state;rowSay(where,"Saved","ok");say("");if(done)done(true);return}
-if(r.status===409){rowSay(where,"Not saved","err");say(r.body.error,"err");api("GET","/api/state").then(function(x){if(x.ok){st=x.body}});if(done)done(false);return}
-rowSay(where,"Not saved","err");say(r.body.error||"Not saved.","err");if(done)done(false)})}
+function pasteText(){return kitT("paste header")+"\n\n- "+queue.join("\n- ")}
+/* One change: saved through the service at once, or added to the text to paste. where is the row that reports the
+   result; a caller outside the panel (the project page) passes its own row and its own output box. */
+function send(change,text,done,where,box){where=where||curRow;
+if(!live){queue.push(text);if(box){box.value=pasteText();box.hidden=false}else{outText.value=pasteText();out.hidden=false;say(kitT("added below long"))}rowSay(where,kitT("added below"));if(done)done(true);return}
+rowSay(where,kitT("saving"));(fresh?Promise.resolve({ok:true}):load()).then(function(){return api("POST","/api/change",{change:change,base:st.hashes||{}})}).then(function(r){
+if(r.ok){st=r.body.state;rowSay(where,kitT("saved"),"ok");say("");if(done)done(true);return}
+if(r.status===409){rowSay(where,kitT("not saved"),"err");say(errText(r.body),"err");load();if(done)done(false);return}
+rowSay(where,kitT("not saved"),"err");say(errText(r.body),"err");if(!where||!msgEl||!msgEl.isConnected)rowSay(where,errText(r.body),"err");if(done)done(false)})}
 function row(label,ctl,help){var r=el("div","sp-row"),l=el("label",null,label),tg=ctl.id?ctl:ctl.querySelector?ctl.querySelector("select,input"):null;if(tg&&tg.id)l.htmlFor=tg.id;r.appendChild(l);var w=el("div");w.appendChild(ctl);if(help)w.appendChild(el("div","sp-help",help));r.appendChild(w);return r}
 var uid=0;function nid(){return"sp-f"+(++uid)}
 function seg(vals,cur,fn,label){var g=el("div","seg");g.setAttribute("role","group");g.setAttribute("aria-label",label);
 for(var i=0;i<vals.length;i++)(function(v){var b=el("button",null,v[1]);b.type="button";b.setAttribute("aria-pressed",v[0]===cur?"true":"false");
 b.addEventListener("click",function(){var bs=g.querySelectorAll("button");for(var k=0;k<bs.length;k++)bs[k].setAttribute("aria-pressed",bs[k]===b?"true":"false");fn(v[0])});g.appendChild(b)})(vals[i]);return g}
-function select(vals,cur,fn){var s=el("select");s.id=nid();for(var i=0;i<vals.length;i++){var o=el("option",null,vals[i][1]);o.value=vals[i][0];if(vals[i][0]===cur)o.selected=true;s.appendChild(o)}s.addEventListener("change",function(){fn(s.value)});return s}
+function select(vals,cur,fn){var s=el("select");s.id=nid();for(var i=0;i<vals.length;i++){var o=el("option",null,vals[i][1]);o.value=vals[i][0];if(vals[i][2])o.lang=vals[i][2];if(vals[i][0]===cur)o.selected=true;s.appendChild(o)}s.addEventListener("change",function(){fn(s.value)});return s}
 function input(val,type){var i=el("input");i.type=type||"text";i.id=nid();i.value=val==null?"":val;return i}
+/* The 21 packs, each listed by its own name and marked with its own language so it is read and spoken correctly. */
+function packList(){var ps=(window.KIT_UI&&KIT_UI.packs)||[["en","English"]],a=[];for(var i=0;i<ps.length;i++)a.push([ps[i][0],ps[i][1],ps[i][0]]);return a}
+function packName(code){var ps=packList();for(var i=0;i<ps.length;i++)if(ps[i][0]===code)return ps[i][1];return code}
 /* A model is picked from a list; Other opens a text field for a name the list does not hold. */
 var FAMILIES={claude:["opus","sonnet","haiku"]};
 function modelPick(host,role,cur,fn){var w=el("div"),def=role==="Orchestrator"?"host default":"auto",opts=(role==="Orchestrator"?["host default","auto"]:["auto"]).concat(FAMILIES[host]||[]),s=el("select"),o,known=!cur||opts.indexOf(cur)>=0;s.id=nid();
-for(var i=0;i<opts.length;i++){o=el("option",null,opts[i]);o.value=opts[i];if(opts[i]===(cur||def))o.selected=true;s.appendChild(o)}
-o=el("option",null,"Other…");o.value="";if(!known)o.selected=true;s.appendChild(o);
-var t=input(known?"":cur);t.className="sp-other";t.hidden=known;t.setAttribute("aria-label",role+" model name");
+for(var i=0;i<opts.length;i++){o=el("option",null,opts[i]==="host default"?kitT("model host default"):opts[i]==="auto"?kitT("model auto"):opts[i]);o.value=opts[i];if(opts[i]===(cur||def))o.selected=true;s.appendChild(o)}
+o=el("option",null,kitT("other model"));o.value="";if(!known)o.selected=true;s.appendChild(o);
+var t=input(known?"":cur);t.className="sp-other";t.hidden=known;t.setAttribute("aria-label",kitT("model name",{role:kitT("role "+role.toLowerCase())}));
 s.addEventListener("change",function(){t.hidden=s.value!=="";if(s.value)fn(s.value);else t.focus()});
 t.addEventListener("change",function(){if(t.value.trim())fn(t.value.trim())});w.appendChild(s);w.appendChild(t);return w}
 function button(t,fn){var b=el("button",null,t);b.type="button";b.addEventListener("click",fn);return b}
-function hub(sec,lab,val){S()[sec][lab]=val;send({kind:"hub",values:[[sec,lab,val]]},"In "+tilde((st.paths||{}).hub||"~/.builder/hub-settings.md")+", under \""+sec+"\", set \""+lab+":\" to "+val+".")}
+function hub(sec,lab,val){S()[sec][lab]=val;send({kind:"hub",values:[[sec,lab,val]]},kitT("paste hub",{file:hubFile(),section:sec,label:lab,value:val}))}
 /* Appearance shows at once on this page; the theme's tokens become CSS custom properties. */
 function themeCss(){var ap=S()["Appearance"],t=(S().themes||{})[ap["Theme"]]||(S().themes||{}).quiet;if(!t)return null;t=JSON.parse(JSON.stringify(t));
 if(ap["Accent"]&&ap["Accent"]!=="theme"){t["light accent"]=ap["Accent"];t["dark accent"]=ap["Accent"]}
@@ -448,101 +465,120 @@ var f=m?m[0]:t;return f.length<t.length?f+" …":f}
 function themeAccent(){var t=(S().themes||{})[S()["Appearance"]["Theme"]]||(S().themes||{}).quiet||{},m=root.getAttribute("data-theme");
 var dark=m==="dark"||(m!=="light"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
 return t[(dark?"dark":"light")+" accent"]||getComputedStyle(root).getPropertyValue("--accent").trim()||"#1b5fcc"}
+function noHosts(p,key){if((st.hosts||[]).length)return false;p.appendChild(el("p","sp-help",kitT(key||"no global file")));return true}
 var PAGES={
 appearance:function(p){var ap=S()["Appearance"],themes=Object.keys(S().themes||{quiet:1});
-p.appendChild(el("h3",null,"Appearance"));p.appendChild(el("p","sp-help","How the hub looks on this computer. A theme is a named set of colours and type in hub-settings.md, so a new theme needs no new code."));
-p.appendChild(row("Theme",select(themes.map(function(t){return[t,t]}),ap["Theme"],function(v){ap["Theme"]=v;applyLook();hub("Appearance","Theme",v)})));
-p.appendChild(row("Light or dark",seg([["system","Follow system"],["light","Light"],["dark","Dark"]],ap["Mode"],function(v){ap["Mode"]=v;applyLook();hub("Appearance","Mode",v)},"Light or dark")));
-var col=input(ap["Accent"]!=="theme"?ap["Accent"]:themeAccent(),"color"),useTheme=button("Use the theme's colour",function(){ap["Accent"]="theme";applyLook();hub("Appearance","Accent","theme")});
+p.appendChild(el("h3",null,kitT("cat appearance")));p.appendChild(el("p","sp-help",kitT("appearance help")));
+p.appendChild(row(kitT("theme"),select(themes.map(function(t){return[t,t]}),ap["Theme"],function(v){ap["Theme"]=v;applyLook();hub("Appearance","Theme",v)})));
+p.appendChild(row(kitT("light or dark"),seg([["system",kitT("follow system")],["light",kitT("light")],["dark",kitT("dark")]],ap["Mode"],function(v){ap["Mode"]=v;applyLook();hub("Appearance","Mode",v)},kitT("light or dark"))));
+var col=input(ap["Accent"]!=="theme"?ap["Accent"]:themeAccent(),"color"),useTheme=button(kitT("use theme colour"),function(){ap["Accent"]="theme";applyLook();hub("Appearance","Accent","theme")});
 col.addEventListener("change",function(){ap["Accent"]=col.value;applyLook();hub("Appearance","Accent",col.value)});var cw=el("div","sp-actions");cw.style.padding="0";cw.appendChild(col);cw.appendChild(useTheme);
-p.appendChild(row("Accent colour",cw,"The accent marks only what needs you: questions waiting for your answer."));
-p.appendChild(row("Text size",select(["13","14","15","16","17","18"].map(function(v){return[v,v+" px"]}),ap["Font size"],function(v){ap["Font size"]=v;applyLook();hub("Appearance","Font size",v)})));
-p.appendChild(row("Density",seg([["comfortable","Comfortable"],["compact","Compact"]],ap["Density"],function(v){ap["Density"]=v;applyLook();hub("Appearance","Density",v)},"Density")));
-p.appendChild(row("Reduce motion",seg([["system","Follow system"],["on","On"],["off","Off"]],ap["Reduced motion"],function(v){ap["Reduced motion"]=v;applyLook();hub("Appearance","Reduced motion",v)},"Reduce motion")))},
-dashboard:function(p){var d=S()["Dashboard"];p.appendChild(el("h3",null,"Dashboard"));p.appendChild(el("p","sp-help","What the home view shows when the hub opens."));
-p.appendChild(row("Open on",seg([["home","Home"],["last project","The last project I opened"]],d["Default view"],function(v){d["Default view"]=v;hub("Dashboard","Default view",v)},"Open on")));
-p.appendChild(row("Time window",seg([["7","7 days"],["30","30 days"],["90","90 days"]],d["Time window"],function(v){d["Time window"]=v;if(window.kitHome)window.kitHome.setWindow(+v);hub("Dashboard","Time window",v)},"Time window"),"Decisions, lessons and tokens count this many days back."));
+p.appendChild(row(kitT("accent colour"),cw,kitT("accent help")));
+p.appendChild(row(kitT("text size"),select(["13","14","15","16","17","18"].map(function(v){return[v,kitT("px",{n:kitNum(+v)})]}),ap["Font size"],function(v){ap["Font size"]=v;applyLook();hub("Appearance","Font size",v)})));
+p.appendChild(row(kitT("density"),seg([["comfortable",kitT("comfortable")],["compact",kitT("compact")]],ap["Density"],function(v){ap["Density"]=v;applyLook();hub("Appearance","Density",v)},kitT("density"))));
+p.appendChild(row(kitT("reduce motion"),seg([["system",kitT("follow system")],["on",kitT("on")],["off",kitT("off")]],ap["Reduced motion"],function(v){ap["Reduced motion"]=v;applyLook();hub("Appearance","Reduced motion",v)},kitT("reduce motion"))))},
+language:function(p){var L=st.languages||{};p.appendChild(el("h3",null,kitT("cat language")));p.appendChild(el("p","sp-help",kitT("language help")));
+var cur=L.interface||(window.KIT_UI&&KIT_UI.lang)||"en";
+p.appendChild(row(kitT("language"),select(packList(),cur,function(v){L.interface=v;var n=packName(v);
+send({kind:"language",value:v},kitT("paste language",{name:n,code:v,file:hubFile(),files:hostFiles()||"~/.claude/CLAUDE.md"}))}),kitT("language next render")));
+if(noHosts(p,"no global file records"))return;
+p.appendChild(row(kitT("records language new"),select(packList(),L.records||"en",function(v){L.records=v;
+send({kind:"records-language",value:v},kitT("paste records language",{name:packName(v),code:v,files:hostFiles()}))}),kitT("records language help")))},
+dashboard:function(p){var d=S()["Dashboard"];p.appendChild(el("h3",null,kitT("cat dashboard")));p.appendChild(el("p","sp-help",kitT("dashboard help")));
+p.appendChild(row(kitT("open on"),seg([["home",kitT("home")],["last project",kitT("last project opened")]],d["Default view"],function(v){d["Default view"]=v;hub("Dashboard","Default view",v)},kitT("open on"))));
+p.appendChild(row(kitT("time window"),seg([["7",kitT("days window",{n:7})],["30",kitT("days window",{n:30})],["90",kitT("days window",{n:90})]],d["Time window"],function(v){d["Time window"]=v;if(window.kitHome)window.kitHome.setWindow(+v);hub("Dashboard","Time window",v)},kitT("time window")),kitT("time window help")));
 var cur=(d["Columns"]||"").split(",").map(function(x){return x.trim()}),box=el("div","sp-checks");
 COLS.forEach(function(c){var l=el("label"),cb=el("input");cb.type="checkbox";cb.checked=cur.indexOf(c)>=0;cb.addEventListener("change",function(){var on=[];var all=box.querySelectorAll("input");for(var i=0;i<all.length;i++)if(all[i].checked)on.push(COLS[i]);d["Columns"]=on.join(", ");if(window.kitHome)window.kitHome.setColumns(on);hub("Dashboard","Columns",d["Columns"])});
-l.appendChild(cb);l.appendChild(document.createTextNode(" "+c.charAt(0).toUpperCase()+c.slice(1)));box.appendChild(l)});
-p.appendChild(row("Columns",box,"The project name is always shown."));
-p.appendChild(row("Sort projects by",select([["project","Project name"]].concat(COLS.slice(1).map(function(c){return[c,c.charAt(0).toUpperCase()+c.slice(1)]})),d["Sort"],function(v){d["Sort"]=v;if(window.kitHome)window.kitHome.sort(v);hub("Dashboard","Sort",v)})));
-p.appendChild(row("List inactive projects",seg([["no","No, active only"],["yes","Yes, all projects"]],d["Show inactive"],function(v){d["Show inactive"]=v;if(window.kitHome)window.kitHome.setShow(v==="yes"?"all":"active");hub("Dashboard","Show inactive",v)},"List inactive projects"),"A project is inactive after 6 months without activity."))},
-you:function(p){p.appendChild(el("h3",null,"You"));var hs=st.hosts||[];
-if(!hs.length){p.appendChild(el("p","sp-help","No assistant has a Builder global instruction file yet, so there is nowhere to save these."));return}
-p.appendChild(el("p","sp-help","How the assistants address you and write for you. Saved in the PERSONALIZE block of each enabled assistant's global file."));
-p.appendChild(el("p","sp-files",hostFiles()));var y=hs[0].you,f={};
-if(hs.some(function(h){return JSON.stringify(h.you)!==JSON.stringify(y)}))p.appendChild(el("p","sp-help","The files do not all say the same. These are the values in "+tilde(hs[0].file)+"; saving a field writes it to every file above."));
-[["name","Name","What the assistant calls you"],["role","Role","What you do, in a few words"],["tone","Tone","How replies should sound"],["language","Language","Replies and records follow it"]].forEach(function(x){var i=input(y[x[0]]);f[x[0]]=i;
+l.appendChild(cb);l.appendChild(document.createTextNode(" "+colName(c)));box.appendChild(l)});
+p.appendChild(row(kitT("columns"),box,kitT("columns help")));
+p.appendChild(row(kitT("sort projects by"),select([["project",kitT("project name")]].concat(COLS.slice(1).map(function(c){return[c,colName(c)]})),d["Sort"],function(v){d["Sort"]=v;if(window.kitHome)window.kitHome.sort(v);hub("Dashboard","Sort",v)})));
+p.appendChild(row(kitT("list inactive"),seg([["no",kitT("active only")],["yes",kitT("yes all projects")]],d["Show inactive"],function(v){d["Show inactive"]=v;if(window.kitHome)window.kitHome.setShow(v==="yes"?"all":"active");hub("Dashboard","Show inactive",v)},kitT("list inactive")),kitT("inactive help")))},
+you:function(p){p.appendChild(el("h3",null,kitT("cat you")));var hs=st.hosts||[];
+if(noHosts(p,"no global file save"))return;
+p.appendChild(el("p","sp-help",kitT("you help")));
+p.appendChild(lit("p","sp-files",hostFiles()));var y=hs[0].you,f={};
+if(hs.some(function(h){return JSON.stringify(h.you)!==JSON.stringify(y)}))p.appendChild(el("p","sp-help",kitT("files differ",{file:tilde(hs[0].file)})));
+[["name","you name","you name help"],["role","you role","you role help"],["tone","you tone","you tone help"]].forEach(function(x){var i=input(y[x[0]]);f[x[0]]=i;
 i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;var l=line(k,i.value);y[k]=i.value;
-send({kind:"you",field:k,value:i.value},"In "+hostFiles()+", in the PERSONALIZE block, set the line \""+l[0]+":\" to \""+l[1]+"\".")});p.appendChild(row(x[1],i,x[2]))});
+send({kind:"you",field:k,value:i.value},kitT("paste personalize",{files:hostFiles(),label:l[0],value:l[1]}))});p.appendChild(row(kitT(x[1]),i,kitT(x[2])))});
 /* The same wording hub_service.you_line writes, so the pasted request and a direct save give the same line. */
-function line(k,v){v=v.trim();return k==="name"?["Preferred name or nickname",v+". Call me "+v+"."]:k==="language"?["Language",v+". Replies, records and fixed phrases follow it."]:[k.charAt(0).toUpperCase()+k.slice(1),v]}
-p.appendChild(el("p","sp-help","Each field is saved when you leave it."))},
-assistants:function(p){p.appendChild(el("h3",null,"Assistants"));var hs=st.hosts||[];
-if(!hs.length){p.appendChild(el("p","sp-help","No assistant has a Builder global instruction file yet."));return}
-p.appendChild(el("p","sp-help","For each enabled assistant: its plan, the model for each role, and whether it hands routine work to helpers or works alone."));
-hs.forEach(function(h){var a=h.assistant,file=tilde(h.file);p.appendChild(el("h4",null,h.label));p.appendChild(el("p","sp-files",file));
+function line(k,v){v=v.trim();return k==="name"?["Preferred name or nickname",v+". Call me "+v+"."]:[k.charAt(0).toUpperCase()+k.slice(1),v]}
+p.appendChild(el("p","sp-help",kitT("saved on leave")+" "+kitT("language elsewhere")))},
+assistants:function(p){p.appendChild(el("h3",null,kitT("cat assistants")));var hs=st.hosts||[];
+if(noHosts(p))return;
+p.appendChild(el("p","sp-help",kitT("assistants help")));
+hs.forEach(function(h){var a=h.assistant,file=tilde(h.file);p.appendChild(el("h4",null,h.label));p.appendChild(lit("p","sp-files",file));
 var plan=input(a.plan);plan.addEventListener("change",function(){if(plan.value===a.plan)return;a.plan=plan.value;
-send({kind:"assistant",host:h.key,field:"plan",value:plan.value},"In "+file+", in the PERSONALIZE block, set the Plans line for "+h.label+" to \""+plan.value+"\".")});
-p.appendChild(row("Plan",plan,"For example Pro, Max or unknown"));
+send({kind:"assistant",host:h.key,field:"plan",value:plan.value},kitT("paste plan",{file:file,host:h.label,value:plan.value}))});
+p.appendChild(row(kitT("plan"),plan,kitT("plan help")));
 function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];
-send({kind:"assistant",host:h.key,field:"roles",value:rv},"In "+file+", in the PERSONALIZE block, set the Role models line to "+h.label+" ("+Object.keys(rv).map(function(k){return k+"="+(rv[k]||"auto")}).join(", ")+").")}
-["Orchestrator","Helper","Reviewer","Decision audit"].forEach(function(r){var mp=modelPick(h.key,r,a.roles[r],function(v){a.roles[r]=v;saveRoles()});p.appendChild(row(r+" model",mp,r==="Orchestrator"?"Host default lets the assistant use its own setting.":""))});
-p.appendChild(row("Helpers",seg([["helpers","Hand routine work to helpers"],["solo","Work solo"]],a.helpers,function(v){a.helpers=v;
-send({kind:"assistant",host:h.key,field:"helpers",value:v},"In "+file+", in the PERSONALIZE block, set the Helpers line to "+(v==="solo"?"\"work solo\"":"orchestrator with helpers")+".")},"Helpers")))});
-p.appendChild(el("p","sp-help","Each setting is saved when you change it."))},
-instructions:function(p){p.appendChild(el("h3",null,"Instructions"));var hs=st.hosts||[];
-if(!hs.length){p.appendChild(el("p","sp-help","No assistant has a Builder global instruction file yet."));return}
-p.appendChild(el("p","sp-help","Every paragraph of each enabled assistant's global instructions. Kit default means it matches the kit's own text; changed means you or an assistant edited it. The paragraphs of the three safety rails, the folder check, the write rules and the reply opening, ask you to confirm before a change is saved."));
+send({kind:"assistant",host:h.key,field:"roles",value:rv},kitT("paste roles",{file:file,value:h.label+" ("+Object.keys(rv).map(function(k){return k+"="+(rv[k]||"auto")}).join(", ")+")"}))}
+["Orchestrator","Helper","Reviewer","Decision audit"].forEach(function(r){var mp=modelPick(h.key,r,a.roles[r],function(v){a.roles[r]=v;saveRoles()});p.appendChild(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp,r==="Orchestrator"?kitT("host default help"):""))});
+p.appendChild(row(kitT("helpers"),seg([["helpers",kitT("hand to helpers")],["solo",kitT("work solo")]],a.helpers,function(v){a.helpers=v;
+send({kind:"assistant",host:h.key,field:"helpers",value:v},kitT("paste helpers",{file:file,value:v==="solo"?"\"work solo\"":"orchestrator with helpers"}))},kitT("helpers"))))});
+p.appendChild(el("p","sp-help",kitT("saved on change")))},
+instructions:function(p){p.appendChild(el("h3",null,kitT("cat instructions")));var hs=st.hosts||[];
+if(noHosts(p))return;
+p.appendChild(el("p","sp-help",kitT("instructions help")));
 var pick=PAGES._host||hs[0].key,h=hs.filter(function(x){return x.key===pick})[0]||hs[0];
-if(hs.length>1)p.appendChild(seg(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){PAGES._host=v;show("instructions",false)},"Assistant"));
-p.appendChild(el("p","sp-files",tilde(h.file)+(h.has_defaults?"":". The kit's own copy of this file was not found beside the tracker, so nothing can be compared.")));
-if(h.has_defaults&&h.version&&st.version&&h.version!==st.version)p.appendChild(el("p","sp-help","This file says kit version "+h.version+"; it is compared with the kit "+st.version+" text."));
-var BADGE={"default":"kit default",changed:"changed",added:"added by you",removed:"removed",unknown:""};
+if(hs.length>1)p.appendChild(seg(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){PAGES._host=v;show("instructions",false)},kitT("assistant")));
+var fl=el("p","sp-files");fl.appendChild(lit("span",null,tilde(h.file)));if(!h.has_defaults)fl.appendChild(document.createTextNode(" "+kitT("no kit copy")));p.appendChild(fl);
+if(h.has_defaults&&h.version&&st.version&&h.version!==st.version)p.appendChild(el("p","sp-help",kitT("version differs",{v:h.version,kit:st.version})));
+var BADGE={"default":kitT("badge default"),changed:kitT("badge changed"),added:kitT("badge added"),removed:kitT("badge removed"),unknown:""};
 h.items.forEach(function(it){var d=el("details","sp-item"),s=el("summary"),b=el("span","sp-badge "+it.status,BADGE[it.status]);
-if(it.rail)b.appendChild(el("span","sp-rail","safety rail: "+it.rail));s.appendChild(b);
-s.appendChild(el("span","sp-first",firstSentence(it.text||it.default)));d.appendChild(s);
-var bd=el("div","sp-ibody"),ta=el("textarea");ta.value=it.text||it.default;ta.setAttribute("aria-label","Instruction text");bd.appendChild(ta);
+if(it.rail)b.appendChild(el("span","sp-rail",kitT("safety rail",{rail:kitT("rail "+it.rail)})));s.appendChild(b);
+var fs=el("span","sp-first",firstSentence(it.text||it.default));fs.dir="auto";s.appendChild(fs);d.appendChild(s);
+var bd=el("div","sp-ibody"),ta=el("textarea");ta.value=it.text||it.default;ta.dir="auto";ta.setAttribute("aria-label",kitT("instruction text"));bd.appendChild(ta);
 var acts=el("div","sp-actions"),conf=el("div","sp-confirm");conf.hidden=true;
-function go(reset,ok){if(it.rail&&!ok){conf.textContent="";conf.appendChild(el("span",null,"This paragraph is the "+it.rail+" safety rail. Changing it can let the assistant skip a check that protects your work. "));
-conf.appendChild(button("Save anyway",function(){conf.hidden=true;go(reset,true)}));conf.appendChild(document.createTextNode(" "));conf.appendChild(button("Cancel",function(){conf.hidden=true}));conf.hidden=false;return}
+function go(reset,ok){if(it.rail&&!ok){conf.textContent="";conf.appendChild(el("span",null,kitT("rail confirm",{rail:kitT("rail "+it.rail)})+" "));
+conf.appendChild(button(kitT("save anyway"),function(){conf.hidden=true;go(reset,true)}));conf.appendChild(document.createTextNode(" "));conf.appendChild(button(kitT("cancel"),function(){conf.hidden=true}));conf.hidden=false;return}
 var first=(it.text||it.default).split("\n")[0].slice(0,80),file=tilde(h.file),txt=reset?it.default:ta.value;
-send({kind:"item",host:h.key,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok},(it.status==="removed"?"In "+file+", put back the kit paragraph that starts \""+first+"\":":"In "+file+", replace the paragraph that starts \""+first+"\" with"+(reset?" the kit's own text":"")+":")+"\n\n"+txt+"\n",function(saved){if(saved&&live)show("instructions",false)})}
-acts.appendChild(button(it.status==="removed"?"Put back":"Save",function(){go(it.status==="removed",false)}));
-if(it.default&&it.status==="changed")acts.appendChild(button("Reset to kit default",function(){ta.value=it.default;go(true,false)}));
+send({kind:"item",host:h.key,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok},kitT(it.status==="removed"?"paste put back":reset?"paste reset":"paste replace",{file:file,first:first})+"\n\n"+txt+"\n",function(saved){if(saved&&live)show("instructions",false)})}
+acts.appendChild(button(kitT(it.status==="removed"?"put back":"save"),function(){go(it.status==="removed",false)}));
+if(it.default&&it.status==="changed")acts.appendChild(button(kitT("reset to default"),function(){ta.value=it.default;go(true,false)}));
 bd.appendChild(acts);bd.appendChild(conf);d.appendChild(bd);p.appendChild(d)})},
-decisions:function(p){p.appendChild(el("h3",null,"Decisions"));var hs=st.hosts||[];
-p.appendChild(el("p","sp-help","Every ten decisions get a review. With a blind reviewer, a separate helper who did not make them checks them; with self review, the assistant checks its own."));
-if(!hs.length){p.appendChild(el("p","sp-help","No assistant has a Builder global instruction file yet."));return}
-p.appendChild(el("p","sp-files",hostFiles()));
-p.appendChild(row("Reviewer",seg([["blind","Blind reviewer"],["self","Self review"]],hs[0].review,function(v){send({kind:"review",value:v},"In "+hostFiles()+", in the PERSONALIZE block, set \"Decision review:\" to \""+(v==="self"?"every 10, no blind reviewer":"every 10, with a blind reviewer")+"\".")},"Reviewer")))},
-projects:function(p){p.appendChild(el("h3",null,"Projects"));var ps=st.projects||[];
-p.appendChild(el("p","sp-help","The entries of your projects list, "+tilde((st.paths||{}).projects||"~/.builder/projects.md")+". A hidden project stays on disk; the hub leaves it out from its next render."));
-if(!ps.length){p.appendChild(el("p","empty","The projects list has no entries."));return}
-ps.forEach(function(x){var r=el("div","sp-proj"),info=el("div");info.appendChild(el("div",null,x.id));info.appendChild(el("div","sp-files",tilde(x.folder)+(x.about?". "+x.about:"")));r.appendChild(info);
+decisions:function(p){p.appendChild(el("h3",null,kitT("cat decisions")));var hs=st.hosts||[];
+p.appendChild(el("p","sp-help",kitT("decisions help")));
+if(noHosts(p))return;
+p.appendChild(lit("p","sp-files",hostFiles()));
+p.appendChild(row(kitT("reviewer"),seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v},kitT("paste review",{files:hostFiles(),value:v==="self"?"every 10, no blind reviewer":"every 10, with a blind reviewer"}))},kitT("reviewer"))))},
+projects:function(p){p.appendChild(el("h3",null,kitT("cat projects")));var ps=st.projects||[];
+p.appendChild(el("p","sp-help",kitT("projects help",{file:tilde((st.paths||{}).projects||"~/.builder/projects.md")})));
+if(!ps.length){p.appendChild(el("p","empty",kitT("no project entries")));return}
+ps.forEach(function(x){var r=el("div","sp-proj"),info=el("div");info.appendChild(lit("div",null,x.id));var fd=el("div","sp-files");fd.appendChild(lit("span",null,tilde(x.folder)));if(x.about){var ab=el("span",null,". "+x.about);ab.dir="auto";fd.appendChild(ab)}info.appendChild(fd);r.appendChild(info);
 var l=el("label"),cb=el("input");cb.type="checkbox";cb.checked=!x.hidden;cb.disabled=!x.folder;cb.addEventListener("change",function(){x.hidden=!cb.checked;
-send({kind:"project",folder:x.folder,hidden:x.hidden},"In "+tilde((st.paths||{}).projects)+", under \"## "+x.id+"\", set \"Hidden from hub:\" to "+(x.hidden?"yes":"no")+".")});
-l.appendChild(cb);l.appendChild(document.createTextNode(" Show in the hub"));r.appendChild(l);p.appendChild(r)})},
-data:function(p){var dp=S()["Data and privacy"];p.appendChild(el("h3",null,"Data and privacy"));
-p.appendChild(el("h4",null,"Claude Code chat history"));p.appendChild(el("p","sp-help","Claude Code deletes chats after 30 days unless cleanupPeriodDays keeps them longer. The token counts in the hub come from those chats."));
+send({kind:"project",folder:x.folder,hidden:x.hidden},kitT("paste hidden",{file:tilde((st.paths||{}).projects),id:x.id,value:x.hidden?"yes":"no"}))});
+l.appendChild(cb);l.appendChild(document.createTextNode(" "+kitT("show in hub")));r.appendChild(l);p.appendChild(r)})},
+data:function(p){var dp=S()["Data and privacy"];p.appendChild(el("h3",null,kitT("cat data")));
+p.appendChild(el("h4",null,kitT("chat history")));p.appendChild(el("p","sp-help",kitT("chat history help")));
 var days=input(st.retention||"","number");days.min=1;days.placeholder="30";
-days.addEventListener("change",function(){var v=parseInt(days.value,10);if(!(v>=1)){rowSay(curRow,"Enter a number of days","err");return}
-send({kind:"retention",days:v},"In "+tilde((st.paths||{})["claude-settings"]||"~/.claude/settings.json")+", set \"cleanupPeriodDays\" to "+v+" and change nothing else in the file.")});
-p.appendChild(row("Keep chats for (days)",days,st.retention?"":"Not set, so Claude Code keeps 30 days."));
-p.appendChild(el("h4",null,"Token counts"));p.appendChild(el("p","sp-help","Each render reads token counts from the assistants' own logs on this computer. Turn reading off for an assistant to leave its logs alone; its counts drop out of the hub."));
-["Claude Code","Codex","Antigravity CLI"].forEach(function(a){var k="Read tokens from "+a;p.appendChild(row(a,seg([["on","Read"],["off","Do not read"]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a)))});
-p.appendChild(row("Token cache",button("Clear the token cache",function(){send({kind:"cache"},"In "+tilde((st.paths||{}).hub||"~/.builder/hub-settings.md")+", under \"Data and privacy\", set \"Clear token cache:\" to "+new Date().toISOString().slice(0,19)+"Z.")}),
-"The next render counts again from the logs still on this computer. Counts from logs an assistant has already deleted are lost."))},
-about:function(p){p.appendChild(el("h3",null,"About"));var a=el("div");
-[["Kit version",st.version||"unknown"],["Language pack",st.language||"none installed"]].concat((st.hosts||[]).map(function(h){return[h.label,tilde(h.file)+(h.version?", kit version "+h.version:"")]})).forEach(function(x){var r=el("div","sp-row");r.appendChild(el("span","sp-lab",x[0]));r.appendChild(el("span",null,x[1]));a.appendChild(r)});p.appendChild(a);
-p.appendChild(el("h4",null,"Saving"));
-if(live){p.appendChild(el("p","sp-help","This page came from trail.py serve, so changes are saved to your files. Each file is backed up in ~/.builder/backups before its first change. The service stops after a while without use."));
-p.appendChild(button("Stop the service",function(){api("POST","/api/stop",{}).then(function(){live=false;conn.textContent="Service stopped. Changes become text to paste into your assistant's chat";conn.className="sp-conn";say("The service has stopped.","ok")})}))}
-else{p.appendChild(el("p","sp-help","This page was opened as a file, so it cannot save. To save changes directly, run this in a terminal and use the page it opens:"));
-p.appendChild(el("code","sp-cmd","python3 <tracker folder>/trail.py serve"))}}};
+days.addEventListener("change",function(){var v=parseInt(days.value,10);if(!(v>=1)){rowSay(curRow,kitT("enter days"),"err");return}
+send({kind:"retention",days:v},kitT("paste retention",{file:tilde((st.paths||{})["claude-settings"]||"~/.claude/settings.json"),n:v}))});
+p.appendChild(row(kitT("keep chats days"),days,st.retention?"":kitT("retention not set")));
+p.appendChild(el("h4",null,kitT("token counts")));p.appendChild(el("p","sp-help",kitT("token counts help")));
+["Claude Code","Codex","Antigravity CLI"].forEach(function(a){var k="Read tokens from "+a;p.appendChild(row(a,seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a)))});
+p.appendChild(row(kitT("token cache"),button(kitT("clear token cache"),function(){send({kind:"cache"},kitT("paste cache",{file:hubFile(),value:new Date().toISOString().slice(0,19)+"Z"}))}),
+kitT("token cache help")))},
+about:function(p){p.appendChild(el("h3",null,kitT("cat about")));var a=el("div");
+var names=packList().map(function(x){return x[1]});
+[[kitT("kit version"),st.version||kitT("unknown")],[kitT("language packs"),kitT("packs installed",{n:kitNum(names.length)})]].concat((st.hosts||[]).map(function(h){return[h.label,tilde(h.file)+(h.version?kitT("kit version suffix",{v:h.version}):""),1]})).forEach(function(x){var r=el("div","sp-row");r.appendChild(el("span","sp-lab",x[0]));r.appendChild(x[2]?lit("span",null,x[1]):el("span",null,x[1]));a.appendChild(r)});p.appendChild(a);
+p.appendChild(el("h4",null,kitT("saving heading")));
+if(live){p.appendChild(el("p","sp-help",kitT("saving live help")));
+p.appendChild(button(kitT("stop service"),function(){api("POST","/api/stop",{}).then(function(){live=false;conn.textContent=kitT("service stopped conn");conn.className="sp-conn";say(kitT("service stopped"),"ok")})}))}
+else{p.appendChild(el("p","sp-help",kitT("saving file help")));
+p.appendChild(lit("code","sp-cmd","python3 <tracker folder>/trail.py serve"))}}};
 function show(c,paged){cat=c;var bs=nav.querySelectorAll("button");for(var i=0;i<bs.length;i++){if(bs[i].getAttribute("data-cat")===c)bs[i].setAttribute("aria-current","page");else bs[i].removeAttribute("aria-current")}
 page.textContent="";PAGES[c](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);if(paged){sp.classList.add("paged");page.focus()}}
+/* The project page's Records language control. Choosing a language asks for the switch: one line under Project
+   languages in hub-settings.md, saved through the service or shown as text to paste. The assistant makes the switch. */
+window.kitProjectLanguage=function(scope){var box=scope.querySelector("[data-plang]");if(!box||box.querySelector("select"))return;
+var pid=box.getAttribute("data-pid"),have=box.getAttribute("data-have"),want=box.getAttribute("data-want")||have,note=box.querySelector(".plnote"),ta=box.querySelector("textarea");
+var s=select(packList(),want,function(v){var n=packName(v);
+send({kind:"project-language",project:pid,value:v},kitT("paste project language",{file:hubFile(),id:pid,code:v,name:n}),function(ok){if(!ok)return;
+note.textContent=v===have?"":kitT("switch requested",{name:n});note.hidden=v===have},box,ta)});
+s.setAttribute("aria-label",kitT("records language"));var lab=box.querySelector("label");if(lab)lab.htmlFor=s.id;box.insertBefore(s,note)};
+/* A project opened straight from the address bar was shown before this script ran. */
+var pv0=document.getElementById("pview");if(pv0&&!pv0.hidden)window.kitProjectLanguage(pv0);
 })();
 </script>
 </body>

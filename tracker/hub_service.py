@@ -25,7 +25,8 @@ from urllib.parse import parse_qs, urlsplit
 HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"))
 HOST_LABEL = {k: lab for k, lab, _f in HOSTS}
 ENTRY_FILE = "builder-kit-entry.md"
-LANGUAGE_FILE = "builder-language.md"
+LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$")
+PROJECT_LANGUAGES = "Project languages"
 PERSONALIZE_START = re.compile(r"<!--\s*PERSONALIZE\b")
 PERSONALIZE_END = re.compile(r"<!--\s*/PERSONALIZE\s*-->")
 ABSENT = "absent"
@@ -56,6 +57,7 @@ SORTS = ("project",) + COLUMNS[1:]
 # section -> [(label, default, allowed values or a check)]
 HUB_FIELDS = {
     "Appearance": [("Theme", "quiet", None), ("Mode", "system", ("system", "light", "dark")), ("Accent", "theme", "accent"),
+                   ("Interface language", "auto", "language"),
                    ("Font size", "15", ("13", "14", "15", "16", "17", "18")), ("Density", "comfortable", ("comfortable", "compact")),
                    ("Reduced motion", "system", ("system", "on", "off"))],
     "Dashboard": [("Default view", "home", ("home", "last project")), ("Time window", "30", ("7", "30", "90")),
@@ -81,6 +83,8 @@ def _valid(check, value):
         return all(p in COLUMNS for p in parts)
     if check == "stamp":
         return value == "never" or bool(re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", value))
+    if check == "language":
+        return value == "auto" or bool(LANGUAGE_CODE.match(value))
     return False
 
 
@@ -97,6 +101,8 @@ def _sections(text):
 
 
 LINE = re.compile(r"^-\s+(\*\*)?([^:*\n]{1,80}?):(\*\*)?\s*(.*?)\s*$")
+# A Project id as the projects list and the status record write it: no colon, asterisk or line break, at most 80 long.
+PROJECT_ID = re.compile(r"^[^\s:*`][^:*`\n]{0,79}$")
 
 
 def _line_value(line):
@@ -110,13 +116,22 @@ def _line_value(line):
 
 
 def parse_hub_settings(text):
-    """Return {"Appearance": {...}, "Dashboard": {...}, "Data and privacy": {...}, "themes": {name: tokens}}.
+    """Return {"Appearance": {...}, "Dashboard": {...}, "Data and privacy": {...}, "themes": {name: tokens},
+    "Project languages": {project id: language code}}.
 
-    Missing or invalid values fall back to the defaults, so a hand-edited file can never break the page."""
+    Missing or invalid values fall back to the defaults, so a hand-edited file can never break the page. A project
+    language is a request to switch that project's records language; the assistant carries it out."""
     vals = {sec: {lab: d for lab, d, _c in fields} for sec, fields in HUB_FIELDS.items()}
     themes = {"quiet": dict(THEME_QUIET)}
+    asked = {}
     for head, lines in _sections(text or ""):
         if head is None:
+            continue
+        if head.strip().lower() == PROJECT_LANGUAGES.lower():
+            for line in lines[1:]:
+                lab, v = _line_value(line)
+                if lab is not None and PROJECT_ID.match(lab) and LANGUAGE_CODE.match(v.strip().lower()):
+                    asked[lab] = v.strip().lower()
             continue
         tm = re.match(r"^Theme\s+([A-Za-z0-9 _-]{1,40})$", head)
         if tm:
@@ -147,6 +162,7 @@ def parse_hub_settings(text):
     if vals["Appearance"]["Theme"] not in themes:
         vals["Appearance"]["Theme"] = "quiet"
     vals["themes"] = themes
+    vals[PROJECT_LANGUAGES] = asked
     return vals
 
 
@@ -232,10 +248,12 @@ def hub_theme_css(settings):
 class Paths:
     """Where each file the panel can change lives, for one home folder and one environment."""
 
-    def __init__(self, home=None, env=None, defaults_dir=None):
+    def __init__(self, home=None, env=None, defaults_dir=None, languages=None):
         self.env = dict(os.environ if env is None else env)
         self.home = os.path.abspath(home or self.env.get("HOME") or self.env.get("USERPROFILE") or os.path.expanduser("~"))
         self.defaults_dir = defaults_dir if defaults_dir is not None else find_defaults_dir()
+        # {code: the language's own name} of the installed packs: the only languages a change may choose.
+        self.languages = dict(languages or {"en": "English"})
 
     def host_home(self, host):
         if host == "antigravity":
@@ -385,11 +403,32 @@ def you_line(field, value):
     value = " ".join(str(value).split())
     if field == "name":
         return "Preferred name or nickname", ("%s. Call me %s." % (value, value)) if value else "none."
-    if field == "language":
-        return "Language", "%s. Replies, records and fixed phrases follow it." % value
     if field in ("role", "tone"):
         return field.capitalize(), value
     raise ValueError("Unknown field: %s" % field)
+
+
+# The two language lines of the PERSONALIZE block, in the kit's own wording. The name is the language's own name.
+LANGUAGE_LINES = {"language": ("Language", "%s (%s). Replies and the kit hub use it."),
+                  "records-language": ("Records language", "%s (%s). New projects use its folder and file names, headings and entries.")}
+
+
+def language_line(kind, name, code):
+    """Return (label, value) of the PERSONALIZE Language or Records language line for a language's name and code."""
+    label, form = LANGUAGE_LINES[kind]
+    return label, form % (" ".join(str(name).split()), code)
+
+
+def language_code(value, names=None):
+    """Return the language code a PERSONALIZE language value names, or ''.
+
+    The kit writes "Türkçe (tr). Replies ..."; an older or hand-written value may give only the name, which names maps
+    to its code ({casefolded own name: code})."""
+    first = (value or "").split(".")[0]
+    m = re.search(r"\(\s*([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\s*\)", first)
+    if m:
+        return m.group(1).lower()
+    return (names or {}).get(first.strip().casefold(), "")
 
 
 ROLES = ("Orchestrator", "Helper", "Reviewer", "Decision audit")
@@ -644,13 +683,25 @@ def set_retention(text, days):
 
 
 # ---------------------------------------------------------------- state and changes
-def language_pack(paths):
+def personal_language(paths, label):
+    """Return the code that the PERSONALIZE line `label` (Language or Records language) names in the first enabled
+    assistant file that names an installed language, or ''."""
+    names = {n.casefold(): c for c, n in paths.languages.items()}
     for _k, _lab, path in paths.enabled_hosts():
-        text = read_text(os.path.join(os.path.dirname(path), LANGUAGE_FILE))
-        if text:
-            m = re.search(r"^#\s+(.+?)\s*$", text, re.M)
-            return m.group(1) if m else LANGUAGE_FILE
+        code = language_code(personalize_values(read_text(path) or "").get(label) or "", names)
+        if code in paths.languages:
+            return code
     return ""
+
+
+def interface_code(paths, settings=None):
+    """Return the hub's interface language: hub-settings.md Appearance 'Interface language', else the PERSONALIZE
+    Language line, else English. A language without an installed pack counts as not set."""
+    settings = settings if settings is not None else parse_hub_settings(read_text(paths.hub_settings) or "")
+    want = settings["Appearance"].get("Interface language")
+    if want in paths.languages:
+        return want
+    return personal_language(paths, "Language") or "en"
 
 
 def state(paths, version=""):
@@ -667,7 +718,8 @@ def state(paths, version=""):
         ver = re.search(r"^Kit version\s+(\S+)", text, re.M)
         hosts.append({"key": k, "label": lab, "file": path, "id": "global:" + k, "you": you_values(p),
                       "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
-                      "items": instruction_items(text, default_text), "has_defaults": bool(default_text)})
+                      "items": instruction_items(text, default_text), "has_defaults": bool(default_text),
+                      "language": p.get("Language") or "", "records_language": p.get("Records language") or ""})
     return {
         "version": version,
         "home": paths.home,
@@ -679,17 +731,21 @@ def state(paths, version=""):
         "projects": project_entries(proj_text),
         "retention": retention_days(read_text(paths.claude_settings)),
         "claude_settings_exists": os.path.isfile(paths.claude_settings),
-        "language": language_pack(paths),
+        "languages": {"interface": interface_code(paths, parse_hub_settings(hub_text or "")),
+                      "records": personal_language(paths, "Records language") or "en"},
     }
 
 
 class Refused(Exception):
     """A change the service will not make. status is the HTTP status the page receives."""
 
-    def __init__(self, message, status=400, **extra):
+    def __init__(self, message, status=400, key=None, args=None, **extra):
         super().__init__(message)
         self.status = status
         self.extra = extra
+        # The page shows the interface string `key` with args when it has one, else the English message.
+        if key:
+            self.extra.update(key=key, args=args or {})
 
 
 def plan_change(paths, change):
@@ -704,7 +760,8 @@ def plan_change(paths, change):
         want = ["global:" + h for h in (sel if isinstance(sel, list) else [sel])]
         bad = [w for w in want if w not in ids]
         if bad:
-            raise Refused("No enabled assistant file for %s." % ", ".join(b.split(":", 1)[1] for b in bad))
+            names = ", ".join(b.split(":", 1)[1] for b in bad)
+            raise Refused("No enabled assistant file for %s." % names, key="no assistant file", args={"host": names})
         return want
 
     if kind == "hub":
@@ -714,7 +771,8 @@ def plan_change(paths, change):
         for sec, lab, v in values:
             fields = {l.lower(): c for l, _d, c in HUB_FIELDS.get(sec, [])}
             if lab.lower() not in fields or not _valid(fields[lab.lower()], str(v)):
-                raise Refused("%s: %s is not a valid value for %s." % (sec, v, lab))
+                raise Refused("%s: %s is not a valid value for %s." % (sec, v, lab), key="invalid value",
+                              args={"section": str(sec), "value": str(v), "label": str(lab)})
 
         def fn(old):
             text = old if old is not None else default_settings_text()
@@ -731,7 +789,7 @@ def plan_change(paths, change):
     if kind == "assistant":
         host = change.get("host")
         if "global:%s" % host not in files:
-            raise Refused("No enabled assistant file for %s." % host)
+            raise Refused("No enabled assistant file for %s." % host, key="no assistant file", args={"host": str(host)})
         label, value = assistant_lines(host, change.get("field"), change.get("value"))
         return {"global:" + host: lambda old: set_personalize(old or "", label, value)}
     if kind == "review":
@@ -741,7 +799,7 @@ def plan_change(paths, change):
         host = change.get("host")
         fid = "global:%s" % host
         if fid not in files:
-            raise Refused("No enabled assistant file for %s." % host)
+            raise Refused("No enabled assistant file for %s." % host, key="no assistant file", args={"host": str(host)})
         key = change.get("key") or ""
         text = read_text(files[fid]) or ""
         default_name = dict((h, f) for h, _l, f in HOSTS)[host]
@@ -753,8 +811,24 @@ def plan_change(paths, change):
         if change.get("reset") and not item["default"]:
             raise Refused("The kit has no default for this instruction.")
         if item["rail"] and not change.get("confirm"):
-            raise Refused("This instruction is %s. Confirm the change first." % RAIL_TEXT[item["rail"]], 428, rail=item["rail"])
+            raise Refused("This instruction is %s. Confirm the change first." % RAIL_TEXT[item["rail"]], 428, rail=item["rail"],
+                          key="confirm rail first", args={"rail": item["rail"]})
         return {fid: lambda old: set_paragraph(old or "", key, new, default_text)}
+    if kind in ("language", "records-language", "project-language"):
+        code = str(change.get("value") or "").lower()
+        if code not in paths.languages:
+            raise Refused("No language pack is installed for %s." % code, key="no pack", args={"code": code})
+        if kind == "project-language":
+            pid = str(change.get("project") or "")
+            if not PROJECT_ID.match(pid):
+                raise Refused("%s is not a Project id." % pid, key="bad project id", args={"id": pid})
+            # A request only: the assistant renames and translates the project's records at its next session there.
+            return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), PROJECT_LANGUAGES, pid, code)}
+        label, value = language_line(kind, paths.languages[code], code)
+        plan = {fid: (lambda old, l=label, v=value: set_personalize(old or "", l, v)) for fid in host_ids(change.get("hosts"))}
+        if kind == "language":
+            plan["hub"] = lambda old: set_section_value(old if old is not None else default_settings_text(), "Appearance", "Interface language", code)
+        return plan
     if kind == "project":
         folder, hidden = change.get("folder") or "", bool(change.get("hidden"))
         return {"projects": lambda old: set_project_hidden(old or "", folder, hidden)}
@@ -798,7 +872,8 @@ class Writer:
                     raise Refused("The page did not say which version of %s it read." % path, 400)
                 now = file_hash(path)
                 if now != seen:
-                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid)
+                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid,
+                                  key="file changed", args={"file": path})
                 old = read_text(path)
                 try:
                     news[fid] = (path, fn(old), old)
@@ -810,7 +885,8 @@ class Writer:
                     out[fid] = file_hash(path)
                     continue
                 if file_hash(path) != base[fid]:  # a last look, just before the write
-                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid)
+                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid,
+                                  key="file changed", args={"file": path})
                 self.backup(fid, path)
                 atomic_write_text(path, text)
                 out[fid] = file_hash(path)
