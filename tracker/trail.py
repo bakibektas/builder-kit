@@ -189,6 +189,244 @@ def project_path(root, *parts):
     return path
 
 
+# ---------------------------------------------------------------- language pack: translated record names and words
+LANGUAGE_FILE = "builder-language.md"
+PACK_LINE = re.compile(r"^-\s+(\S.*?)\s+=\s+(\S.*?)\s*$")
+UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+_LANGUAGE_PACKS = {}
+RECORD_KIND = {"STATUS.md": "status", "JOURNAL.md": "journal", "journal-archive.md": "journal", "LESSONS.md": "lessons",
+               "lessons-archive.md": "lessons", "RESEARCH.md": "research", "research-archive.md": "research",
+               "DECISIONS.md": "decisions", "decisions-archive.md": "decisions"}
+PACK_HEADINGS = {"status": ("Status", "Project", "Now", "Tasks", "Needs from you"), "journal": ("Journal",),
+                 "lessons": ("Lessons",), "research": ("Research",), "decisions": ("Decisions",)}
+PACK_LABELS = {"status": ("Project id", "Project root", "Name", "About", "Works with", "Focus", "Next action", "Blocked on",
+                          "Batch review from"),
+               "journal": ("Summary", "Decisions", "Blockers", "Files/assets", "Next"),
+               "lessons": ("Context", "What failed", "What worked", "Mitigation", "Tags"),
+               "research": ("Verdict", "Sources", "Confidence", "Informed"), "decisions": ()}
+PACK_TASK_STATES = ("todo", "doing", "blocked", "done", "waiting")
+PACK_WHO = ("agent-decision", "joint", "user-request", "OPEN")
+PACK_STAMPS = ("DECIDED", "WITHDRAWN")
+PACK_FIELDS = ("WHY ASKED", "WHY", "OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED", "TAGS", "OPEN", "WITHDRAWN")
+PACK_ID_FIELDS = ("OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED")
+PACK_REVIEW_HEADS = ("Batch review", "Consistency check", "Tidy")
+PACK_HEADING_LINE = re.compile(r"^(#{1,6}[ \t]+)(.*?)([ \t]*)$")
+PACK_BOLD_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*]+?)(:\*\*|\*\*\s*:)")
+PACK_PAREN_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*(]+?)(\s*\()")
+PACK_TASK_PAREN = re.compile(r"^(\s*[-*]\s*\[[ xX]\].*\()([^()]*)(\)\s*\.?\s*)$")
+PACK_LIST_ITEM = re.compile(r"^(\s*[-*]\s+(?:\*\*)?)(?!\[)")
+PACK_DECISION = re.compile(r"^(\s*\d{4}-\d{2}-\d{2}\s*\|\s*)([^|]*?)(\s*\|\s*)(.*)$")
+
+
+def language_pack():
+    """Return the installed language pack as {English key: translated word}, or None without a usable pack.
+
+    The pack is builder-language.md in HOST_HOME. A missing, unreadable or malformed file, or one that only repeats the
+    English words, counts as no pack, so the tracker then behaves exactly as without one."""
+    path = os.path.join(HOST_HOME, LANGUAGE_FILE)
+    if path not in _LANGUAGE_PACKS:
+        words, in_section = {}, False
+        for line in read_text(path).lstrip("\ufeff").splitlines():
+            if line.startswith("## "):
+                in_section = True
+                continue
+            m = PACK_LINE.match(line) if in_section else None
+            if m:
+                words.setdefault(m[1], m[2])
+        _LANGUAGE_PACKS[path] = words if any(key != word for key, word in words.items()) else None
+    return _LANGUAGE_PACKS[path]
+
+
+def pack_word(pack, key):
+    """Return the pack's word for an English key, or the key itself without a pack or a translation."""
+    return (pack or {}).get(key) or key
+
+
+def pack_name(pack, key):
+    """Return the pack's file or folder name for an English one, keeping the English name when the pack's is unsafe."""
+    name = pack_word(pack, key)
+    # A name that could leave the project folder or that Windows rejects would make records unreachable.
+    return key if name in (".", "..") or UNSAFE_NAME.search(name) or name != name.strip(" .") else name
+
+
+def uses_pack_names(root, pack):
+    """True when root keeps its status record only under the pack's names."""
+    english = project_path(root, "docs", "STATUS.md")
+    local = project_path(root, pack_name(pack, "docs"), pack_name(pack, "STATUS.md"))
+    return local != english and not os.path.exists(english) and os.path.isfile(local)
+
+
+def record_file(root, name):
+    """Return (path, pack) for the record with English file name `name` in project root.
+
+    The English path wins when it exists. Otherwise the pack's folder and file names are used when that file exists or
+    the project keeps its status record under them. pack is set only for a path under the pack's names, whose words
+    must be read back as English. Raises ValueError for a linked path, as project_path does."""
+    english = project_path(root, "docs", name)
+    pack = language_pack()
+    if not pack or os.path.exists(english):
+        return english, None
+    local = project_path(root, pack_name(pack, "docs"), pack_name(pack, name))
+    if local != english and (os.path.exists(local) or uses_pack_names(root, pack)):
+        return local, pack
+    return english, None
+
+
+def record_path(root, name):
+    """Return the path of the record with English file name `name` in project root (see record_file)."""
+    return record_file(root, name)[0]
+
+
+def artifacts_dir(root):
+    """Return the project's deliverables folder: artifacts/ when it exists, else the pack's name for it when that folder
+    exists or the project keeps its records under the pack's names. Raises ValueError for a linked path."""
+    english = project_path(root, "artifacts")
+    pack = language_pack()
+    if not pack or os.path.exists(english):
+        return english
+    local = project_path(root, pack_name(pack, "artifacts"))
+    return local if os.path.exists(local) or uses_pack_names(root, pack) else english
+
+
+def read_record(root, name):
+    """Return the text of a record, with the structural words of one kept under the pack's names read back as English."""
+    path, pack = record_file(root, name)
+    text = read_text(path)
+    return english_view(text, name, pack) if pack else text
+
+
+def _back(pack, keys):
+    """{translated word: English key} for the keys the pack translates; the first key keeps a word two keys share."""
+    out = {}
+    for key in keys:
+        word = pack.get(key)
+        if word and word != key:
+            out.setdefault(word, key)
+    return out
+
+
+def _lead(text, table, boundary):
+    """(English key, rest of text) when text starts with a translated word of table followed by boundary, else None."""
+    for word in sorted(table, key=len, reverse=True):
+        if text.startswith(word) and re.match(boundary, text[len(word):]):
+            return table[word], text[len(word):]
+    return None
+
+
+def english_view(text, name, pack):
+    """Return text with the pack's words read back as English at the places the parsers look, line for line.
+
+    Only exact pack words are mapped, and only in headings, bold labels, task states, decision cells and fields, and
+    the D and Q prefixes of IDs; free text is left as written. Every line keeps its place and line ending, so a position
+    found in the result is the same position in text."""
+    kind = RECORD_KIND.get(name, "")
+    headings = _back(pack, PACK_HEADINGS.get(kind, ()))
+    labels = _back(pack, PACK_LABELS.get(kind, ()))
+    parens = _back(pack, ("Trail", "Parked"))
+    states = _back(pack, PACK_TASK_STATES)
+    who_words, stamps = _back(pack, PACK_WHO), _back(pack, PACK_STAMPS)
+    fields, heads = _back(pack, PACK_FIELDS), _back(pack, PACK_REVIEW_HEADS)
+    d_word, q_word, back_to = pack_word(pack, "D"), pack_word(pack, "Q"), pack_word(pack, "back to")
+    q_any = re.compile(r"(?<!\w)%s-(?=\d)" % re.escape(q_word)) if q_word != "Q" else None
+    d_any = re.compile(r"(?<!\w)%s(?=\d)" % re.escape(d_word)) if d_word != "D" else None
+
+    def ids(s):
+        # Q first: when both prefixes are the same word, only the Q form carries the hyphen.
+        s = q_any.sub("Q-", s) if q_any else s
+        return d_any.sub("D", s) if d_any else s
+
+    def lead_id(s):
+        if q_any and q_any.match(s):
+            return "Q-" + s[len(q_word) + 1:]
+        if d_any and d_any.match(s):
+            return "D" + s[len(d_word):]
+        return s
+
+    def heading(m):
+        return m[1] + headings.get(m[2], m[2]) + m[3]
+
+    section = [""]
+
+    def status_line(line):
+        m = PACK_HEADING_LINE.match(line)
+        if m:
+            section[0] = headings.get(m[2], m[2])
+            return heading(m)
+        m = PACK_BOLD_LABEL.match(line)
+        if m and m[2] in labels:
+            key, rest = labels[m[2]], line[m.end():]
+            return m[1] + key + m[3] + (ids(rest) if key == "Batch review from" else rest)
+        m = PACK_PAREN_LABEL.match(line)
+        if m and m[2] in parens:
+            rest = line[m.end():]
+            if back_to != "back to":
+                rest = re.sub(r"(\|\s*)%s(?=\s*:)" % re.escape(back_to), lambda b: b[1] + "back to", rest)
+            return m[1] + parens[m[2]] + m[3] + rest
+        m = PACK_TASK_PAREN.match(line)
+        if m:
+            hit = _lead(m[2], states, r"(?=$|[\s;:,])")
+            return m[1] + (hit[0] + hit[1] if hit else m[2]) + m[3]
+        m = PACK_LIST_ITEM.match(line) if section[0] == "Needs from you" else None
+        if m:
+            return m[1] + lead_id(line[m.end():])
+        return line
+
+    def record_line(line):
+        m = PACK_HEADING_LINE.match(line)
+        if m:
+            return heading(m)
+        m = PACK_BOLD_LABEL.match(line)
+        if m and m[2] in labels:
+            return m[1] + labels[m[2]] + m[3] + line[m.end():]
+        return line
+
+    def decision_title(seg):
+        start = re.match(r"^[\s*_`]*", seg).end()
+        title = lead_id(seg[start:])
+        hit = _lead(title, heads, r"(?=$|[\s:\[(\-\u2013\u2014])")
+        if hit:
+            key, rest = hit
+            if key == "Batch review":
+                cut = rest.find("(")
+                rest = ids(rest) if cut < 0 else ids(rest[:cut]) + rest[cut:]
+            title = key + rest
+        return seg[:start] + title
+
+    def decision_field(seg):
+        hit = _lead(seg, fields, r"(?=\s*:)")
+        if not hit:
+            return seg
+        key, rest = hit
+        if key in PACK_ID_FIELDS:
+            rest = ids(rest)
+        elif key == "OPEN":
+            m = re.match(r"^(\s*:\s*\d{4}-\d{2}-\d{2}\s*[|:\-\u2013\u2014]?\s*)(.*)$", rest)
+            rest = m[1] + lead_id(m[2]) if m else rest
+        return key + rest
+
+    def decision_line(line):
+        m = PACK_DECISION.match(line)
+        if not m:
+            h = PACK_HEADING_LINE.match(line)
+            return heading(h) if h else line
+        who = who_words.get(m[2])
+        if who is None:
+            hit = _lead(m[2], stamps, r"(?=$|\s)")
+            who = hit[0] + hit[1] if hit else m[2]
+        parts = re.split(r"(\s+\|\s+)", m[4])
+        parts[0] = decision_title(parts[0])
+        for i in range(2, len(parts), 2):
+            parts[i] = decision_field(parts[i])
+        return m[1] + who + m[3] + "".join(parts)
+
+    convert = {"status": status_line, "decisions": decision_line}.get(kind, record_line)
+    out = []
+    for raw in text.splitlines(True):
+        line = raw.rstrip("\r\n")
+        out.append(convert(line) + raw[len(line):])
+    return "".join(out)
+
+
 def atomic_write(path, text, errors="strict", preserve_mode=False):
     directory = os.path.dirname(path)
     os.makedirs(directory, exist_ok=True)
@@ -396,7 +634,7 @@ def is_project_dir(d):
     """True when the local Project block identifies this directory."""
     try:
         d = os.path.realpath(d)
-        block = project_block(read_text(project_path(d, "docs", "STATUS.md")))
+        block = project_block(read_record(d, "STATUS.md"))
         pid = block.get("project id", "")
         recorded = block.get("project root", "").strip("`")
         if not pid or PH_RE.search(pid):
@@ -898,7 +1136,7 @@ def current_task(root, st=None, persist=False, texts=None):
     """Return (task, epic). Several "doing" tasks: see pick_task. Falls back to the session's last task in this project,
     then Focus, then Unassigned. texts: the run's last assistant messages (oldest first), used in memory only."""
     st = st if st is not None else {}
-    text = read_text(os.path.join(root, "docs", "STATUS.md"))
+    text = read_record(root, "STATUS.md")
     try:
         cands = doing_tasks(root, text)
         if cands:
@@ -1049,7 +1287,7 @@ def parse_status(root, text=None):
     res = {"focus": "", "tasks": [], "asks": []}
     try:
         if text is None:
-            text = read_text(os.path.join(root, "docs", "STATUS.md"))
+            text = read_record(root, "STATUS.md")
         m = re.search(r"\*\*Focus:\*\*\s*(.+)", text)
         if m:
             res["focus"] = m.group(1).strip()
@@ -1215,12 +1453,12 @@ def resolved_open_items(opens, records):
     return [item for i, item in enumerate(opens) if i not in resolved]
 
 
-def _dec_file(path, src, used):
-    """Decisions of one file. Returns (originals, summaries, opens).
+def _dec_file(path, src, used, text=None):
+    """Decisions of one file, or of text when given. Returns (originals, summaries, opens).
     Lines with '| COMPACTED:' in the active file are summaries. '<date> | OPEN | ...' lines are open questions (active file only),
     never decisions. '<date> | DECIDED <date> by user [via dashboard] | ...' lines are decisions."""
     out, sums, opens, wdr, refs = [], [], [], [], []
-    text = read_text(path)
+    text = read_text(path) if text is None else text
     in_c, cat = False, ""
     for lineno, line in enumerate(text.splitlines()):
         if in_c:
@@ -1350,8 +1588,8 @@ def parse_decision_sets(root):
     res = {"originals": [], "summaries": [], "uncompacted": 0, "opens": [], "withdrawn": [], "saved": []}
     try:
         used = {}
-        act, sums, opens, wdr, refs = _dec_file(project_path(root, "docs", "DECISIONS.md"), "active", used)
-        arc, _s, _o, _w, arc_refs = _dec_file(project_path(root, "docs", "decisions-archive.md"), "archive", used)
+        act, sums, opens, wdr, refs = _dec_file(None, "active", used, read_record(root, "DECISIONS.md"))
+        arc, _s, _o, _w, arc_refs = _dec_file(None, "archive", used, read_record(root, "decisions-archive.md"))
         res["opens"] = resolved_open_items(opens, refs + arc_refs)
         res["withdrawn"] = wdr
         res["saved"] = [item for item in act if item.get("via")]
@@ -1453,7 +1691,7 @@ def decision_ledger(root):
     """Read issued IDs, original decisions, and exact completed ranges from both decision files."""
     own, reviews, review_lines, active_lines = {}, [], set(), set()
     for fn, src in (("DECISIONS.md", "active"), ("decisions-archive.md", "archive")):
-        for line in markdown_record_lines(read_text(project_path(root, "docs", fn))):
+        for line in markdown_record_lines(read_record(root, fn)):
             m = DEC_RE.match(line)
             if not m:
                 continue
@@ -1495,7 +1733,7 @@ def decision_ledger(root):
     reviewed = coverage[-1][1] if coverage else 0
     latest = reviews[0]["last"] if reviews else 0
     highest = max(max(own, default=0), reviewed)
-    status = read_text(project_path(root, "docs", "STATUS.md"))
+    status = read_record(root, "STATUS.md")
     bv = project_block("\n".join(markdown_record_lines(status))).get("batch review from", "")
     bm = re.match(r"D?\s*(" + DECISION_NUMBER + r")(?=\s|$)", bv, re.I)
     seen = {}
@@ -1612,7 +1850,7 @@ def guard_limits(root, collect=False):
         cost = cost if v is None else v
         v = _guard_val(g, "Opus share alert")
         opus = opus if v is None else v
-        pb = project_block(read_text(os.path.join(root, "docs", "STATUS.md")))
+        pb = project_block(read_record(root, "STATUS.md"))
         for k, which in (("daily cost alert", 0), ("opus share alert", 1)):
             if pb.get(k):
                 v = _guard_val("x: " + pb[k], "x")
@@ -1822,7 +2060,7 @@ def lock_release(f):
 
 class Locked:
     def __init__(self, root):
-        self.dir = project_path(root, "artifacts")
+        self.dir = artifacts_dir(root)
         os.makedirs(self.dir, exist_ok=True)
         self.lockf = None
 
@@ -1840,7 +2078,7 @@ class Locked:
 
 
 def log_path(root):
-    return project_path(root, "artifacts", "usage-log.jsonl")
+    return project_path(artifacts_dir(root), "usage-log.jsonl")
 
 
 def read_log(root):
@@ -2139,7 +2377,7 @@ def mode_rebuild(root_arg):
     check_templates()
     with Locked(root):
         build_html(root, collect=False)
-    print("Rebuilt " + os.path.join(root, "artifacts", "trail-map.html"))
+    print("Rebuilt " + os.path.join(artifacts_dir(root), "trail-map.html"))
     print("Overview " + overview_path())
     if os.environ.get("TRAIL_STATS"):
         print("STATS " + json.dumps(getattr(build_html, "stats", {})))
@@ -2158,7 +2396,7 @@ def mode_init(folder_arg, here=False):
     A container folder (Builder projects below it, or 'Builder container: yes' in its CLAUDE.md) is refused unless here."""
     import shutil
     root = os.path.realpath(os.path.expanduser(folder_arg))
-    sp = project_path(root, "docs", "STATUS.md")
+    sp = record_path(root, "STATUS.md")
     had_status = os.path.isfile(sp)
     if had_status:
         require_project(root)
@@ -2192,7 +2430,14 @@ def mode_init(folder_arg, here=False):
                 continue
             src = os.path.join(dp, f)
             rel = os.path.relpath(src, tdir)
-            dst = project_path(root, rel)
+            top, _sep, rest = rel.partition(os.sep)
+            # A project kept under the pack's names gets its missing records there, never a second English set.
+            if top == "docs" and rest and os.sep not in rest:
+                dst = record_path(root, rest)
+            elif top == "artifacts" and rest:
+                dst = project_path(artifacts_dir(root), rest)
+            else:
+                dst = project_path(root, rel)
             if os.path.lexists(dst):
                 continue
             # An existing project keeps its own instruction files; only records are added.
@@ -3514,7 +3759,7 @@ def render_view(ap, art, vp, how):
 def scan_artifacts(root):
     """List every file under root/artifacts (not the dashboard's own files, not dotfiles) and build the view pages that
     are missing or older than their source. Returns (records newest first, stats)."""
-    art = project_path(root, "artifacts")
+    art = artifacts_dir(root)
     stats = {"files": 0, "views": 0, "views_written": 0, "listed": 0}
     if not os.path.isdir(art):
         return [], stats
@@ -3538,7 +3783,7 @@ def scan_artifacts(root):
             low = f.lower()
             typ, how = art_kind(low)
             rel = os.path.relpath(ap, art).replace(os.sep, "/")
-            recs.append({"ap": ap, "rel": rel, "name": f, "folder": os.path.dirname(rel) or "artifacts", "size": stt.st_size, "mtime": stt.st_mtime,
+            recs.append({"ap": ap, "rel": rel, "name": f, "folder": os.path.dirname(rel) or os.path.basename(art), "size": stt.st_size, "mtime": stt.st_mtime,
                          "type": typ, "how": how, "view": "", "note": ""})
     stats["files"] = len(recs)
     recs.sort(key=lambda r: -r["mtime"])
@@ -3699,8 +3944,15 @@ def linked_html(paths, root, art, budget):
 
 
 def read_records(root, names):
-    """Parse the given docs files (in order), tolerating missing ones."""
-    return [read_text(os.path.join(root, "docs", n)) for n in names]
+    """Parse the given docs files (in order), tolerating missing ones; a linked record is refused and reads as empty."""
+    out = []
+    for n in names:
+        try:
+            out.append(read_record(root, n))
+        except ValueError:
+            log_error()
+            out.append("")
+    return out
 
 
 def day_t(datestr):
@@ -3894,7 +4146,7 @@ def write_task_history(root, snapshots, st, by_task, fmt_time, merge_models, agg
                 out += ["### " + (ep or "No epic"), ""] + [r[2] for r in rs if r[1] == ep] + [""]
         else:
             out += [r[2] for r in rs] + [""]
-    p = project_path(root, "artifacts", "task-history.md")
+    p = project_path(artifacts_dir(root), "task-history.md")
     check_generated_target(p, ("Generated automatically from docs/STATUS.md by the Builder tracker",))
     atomic_write(p, "\n".join(out).rstrip("\n") + "\n")
 
@@ -4007,7 +4259,7 @@ def one_line(v, n=160):
 
 def project_identity(root):
     """Name, description and short meta of a project, each from the first source that has it (all read-only)."""
-    status = read_text(os.path.join(root, "docs", "STATUS.md"))
+    status = read_record(root, "STATUS.md")
     pb = project_block(status)
     pl = None
     try:
@@ -4100,16 +4352,14 @@ def ctx_estimate(root, instructions):
             break
     contents = [(name, "setup", text) for name, text in setup.items()]
     contents.extend((os.path.relpath(path, root), "proj", text) for path, text in project_files.items() if text)
-    specs = [("docs/STATUS.md", os.path.join(root, "docs", "STATUS.md"), "status"),
-             ("docs/JOURNAL.md (top entry)", os.path.join(root, "docs", "JOURNAL.md"), "journal"),
-             ("docs/LESSONS.md", os.path.join(root, "docs", "LESSONS.md"), "lessons"),
-             ("docs/DECISIONS.md", os.path.join(root, "docs", "DECISIONS.md"), "decisions")]
-    for name, path, kind in specs:
+    for fn, kind in (("STATUS.md", "status"), ("JOURNAL.md", "journal"), ("LESSONS.md", "lessons"), ("DECISIONS.md", "decisions")):
+        path = record_path(root, fn)
         if not os.path.isfile(path):
             continue
+        name = os.path.relpath(path, root).replace(os.sep, "/")
         txt = read_text(path)
         if kind == "journal":
-            txt = journal_top(txt)
+            name, txt = name + " (top entry)", journal_top(txt)
         contents.append((name, kind, txt))
     files = [{"name": name, "kind": kind, "lines": len(txt.splitlines()), "chars": len(txt),
               "tokens": int(round(len(txt) / CTX_DIV))} for name, kind, txt in contents]
@@ -4117,13 +4367,16 @@ def ctx_estimate(root, instructions):
     ld = sum(f["tokens"] for f in files if f["kind"] in ("lessons", "decisions"))
     arc = 0
     try:
-        dd = os.path.join(root, "docs")
+        dd = os.path.dirname(record_path(root, "STATUS.md"))
+        pack = language_pack()
+        archives = {pack_name(pack, fn).lower() for fn in ("decisions-archive.md", "lessons-archive.md", "journal-archive.md",
+                                                            "research-archive.md")} if pack else set()
         for fn in sorted(os.listdir(dd)):
-            if fn.lower().endswith("-archive.md"):
+            if fn.lower().endswith("-archive.md") or fn.lower() in archives:
                 arc += len(read_text(os.path.join(dd, fn)))
     except Exception:
         pass
-    rs = os.path.join(root, "docs", "RESEARCH.md")
+    rs = record_path(root, "RESEARCH.md")
     return {"files": files, "total": total, "ld_tokens": ld, "ld_share": (100.0 * ld / total) if total else 0.0,
             "research": int(round(len(read_text(rs)) / CTX_DIV)) if os.path.isfile(rs) else 0, "archives": int(round(arc / CTX_DIV))}
 
@@ -4325,10 +4578,12 @@ def has_open_maint(text, root, phrase="compact decisions"):
     return False
 
 
-def insert_maint_task(text, n, body=None, label="Compact decisions"):
-    """Return (new_text, format) with one maintenance task (Compact decisions by default) inserted in the file's own task format."""
+def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, todo="todo"):
+    """Return (new_text, format) with one maintenance task (Compact decisions by default) inserted in the file's own task format.
+
+    view: text read back as English line for line (see english_view), used to find the place; todo: the state word to write."""
     lines = text.splitlines(True)
-    vis = vis_lines(lines)
+    vis = vis_lines((text if view is None else view).splitlines(True))
     default_eol = "\r\n" if "\r\n" in text else "\n"
     secs, cur = [], ""
     for v in vis:
@@ -4348,7 +4603,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions"):
     for i, v in enumerate(vis):
         if "task" in secs[i] and TASK_RE.match(v):
             ind = re.match(r"^\s*", v).group(0)
-            return put(i, "%s- [ ] [P0] [epic: Maintenance] %s (todo; owner: none)" % (ind, body), eol_of(lines[i], default_eol)), "kit"
+            return put(i, "%s- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (ind, body, todo), eol_of(lines[i], default_eol)), "kit"
     # 2. pipe table
     for i in range(len(vis) - 1):
         if "task" in secs[i] and vis[i].strip().startswith("|") and re.search(r"\btask\b", vis[i], re.I):
@@ -4363,7 +4618,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions"):
                     elif k.startswith("task"):
                         cells.append("%s (Maintenance)" % label)
                     elif k.startswith("status"):
-                        cells.append("todo")
+                        cells.append(todo)
                     elif k in ("why", "note", "notes", "reason", "details"):
                         cells.append(body.split(": ", 1)[1])
                     elif k.startswith("owner"):
@@ -4388,7 +4643,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions"):
         if hm and ("task" in hm.group(1).lower() or hm.group(1).strip().lower() == "maintenance"):
             e_ = eol_of(lines[i], default_eol)
             nxt = i + 1
-            task = "- [ ] [P0] [epic: Maintenance] %s (todo; owner: none)" % body
+            task = "- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (body, todo)
             if nxt < len(lines) and not lines[nxt].strip():
                 return put(nxt + 1, task, e_), "kit-empty-section"
             return put(nxt, e_ + task, e_), "kit-empty-section"
@@ -4396,7 +4651,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions"):
     t = text
     if t and not t.endswith("\n"):
         t += default_eol
-    t += default_eol + "## Maintenance" + default_eol + default_eol + "- [ ] [P0] [epic: Maintenance] %s (todo; owner: none)" % body + default_eol
+    t += default_eol + "## Maintenance" + default_eol + default_eol + "- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (body, todo) + default_eol
     return t, "appended-section"
 
 
@@ -4404,28 +4659,31 @@ def maintenance(root, sets):
     """Raise a compaction task only at the threshold explicitly set by the project."""
     info = {"n": sets["uncompacted"], "at": None, "open": False, "would_insert": False, "inserted": False, "format": ""}
     try:
-        sp = project_path(root, "docs", "STATUS.md")
+        sp, pack = record_file(root, "STATUS.md")
         if not os.path.isfile(sp) or not is_project_dir(root):
             return info
         text = read_raw(sp)
-        threshold = project_block(text).get("compact decisions at", "")
+        view = english_view(text, "STATUS.md", pack) if pack else text
+        threshold = project_block(view).get("compact decisions at", "")
         if not re.fullmatch(r"[1-9]\d{0,3}", threshold):
             return info
         info["at"] = int(threshold)
         if info["n"] < info["at"]:
             return info
-        if has_open_maint(text, root):
+        if has_open_maint(view, root):
             info["open"] = True
             return info
         info["would_insert"] = True
+        body, todo = MAINT_TEXT.replace("DECISIONS.md", pack_name(pack, "DECISIONS.md")) % info["n"], pack_word(pack, "todo")
         if os.environ.get("BUILDER_NO_STATUS_WRITE"):
-            info["format"] = insert_maint_task(text, info["n"])[1]
+            info["format"] = insert_maint_task(text, info["n"], body, view=view, todo=todo)[1]
             return info
         text = read_raw(sp)  # re-read immediately before writing
-        if has_open_maint(text, root):
+        view = english_view(text, "STATUS.md", pack) if pack else text
+        if has_open_maint(view, root):
             info["open"], info["would_insert"] = True, False
             return info
-        new, fm = insert_maint_task(text, info["n"])
+        new, fm = insert_maint_task(text, info["n"], body, view=view, todo=todo)
         write_raw_atomic(sp, new)
         info["inserted"], info["format"] = True, fm
         append_entries(root, [{"kind": "maintenance_task", "ts": now_iso(), "n": info["n"]}])
@@ -4438,6 +4696,15 @@ BATCH_TEXT = ("Batch review: D%d-D%d (%d numbered decisions). Verify the range a
               "then follow the decision-review steps and record the completed range in docs/DECISIONS.md")
 BATCH_BACKLOG = (". If the backlog predates the review rule, confirm whether to start later and record the "
                  "authorized cutoff as **Batch review from:** D<n> in the Project block")
+
+
+def batch_words(body, pack):
+    """Return a batch reminder built from BATCH_TEXT and BATCH_BACKLOG with the pack's label, D prefix and names."""
+    d = pack_word(pack, "D")
+    body = re.sub(r"^Batch review: D(\d+)-D(\d+)",
+                  lambda m: "%s: %s%s-%s%s" % (pack_word(pack, "Batch review"), d, m[1], d, m[2]), body)
+    body = body.replace("docs/DECISIONS.md", pack_name(pack, "docs") + "/" + pack_name(pack, "DECISIONS.md"))
+    return body.replace("**Batch review from:** D<n>", "**%s:** %s<n>" % (pack_word(pack, "Batch review from"), d))
 
 
 def batch_window(ledger, at):
@@ -4471,27 +4738,38 @@ def batch_maint(root, ledger, setting, write=False):
     """Evaluate the reminder on every render. Only an opted-in Claude Stop hook can write it."""
     info = {"since": ledger["since"], "setting": setting, "at": None, "due": False,
             "blocked": [], "open": False, "inserted": False, "format": ""}
-    sp = project_path(root, "docs", "STATUS.md")
+    sp, pack = record_file(root, "STATUS.md")
     text = read_raw(sp)
     info["at"] = BATCH_AT
     info.update(batch_window(ledger, info["at"]))
     if not info["due"]:
         return info
-    info["open"] = has_open_maint(text, root, "batch review")
+    label = pack_word(pack, "Batch review")
+
+    def reminder_open(text):
+        view = english_view(text, "STATUS.md", pack) if pack else text
+        # A reminder the tracker wrote in the pack's words keeps the pack's label in its free-text title.
+        return view, (has_open_maint(view, root, "batch review") or
+                      (label != "Batch review" and has_open_maint(view, root, label.lower())))
+
+    view, info["open"] = reminder_open(text)
     if not write or info["open"] or not is_project_dir(root):
         return info
 
     body = BATCH_TEXT % (info["first"], info["last"], info["at"])
     if not ledger["baseline"] and ledger["since"] > 3 * info["at"]:
         body += BATCH_BACKLOG
+    if pack:
+        body = batch_words(body, pack)
+    todo = pack_word(pack, "todo")
     if os.environ.get("BUILDER_NO_STATUS_WRITE"):
-        info["format"] = insert_maint_task(text, 0, body, "Batch review")[1]
+        info["format"] = insert_maint_task(text, 0, body, label, view, todo)[1]
         return info
     text = read_raw(sp)
-    if has_open_maint(text, root, "batch review"):
-        info["open"] = True
+    view, info["open"] = reminder_open(text)
+    if info["open"]:
         return info
-    new, info["format"] = insert_maint_task(text, 0, body, "Batch review")
+    new, info["format"] = insert_maint_task(text, 0, body, label, view, todo)
     write_raw_atomic(sp, new)
     info["inserted"] = True
     append_entries(root, [{"kind": "maintenance_task", "ts": now_iso(), "what": "batch review", "n": info["at"]}])
@@ -4499,28 +4777,30 @@ def batch_maint(root, ledger, setting, write=False):
 
 
 # ---------------------------------------------------------------- project identity: fill missing Name / About / Works with
-def identity_fill_text(text, entry):
-    """Return (new_text | None, [lines inserted], note). Inserts only the missing lines after the Project root line."""
+def identity_fill_text(text, entry, pack=None):
+    """Return (new_text | None, [lines inserted], note). Inserts only the missing lines after the Project root line.
+    pack: the language pack of a status record kept under the pack's names; the inserted labels then use its words."""
     lines = text.splitlines(True)
-    vis = vis_lines(lines)
+    view = english_view(text, "STATUS.md", pack) if pack else text
+    vis = vis_lines(view.splitlines(True))
     h = next((i for i, v in enumerate(vis) if re.match(r"^##\s+Project\b", v)), None)
     if h is None:
         return None, [], "no Project block"
     end = next((i for i in range(h + 1, len(vis)) if re.match(r"^##\s", vis[i])), len(vis))
-    pb = project_block(text)
+    pb = project_block(view)
     ids = [v for v in vis[h:end] if v.startswith("**Project id:**")]
     if not ids or any("<" in v for v in ids):
         return None, [], "Project block is a placeholder"
     want = []
     pid = (pb.get("project id") or (entry or {}).get("id") or "").strip()
     if "name" not in pb:
-        want.append("**Name:** " + (re.sub(r"-\d{4}-\d{2}-\d{2}$", "", pid) or "unnamed"))
+        want.append("**%s:** " % pack_word(pack, "Name") + (re.sub(r"-\d{4}-\d{2}-\d{2}$", "", pid) or "unnamed"))
     if "about" not in pb:
         ab = " ".join(((entry or {}).get("about") or "").split())
-        want.append("**About:** " + ("Not described yet." if (not ab or PH_ABOUT.search(ab)) else ab))
+        want.append("**%s:** " % pack_word(pack, "About") + ("Not described yet." if (not ab or PH_ABOUT.search(ab)) else ab))
     if "works with" not in pb:
         ww = " ".join(((entry or {}).get("works") or "").split())
-        want.append("**Works with:** " + (ww or "none"))
+        want.append("**%s:** " % pack_word(pack, "Works with") + (ww or "none"))
     if not want:
         return None, [], "nothing missing"
     at = next((i for i in range(h, end) if vis[i].startswith("**Project root:**")), None)
@@ -4541,7 +4821,7 @@ def identity_fill_text(text, entry):
 
 def mode_identity_fill(root_arg, dry=False):
     root = require_project(root_arg)
-    sp = project_path(root, "docs", "STATUS.md")
+    sp, pack = record_file(root, "STATUS.md")
     dry = dry or bool(os.environ.get("BUILDER_NO_STATUS_WRITE"))
     entry = None
     try:
@@ -4549,7 +4829,7 @@ def mode_identity_fill(root_arg, dry=False):
     except Exception:
         log_error()
     text = read_raw(sp)
-    new, want, note = identity_fill_text(text, entry)
+    new, want, note = identity_fill_text(text, entry, pack)
     if new is None:
         print("identity-fill %s: %s; nothing changed." % (root, note))
         return
@@ -4558,7 +4838,7 @@ def mode_identity_fill(root_arg, dry=False):
         return
     with Locked(root):
         text = read_raw(sp)  # re-read immediately before writing
-        new, want, note = identity_fill_text(text, entry)
+        new, want, note = identity_fill_text(text, entry, pack)
         if new is None:
             print("identity-fill %s: %s; nothing changed." % (root, note))
             return
@@ -4671,7 +4951,7 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
             cands.append(parse_ts(x.get("ts") or ""))
     for fn in ("STATUS.md", "DECISIONS.md"):
         try:
-            cands.append(os.stat(os.path.join(root, "docs", fn)).st_mtime)
+            cands.append(os.stat(record_path(root, fn)).st_mtime)
         except Exception:
             pass
     cands = [c for c in cands if c]
@@ -4688,7 +4968,7 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
             n = sum(v["input"] + v["output"] + v["cache_write"] + v["cache_read"] for v in (x.get("models") or {}).values())
             daily[k] = daily.get(k, 0) + n
     return {"v": 1, "id": sid, "name": ident.get("name") or os.path.basename(root), "about": cut_words(_plain(ident.get("about") or "").replace("`", ""), 400),
-            "root": os.path.abspath(root), "page": os.path.join(os.path.abspath(root), "artifacts", "trail-map.html"),
+            "root": os.path.abspath(root), "page": os.path.join(os.path.abspath(root), os.path.basename(artifacts_dir(root)), "trail-map.html"),
             "focus": cut_words(_plain(ident.get("focus") or "").replace("`", ""), 300), "next": cut_words(_plain(ident.get("next") or "").replace("`", ""), 300),
             "built": now_iso(),
             "totals": {"tokens": tot["total"], "written": tot["output"], "cost": round(cost, 4), "time_s": tspent, "your_time_s": tspent, "agent_time_s": atspent, "sessions": nsess,
@@ -4783,7 +5063,8 @@ def build_overview(shortcut=False):
     updated = now_iso()
 
     def url(s, frag=""):
-        return file_url(os.path.join(s["root"], "artifacts", "trail-map.html")) + frag
+        page = s.get("page")
+        return file_url(page if isinstance(page, str) and page else os.path.join(s["root"], "artifacts", "trail-map.html")) + frag
 
     def time_tag(t, label=None):
         if not t:
@@ -4945,7 +5226,7 @@ def ensure_shortcut(target):
 def build_html(root, maintain=False, collect=True):
     from html import escape as e
     check_templates()
-    check_generated_target(project_path(root, "artifacts", "trail-map.html"),
+    check_generated_target(project_path(artifacts_dir(root), "trail-map.html"),
                            (" &middot; Builder dashboard</title>", "document.documentElement.className"))
     check_generated_target(overview_path(), ("<title>Builder: all projects</title>", "document.documentElement.className"))
     INFO_N[0] = 0
@@ -5595,8 +5876,8 @@ def build_html(root, maintain=False, collect=True):
             return "<p class=\"empty\">Nothing recorded yet.</p>"
         return "<div data-filter>%s<div>%s</div><p class=\"empty fnone\" hidden>No matches.</p></div>" % (filter_bar(what, tags), "".join(cards))
 
-    art_dir = os.path.join(root, "artifacts")
-    docs_dir = os.path.join(root, "docs")
+    art_dir = artifacts_dir(root)
+    docs_dir = os.path.dirname(record_path(root, "STATUS.md"))
     mdctx = {"root": root, "art": art_dir, "dirs": [docs_dir, root]}
     pstats = {"journal": 0, "lessons_cur": 0, "lessons_arc": 0, "research_cur": 0, "research_arc": 0, "research": []}
 
@@ -5655,7 +5936,7 @@ def build_html(root, maintain=False, collect=True):
     slugs, rviews = set(), []
     skip_self = set()
     for nm_ in ("RESEARCH.md", "research-archive.md"):
-        skip_self.add(os.path.realpath(os.path.join(docs_dir, nm_)))
+        skip_self.add(os.path.realpath(record_path(root, nm_)))
     skip_self.add(os.path.realpath(os.path.join(art_dir, "trail-map.html")))
     budget = [PAGE_DOC_CAP]
     find_ctx = {"root": root, "art": art_dir, "dirs": [root, docs_dir]}
@@ -5873,7 +6154,7 @@ def build_html(root, maintain=False, collect=True):
         "decisions": "Decisions and open questions with what each stretch of work cost, from docs/DECISIONS.md (OPEN and DECIDED lines) and docs/STATUS.md.",
         "research": "Questions answered so far, from docs/RESEARCH.md and its archive. Open an entry for the full write-up.",
         "artifacts": "Files under artifacts/, newest first. Preview shows documents, images, or escaped source. Download saves the original file."}))
-    p = project_path(root, "artifacts", "trail-map.html")
+    p = project_path(art_dir, "trail-map.html")
     html = render_template("project", TITLE=e(ident["name"]), OVERVIEW=e(file_url(overview_path())),
                            ROOT=e(os.environ.get("TRAIL_DISPLAY_ROOT") or os.path.basename(os.path.abspath(root).rstrip("/\\")) or root),
                            UPDATED=time_tag(now_iso()),
@@ -5919,9 +6200,14 @@ def _mt(path):
 
 def notify_scan(root):
     """(announce-able decided lines [{key,title,chose,comment}], open dashboard compaction task present). Light line scan."""
+    def record_lines(name):
+        path, pack = record_file(root, name)
+        text = read_raw(path)
+        return vis_lines((english_view(text, name, pack) if pack else text).splitlines(True))
+
     decided = []
     try:
-        for line in vis_lines(read_raw(os.path.join(root, "docs", "DECISIONS.md")).splitlines(True)):
+        for line in record_lines("DECISIONS.md"):
             m = DEC_RE.match(line)
             if not m:
                 continue
@@ -5946,7 +6232,7 @@ def notify_scan(root):
         log_error()
     withdrawn = []
     try:
-        for line in vis_lines(read_raw(os.path.join(root, "docs", "DECISIONS.md")).splitlines(True)):
+        for line in record_lines("DECISIONS.md"):
             m = DEC_RE.match(line)
             if not m:
                 continue
@@ -5965,7 +6251,7 @@ def notify_scan(root):
         log_error()
     compact = False
     try:
-        for v in vis_lines(read_raw(os.path.join(root, "docs", "STATUS.md")).splitlines(True)):
+        for v in record_lines("STATUS.md"):
             lv = v.lower()
             if "compact decisions" in lv and "requested by the user from the dashboard" in lv and re.match(r"^\s*(?:[-*|]|\d+[.)])", v) \
                     and not re.match(r"^\s*[-*]\s*\[[xX]\]", v) and not re.search(r"\|\s*(?:done|closed|complete)", lv):
@@ -6025,8 +6311,13 @@ def mode_notify(d):
     if not roots:
         return
 
-    current = {root: [_mt(os.path.join(root, "docs", "DECISIONS.md")),
-                      _mt(os.path.join(root, "docs", "STATUS.md"))] for root in roots}
+    def record_mt(root, name):
+        try:
+            return _mt(record_path(root, name))
+        except ValueError:
+            return None
+
+    current = {root: [record_mt(root, "DECISIONS.md"), record_mt(root, "STATUS.md")] for root in roots}
     old_mts = st.get("mts") or {}
     seen = set(st.get("seen") or [])
     compactions = st.get("compact") if isinstance(st.get("compact"), dict) else {}
