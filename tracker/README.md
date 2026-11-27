@@ -8,25 +8,93 @@ Select a project's row to open its view. Its first line gives the project's name
 
 The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
 
-## Install Python
+## Python
 
-The tracker uses Python 3 and its standard library. It has been tested on macOS with Python 3.9.6. Use a supported Python release for a new installation and check it in the terminal where you will run the tracker.
+The tracker is a Python program that uses only Python's standard library. On Windows and macOS it runs with a private Python that comes in the kit's release package, so you install nothing. On Linux, and as a fallback when the package cannot be downloaded, it runs with the system's Python 3.
 
-| System | Check | If Python is missing |
+| System | Python the tracker uses | How you get it |
 | --- | --- | --- |
-| macOS | `python3 --version` | Download the macOS installer from Python.org and open the `.pkg`. Open a new terminal and repeat the check. |
-| Linux | `python3 --version` | Use your distribution's software manager or ask your administrator to install its `python3` package. Repeat the check. |
-| Windows | `py -3 --version` in PowerShell | Use the Windows download from Python.org and follow its installation steps. Open a new PowerShell window and repeat the check. If your working command is `python --version` instead, substitute `python` for `py -3` below. |
+| Windows (x64) | `~/.builder/python/python.exe`, that is `.builder\python\python.exe` in your user profile | From the `windows-x64` [release package](#release-packages) |
+| macOS, Apple chip | `~/.builder/python/bin/python3` | From the `macos-arm64` [release package](#release-packages) |
+| macOS, Intel | `~/.builder/python/bin/python3` | From the `macos-x64` [release package](#release-packages) |
+| Linux | `python3` | Your distribution's software manager, or ask your administrator for its `python3` package. Check with `python3 --version`. |
+| Fallback on Windows or macOS | the system's Python 3 | The Python.org installer. Check with `py -3 --version` in PowerShell or `python3 --version` on macOS. [Python downloads](https://www.python.org/downloads/) |
 
-[Python downloads](https://www.python.org/downloads/)
+The system's Python route has been tested on macOS with Python 3.9.6.
+
+### Release packages
+
+Each kit release on GitHub has one package per system and a list of their fingerprints:
+
+| File | What it holds |
+| --- | --- |
+| `builder-kit-<version>-windows-x64.zip` | The kit, and in `python/` the official Windows embeddable Python from Python.org |
+| `builder-kit-<version>-macos-arm64.tar.gz` | The kit, and in `python/` a Python for Macs with an Apple chip, from the python-build-standalone project |
+| `builder-kit-<version>-macos-x64.tar.gz` | The same for Macs with an Intel processor |
+| `SHA256SUMS.txt` | The SHA-256 of each package, one line each |
+
+A SHA-256 is a fingerprint of a file: any change to the file changes it. Each package's `python/SOURCE.txt` names its Python version, the address it came from and that file's own fingerprint. The build that makes the packages refuses any Python whose fingerprint differs from the one it pins.
+
+Your assistant downloads the package for your computer from the release that matches your installed kit version, checks its fingerprint against `SHA256SUMS.txt`, and unpacks only its `python/` folder to `~/.builder/python/`. If the fingerprints differ it stops and tells you. These are the same steps as commands, run from the folder that holds the two downloads. Set the version to the `Kit version` of your installation.
+
+**macOS**
+
+```sh
+builder_version=3.0.0
+builder_package="builder-kit-$builder_version-macos-$( [ "$(uname -m)" = arm64 ] && echo arm64 || echo x64 ).tar.gz"
+builder_release="https://github.com/bakibektas/builder-kit/releases/download/v$builder_version"
+curl -fL -o "$builder_package" "$builder_release/$builder_package"
+curl -fL -o SHA256SUMS.txt "$builder_release/SHA256SUMS.txt"
+
+expected=$(awk -v f="$builder_package" '$2 == f {print $1}' SHA256SUMS.txt)
+actual=$(shasum -a 256 "$builder_package" | awk '{print $1}')
+if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+  echo "Fingerprint mismatch: $builder_package was not unpacked."
+elif [ -e "$HOME/.builder/python" ]; then
+  echo "Already exists: $HOME/.builder/python"
+else
+  mkdir -p "$HOME/.builder" && tar -xzf "$builder_package" "builder-kit-$builder_version/python" &&
+    mv "builder-kit-$builder_version/python" "$HOME/.builder/python" && "$HOME/.builder/python/bin/python3" --version
+fi
+```
+
+**Windows PowerShell**
+
+```powershell
+$BuilderVersion = '3.0.0'
+$BuilderPackage = "builder-kit-$BuilderVersion-windows-x64.zip"
+$BuilderRelease = "https://github.com/bakibektas/builder-kit/releases/download/v$BuilderVersion"
+Invoke-WebRequest -Uri "$BuilderRelease/$BuilderPackage" -OutFile $BuilderPackage
+Invoke-WebRequest -Uri "$BuilderRelease/SHA256SUMS.txt" -OutFile 'SHA256SUMS.txt'
+
+$Expected = (Get-Content 'SHA256SUMS.txt' | Where-Object { $_ -like "*  $BuilderPackage" }) -replace '\s.*$', ''
+$Actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $BuilderPackage).Hash.ToLower()
+$BuilderPrivate = Join-Path $env:USERPROFILE '.builder\python'
+if (-not $Expected -or $Expected -ne $Actual) {
+    Write-Host "Fingerprint mismatch: $BuilderPackage was not unpacked."
+} elseif (Test-Path -LiteralPath $BuilderPrivate) {
+    Write-Host "Already exists: $BuilderPrivate"
+} else {
+    Expand-Archive -LiteralPath $BuilderPackage -DestinationPath 'builder-kit-package'
+    New-Item -ItemType Directory -Path (Split-Path $BuilderPrivate) -Force | Out-Null
+    Move-Item -LiteralPath "builder-kit-package\builder-kit-$BuilderVersion\python" -Destination $BuilderPrivate
+    & (Join-Path $BuilderPrivate 'python.exe') --version
+}
+```
+
+If `~/.builder/python` already exists, these commands say so and change nothing. On a kit update, compare the first line of the new package's `python/SOURCE.txt` with `~/.builder/python/SOURCE.txt`; when they differ, rename the old folder to a backup name, repeat the move, and delete the backup once `trail.py version` runs.
+
+The private Windows Python ignores the `PYTHONPATH` and `PYTHONHOME` settings, so another Python on the computer cannot change it. Its programs are signed by the Python Software Foundation, which Windows Smart App Control accepts. On a Mac with an Apple chip its programs carry the basic signature macOS requires there. Files that your assistant downloads with `curl` are not marked as downloaded, so Gatekeeper does not ask about them; a package you download yourself in a browser is marked, and macOS may then refuse its Python.
 
 ## Copy the tracker
 
-Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py` and `templates/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text. The versioned destination keeps earlier tracker code available for rollback.
+Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py` and `templates/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text. The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
 
 **macOS and Linux**
 
 ```sh
+builder_python="$HOME/.builder/python/bin/python3"
+[ -x "$builder_python" ] || builder_python=python3
 builder_host=codex
 builder_dir=".$builder_host"
 [ "$builder_host" = antigravity ] && builder_dir=".gemini"
@@ -37,12 +105,14 @@ if [ -e "$builder_tracker" ] || [ -L "$builder_tracker" ]; then
 else
   mkdir -p "${builder_tracker%/*}" && cp -R ./tracker "$builder_tracker" && cp -R ./global "$builder_tracker/global"
 fi
-python3 "$builder_tracker/trail.py" version
+"$builder_python" "$builder_tracker/trail.py" version
 ```
 
 **Windows PowerShell**
 
 ```powershell
+$BuilderPython = Join-Path $env:USERPROFILE '.builder\python\python.exe'
+if (-not (Test-Path -LiteralPath $BuilderPython)) { $BuilderPython = py -3 -c 'import sys; print(sys.executable)' }
 $BuilderHost = 'codex'
 $BuilderDir = if ($BuilderHost -eq 'antigravity') { '.gemini' } else { ".$BuilderHost" }
 $BuilderBase = Join-Path $env:USERPROFILE "$BuilderDir\builder-kit"
@@ -55,7 +125,7 @@ if (Test-Path -LiteralPath $BuilderTracker) {
     Copy-Item -LiteralPath '.\tracker' -Destination $BuilderTracker -Recurse -ErrorAction Stop
     Copy-Item -LiteralPath '.\global' -Destination (Join-Path $BuilderTracker 'global') -Recurse -ErrorAction Stop
 }
-py -3 (Join-Path $BuilderTracker 'trail.py') version
+& $BuilderPython (Join-Path $BuilderTracker 'trail.py') version
 ```
 
 Expect `3.0.0`. If the destination already exists and you need to replace its contents, move it to a backup name first and repeat the copy. If you already run another tracker in Claude Code, review the upgrade notes before your first render with `claude`.
@@ -69,12 +139,12 @@ Use the root of an existing Builder project with a registered `docs/STATUS.md`. 
 In the same terminal as the install, substitute your project path for the example.
 
 ```sh
-python3 "$builder_tracker/trail.py" --host "$builder_host" render "/path/to/My Builder Project"
+"$builder_python" "$builder_tracker/trail.py" --host "$builder_host" render "/path/to/My Builder Project"
 ```
 
 ```powershell
 $BuilderProject = 'C:\Projects\My Builder Project'
-py -3 (Join-Path $BuilderTracker 'trail.py') --host $BuilderHost render $BuilderProject
+& $BuilderPython (Join-Path $BuilderTracker 'trail.py') --host $BuilderHost render $BuilderProject
 ```
 
 Open `~/.builder/kit-hub.html` in your browser. On Windows, `~` means your user profile, so the page is in `C:\Users\<your name>\.builder\`. Rerun `render` after changing the records or deliverables.
@@ -113,7 +183,7 @@ A project's own entry takes precedence over the user-wide one. The renderer chec
 
 Manual renders display whether a batch is due. A Claude Code Stop hook can add a reminder for the oldest complete, conflict-free range when it is due. Reviewers and completion are handled in the Builder conversation and recorded in the decision files. The review procedure works without the kit hub. [Decision review protocol](../PROTOCOL.md#decisions-and-review)
 
-To exercise the same installation and render path with example records in a temporary folder, run `python3 -m unittest discover -s tests` from the kit checkout. In Windows PowerShell use `py -3 -m unittest discover -s tests`.
+To exercise the same installation and render path with example records in a temporary folder, run `"$builder_python" -m unittest discover -s tests` from the kit checkout. In Windows PowerShell use `& $BuilderPython -m unittest discover -s tests`. The release packages leave the tests out, so this needs the checkout.
 
 ## Token counts
 
@@ -127,7 +197,7 @@ Every render counts the tokens Claude Code, Codex and Antigravity CLI used on th
 
 The tracker keeps what it counted in `log-tokens.json` in its `state` folder, with each log's size and time. A render reads only new or grown logs, and counts stay after an assistant deletes its logs. Claude Code deletes chats after 30 days unless its `cleanupPeriodDays` setting keeps them longer. For Claude Code the hub shows the larger of its logs and the usage the hooks recorded, because both count the same sessions. A hook render stops reading new logs after a few seconds and the next render reads the rest.
 
-Codex stores its older sessions compressed. Python 3.14 or later reads them; with an older Python the project view says how many it could not read. The tracker keeps only token counts, model names, times, session names, log paths and working folders, never conversation text.
+Codex stores its older sessions compressed. Python 3.14 or later reads them, and the private Python of the release packages is 3.14 or later. With the system's Python on Linux or as the fallback, an older Python cannot read them, and the project view says how many it could not read. The tracker keeps only token counts, model names, times, session names, log paths and working folders, never conversation text.
 
 ## Settings
 
@@ -156,14 +226,14 @@ The settings save only when the hub is opened through `trail.py serve`. When the
 Run the `serve` command in the same terminal as the install:
 
 ```sh
-python3 "$builder_tracker/trail.py" serve
+"$builder_python" "$builder_tracker/trail.py" serve
 ```
 
 ```powershell
-py -3 (Join-Path $BuilderTracker 'trail.py') serve
+& $BuilderPython (Join-Path $BuilderTracker 'trail.py') serve
 ```
 
-The command starts a small service on your own computer and opens the hub in your browser. The service listens only on `127.0.0.1`, on a free port, and the address it prints carries a random key; it refuses any request without that key. It stops after 30 minutes without use, when you choose **Stop the service** under Settings, About, or when you press Ctrl+C in the terminal. Use `--idle` with a number of minutes to change the wait, and `--no-open` to print the address without opening a browser.
+The command starts a small service on your own computer and opens the hub in your browser. The service listens only on `127.0.0.1`, on a free port. To connect, the browser opens a launcher page in `~/.builder` that only you can read; it hands the service a one-time key, and the browser gets a cookie that the page's scripts cannot read and no other website can send. The service refuses any request without that cookie, and any change that does not come from the hub page itself. It stops after 30 minutes without use, when you choose **Stop the service** under Settings, About, or when you press Ctrl+C in the terminal. Use `--idle` with a number of minutes to change the wait, and `--no-open` to print the launcher page's location without opening a browser; open that file in your browser yourself, and run `serve` again if it has been used.
 
 The service writes only these files: the enabled assistants' global instruction files, `~/.builder/hub-settings.md`, `~/.builder/projects.md`, and the `cleanupPeriodDays` key in Claude Code's `settings.json`, leaving every other key in that file as it was. Before its first change to a file, it copies the file into `~/.builder/backups/<date and time>/`. Just before writing, it reads the file again and refuses the change when the file changed since the page read it, for example because an assistant edited it meanwhile; reload the settings and make the change again. Each file is written whole through a temporary file, so a reader never sees half of it. The service never writes project records: answers to questions still go through your assistant's chat.
 
@@ -172,11 +242,11 @@ The service writes only these files: the enabled assistants' global instruction 
 A shortcut on the desktop opens every project with one click. The tracker makes it only when you ask, by running the `shortcut` command in the same terminal as the install:
 
 ```sh
-python3 "$builder_tracker/trail.py" shortcut
+"$builder_python" "$builder_tracker/trail.py" shortcut
 ```
 
 ```powershell
-py -3 (Join-Path $BuilderTracker 'trail.py') shortcut
+& $BuilderPython (Join-Path $BuilderTracker 'trail.py') shortcut
 ```
 
 The command writes `Kit hub.html` on your desktop. It is a small page that opens the hub. On Windows the desktop is the `Desktop` folder in your user profile, or `OneDrive\Desktop` when OneDrive keeps your desktop. On macOS and Linux it is `~/Desktop`, or the desktop folder named in your XDG user folder settings. The command replaces only a shortcut it made itself. If you already have a different file called `Kit hub.html` there, the command stops and leaves your file as it is.
@@ -187,23 +257,23 @@ Use the Claude installation of the tracker. The hooks read the JSON Claude Code 
 
 The hooks follow the `Kit hub` line in the `PERSONALIZE` block of your Claude instruction file. With `Kit hub: off` they still record usage, but they leave the hub as it is. An older `Trail HTML: on` or `Trail HTML: off` line counts as the same setting. A manual render always updates the hub, because you asked for it.
 
-Back up `~/.claude/settings.json` before editing it. If you already use `CLAUDE_CONFIG_DIR`, use `settings.json` there and adjust the script path. In the existing `hooks` object, append the tracker entry to each event's array, or add that event if it is absent. Keep unrelated entries and settings. Add the `statusLine` only if you want it and have reviewed any existing one. With a fresh settings file, the following is a complete example for macOS or Linux. If Claude Code cannot find `python3`, use the quoted absolute path to the interpreter you verified.
+Back up `~/.claude/settings.json` before editing it. If you already use `CLAUDE_CONFIG_DIR`, use `settings.json` there and adjust the script path. In the existing `hooks` object, append the tracker entry to each event's array, or add that event if it is absent. Keep unrelated entries and settings. Add the `statusLine` only if you want it and have reviewed any existing one. With a fresh settings file, the following is a complete example for macOS with the private Python. On Linux, and with the fallback, put `python3` in place of the quoted `"$HOME/.builder/python/bin/python3"`; if Claude Code cannot find `python3`, use the quoted absolute path to the interpreter you verified.
 
 ```json
 {
   "hooks": {
-    "Stop": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" stop", "timeout": 30}]}],
-    "SubagentStop": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" subagent", "timeout": 30}]}],
-    "PostToolUse": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" notify", "timeout": 10}]}],
-    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" notify", "timeout": 10}]}]
+    "Stop": [{"hooks": [{"type": "command", "command": "\"$HOME/.builder/python/bin/python3\" \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" stop", "timeout": 30}]}],
+    "SubagentStop": [{"hooks": [{"type": "command", "command": "\"$HOME/.builder/python/bin/python3\" \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" subagent", "timeout": 30}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "\"$HOME/.builder/python/bin/python3\" \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" notify", "timeout": 10}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "\"$HOME/.builder/python/bin/python3\" \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" notify", "timeout": 10}]}]
   },
-  "statusLine": {"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" statusline"}
+  "statusLine": {"type": "command", "command": "\"$HOME/.builder/python/bin/python3\" \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" statusline"}
 }
 ```
 
-On Windows, use your absolute script path with forward slashes and keep the escaped double quotes around it in JSON. For example, the `Stop` command is `"command": "py -3 \"C:/Users/Your Name/.claude/builder-kit/tracker-3.0.0/trail.py\" stop"`. Use the same form with `subagent`, `notify` and `statusline`. Keep the path quoted if it contains spaces. See the host's documentation for settings scope, shell selection and troubleshooting. [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) · [Claude Code status line](https://code.claude.com/docs/en/statusline#windows-configuration)
+On Windows, use the absolute paths of the private Python and the script with forward slashes, and keep the escaped double quotes around each in JSON. For example, the `Stop` command is `"command": "\"C:/Users/Your Name/.builder/python/python.exe\" \"C:/Users/Your Name/.claude/builder-kit/tracker-3.0.0/trail.py\" stop"`. With the fallback, put `py -3` in place of the quoted Python path. Use the same form with `subagent`, `notify` and `statusline`. Keep the path quoted if it contains spaces. See the host's documentation for settings scope, shell selection and troubleshooting. [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) · [Claude Code status line](https://code.claude.com/docs/en/statusline#windows-configuration)
 
-Check the edited file with `python3 -m json.tool "$HOME/.claude/settings.json"`. In PowerShell, use `py -3 -m json.tool (Join-Path $env:USERPROFILE '.claude\settings.json')`. Start a new Claude Code session in a registered project and run a test turn. Check that the tracker added an entry to `artifacts/usage-log.jsonl` and refreshed the kit hub.
+Check the edited file with `"$builder_python" -m json.tool "$HOME/.claude/settings.json"`. In PowerShell, use `& $BuilderPython -m json.tool (Join-Path $env:USERPROFILE '.claude\settings.json')`. Start a new Claude Code session in a registered project and run a test turn. Check that the tracker added an entry to `artifacts/usage-log.jsonl` and refreshed the kit hub.
 
 ## Upgrade or remove
 

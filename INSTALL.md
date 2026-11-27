@@ -24,8 +24,9 @@ before you say yes:
 - **Nothing you already have is thrown away.** Existing instructions are kept, and
   anything it replaces is copied to a backup beside the original first.
 - **The core copies text files.** It can also set up a projects list and, where supported,
-  a dedicated edit permission if you choose them. The optional kit hub has its own
-  Python setup and manual commands for all three hosts. Claude Code hooks are a separate choice.
+  a dedicated edit permission if you choose them. The optional kit hub brings its own
+  Python on Windows and macOS and has manual commands for all three hosts. Claude Code
+  hooks are a separate choice.
   [Kit hub setup](#kit-hub)
 
 ### What it will ask you, and why
@@ -41,7 +42,7 @@ preferences together. Here is what can come up and why.
 | Which plans or tiers do you use, and which models should work in each role? | So it can propose a setup that fits your hosts and allowance. You can skip the plan names and let each host use its defaults. |
 | One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
 | Turn on the kit hub? | Off by default. Turn it on if you want one page on your computer that shows all your projects. |
-| Python is not installed: may I install it? | Only if you turn on the kit hub. The hub is built by a small Python program. |
+| Python is not installed: may I install it? | Only on Linux, or when the kit's own Python cannot be downloaded, and only if you turn on the kit hub. The hub is built by a small Python program; on Windows and macOS the kit brings its own. |
 | Claude Code deletes chats after 30 days: may I keep them for a year? | Only for Claude Code. A project you come back to after a month still has its chats, and the kit hub still has their token counts. |
 | Which assistants should I set up: Claude Code, Codex, Antigravity CLI, or a combination? | They keep their instructions in different folders. |
 | Which project folder, if you want one set up now? | It never guesses a folder; your notes go where you say and nowhere else. |
@@ -106,7 +107,9 @@ settles it.
    requested, local project records. After fetching the kit, the core can be installed
    offline. Explain which files the install touches and how to restore the backups.
    If the user asks about the kit hub, explain that it runs local Python code and
-   writes a local HTML page that can contain project data. Describe the optional Claude Code
+   writes a local HTML page that can contain project data. On Windows and macOS that
+   Python comes from the kit's own release and is checked against its published
+   fingerprint before it is unpacked. Describe the optional Claude Code
    hooks separately. Say what you have verified.
 5. Install nothing until the user says yes. "Tell me about it" is not a yes. Answer
    follow-up questions and offer the install again; do not press.
@@ -516,21 +519,58 @@ Install no tracker files or templates, skip Python and hooks, and generate no hu
 The project records, decision reviews and Job-search research HTML reports work
 independently of this option.
 
-If the user turns it on, check Python first: run `python3 --version`, or `py -3 --version`
-in Windows PowerShell. If Python 3 is missing, suggest installing it, with its reason:
-"The kit hub is built by a small Python program, so it needs Python 3 on this computer."
-On a yes, use the official route for the system. On Windows, run
+If the user turns it on, give the hub its Python. The hub is built by a small Python
+program, and the user should not have to install Python for it.
+
+**Windows and macOS: the kit's own Python.** Each kit release has one package per system.
+A package holds the kit and, in its `python/` folder, a Python for that system. Do every
+step yourself with your own tools; never hand the user a script or commands to run.
+
+1. Choose the package for this computer. On Windows, `$env:PROCESSOR_ARCHITECTURE` is
+   `AMD64`: the package is `windows-x64`. On macOS, `uname -m` prints `arm64` for an
+   Apple chip, package `macos-arm64`, or `x86_64` for Intel, package `macos-x64`. Any
+   other processor has no package: use the fallback below.
+2. Take the version from the `Kit version` line of the instruction file you installed,
+   for example `3.0.0`, so the Python comes from the same release as the kit.
+3. Download two files from that release into the scratch folder where you fetched the
+   kit: the package,
+   `https://github.com/bakibektas/builder-kit/releases/download/v<version>/builder-kit-<version>-<package>.zip`
+   (`.tar.gz` on macOS), and `SHA256SUMS.txt` from the same address.
+4. Check the package's fingerprint, its SHA-256, against the package's line in
+   `SHA256SUMS.txt`. In PowerShell:
+   `(Get-FileHash -Algorithm SHA256 -LiteralPath <package>).Hash.ToLower()`. On macOS:
+   `shasum -a 256 <package>`. If the two differ, stop: delete both downloads, unpack
+   nothing, and tell the user that the download does not match the fingerprint the kit
+   published, so you did not use it.
+5. Unpack only the package's `python/` folder, to `~/.builder/python/`. On Windows that
+   is `.builder\python` in the user's profile.
+6. Copy the tracker as the tracker guide says, then run `trail.py version` with that
+   Python: `~/.builder/python/python.exe` on Windows, `~/.builder/python/bin/python3` on
+   macOS. Expect the kit version.
+
+The tracker guide has these steps as full commands. [Release packages](tracker/README.md#release-packages)
+
+If the download is refused or blocked, ask the user to allow the network for it, with its
+reason: "I need to download the kit hub's Python from the kit's GitHub release; your
+assistant runs commands without internet unless you allow it." Only when the user says no,
+or the download still fails, use the fallback below, and say why.
+
+**Linux, and the fallback.** Use the system's Python: run `python3 --version`, or
+`py -3 --version` in Windows PowerShell. If Python 3 is missing, suggest installing it,
+with its reason: "The kit hub is built by a small Python program, so it needs Python 3 on
+this computer." On a yes, use the official route for the system. On Windows, run
 `winget search Python.Python` to find the current Python 3 package, then
 `winget install --id <that package id> -e`. On macOS, run `xcode-select --install`, as the
 system's developer tools include Python 3, or use the installer from python.org. On Linux,
 use the distribution's package manager. Install nothing without the user's yes. After an
 install, open a new terminal and repeat the check. If the user says no, keep the kit hub
 choice, skip the tracker files, and say that the hub needs Python before it can be built.
-When Codex is selected and Python is older than 3.14, also say that Codex stores its older
-sessions compressed, and that Python 3.14 or later is needed to count their tokens.
+When Codex is selected and this Python is older than 3.14, also say that Codex stores its
+older sessions compressed, and that Python 3.14 or later is needed to count their tokens.
 
 Then follow the [tracker guide](tracker/README.md) for the versioned tracker files and
-manual rendering with Claude Code, Codex, or Antigravity CLI.
+manual rendering with Claude Code, Codex, or Antigravity CLI. Every tracker command uses
+the Python chosen here.
 Keep `trail.py` and its HTML templates together. Review the target paths and changes
 before installing. Verify the hub at its
 [documented location](tracker/README.md#render-a-project).
@@ -553,7 +593,12 @@ with `trail.py serve`, otherwise each change is shown as text to paste into the 
 [Settings](tracker/README.md#settings)
 
 On updates, keep the prior choice and manual or hook setup unless the user asks to
-change it. Preserve a known enabled dashboard from an older version even if it has no
+change it. On Windows and macOS with the kit hub on, download and check the new release's
+package as in steps 1 to 4. Compare the first line of its `python/SOURCE.txt`, such as
+`Python 3.14.10`, with the same line in `~/.builder/python/SOURCE.txt`. When they match,
+keep the installed Python. When they differ or that file is missing, stop a running
+`trail.py serve`, rename `~/.builder/python` to a backup name, unpack the new `python/` in
+its place, run `trail.py version` with it, and then delete the backup. Preserve a known enabled dashboard from an older version even if it has no
 `Kit hub:` or `Trail HTML:` field. Tell the user that the pages older versions wrote can
 be deleted, as the [upgrade notes](tracker/README.md#upgrade-or-remove) describe. For a
 requested opt-out, follow the [removal steps](tracker/README.md#upgrade-or-remove),

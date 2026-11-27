@@ -195,8 +195,9 @@ where it can pay back.
   itself does not establish a model's availability or API access.
 - **Local models.** Check whether the model can reliably follow the instructions and
   use the file and shell tools your workflow needs.
-- **For the optional kit hub.** Use Python 3 and a browser. The core needs no Python
-  or hooks. See the [kit hub guide](tracker/README.md#install-python).
+- **For the optional kit hub.** You need a browser. On Windows and macOS the kit brings its own
+  Python; on Linux it uses Python 3. The core needs no Python or hooks. See the
+  [kit hub guide](tracker/README.md#python).
 
 ---
 
@@ -341,8 +342,8 @@ Every version, with what changed and why, is in [HISTORY.md](HISTORY.md).
 **What does it put on my computer?** The core copies instructions and skills to
 the location you choose and keeps project notes in your project folder. The optional
 projects list has its own file and can have a dedicated edit permission. If you turn on
-the kit hub, it copies a Python tracker and HTML templates and writes the hub page when
-you render a project. [Installation](INSTALL.md) · [Kit hub files](tracker/README.md#render-a-project)
+the kit hub, it copies a Python tracker and HTML templates, on Windows and macOS also a
+private Python in `~/.builder/python`, and writes the hub page when you render a project. [Installation](INSTALL.md) · [Kit hub files](tracker/README.md#render-a-project)
 
 **What does it cost?** The kit is free. It uses more of your assistant's allowance for
 reading and writing notes: see [Cost and savings](#cost-and-savings).

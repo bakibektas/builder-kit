@@ -31,6 +31,11 @@ What changed in each release, and why. Newest first.
   one page per project. It is off by default; a desktop shortcut is made only when you
   ask. A search box finds any decision, lesson, task, question, research or journal entry,
   and each project lists its decisions and lessons in force by area tag. [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
+- **No Python to install on Windows and macOS.** Each release has one package per system
+  (Windows, Mac with Apple chip, Mac with Intel) that carries its own Python, because
+  installing Python fails for many people who do not program. The assistant downloads the
+  package for the computer, checks its fingerprint and unpacks only its Python to
+  `~/.builder/python`. Linux keeps the system's Python. [Release packages](tracker/README.md#release-packages)
 - **Project records.** STATUS supports project descriptions, related projects, task
   grouping, and a list of open questions by number. Completed tasks can leave STATUS once their
   outcomes are recorded in project history.

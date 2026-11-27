@@ -1,0 +1,41 @@
+# Builds the release packages when a version tag such as v3.0.0 is pushed,
+# and attaches them with SHA256SUMS.txt to that tag's GitHub release.
+name: Release packages
+
+on:
+  push:
+    tags: ["v*"]
+
+# Writing release assets is the only permission the job needs.
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tagged kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The script uses only the standard library, so the runner's own python3 serves.
+      # It refuses a kit whose version differs from the tag, and any upstream
+      # Python archive whose SHA-256 differs from the pinned one.
+      - name: Build the packages
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 release/build_packages.py --out dist --expect-version "${TAG#v}"
+
+      # A release made by hand before the tag keeps its text; otherwise a draft
+      # is made, so nothing is public until the owner publishes it.
+      - name: Attach them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$TAG" --notes "See HISTORY.md."
+          fi
+          gh release upload "$TAG" dist/builder-kit-* dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
