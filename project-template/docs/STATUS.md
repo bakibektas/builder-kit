@@ -16,6 +16,10 @@ The present only: overwrite it freely, never append history here. Cap: about 40 
 - The Project block is this folder's identity. Project id: a short name plus the setup
   date, e.g. `cnc-plotter-2026-09-17`.
 - Name, About and Works with are optional and can be filled in as the project develops.
+- Records language: the code of the language these records are written in, e.g. `en` or
+  `tr`. Their names and words come from that language pack. To change it, ask the
+  assistant or use the project's settings in the kit hub; the switch-language skill
+  renames and translates the records.
 - If questions to the user are open, add a `## Needs from you` section that lists
   them by their `Q-<n>` number and title, one line each. The question itself lives as an
   OPEN entry in DECISIONS. Remove the line once the answer is recorded there.
@@ -28,6 +32,7 @@ The present only: overwrite it freely, never append history here. Cap: about 40 
 **Name:** <short project name>
 **About:** <purpose and who uses the results>
 **Works with:** <other projects or dependencies and how they relate, or "none">
+- Records language: en
 
 ## Now
 

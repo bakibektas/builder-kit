@@ -19,8 +19,9 @@ The orchestrator starts it by itself, without asking the user, when any of these
 
 Where the host can start a helper with a fresh context, the orchestrator gives it this skill,
 the project folder and the trigger, and waits for its report. Otherwise the orchestrator saves
-a checkpoint and runs the steps itself. The language pack, when one is installed, gives the
-file names, keywords and tag words; use them in place of the English ones below.
+a checkpoint and runs the steps itself. The pack of the project's records language, in
+`builder-languages/` beside the protocol, gives the file names, keywords and tag words; use
+them in place of the English ones below.
 
 ## Rules that never bend
 

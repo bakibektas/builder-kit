@@ -140,10 +140,13 @@ as questions.
 
 Choose a language at install and the whole kit follows it: your assistant's replies, the
 names of the notes in your project folder, what it writes in them and the short phrases it
-ends its replies with. Projects you started before keep their notes as they are. Twenty
-languages come pre-translated, so names and phrases are the same in every install; any
-other language is translated by your assistant during the install. The pre-translated
-packs are machine translations, and corrections are welcome.
+ends its replies with. You can keep the notes in a different language from the one you
+talk in. Each project can also have its own notes language: change it in the project's settings
+in the kit hub, or ask your assistant. The assistant then saves the old version and renames
+and translates that project's notes as its first task. Projects you started before keep
+their notes as they are until you change them. Twenty languages besides English come
+pre-translated as language packs, so names and phrases are the same in every install and
+nothing is guessed. The packs are machine translations, and corrections are welcome.
 
 ---
 
@@ -255,7 +258,7 @@ notes are preserved. A change to your preferences needs your approval.
 
 ## Optional
 
-The core includes eight shared skills. The following additions are available separately.
+The core includes nine shared skills. The following additions are available separately.
 
 ### Full audit and Design guide
 
@@ -393,7 +396,7 @@ Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**
 | [INSTALL.md](INSTALL.md) | Exactly what gets installed where, and how existing files are kept |
 | [ETHOS.md](ETHOS.md) | Why this discipline exists, and the kind of collaborator it's aiming to be |
 | [PROTOCOL.md](PROTOCOL.md) | The shared working rules all three hosts follow |
-| [skills/](skills/session-start/SKILL.md) | Eight default routines, plus optional Full audit and Job-search research |
+| [skills/](skills/session-start/SKILL.md) | Nine default routines, plus optional Full audit and Job-search research |
 | [editions/](editions/README.md) | Optional guidance for design projects |
 | [tracker/](tracker/README.md) | Optional kit hub: Python tracker and HTML templates |
 | [HISTORY.md](HISTORY.md) | Every version: what changed, and why |

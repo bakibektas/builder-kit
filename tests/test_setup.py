@@ -19,7 +19,7 @@ HOSTS = (
 ROLES = {"Orchestrator", "Helper", "Reviewer", "Decision audit"}
 CORE_SKILLS = (
     "checkpoint", "log-lesson", "next-task", "premortem", "research-method",
-    "session-end", "session-start", "tidy-records",
+    "session-end", "session-start", "switch-language", "tidy-records",
 )
 OPTIONAL_SKILLS = ("full-audit", "job-search-research")
 
@@ -62,6 +62,32 @@ class TestSetup(unittest.TestCase):
                     self.assertIsNotNone(target)
                     self.assertEqual(config / target[1], protocol)
                 self.assertEqual(protocol.read_bytes(), (ROOT / "PROTOCOL.md").read_bytes())
+
+    def test_two_languages_and_every_pack_installed_beside_the_protocol(self):
+        for host, config_name, filename in HOSTS:
+            with self.subTest(host=host):
+                text = (ROOT / "global" / filename).read_text(encoding="utf-8")
+                block = re.search(r"(?s)<!-- PERSONALIZE:.*?-->(.*?)<!-- /PERSONALIZE -->", text)[1]
+                fields = dict(re.findall(r"(?m)^- ([^:\n]+): (.+)$", block))
+                self.assertEqual(fields["Language"], "English (en). Replies and the kit hub use it.")
+                self.assertTrue(fields["Records language"].startswith("English (en). New projects use"))
+                self.assertNotIn("Records", {name for name in fields if name != "Records language"})
+                self.assertIn("`builder-languages/` beside this file", text)
+                config = self.staging / config_name
+                config.mkdir()
+                shutil.copytree(ROOT / "languages", config / "builder-languages",
+                                ignore=shutil.ignore_patterns("README.md"))
+                self.assertEqual(len(list((config / "builder-languages").glob("*.md"))), 21)
+        install = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
+        self.assertIn("`builder-languages/` beside the global entry", install)
+        self.assertNotIn("builder-language.md", install)
+        protocol = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn("`builder-languages/` beside this protocol", protocol)
+        self.assertIn("## Project languages", protocol)
+        self.assertIn("`switch-language` skill", protocol)
+        status = (ROOT / "project-template" / "docs" / "STATUS.md").read_text(encoding="utf-8")
+        project = status.split("## Project", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(project, r"(?m)^- Records language: en$")
 
     def test_native_project_wrappers_import_the_shared_entry(self):
         project = self.staging / "project"

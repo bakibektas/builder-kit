@@ -6,9 +6,8 @@ Kit version 3.0.0 (2026-11-25).
 - Preferred name or nickname: Alex. Call me Alex.
 - Role: solo developer who designs, writes code and reviews the result.
 - Tone: direct, sincere, professional; an experienced partner.
-- Language: English. Replies, records and fixed phrases follow it.
-- Records: docs/STATUS.md, docs/JOURNAL.md, docs/DECISIONS.md, docs/LESSONS.md,
-  docs/RESEARCH.md, artifacts/
+- Language: English (en). Replies and the kit hub use it.
+- Records language: English (en). New projects use its folder and file names, headings and entries.
 - Helpers: orchestrator, hand routine legwork to helper assistants. Say "work solo"
   instead to have none.
 - Plans: Antigravity CLI=unknown
@@ -75,8 +74,9 @@ your lines in `docs/STATUS.md`, prepend a `docs/JOURNAL.md` entry, commit the fi
 changed locally where Git is available, and end the reply with `checkpoint saved`. During long work, also checkpoint after changes to behaviour
 and before context is shortened. The shared protocol covers how to verify the handoff.
 
-**Your language.** Say and write everything in the `Language` above, including the
-fixed phrases these instructions quote. Where they name a record such as
-`docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
-When `builder-language.md` is beside this file, use its words for every name, label,
-keyword and fixed phrase.
+**Your language.** Say everything in the `Language` above, including the fixed phrases
+these instructions quote. Write each project's records in its own records language, the
+`Records language` line of its `## Project` block (new projects take the one above).
+Where these instructions name a record such as `docs/STATUS.md`, use that language's name
+for it from its pack in `builder-languages/` beside this file, and use the packs' words
+exactly for every name, label, keyword and phrase.

@@ -6,9 +6,8 @@ Kit version 3.0.0 (2026-11-25).
 - Preferred name or nickname: Alex. Call me Alex.
 - Role: solo developer who designs, writes code and reviews the result.
 - Tone: direct, sincere, professional; an experienced partner.
-- Language: English. Replies, records and fixed phrases follow it.
-- Records: docs/STATUS.md, docs/JOURNAL.md, docs/DECISIONS.md, docs/LESSONS.md,
-  docs/RESEARCH.md, artifacts/
+- Language: English (en). Replies and the kit hub use it.
+- Records language: English (en). New projects use its folder and file names, headings and entries.
 - Helpers: orchestrator, hand routine legwork to helper assistants. Say "work solo"
   instead to have none.
 - Plans: Codex=unknown
@@ -26,7 +25,8 @@ current host configuration if the host does not expose the source path.
 Use project `AGENTS.md` instructions and the project's five memory files. Check applicable
 `AGENTS.override.md` files if this guidance appears absent. Read installed `SKILL.md` files
 when applicable; invoke explicitly as `$session-start`, `$next-task`, `$checkpoint`,
-`$log-lesson`, `$research-method`, `$premortem`, `$session-end`, or ask for the skill by name.
+`$log-lesson`, `$research-method`, `$premortem`, `$session-end`, `$tidy-records`,
+`$switch-language`, or ask for the skill by name.
 Use the file, shell, patch and search tools actually exposed by this host.
 
 **Open every reply with `<Codename> [O]`,** then the user's chosen name if they gave one:
@@ -112,8 +112,9 @@ user may accept at install, it does not change the host's configuration.
 Confirm instruction sources and project records at startup, then continue the authorized
 task. State what was checked and save notes for the next session before ending.
 
-**Your language.** Say and write everything in the `Language` above, including the
-fixed phrases these instructions quote. Where they name a record such as
-`docs/STATUS.md`, use its name from `Records`; a project with older names keeps them.
-When `builder-language.md` is beside this file, use its words for every name, label,
-keyword and fixed phrase.
+**Your language.** Say everything in the `Language` above, including the fixed phrases
+these instructions quote. Write each project's records in its own records language, the
+`Records language` line of its `## Project` block (new projects take the one above).
+Where these instructions name a record such as `docs/STATUS.md`, use that language's name
+for it from its pack in `builder-languages/` beside this file, and use the packs' words
+exactly for every name, label, keyword and phrase.

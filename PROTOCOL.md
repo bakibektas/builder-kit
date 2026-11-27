@@ -140,8 +140,9 @@ block whose `Project root` is this folder (or reads `any clone of this repositor
 and this conversation has no messages before the one you are answering. Otherwise stop
 and ask, below. Copy only the missing records from
 `builder-template/docs/` beside `builder-protocol.md`; if Git is available and HERE is not
-inside a Git repository, run `git init` there too. Set `Project id` to HERE's folder name plus today's date and
-`Project root` to HERE, keep every existing file, and say in one line what you set up:
+inside a Git repository, run `git init` there too. Set `Project id` to HERE's folder name plus today's date,
+`Project root` to HERE and `Records language` to your `Records language` preference (see
+"Your language"), keep every existing file, and say in one line what you set up:
 
 "Set up Builder records in `<HERE>`: `docs/STATUS.md`, `JOURNAL`, `DECISIONS`, `LESSONS`,
 `RESEARCH`. To undo, move those files aside; files that were already here are untouched."
@@ -281,26 +282,40 @@ number and its full text. The user can answer with the label alone, for example 
 
 ## Your language
 
-Speak and write in the language of the `Language` preference: replies, questions, record
-entries and headings, deliverables, and every fixed phrase these instructions give in
-English, such as `checkpoint saved`, `Trail`, `back to`, `Parked`, `no recorded lesson
-applies` and the setup and folder questions. Translate the meaning. Keep the codename, the
-`[O]` marker, commands and skill names as they are.
+You work in two languages. Your preferences name both.
 
-The `Records` preference names the five records and the deliverables folder in that
-language. Wherever these instructions say `docs/STATUS.md`, `docs/JOURNAL.md`,
-`docs/DECISIONS.md`, `docs/LESSONS.md`, `docs/RESEARCH.md` or `artifacts/`, use the
-matching name from `Records`. A project started under other names keeps them: look for its
-status record under the `Records` name first and under `docs/STATUS.md` second, and keep
-using the names the project already has. When you copy records from `builder-template/`
-into a new folder, give them the `Records` names and translate their headings and guidance.
+- **`Language`** is the language you speak in: replies, questions, deliverables, and
+  every fixed phrase these instructions give in English, such as `checkpoint saved`,
+  `no recorded lesson applies` and the setup and folder questions. Keep the codename, the
+  `[O]` marker, commands and skill names as they are.
+- **The records language** is the language of one project's records: folder and file
+  names, headings, labels, keywords, tags, the `D` and `Q` prefixes and the text of each
+  entry. Each project has its own. Take it from the `Records language` line in the
+  `## Project` block of the project's status record. Without that line, take the language
+  whose pack names the status file the project has (`docs/STATUS.md` is English), else
+  English. A new project takes the `Records language` preference.
 
-When `builder-language.md` sits beside this protocol, it is the dictionary for the language:
-use its words for record and folder names, headings and labels, decision keywords, the `D`
-and `Q` prefixes, tags and the fixed phrases, wherever these instructions use the English
-word. English words stay valid in projects that already use them, so read both. Without
-that file, translate yourself and keep `## Project`, `Project id`, `Project root` and the
-`D` numbers in English, because the folder check reads them.
+The language packs in `builder-languages/` beside this protocol, one file per language
+(`<code>.md`), hold every translated word. Wherever these instructions say
+`docs/STATUS.md`, `docs/JOURNAL.md`, `docs/DECISIONS.md`, `docs/LESSONS.md`,
+`docs/RESEARCH.md`, `artifacts/`, a heading, a label, a keyword, a tag, `Trail`, `back to`
+or `Parked`, use the word of the records language's pack. Use the `Language` pack's
+`## Phrases` for what you say. Use each word exactly as the pack gives it; never invent a
+translation.
+
+Recognise records under the names of every pack and English: to find a status record,
+look for the `docs` and `STATUS.md` names of each pack, not only the English ones. Keep
+writing in the names and language the project already has. Never start new records beside
+records in another language. When you copy records from `builder-template/` into a new
+folder, rename them and translate their headings and guidance with the records language's
+pack, and write its code in the `Records language` line of the `## Project` block.
+
+**A pending switch.** After the location check passes, read the `## Project languages`
+section of `~/.builder/hub-settings.md` when that file exists. A line
+`- <project id>: <code>` for this project, whose code differs from its records language,
+asks you to move the records to that language. That switch is your first task: name it as
+the next step and do it with the `switch-language` skill. Use the same skill when the user
+asks for a switch in chat.
 
 ## Task and session lifecycle
 

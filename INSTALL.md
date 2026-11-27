@@ -38,7 +38,7 @@ preferences together. Here is what can come up and why.
 |---|---|
 | Are you talking to me in Claude Code, Codex or Antigravity CLI on your computer? | The kit is files on your computer. A chat window in a browser or phone app cannot install it. |
 | What should I call you? | So it speaks to you by name, and never has to ask again. |
-| What do you do, and how should I talk to you (tone, language)? | So it speaks to you in the language and level of detail you prefer. |
+| What do you do, and how should I talk to you (tone, language)? | So it speaks to you in the language and level of detail you prefer. Your project notes use the same language unless you choose another. |
 | Which plans or tiers do you use, and which models should work in each role? | So it can propose a setup that fits your hosts and allowance. You can skip the plan names and let each host use its defaults. |
 | One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
 | Turn on the kit hub? | Off by default. Turn it on if you want one page on your computer that shows all your projects. |
@@ -156,9 +156,9 @@ instructions first.
 |---|---|---|---|
 | Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` |
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
-| Language pack `languages/<code>.md`, if not English | `builder-language.md` beside the global entry | `builder-language.md` beside the global entry | `builder-language.md` beside the global entry |
+| All 21 language packs, `languages/<code>.md` | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry |
 | Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
-| Eight default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
+| Nine default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
 
 User instructions and skills apply across the user's projects; project instructions and
 skills apply within one chosen project. The remaining targets and the invocation form:
@@ -197,8 +197,8 @@ loading.
 
 For a manual install, follow this target mapping and the conflict checks below: copy the
 personalized instruction file, PROTOCOL.md as builder-protocol.md, the project template as
-`builder-template/` beside it, and the eight default skill folders into the user-wide
-locations. The assistant copies records from `builder-template/` when it sets up a new
+`builder-template/` and the language packs as `builder-languages/` beside it, and the nine
+default skill folders into the user-wide locations. The assistant copies records from `builder-template/` when it sets up a new
 folder. Copy the template into a project folder only when the user names one. Leave the fetched copy unchanged while you install from it; it
 is a scratch source, not a folder the user keeps working in.
 
@@ -214,8 +214,9 @@ another copy.
 translated the kit into their own language. Look at the installed protocol, the
 instruction file, the skills folder and the project records. The setup is adapted if the
 protocol or instruction file is not in English or is a rewrite of the kit's text, if there
-are skill folders not named like the kit's eight whose content is the kit's routines, or
-if a project's `docs/STATUS.md` has the kit's shape under other headings. If it is, pause
+are skill folders not named like the kit's nine whose content is the kit's routines, or
+if a project's `docs/STATUS.md` has the kit's shape under headings that no language pack
+gives. If it is, pause
 the core install or update. Preserve the existing instructions, skills and project
 records, and skip section 5. Say plainly: "Your setup has been adapted. It is in your own
 words, and an update would replace your version with the English one." Then offer two
@@ -241,7 +242,8 @@ boundary or erase user text. Preserve all existing personal rules.
 For a fresh install, use [Personal preferences](#personal-preferences) to fill the
 instruction file's PERSONALIZE block and ask the [kit hub question](#kit-hub)
 in the same message. On the first upgrade from a pre-v3 version, offer
-to add the missing plan, role model and decision review preferences in the same prompt.
+to add the missing plan, role model and decision review preferences in the same prompt,
+and the two language lines, both set to the language the old `Language` line names.
 Include the kit hub choice if there is no earlier hub or dashboard choice or known enabled
 setup. Reuse any existing answers. Show the exact additions or edits and apply them
 only when the user approves that merge. Otherwise keep the existing block byte-for-byte,
@@ -296,6 +298,7 @@ If they skip delegation, the default is to use helpers where available and permi
 
 ```text
 Name, role, tone, language: …
+Language for project notes, if not the same: …
 Plans I use (Claude, OpenAI/Codex, Google AI, or skip): …
 Claude Code families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Opus latest or Sonnet latest): …
 Codex families (Orchestrator / Helper / Reviewer / Decision audit; e.g. Astra latest or Sol latest): …
@@ -313,18 +316,25 @@ and let the user confirm a fallback or retain it as an unverified preference. Ne
 a preference or entitlement from the current chat model, account defaults, or a plan
 name. Ask for no billing details, account credentials, or API keys.
 
-Set up the chosen language. For English keep the default `Records` line and copy no
-pack. For another language, look in `languages/` for its pack (`<code>.md`). With a pack,
-copy it beside the protocol as `builder-language.md`, fill `Records` from its `## Names`
-section, and translate the copied `builder-template/` once with its words, so every new
-project starts from the same translated notes. Without a pack, translate each folder and
-file name yourself, using letters, digits and hyphens that work as names on every system,
-and keep `## Project`, `Project id`, `Project root` and the `D` numbers in English. Show
-the names to the user with the other preferences. New projects get these names; existing
-projects keep theirs.
+Set up the two languages from the language the user gave. `Language` is the language the
+assistant speaks and the kit hub shows. `Records language` is the default for new
+projects: the names of their folders and files, their headings and what is written in
+them. Set both lines to that language, written in its own name with its code, for example
+`- Language: Türkçe (tr). Replies and the kit hub use it.` When the user chose another
+language for project notes in the same reply, use that one for `Records language`. Offer
+only the languages in `languages/README.md`: each has a pack that holds every translated
+word, so no assistant has to guess a name. When the user's language has none, say so and
+ask which listed language to use instead.
 
-Use the canonical field labels `Plans:`, `Role models:`, `Decision review:`, `Records:` and
-`Kit hub:` inside the PERSONALIZE block. An older `Trail HTML:` line is the same setting;
+Copy all 21 packs into `builder-languages/` beside the protocol of each enabled assistant,
+whatever the user chose: each project can have its own records language, and the
+assistant recognises records written in any of them. Keep `builder-template/` in English;
+the assistant renames and translates the records with the right pack when it sets up a
+project. Existing projects keep their names and language. Tell the user in one line that
+both languages can be changed later in the kit hub's settings, or by asking the assistant.
+
+Use the canonical field labels `Language:`, `Records language:`, `Plans:`, `Role models:`,
+`Decision review:` and `Kit hub:` inside the PERSONALIZE block. An older `Trail HTML:` line is the same setting;
 in an approved merge, rename it to `Kit hub:` and keep its value. Keep the role labels and mode values shown
 above even when the prompt is translated. For multiple hosts in a field, put each
 host's entry on the same line, separated by `; `. Keep the user's other personal rules
@@ -459,9 +469,9 @@ copies": the identity makes a mistake visible to the assistant, it does not prev
 ## 6. Copy the files and set up an optional project
 
 Copy the chosen instruction file, shared protocol, the project template as
-`builder-template/` beside them, and the eight default skill folders,
-each containing SKILL.md: checkpoint, log-lesson, next-task, premortem, research-method,
-session-end, session-start and tidy-records. Copy only the files reviewed for this install.
+`builder-template/` and the 21 language packs as `builder-languages/` beside them, and the
+nine default skill folders, each containing SKILL.md: checkpoint, log-lesson, next-task,
+premortem, research-method, session-end, session-start, switch-language and tidy-records. Copy only the files reviewed for this install.
 Write each file yourself, with your file tools or the shell; never hand the user a script or
 commands to run in place of the install.
 The core install is offline once you have the source files. Python and hooks belong to
@@ -473,8 +483,9 @@ five `docs/` records, and `artifacts/` starter. Copy `CLAUDE.md` for Claude Code
 selected. Antigravity CLI reads the shared `AGENTS.md` directly and needs no wrapper.
 Preserve existing instructions and records.
 Keep project purpose, conventions and actual build or test commands in shared `AGENTS.md`.
-Fill the `## Project` block in `docs/STATUS.md` with a new Project id and the project's
-absolute path as Project root. The assistant needs that block to identify this project
+Fill the `## Project` block in `docs/STATUS.md` with a new Project id, the project's
+absolute path as Project root and the `Records language` preference as its Records
+language, with the records named and translated by that language's pack. The assistant needs that block to identify this project
 before writing records there.
 
 When Claude Code is selected, keep `@./AGENTS.md` in its project wrapper.
@@ -590,6 +601,9 @@ their own logs on this computer, so the hub shows tokens for every assistant wit
 
 The gear at the top right of the hub opens its settings; they save only when the hub is opened
 with `trail.py serve`, otherwise each change is shown as text to paste into the assistant's chat.
+Its Language category changes both languages. A project's own page has a Records language
+control for that project; the assistant moves the project's records to the chosen language
+as its first task in the next session there.
 [Settings](tracker/README.md#settings)
 
 On updates, keep the prior choice and manual or hook setup unless the user asks to
@@ -658,8 +672,8 @@ To undo: remove the permission line, set the bullet back to `none`, and delete t
 Re-read the installed targets. Verify that personalization survived byte-for-byte apart
 from any explicitly approved edits. Confirm that each requested host's role models,
 decision review mode, optional plan and kit hub choice match what the user approved.
-Check that the shared protocol is beside the instruction file and that file references
-work. Check each installed skill's YAML `name` and `description` and verify its referenced
+Check that the shared protocol is beside the instruction file, that `builder-languages/`
+beside it holds all 21 packs, and that file references work. Check each installed skill's YAML `name` and `description` and verify its referenced
 files. Confirm that no unrelated file changed and the five project memory files are
 present, a set-up project's STATUS.md Project root is that project's folder, and all
 existing project records are preserved. List the projects that received an identity in
@@ -671,7 +685,7 @@ permission line is in the settings file exactly as shown to the user.
 Start a fresh session in the intended project for each selected host. Ask it to name the
 loaded instruction files and project records and invoke `session-start`. Verify that it
 can read the adjacent protocol. A fresh assistant reply also checks working authentication
-and access. Check that the eight core skills and each selected optional skill are enabled
+and access. Check that the nine core skills and each selected optional skill are enabled
 and available using the host's own discovery.
 
 - **Claude Code** uses the slash-command picker. Use `/skills` if the installed version

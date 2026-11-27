@@ -15,9 +15,11 @@ What changed in each release, and why. Newest first.
   protocol, and the assistant copies the notes from there. Small models set up a new
   folder far more often (10 of 12 test runs, against 4 of 12 before).
 - **Your language.** Replies, the names of the notes, what is written in them and the
-  closing phrases follow the language you choose. Twenty languages come pre-translated
-  as language packs, so every install uses the same words; corrections are welcome.
-  [Your language](README.md#your-language)
+  closing phrases follow the language you choose, and the notes can have a language of
+  their own. Twenty languages come pre-translated as language packs, all installed, so
+  every install uses the same words; corrections are welcome. Each project keeps its own
+  notes language, and the switch-language routine renames and translates a project's
+  notes when you change it. [Your language](README.md#your-language)
 - **A local commit at every checkpoint.** Where Git is installed, each checkpoint commits
   the files it changed, so any change can be undone. The install suggests Git when it is
   missing, and fetches the kit by clone, archive download or file by file, asking the user
