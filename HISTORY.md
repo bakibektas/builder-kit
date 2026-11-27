@@ -18,6 +18,10 @@ What changed in each release, and why. Newest first.
   closing phrases follow the language you choose. Twenty languages come pre-translated
   as language packs, so every install uses the same words; corrections are welcome.
   [Your language](README.md#your-language)
+- **A local commit at every checkpoint.** Where Git is installed, each checkpoint commits
+  the files it changed, so any change can be undone. The install suggests Git when it is
+  missing, and fetches the kit by clone, archive download or file by file, asking the user
+  to allow the network when the assistant's sandbox blocks it.
 - **Questions keep their number.** Every question for you has a number that never changes,
   such as `Q-23`, with lettered options and a recommendation, so you can answer days later
   with just `Q-23-B`.

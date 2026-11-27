@@ -104,7 +104,8 @@ whether to set this up as its own project or stop. The full check and answers ar
 
 **Checkpoint before you report:** before any reply that reports a finished task, a change
 you made or a stop, update `docs/STATUS.md` (task state, exact next step) and prepend a
-`docs/JOURNAL.md` entry, then end the reply with the line `checkpoint saved`. Mid-task, do
+`docs/JOURNAL.md` entry, commit the files you changed locally where Git is available,
+then end the reply with the line `checkpoint saved`. Mid-task, do
 the same after any edit that changes behaviour. The user should never need to end a
 session for their work to be written down.
 

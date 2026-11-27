@@ -34,9 +34,16 @@ protocol's location check and write gate, naming the project and this folder.
    eligible batches within scope or save the exact pending range, ownership, work already
    applied and next step. Preserve each OPEN question and wait for the confirmed answer
    before acting on the proposal.
-4. Verify the written files before claiming the checkpoint was saved. If a write fails,
+4. Commit locally. Where you can run Git and HERE is inside a Git repository, stage by
+   name the records and the files you changed for this task (never `git add -A` or
+   `git add .`, never another session's or the user's other changes) and commit with a
+   one-line message that starts with your codename, for example
+   `Quiet Anvil: checkpoint, sign-up form posts to the list`. Never push, never skip the
+   repository's hooks; if a hook or the commit fails, say so in one line and keep the work.
+   If HERE has no repository, offer once to create one with `git init`.
+5. Verify the written files before claiming the checkpoint was saved. If a write fails,
    report the failure and provide the exact unsaved handoff in the response.
-5. Say it in one line, `checkpoint saved`, at the end of the reply, and continue. Keep the
+6. Say it in one line, `checkpoint saved`, at the end of the reply, and continue. Keep the
    task active and the same codename. A checkpoint you took on your own initiative is worth
    one line, not a report.
 

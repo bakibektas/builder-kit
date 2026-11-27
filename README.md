@@ -49,7 +49,8 @@ open in any text editor.
 
 Your assistant saves into them as it works, when a piece of work is finished and partway
 through a long one, without being asked. If a chat closes or crashes, the last save is
-already there.
+already there. Where Git is installed, every save is also a local commit, so any change
+can be undone; the install offers to set Git up if it is missing.
 
 **Notes that stay tidy.** Long projects pile up decisions and lessons. Your assistant tags
 each one by area, such as design or code, and every so often tidies them by itself: it checks

@@ -47,6 +47,7 @@ preferences together. Here is what can come up and why.
 | Which folders hold your older projects? | Projects set up by an older version are missing the line that tells a project apart from a copy of it, and it can only add that line to folders you point it at. |
 | Which of these folders is the original? | Two folders with identical notes are usually one copied from the other, and getting this right is what stops an old chat editing the copy by mistake. |
 | May I keep a list of your projects, and update it without asking each time? | So that from any project you can ask what else is going on. It needs one permission, for one small folder that holds only that list, and you see the exact line first. |
+| Git is not installed: may I install it? | Every checkpoint is saved as a local Git commit, so any change can be undone. |
 | Here is every file I want to write, go ahead? | Nothing is written before you have seen the whole list. |
 | Do you also use an assistant in a browser? | So it can hand you a short personalised version of these habits to paste there, at the end. |
 
@@ -79,10 +80,20 @@ with its reason: "The kit lives in files on your computer, so it needs one of th
 chat window with a file tool of its own can look like a local host; the user's answer
 settles it.
 
-1. Fetch the kit yourself from the repository address the user gave, with the tools this
-   host actually exposes: clone it, or read its files over the network. Put the copy in a
-   scratch location. The user downloads nothing, unzips nothing, and never has to open or
-   work inside the kit's own folder.
+1. Fetch the kit yourself from the repository address the user gave, into a scratch
+   location. The user downloads nothing, unzips nothing, and never has to open or work
+   inside the kit's own folder. Try these in order and stop at the first that works:
+   - `git clone --depth 1 https://github.com/bakibektas/builder-kit <scratch folder>`;
+   - without Git, download the archive with the shell and unpack it:
+     `https://github.com/bakibektas/builder-kit/archive/refs/heads/main.zip`
+     (`curl -L -o` on macOS and Linux, `Invoke-WebRequest -OutFile` in PowerShell);
+   - read the files one by one with the host's web tools from
+     `https://raw.githubusercontent.com/bakibektas/builder-kit/main/<path>`.
+   If the host's sandbox blocks the network, ask the user to approve that one command and
+   say why: "I need to download the kit from GitHub; your assistant runs commands without
+   internet unless you allow it." Codex, for example, asks for approval when a command must
+   leave its sandbox. Only when every route is refused, tell the user what blocked it and
+   which host setting allows it.
 2. Read README.md, INSTALL.md and PROTOCOL.md before you describe them. Describe what you
    read, not what a kit like this usually contains.
 3. Answer in plain words, leading with what was asked rather than a feature list: what it
@@ -122,6 +133,11 @@ The kit is installed user-wide (global), so it works in every project the user o
 Set up a project folder on top when the user names one. Do not invent a project path. Inspect existing
 instructions first.
 
+- Run `git --version`. If Git is missing, suggest installing it, with its reason: "Git
+  keeps a local history of your projects and their notes, so any change can be undone; the
+  kit saves one at every checkpoint." On a yes, use the official route for the system:
+  `winget install --id Git.Git -e` on Windows, `xcode-select --install` on macOS, the
+  distribution's package manager on Linux. Install nothing without the user's yes.
 - For standalone setup, use the paths below. Run `claude --version`, `codex --version`,
   or `agy --version` for each selected host. If a command is unavailable, report that
   the command-line application could not be checked. File preparation may continue if

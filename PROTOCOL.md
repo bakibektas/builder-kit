@@ -180,7 +180,8 @@ block whose `Project root` is this folder (or reads `any clone of this repositor
 **Register HERE yourself, then continue,** when both hold: HERE has no `docs/STATUS.md`,
 and this conversation has no messages before the one you are answering. Otherwise stop
 and ask, below. Copy only the missing records from
-`builder-template/docs/` beside `builder-protocol.md`, set `Project id` to HERE's folder name plus today's date and
+`builder-template/docs/` beside `builder-protocol.md`; if Git is available and HERE is not
+inside a Git repository, run `git init` there too. Set `Project id` to HERE's folder name plus today's date and
 `Project root` to HERE, keep every existing file, and say in one line what you set up:
 
 "Set up Builder records in `<HERE>`: `docs/STATUS.md`, `JOURNAL`, `DECISIONS`, `LESSONS`,
@@ -313,8 +314,8 @@ and outcome are recorded in JOURNAL or another project task history.
 
 **Checkpoint before you report.** Before any reply that reports a finished task, a change
 you made, or a stop, update `docs/STATUS.md` (the task's state and the exact next step)
-and prepend a `docs/JOURNAL.md` entry, then end that reply with one line:
-`checkpoint saved`. If the user corrected you during the task, write the lesson to `docs/LESSONS.md`
+and prepend a `docs/JOURNAL.md` entry, commit locally (below), then end that reply with
+one line: `checkpoint saved`. If the user corrected you during the task, write the lesson to `docs/LESSONS.md`
 in the same step. Another session may be saving here: read STATUS again just before you
 write it, change only your own lines (Trail, Parked, your tasks; Focus and Next action
 only if your job moves them), and add your journal entry on top. While a long task is in

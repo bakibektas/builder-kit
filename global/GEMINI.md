@@ -77,6 +77,6 @@ continue the authorized task.
 **Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
 
 **Checkpoint before you report.** For changed work, a finished task or a stop, update
-your lines in `docs/STATUS.md`, prepend a `docs/JOURNAL.md` entry and end the reply
-with `checkpoint saved`. During long work, also checkpoint after changes to behaviour
+your lines in `docs/STATUS.md`, prepend a `docs/JOURNAL.md` entry, commit the files you
+changed locally where Git is available, and end the reply with `checkpoint saved`. During long work, also checkpoint after changes to behaviour
 and before context is shortened. The shared protocol covers how to verify the handoff.

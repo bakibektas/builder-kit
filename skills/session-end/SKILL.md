@@ -32,8 +32,8 @@ protocol's location check and write gate, naming the project and this folder.
    for both assistants.
 4. Re-read saved updates. If writing failed, report what was not saved and include the
    intended handoff in the response. A promise to save is not proof that a file was saved.
-5. Inspect the diff and validation results. If a commit is in scope, add new files by
-   explicit path. For exclusively owned files use `git commit -m "<message>" -- <paths>`.
+5. Inspect the diff and validation results. Commit locally, as at every checkpoint, where
+   Git is available; never push. Add new files by explicit path. For exclusively owned files use `git commit -m "<message>" -- <paths>`.
    If a file also contains someone else's edits, stage only your changed sections and
    commit without file paths at the end of the command. Use a distinct
    committer and a final `Codename: <Two Words>` trailer. Recheck the resulting commit.
