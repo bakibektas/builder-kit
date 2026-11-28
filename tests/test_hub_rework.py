@@ -108,7 +108,8 @@ class TestAnswers(HubWrites):
         self.assertNotIn("Q-4: Which finish", " ".join(o["text"] for o in self.trail.parse_decision_sets(str(self.root))["opens"]))
         (logged,) = self.answers()
         self.assertEqual(logged, {"date": today, "project": "lang-demo-2026-11-27", "question": "Q-4: Which finish should the team use?",
-                                  "asked": "2026-09-21", "choice": "Q-4-A Matte", "comment": "Matte / reads better"})
+                                  "asked": "2026-09-21", "choice": "Q-4-A Matte", "comment": "Matte / reads better",
+                                  "record": hs.file_hash(str(self.decisions)), "undone": False})
         self.assertEqual(info["answer"]["key"], hs.answer_key("2026-09-21", "Q-4: Which finish should the team use?"))
         self.assertIn(info["answer"]["key"], hs.state(self.paths)["live"][self.key]["answered"])
         # The record was backed up before its first change.
@@ -175,26 +176,26 @@ class TestAnswersInAPack(HubWrites):
 
 class TestUtilityTasks(HubWrites):
     def test_one_task_is_added_and_a_second_request_points_at_it(self):
-        _h, info = self.apply({"kind": "utility", "project": self.key, "task": "tidy"})
-        title = "Tidy the records (asked from the kit hub)"
-        self.assertEqual(info["utility"], {"kind": "tidy", "title": title, "added": True})
+        _h, info = self.apply({"kind": "utility", "project": self.key, "task": "compact-decisions"})
+        title = "Compact the decisions record (asked from the kit hub)"
+        self.assertEqual(info["utility"], {"kind": "compact-decisions", "title": title, "added": True})
         lines = self.status.read_text(encoding="utf-8").splitlines()
-        added = "- [ ] [P2] %s: run the tidy-records skill on the decisions and lessons records (todo; owner: none)" % title
+        added = "- [ ] [P2] %s: run the tidy-records skill on the decisions record (todo; owner: none)" % title
         # It goes on top of the task list, in the status record's own task format.
         self.assertEqual(lines[lines.index("## Tasks") + 2], added)
-        self.assertEqual([t["title"] for t in self.trail.parse_status(str(self.root))["tasks"] if "Tidy" in t["title"]], [title])
+        self.assertEqual([t["title"] for t in self.trail.parse_status(str(self.root))["tasks"] if "Compact" in t["title"]], [title])
         before = self.status.read_bytes()
-        hashes, info = self.apply({"kind": "utility", "project": self.key, "task": "tidy"})
-        self.assertEqual(info["utility"], {"kind": "tidy", "title": title, "added": False})
+        hashes, info = self.apply({"kind": "utility", "project": self.key, "task": "compact-decisions"})
+        self.assertEqual(info["utility"], {"kind": "compact-decisions", "title": title, "added": False})
         self.assertEqual((hashes, self.status.read_bytes()), ({}, before))
-        self.assertEqual(hs.state(self.paths)["live"][self.key]["utility"], [{"kind": "tidy", "title": title}])
+        self.assertEqual(hs.state(self.paths)["live"][self.key]["utility"], [{"kind": "compact-decisions", "title": title}])
 
     def test_an_unknown_task_or_project_is_refused(self):
         with self.assertRaises(hs.Refused) as caught:
             self.apply({"kind": "utility", "project": self.key, "task": "delete everything"})
         self.assertEqual(caught.exception.status, 400)
         with self.assertRaises(hs.Refused) as caught:
-            self.apply({"kind": "utility", "project": "someone-else", "task": "tidy"})
+            self.apply({"kind": "utility", "project": "someone-else", "task": "compact-decisions"})
         self.assertEqual(caught.exception.status, 404)
 
 
@@ -204,7 +205,7 @@ class TestProjectRootLimits(HubWrites):
         self.status.write_text(text.replace("**Project root:** %s" % self.root, "**Project root:** %s" % (self.sandbox / "elsewhere")), encoding="utf-8")
         files = snapshot(self.root)
         with self.assertRaises(hs.Refused) as caught:
-            self.apply({"kind": "utility", "project": self.key, "task": "tidy"})
+            self.apply({"kind": "utility", "project": self.key, "task": "compact-decisions"})
         self.assertEqual(caught.exception.status, 400)
         self.assertEqual(snapshot(self.root), files)
 
@@ -334,7 +335,7 @@ class TestTwoSettingsAndTasks(HubWrites):
     def test_tasks_open_first_in_groups_with_the_next_action_on_top(self):
         html = (self.profile / ".builder" / "kit-hub.html").read_text(encoding="utf-8")
         view = re.search(r'<template data-project="%s"[^>]*>(.*?)</template>' % re.escape(self.key), html, re.S).group(1)
-        self.assertIn('data-tabgroup="proj" data-default="tasks"', view)
+        self.assertIn('data-tabgroup="proj" data-default="plans"', view)
         groups = re.findall(r'data-tgroup="([a-z]+)"', view)
         self.assertEqual(groups, ["doing", "todo", "blocked", "done"])
         nxt = re.search(r'<section class="tgroup" data-tgroup="todo">(.*?)</section>', view, re.S).group(1)

@@ -214,7 +214,7 @@ styles these classes through the tokens; it never needs to change the page's mar
 | Tabs and sub tabs | `.tablist.main button`, and inside a tab `.tablist button` | `--kh-tablist-*`, `--kh-tab-*`, `--kh-subtab-*` |
 | Tables | `table`, `th`, `td`, `td.n`, `.ptable`, `table.xtable` | `--kh-table-header-*`, `--kh-table-row-*`, `--kh-table-number-*` |
 | Expandable rows | `details > summary`, `.trow`, `.tbody`, `button.xt` | `--kh-disclosure-*`, `--kh-disclosure-body-*` |
-| Panels, cards and the totals strip | `.waiting`, `.projects`, `.tchart`, `.tabgroup.main`, `.strip`, `.fig`, `.ctxcard`, `.askcard` | `--kh-panel-*`, `--kh-card-*`, `--kh-totals-*` |
+| Panels, cards and the totals strip | `.waiting`, `.projects`, `.tabgroup.main`, `.strip`, `.schart`, `.fig`, `.planbody`, `.askcard` | `--kh-panel-*`, `--kh-card-*`, `--kh-totals-*` |
 | Task and progress bars, status dots | `.tbar`, `.bar`, `.kh-progress`, `.st` | `--kh-taskbar-*`, `--kh-progress-*`, `--kh-status-dot-*` |
 | Charts and legends | `.chart`, `.clegend`, `.legend`, `.ctip`, and colour marks `.sw-series-1` to `.sw-series-8`, `.sw-assistant-*`, `.sw-model-*`, `.sw-context-*` | `--kh-chart-*`, `--kh-legend-*`, `--kh-chart-tooltip-*` |
 | Decision map | `svg.sv`, `.mm` | `--kh-diagram-*` |
@@ -1461,7 +1461,6 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-totals-number-weight` | `var(--kh-type-number-weight)` | The weight of the large figures. |
 | `--kh-totals-number-leading` | `var(--kh-type-number-leading)` | The line height of the large figures. |
 | `--kh-totals-number-tracking` | `var(--kh-type-number-tracking)` | The letter spacing of the large figures. |
-| `--kh-totals-trend` | `var(--kh-data-neutral)` | The line of the small trend chart. |
 
 ### Component: Task bar
 
@@ -1522,9 +1521,7 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-chart-grid` | `var(--kh-border-subtle)` | Chart grid lines. |
 | `--kh-chart-hover` | `var(--kh-interaction-hover)` | The band behind the bar under the pointer. |
 | `--kh-chart-bar-gap` | `2px` | The surface gap between stacked bar parts. |
-| `--kh-chart-height` | `170px` | The height of the token chart. |
-| `--kh-chart-spark` | `var(--kh-data-neutral)` | Bars of small spark charts. |
-| `--kh-chart-spark-empty` | `var(--kh-data-track)` | Empty days in spark charts. |
+| `--kh-chart-height` | `85px` | The height of the token chart in the home view's totals strip. |
 | `--kh-chart-trend-line` | `var(--kh-accent)` | The line of the context trend. |
 
 ### Component: Chart legend

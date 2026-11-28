@@ -39,8 +39,9 @@ SETTINGS_NAME = "hub-settings.md"
 ANSWERS_NAME = "hub-answers.md"
 # The two records of a project the service may change: an answer is added to the first, a task to the second.
 PROJECT_RECORDS = ("decisions", "status")
-# Hub actions that need an assistant become one task in the project's status record. {kind: interface key of its title}
-UTILITY_TASKS = {"tidy": "utility tidy"}
+# Hub actions that need an assistant become one task in the project's status record, one kind per record it works on.
+# {kind: interface key of its title}; the key with " why" appended gives the reason written after the title.
+UTILITY_TASKS = {"compact-decisions": "utility compact decisions", "compact-lessons": "utility compact lessons"}
 
 # ---------------------------------------------------------------- hub-settings.md
 # Themes are folders of design tokens (hub_theme.py). Before that, a theme was a `## Theme <name>` section of these
@@ -504,23 +505,40 @@ def inside_root(path, root):
 ANSWERS_INTRO = ("# Answers from the kit hub\n\n"
                  "The kit hub adds one line here each time you answer a question on its page, and writes the same answer\n"
                  "into the project's decisions record. Your assistant treats such an answer as yours only when it is listed\n"
-                 "here, because this file sits outside every project and no project file can add to it.\n\n")
-ANSWER_FIELDS = ("Project", "Question", "Asked", "Choice", "Comment")
+                 "here, because this file sits outside every project and no project file can add to it. A later line for\n"
+                 "the same question that ends with Undone: yes takes the answer back, and the question is open again.\n\n")
+ANSWER_FIELDS = ("Project", "Question", "Asked", "Choice", "Comment", "Record", "Undone")
 
 
 def _one_line(s):
     return " ".join(str(s or "").replace("|", "/").replace("｜", "/").split())
 
 
-def answer_line(day, record):
-    """Return the hub-answers.md line for one answer: its date, then Project, Question, Asked, Choice and Comment."""
+def text_hash(text):
+    """Return the hash file_hash gives a file that holds exactly text."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
+
+
+def answer_line(day, record, undone=False):
+    """Return the hub-answers.md line for one answer: its date, then Project, Question, Asked, Choice and Comment.
+
+    Record, when the record carries it, is the hash of the decisions record right after the hub wrote the answer, so
+    an undo can tell whether anything changed since. undone=True writes the line that takes the answer back."""
     vals = {"Project": record.get("project"), "Question": record.get("question"), "Asked": record.get("asked") or "Needs from you",
             "Choice": record.get("choice") or "none", "Comment": record.get("comment") or "none"}
-    return "- %s | %s\n" % (day, " | ".join("%s: %s" % (k, _one_line(vals[k])) for k in ANSWER_FIELDS))
+    keys = list(ANSWER_FIELDS[:5])
+    if record.get("record") and not undone:
+        vals["Record"] = record["record"]
+        keys.append("Record")
+    if undone:
+        vals["Undone"] = "yes"
+        keys.append("Undone")
+    return "- %s | %s\n" % (day, " | ".join("%s: %s" % (k, _one_line(vals[k])) for k in keys))
 
 
 def parse_answers(text):
-    """Return [{date, project, question, asked, choice, comment}] for the lines of hub-answers.md, oldest first."""
+    """Return [{date, project, question, asked, choice, comment, record, undone}] for the lines of hub-answers.md,
+    oldest first. undone is True on a line that takes an earlier answer back."""
     out = []
     for line in (text or "").splitlines():
         m = re.match(r"^-\s+(\d{4}-\d{2}-\d{2})\s+\|\s+(.*)$", line)
@@ -533,8 +551,18 @@ def parse_answers(text):
                 rec[k.lower()] = v.strip()
         if rec.get("project") and rec.get("question"):
             rec["asked"] = "" if rec.get("asked") in (None, "Needs from you") else rec["asked"]
+            rec["undone"] = (rec.get("undone") or "").lower() == "yes"
             out.append(rec)
     return out
+
+
+def given_answers(records):
+    """Return the answers still given, oldest first: for each project and question its latest line, unless that line
+    takes the answer back."""
+    last = {}
+    for rec in records:
+        last[(rec["project"], answer_key(rec["asked"], rec["question"]))] = rec
+    return [rec for rec in records if last.get((rec["project"], answer_key(rec["asked"], rec["question"]))) is rec and not rec["undone"]]
 
 
 # The ID a question opens with ("Q-4: ", or a pack's "S-4: "), left out of its key because records kept under a pack
@@ -547,12 +575,14 @@ def answer_key(asked, question):
     return "%s|%s" % (asked or "", QUESTION_ID.sub("", _one_line(question), count=1)[:160].casefold())
 
 
-def append_answer(old, day, record):
-    """Return hub-answers.md text with the answer's line added at the end; a missing file starts with its intro."""
+def append_answer(old, day, record, undone=False):
+    """Return hub-answers.md text with the answer's line added at the end; a missing file starts with its intro.
+
+    undone=True adds the line that takes the answer back instead."""
     text = old if old else ANSWERS_INTRO
     if not text.endswith("\n"):
         text += "\n"
-    return text + answer_line(day, record)
+    return text + answer_line(day, record, undone)
 
 
 class Stale(ValueError):
@@ -1002,7 +1032,7 @@ def project_live(paths):
 
     The page was built at the last render; this tells it which questions were answered and which utility tasks were
     added since, so it can show them without another render."""
-    answers = parse_answers(read_text(paths.answers))
+    answers = given_answers(parse_answers(read_text(paths.answers)))
     out = {}
     for key, proj in paths.project_list().items():
         pid = proj.get("pid") or key
@@ -1037,7 +1067,7 @@ def _project(paths, change):
 
 
 def plan_project_change(paths, change, info):
-    """Plan an answer or a utility task for one registered project (see plan_change)."""
+    """Plan an answer, the undo of one, or a utility task for one registered project (see plan_change)."""
     access = paths.projects_access
     key, proj = _project(paths, change)
     kind = change.get("kind")
@@ -1047,17 +1077,34 @@ def plan_project_change(paths, change, info):
             raise Refused("Choose an option or write an answer first.", key="answer empty")
         question, today = change.get("question") or {}, datetime.now().strftime("%Y-%m-%d")
         try:
-            _text, record = access.answer(proj, read_text(proj["decisions"]) or "", question, choice, comment, today)
+            new_text, record = access.answer(proj, read_text(proj["decisions"]) or "", question, choice, comment, today)
         except Stale as exc:
             raise Refused(str(exc), 409)
         except ValueError as exc:
             raise Refused(str(exc), 400)
         record["project"] = proj.get("pid") or key
+        # The writer refuses a record that changed since this read, so the text written is exactly new_text.
+        record["record"] = text_hash(new_text)
         info["answer"] = {k: record.get(k) for k in ("key", "choice", "comment", "question", "asked")}
         # hub-answers.md is written first: an answer listed there without its entry asks for nothing, while an entry
         # without its line is treated as unconfirmed, so a failure between the two writes is safe either way.
         return {"answers": lambda old: append_answer(old, today, record),
                 "decisions:" + key: lambda old: access.answer(proj, old or "", question, choice, comment, today)[0]}
+    if kind == "undo":
+        akey, pid, today = str(change.get("akey") or ""), proj.get("pid") or key, datetime.now().strftime("%Y-%m-%d")
+        rec = next((a for a in reversed(given_answers(parse_answers(read_text(paths.answers))))
+                    if a["project"] == pid and answer_key(a["asked"], a["question"]) == akey), None)
+        if rec is None:
+            raise Refused("This answer is not listed in hub-answers.md, so there is nothing to undo.", 409, key="undo none")
+        try:
+            _new, how = access.undo(proj, read_text(proj["decisions"]), rec, today)
+        except ValueError as exc:
+            raise Refused(str(exc), 400)
+        info["undo"] = {"key": akey, "how": how}
+        # The undone line goes first for the same reason as an answer's line: without its record change it only
+        # leaves the question open, which is what the user asked for.
+        return {"answers": lambda old: append_answer(old, today, rec, undone=True),
+                "decisions:" + key: lambda old: access.undo(proj, old, rec, today)[0]}
     task = str(change.get("task") or "")
     if task not in UTILITY_TASKS:
         raise Refused("Unknown task kind: %s" % task)
@@ -1076,7 +1123,7 @@ def plan_change(paths, change, info=None):
 
     info, when given, receives what the page needs to show the result of an answer or a utility task."""
     info = {} if info is None else info
-    if change.get("kind") in ("answer", "utility"):
+    if change.get("kind") in ("answer", "undo", "utility"):
         return plan_project_change(paths, change, info)
     files = paths.files()
     kind = change.get("kind")

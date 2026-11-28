@@ -1,6 +1,7 @@
 /* ABOUTME: The kit hub's home view: the totals, the project table, the questions waiting and the token chart.
    ABOUTME: Sums every figure again for the time window on screen and draws the chart. */
-/* The home view: totals, the project table, the questions waiting and the token chart, all for one time window. */
+/* The home view: totals with the token chart under them, the project table and the questions waiting, all for one time
+   window. */
 (function(){
 var H=kitJSON("kit-home")||{series:[],p:{},window:30,sort:"last active",columns:[],show:"active"};
 var table=document.getElementById("ptable"),body=table?table.tBodies[0]:null,chart=document.getElementById("kit-chart"),asTable=false,win=kitWinParse(H.window)||30;
@@ -23,17 +24,17 @@ function fill(scope,keys){var t=today(),els=scope.querySelectorAll("[data-wsum]"
 for(var i=0;i<els.length;i++){var m=els[i].getAttribute("data-wsum"),tr=els[i].closest("tr[data-key]"),list=tr?[tr.getAttribute("data-key")]:keys,v=0;
 for(var j=0;j<list.length;j++)v+=kitWinSum(pmap(list[j],m),win,t);
 els[i].textContent=m==="t"?kitTok(v):kitNum(v);if(m==="t")els[i].title=kitT("n tokens",{n:kitNum(v)});
-if(!els[i].classList.contains("fnum"))els[i].classList.toggle("zero",!v)}
+if(!els[i].classList.contains("fnum"))els[i].classList.toggle("zero",!v);var wf=els[i].closest(".fwin");if(wf)wf.hidden=!v}
 var ls=scope.querySelectorAll("[data-wlabel]");for(var k=0;k<ls.length;k++)ls[k].textContent=kitWinLabel(win)}
 function setWindow(n){n=kitWinParse(n);if(!n)return;win=n;fill(document.getElementById("home"),Object.keys(H.p||{}));
-drawChart();drawTrend();if(MAP[sortKey])sortRows(sortKey,sortDir,false);if(markCtl)markCtl()}
+drawChart();if(MAP[sortKey])sortRows(sortKey,sortDir,false);if(markCtl)markCtl()}
 function setColumns(list){if(!table)return;var all=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
 for(var i=0;i<all.length;i++){var on=list.indexOf(all[i])>=0,cs=table.querySelectorAll(".c-"+all[i].replace(" ","-"));for(var j=0;j<cs.length;j++)cs[j].hidden=!on}}
 function setShow(v){if(!body)return;var bs=document.querySelectorAll("[data-show]"),n=0;
 for(var i=0;i<bs.length;i++)bs[i].setAttribute("aria-pressed",bs[i].getAttribute("data-show")===v?"true":"false");
 for(var j=0;j<body.rows.length;j++){var on=v==="all"||body.rows[j].getAttribute("data-active")==="1";body.rows[j].setAttribute("data-in",on?"1":"0");if(on)n++}
 var none=document.getElementById("ptable-none");if(none)none.hidden=n>0;cap()}
-/* Only the first CAP listed projects show, so the table never pushes the chart far down; the button lists the rest. */
+/* Only the first CAP listed projects show, so the table stays short; the button lists the rest. */
 var CAP=8,capOff=false,pmore=document.querySelector("[data-pmore]");
 function cap(){if(!body)return;var n=0;for(var i=0;i<body.rows.length;i++){var r=body.rows[i],on=r.getAttribute("data-in")!=="0";if(on)n++;r.hidden=!on||(!capOff&&n>CAP)}
 if(pmore){pmore.hidden=n<=CAP;pmore.textContent=kitT(capOff?"show fewer projects":"show all projects");pmore.setAttribute("aria-expanded",capOff?"true":"false")}}
@@ -46,9 +47,6 @@ var size=days.length>WEEKS_AFTER?7:1,out=[];for(var i=days.length;i>0;i-=size)ou
 return{size:size,list:out}}
 function binVal(ser,b){var t=0;for(var i=0;i<b.length;i++)t+=+ser.days[b[i]]||0;return t}
 function totals(bs){var out=[];for(var i=0;i<bs.list.length;i++){var t=0;for(var s=0;s<H.series.length;s++)t+=binVal(H.series[s],bs.list[i]);out.push(t)}return out}
-function drawTrend(){var svg=document.getElementById("kit-trend");if(!svg)return;var v=totals(bins()),mx=Math.max.apply(null,v.concat([0]));svg.textContent="";
-if(!mx)return;var pts=[];for(var i=0;i<v.length;i++)pts.push((80*i/Math.max(1,v.length-1)).toFixed(1)+","+(19-17*v[i]/mx).toFixed(1));
-var pl=document.createElementNS("http://www.w3.org/2000/svg","polyline");pl.setAttribute("points",pts.join(" "));svg.appendChild(pl)}
 function binLabel(bs,b){return bs.size>1?kitT("week of",{day:kitDay(b[0],true)}):kitDay(b[0],false)}
 function nice(mx){if(mx<=0)return 1;var p=Math.pow(10,Math.floor(Math.log10(mx))),f=mx/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
 function drawChart(){if(!chart)return;chart.textContent="";var bs=bins(),n=bs.list.length,ser=[];
@@ -60,7 +58,7 @@ if(asTable){var wrap=kitEl("div","ctable scroll"),t=kitEl("table"),hr=t.createTH
 for(var h=0;h<ser.length;h++)hr.appendChild(kitEl("th","n",ser[h].label));hr.appendChild(kitEl("th","n",kitT("all")));var tb=t.createTBody();
 for(var d=n-1;d>=0;d--){var r=tb.insertRow();r.appendChild(kitEl("td",null,binLabel(bs,bs.list[d])));for(var c=0;c<ser.length;c++)r.appendChild(kitEl("td","n",kitNum(binVal(ser[c],bs.list[d]))));r.appendChild(kitEl("td","n",kitNum(tot[d])))}
 wrap.appendChild(t);chart.appendChild(wrap);return}
-var W=Math.max(240,chart.clientWidth||480),Hh=170,L=40,B=20,T=6,iw=W-L,ih=Hh-B-T,top=nice(Math.max.apply(null,tot)),band=iw/n,gap=band>8?2:band>3?1:0,bw=Math.max(0.5,band-gap);
+var W=Math.max(240,chart.clientWidth||480),Hh=parseFloat(getComputedStyle(chart).getPropertyValue("--kh-chart-height"))||85,L=40,B=20,T=6,iw=W-L,ih=Hh-B-T,top=nice(Math.max.apply(null,tot)),band=iw/n,gap=band>8?2:band>3?1:0,bw=Math.max(0.5,band-gap);
 var NS="http://www.w3.org/2000/svg",svg=document.createElementNS(NS,"svg");svg.setAttribute("viewBox","0 0 "+W+" "+Hh);svg.setAttribute("role","img");
 svg.setAttribute("aria-label",kitT("chart window label",{window:kitWinLabel(win)}));
 function E(tag,at){var x=document.createElementNS(NS,tag);for(var k in at)x.setAttribute(k,at[k]);svg.appendChild(x);return x}
@@ -86,7 +84,7 @@ var more=document.querySelector("[data-wmore]");if(more)more.addEventListener("c
 var ct=document.querySelector("[data-chart-table]");if(ct)ct.addEventListener("click",function(){asTable=!asTable;ct.setAttribute("aria-pressed",asTable?"true":"false");ct.textContent=kitT(asTable?"show as chart":"show as table");drawChart()});
 var rz=0;window.addEventListener("resize",function(){clearTimeout(rz);rz=setTimeout(drawChart,150)});
 markCtl=kitWinCtl(document.querySelector('#home [data-wctl="home"]'),function(){return win},setWindow);
-setShow(kitLs("kit-show")||H.show);fill(document.getElementById("home"),Object.keys(H.p||{}));sortRows(sortKey,sortDir,false);drawTrend();
+setShow(kitLs("kit-show")||H.show);fill(document.getElementById("home"),Object.keys(H.p||{}));sortRows(sortKey,sortDir,false);
 window.kitHome={setWindow:setWindow,setColumns:setColumns,setShow:setShow,sort:function(k){sortRows(k,"",false)},draw:drawChart,view:H.view,
 /* A project's view has its own window, starting at the default; its figures are that project's own. */
 project:function(scope,key){var pw=kitWinParse(H.window)||30;

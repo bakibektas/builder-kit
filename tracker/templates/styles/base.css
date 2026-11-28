@@ -265,29 +265,50 @@ line-height:var(--kh-totals-leading);letter-spacing:var(--kh-totals-tracking);te
 line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-number-tracking);font-variant-numeric:var(--kh-table-number-figures)}
 .fnum.hot,.hot{color:var(--kh-totals-hot)}.zero,.none{color:var(--kh-meta-text)}
 .fsub{overflow:hidden;text-overflow:ellipsis}
-.trend{width:72px;height:20px;align-self:center;overflow:visible}.trend polyline{fill:none;stroke:var(--kh-totals-trend);stroke-width:1.5;vector-effect:non-scaling-stroke}
-.pstrip{grid-template-columns:repeat(3,minmax(0,1fr))}
-/* figures in a project's usage view */
-.tiles,.mstrip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:var(--kh-space-5) 0 var(--kh-space-3);border-top:var(--kh-border-width) solid var(--kh-border-subtle);border-bottom:var(--kh-border-width) solid var(--kh-border-subtle)}
-@media (min-width:640px){.tiles,.mstrip{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* The strip's second row on the home view: the tokens per day under the figures, across the whole strip. */
+.schart{grid-column:1/-1;border-top:var(--kh-border-width) solid var(--kh-totals-divider);padding:var(--kh-space-4) var(--kh-space-6) var(--kh-space-3)}
+.schart .shead{margin:0 0 var(--kh-space-1)}.schart .shead h2{font-size:var(--kh-label-size);font-weight:var(--kh-label-weight);color:var(--kh-totals-label)}
+.schart .clegend{margin:0 0 var(--kh-space-1)}
+/* A project's strip shows only the figures that have a value, so it wraps; the gap over the divider colour draws the
+   lines between figures wherever a row breaks. */
+.pstrip{display:flex;flex-wrap:wrap;gap:var(--kh-border-width);background:var(--kh-totals-divider)}
+.pstrip .fig{flex:1 1 9.5rem;border:0;background:var(--kh-totals-bg)}
+.fig.tl{display:block;border-bottom:0;min-width:0;cursor:help}.fig.tl .fl{text-decoration:underline dotted;text-underline-offset:3px}
+.fig.tl:hover,.fig.tl:focus-visible{background:var(--kh-card-bg-hover)}
+.fig .ctxbar{margin:var(--kh-space-3) 0 0}.fig.fwarn .fnum{color:var(--kh-totals-hot)}
+.fig .fnote{display:block;white-space:normal}.anames{flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-5);white-space:normal}
+.aname{display:inline-flex;align-items:center;font-size:var(--kh-body-size);color:var(--kh-body-text)}
+.pop b{display:block;margin:0 0 var(--kh-space-2)}.pop i.dot{display:inline-block;padding:0}.pop i.plead{margin:0 0 var(--kh-space-2)}
+.pstrip .fv{flex-wrap:wrap;row-gap:0}.pstrip .fsub.fline{flex-basis:100%}.pop .ctxt td.f .dot{margin-inline-end:var(--kh-space-2)}
+.pmain{display:flex;flex-direction:column;gap:var(--kh-space-3);min-width:0}
+.pabout .desc{margin:0}.pabout .ameta{margin-top:var(--kh-space-2)}
+/* Plans: each row opens to its tasks, its decisions and its figures. */
+details.plan>summary .pmeta{display:contents}
+details.plan>summary .pmeta>span{display:inline-flex;align-items:center;gap:var(--kh-space-3)}
+details.plan .tbar{width:60px;margin:0}
+.planbody h4{margin:var(--kh-space-5) 0 var(--kh-space-2)}.planbody>h4:first-child,.planbody>.pfacts+h4{margin-top:var(--kh-space-3)}
+.planbody .pfacts{margin:var(--kh-space-3) 0 0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
+.planbody .tgroup{margin:var(--kh-space-4) 0 0}
+/* An open plan's content sits on a card of its own, so it reads as one group under its row. */
+details.plan[open]>.planbody{background:var(--kh-card-bg);border:var(--kh-border-width) solid var(--kh-card-border);border-radius:var(--kh-card-radius);margin:0 var(--kh-table-row-inset) var(--kh-space-4);padding:var(--kh-space-2) var(--kh-space-6) var(--kh-space-5)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:var(--kh-space-5) 0 var(--kh-space-3);border-top:var(--kh-border-width) solid var(--kh-border-subtle);border-bottom:var(--kh-border-width) solid var(--kh-border-subtle)}
+@media (min-width:640px){.tiles{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .tile{padding-block:var(--kh-table-row-padding-y);padding-inline:0 var(--kh-space-5);min-width:0}
 .tile b{display:block;font-family:var(--kh-totals-number-family),var(--kh-font-script);font-size:var(--kh-totals-number-size);font-weight:var(--kh-totals-number-weight);line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-number-tracking);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:var(--kh-table-number-figures)}
 .tile .s{display:block;font-size:var(--kh-meta-size);color:var(--kh-meta-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile.tl{display:block;position:relative;cursor:help;border-bottom:0}
-.tile.tm{position:relative}.tile.tm .ibw{position:absolute;top:var(--kh-space-1);inset-inline-end:var(--kh-space-1);margin:0}
 
 /* == Time window control == */
 .wbar{display:flex;justify-content:flex-end;margin:0 0 var(--kh-space-4)}
 .wctl{display:none;flex-wrap:wrap;align-items:center;gap:var(--kh-space-3) var(--kh-space-4)}.js .wctl,.wctl.on{display:flex}
 /* A label beside a control or above a group. */
-.wctl .wlab,.dgctl .lb,.sp-row>label,.sp-row>.sp-lab,.sp-ititle,.about h2{color:var(--kh-label-text);font-family:var(--kh-label-family),var(--kh-font-script);font-size:var(--kh-label-size);
+.wctl .wlab,.dgctl .lb,.sp-row>label,.sp-row>.sp-lab,.sp-ititle{color:var(--kh-label-text);font-family:var(--kh-label-family),var(--kh-font-script);font-size:var(--kh-label-size);
 font-weight:var(--kh-label-weight);line-height:var(--kh-label-leading);letter-spacing:var(--kh-label-tracking);text-transform:var(--kh-label-case)}
 .wnum{display:inline-flex;align-items:center;gap:var(--kh-space-2);color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
 .wnum input{width:var(--kh-number-input-width)}
 
 /* == Panels == */
 /* A panel is a white sheet on the page that holds one group: the questions, the project table, the chart, a project's tabs. */
-.waiting,.projects,.tchart,.tabgroup.main{background:var(--kh-panel-bg);border:var(--kh-border-width) solid var(--kh-panel-border);border-radius:var(--kh-panel-radius);
+.waiting,.projects,.tabgroup.main{background:var(--kh-panel-bg);border:var(--kh-border-width) solid var(--kh-panel-border);border-radius:var(--kh-panel-radius);
 box-shadow:var(--kh-panel-shadow);padding:var(--kh-panel-padding);margin:0 0 var(--kh-space-6);min-width:0}
 .tabgroup.main{padding:0}
 .mainpanel{padding:var(--kh-panel-padding)}
@@ -425,34 +446,35 @@ button.chip:disabled{background:var(--kh-chip-bg-disabled);color:var(--kh-chip-t
 .fbar input{min-width:200px}
 .dgctl{display:none;align-items:center;flex-wrap:wrap;gap:var(--kh-space-2) 0;margin:0 0 var(--kh-space-5)}.js .dgctl{display:flex}
 .dgctl .lb{margin-inline-end:var(--kh-space-4)}
-.dgctl .cmpbtn{margin-inline-start:auto}
+/* A Compact button and its note, which says when the task is open already and links to it. */
+.cmpbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-5);margin:0 0 var(--kh-space-5)}.cmpbar .cmpnote{margin:0}
 
 /* == Expandable rows == */
 details>summary{cursor:pointer}
-details.sess,details.epic{border-top:var(--kh-border-width) solid var(--kh-table-row-border);margin:0 calc(var(--kh-table-row-inset) * -1)}
-details.sess:last-of-type,details.epic:last-of-type{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
-details.sess>summary,details.epic>summary,details.area>summary,.trow>summary,details.tgroup>summary,.sp-item>summary{list-style:none;cursor:pointer;
+details.sess,details.plan{border-top:var(--kh-border-width) solid var(--kh-table-row-border);margin:0 calc(var(--kh-table-row-inset) * -1)}
+details.sess:last-of-type,details.plan:last-of-type{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
+details.sess>summary,details.plan>summary,details.area>summary,.trow>summary,details.tgroup>summary,.sp-item>summary{list-style:none;cursor:pointer;
 background:var(--kh-disclosure-bg);color:var(--kh-disclosure-text);transition:background-color var(--kh-motion-hover) var(--kh-motion-easing);
 font-family:var(--kh-disclosure-family),var(--kh-font-script);font-size:var(--kh-disclosure-size);font-weight:var(--kh-disclosure-weight);
 line-height:var(--kh-disclosure-leading);letter-spacing:var(--kh-disclosure-tracking);text-transform:var(--kh-disclosure-case)}
 details>summary::-webkit-details-marker{display:none}
-details.sess>summary:hover,details.epic>summary:hover,details.area>summary:hover,.trow>summary:hover,details.tgroup>summary:hover,.sp-item>summary:hover{background:var(--kh-disclosure-bg-hover);color:var(--kh-disclosure-text-hover)}
+details.sess>summary:hover,details.plan>summary:hover,details.area>summary:hover,.trow>summary:hover,details.tgroup>summary:hover,.sp-item>summary:hover{background:var(--kh-disclosure-bg-hover);color:var(--kh-disclosure-text-hover)}
 details>summary:focus-visible{background:var(--kh-disclosure-bg-focus)}
 details[open]>summary{background:var(--kh-disclosure-bg-open)}
-details.sess>summary,details.epic>summary{padding:var(--kh-table-row-padding-y) var(--kh-table-row-inset);display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-5);align-items:baseline;color:var(--kh-meta-text)}
+details.sess>summary,details.plan>summary{padding:var(--kh-table-row-padding-y) var(--kh-table-row-inset);display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-5);align-items:baseline;color:var(--kh-meta-text)}
 /* Every row that opens carries the same arrowhead: it points along the reading direction when the row is closed and
    down when it is open. */
-details.sess>summary::before,details.epic>summary::before,details.area>summary::before,.trow>summary::before,details.tgroup>summary h4::before{content:"";flex:none;align-self:center;display:inline-block;width:6px;height:6px;
+details.sess>summary::before,details.plan>summary::before,details.area>summary::before,.trow>summary::before,details.tgroup>summary h4::before{content:"";flex:none;align-self:center;display:inline-block;width:6px;height:6px;
 border-inline-end:1.5px solid var(--kh-disclosure-marker);border-bottom:1.5px solid var(--kh-disclosure-marker);transform:rotate(-45deg);transition:transform var(--kh-motion-open) var(--kh-motion-easing)}
-details.sess>summary:hover::before,details.epic>summary:hover::before,details.area>summary:hover::before,.trow>summary:hover::before,details.tgroup>summary:hover h4::before{border-color:var(--kh-disclosure-marker-hover)}
-details.sess[open]>summary::before,details.epic[open]>summary::before,details.area[open]>summary::before,.trow[open]>summary::before,details.tgroup[open]>summary h4::before{transform:rotate(45deg);border-color:var(--kh-disclosure-marker-open)}
+details.sess>summary:hover::before,details.plan>summary:hover::before,details.area>summary:hover::before,.trow>summary:hover::before,details.tgroup>summary:hover h4::before{border-color:var(--kh-disclosure-marker-hover)}
+details.sess[open]>summary::before,details.plan[open]>summary::before,details.area[open]>summary::before,.trow[open]>summary::before,details.tgroup[open]>summary h4::before{transform:rotate(45deg);border-color:var(--kh-disclosure-marker-open)}
 /* Right to left, the arrowhead is drawn from the other side edge, so its two turns swap. */
-:root[dir=rtl] details.sess>summary::before,:root[dir=rtl] details.epic>summary::before,:root[dir=rtl] details.area>summary::before,:root[dir=rtl] .trow>summary::before,:root[dir=rtl] details.tgroup>summary h4::before{transform:rotate(45deg)}
-:root[dir=rtl] details.sess[open]>summary::before,:root[dir=rtl] details.epic[open]>summary::before,:root[dir=rtl] details.area[open]>summary::before,:root[dir=rtl] .trow[open]>summary::before,:root[dir=rtl] details.tgroup[open]>summary h4::before{transform:rotate(-45deg)}
-details.sess>summary b,details.epic>summary b{font-size:var(--kh-body-size);color:var(--kh-body-text);overflow-wrap:anywhere}
+:root[dir=rtl] details.sess>summary::before,:root[dir=rtl] details.plan>summary::before,:root[dir=rtl] details.area>summary::before,:root[dir=rtl] .trow>summary::before,:root[dir=rtl] details.tgroup>summary h4::before{transform:rotate(45deg)}
+:root[dir=rtl] details.sess[open]>summary::before,:root[dir=rtl] details.plan[open]>summary::before,:root[dir=rtl] details.area[open]>summary::before,:root[dir=rtl] .trow[open]>summary::before,:root[dir=rtl] details.tgroup[open]>summary h4::before{transform:rotate(-45deg)}
+details.sess>summary b,details.plan>summary b{font-size:var(--kh-body-size);color:var(--kh-body-text);overflow-wrap:anywhere}
 .edot{display:inline-block;width:var(--kh-legend-mark-size);height:var(--kh-legend-mark-size);border-radius:var(--kh-radius-round);background:var(--kh-chart-epic-neutral);align-self:center;margin-inline-end:calc(var(--kh-space-3) * -1)}
-.epbody{padding:var(--kh-space-2) var(--kh-table-row-inset) var(--kh-space-5);padding-inline-start:calc(var(--kh-table-row-inset) + 6px + var(--kh-space-5))}
-details.dg>.epbody>details.dg{margin-top:0}
+.planbody{padding:var(--kh-space-2) var(--kh-table-row-inset) var(--kh-space-5);padding-inline-start:calc(var(--kh-table-row-inset) + 6px + var(--kh-space-5))}
+details.dg>.planbody>details.dg{margin-top:0}
 details.more{margin-top:var(--kh-space-2)}details.more>summary{color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
 details.rdoc{border-top:var(--kh-border-width) solid var(--kh-table-row-border);padding:var(--kh-space-1) 0 var(--kh-space-4)}details.rdoc>summary{color:var(--kh-meta-text);font-size:var(--kh-meta-size);padding:var(--kh-space-3) 0}
 .bt{display:flex;justify-content:space-between;align-items:center;gap:var(--kh-space-4);flex-wrap:wrap}.bt>button{margin-inline-start:auto}
@@ -530,11 +552,6 @@ line-height:var(--kh-chart-tooltip-leading);letter-spacing:var(--kh-chart-toolti
 .ctable{max-height:220px;overflow:auto}.ctable table{min-width:0}
 .mchips{display:flex;flex-wrap:wrap;gap:0 var(--kh-space-5);font-size:var(--kh-meta-size);line-height:16px;color:var(--kh-meta-text)}
 .mc{display:inline-flex;align-items:center;gap:var(--kh-space-2);color:var(--kh-body-text)}
-.cday{margin:var(--kh-space-5) 0 var(--kh-space-1)}.cday .lbl,.asst .lbl{font-size:var(--kh-meta-size);color:var(--kh-meta-text);display:flex;align-items:center;gap:var(--kh-space-2)}
-.cday .dspark{display:block;width:100%;max-width:560px;height:30px;margin:var(--kh-space-2) 0}.cday .dspark rect{fill:var(--kh-chart-spark)}.cday .dspark rect.z{fill:var(--kh-chart-spark-empty)}
-.cday div.muted,.cday div.note{font-size:var(--kh-meta-size)}
-.asst{margin:var(--kh-space-5) 0 var(--kh-space-1)}.asst p.muted{margin:var(--kh-space-2) 0}
-.msplit{margin:var(--kh-space-3) 0 var(--kh-space-1)}.msplit .bar{height:var(--kh-taskbar-height)}.msplit .legend{margin-top:var(--kh-space-2);gap:var(--kh-space-1) var(--kh-space-6)}
 /* A colour mark takes the colour of what it stands for: an assistant, a model family, a record, an epic or a series. */
 .sw-assistant-claude{background:var(--kh-chart-assistant-claude)}.sw-assistant-codex{background:var(--kh-chart-assistant-codex)}.sw-assistant-antigravity{background:var(--kh-chart-assistant-antigravity)}
 .sw-model-opus{background:var(--kh-chart-model-opus)}.sw-model-sonnet{background:var(--kh-chart-model-sonnet)}.sw-model-haiku{background:var(--kh-chart-model-haiku)}.sw-model-other{background:var(--kh-chart-model-other)}
@@ -597,27 +614,18 @@ blockquote,.md blockquote{border-inline-start:var(--kh-border-width-strong) soli
 .tw{overflow-x:auto;margin:var(--kh-space-3) 0}table.mdt{min-width:0;width:auto}table.mdt th{white-space:normal}
 
 /* == About and the session-start card == */
-.about{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--kh-space-6);padding:0 0 var(--kh-space-5);margin:0}
-@media (min-width:760px){.about{grid-template-columns:minmax(0,1fr) 300px;gap:var(--kh-space-7)}}
-.about h2{margin:0 0 var(--kh-space-3)}
 .desc{max-width:70ch;overflow-wrap:anywhere}.desc p{margin:0 0 .6em}.desc p:last-child{margin-bottom:0}.desc.hint{color:var(--kh-meta-text)}
 .ameta{max-width:70ch;margin-top:var(--kh-space-5);font-size:var(--kh-label-size);color:var(--kh-meta-text);overflow-wrap:anywhere}.ameta b{color:var(--kh-body-text)}
 .ameta+.ameta{margin-top:var(--kh-space-3)}
 /* The context card is a card: it groups the session-start figures and shows more on hover. */
-.ctxcard.tl{display:block;position:relative;background:var(--kh-card-bg);border:var(--kh-border-width) solid var(--kh-card-border);border-radius:var(--kh-card-radius);box-shadow:var(--kh-card-shadow);
 padding:var(--kh-space-5) var(--kh-space-6);cursor:help;min-width:0;align-self:start;transition:background-color var(--kh-motion-hover) var(--kh-motion-easing)}
-.ctxcard.tl:hover{background:var(--kh-card-bg-hover);border-color:var(--kh-card-border-hover)}
-.ctxh{font-size:var(--kh-meta-size);color:var(--kh-meta-text)}.ctxn{display:block;font-family:var(--kh-totals-number-family),var(--kh-font-script);font-size:var(--kh-totals-number-size);font-weight:var(--kh-totals-number-weight);line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-number-tracking);white-space:nowrap;font-variant-numeric:var(--kh-table-number-figures)}
 .ctxbar{display:flex;height:var(--kh-taskbar-height);overflow:hidden;background:var(--kh-taskbar-track);margin:var(--kh-space-4) 0 var(--kh-space-3);gap:var(--kh-taskbar-gap);border-radius:var(--kh-taskbar-radius)}
 .ctxbar span{display:block;min-width:2px}
-.ctxs{font-size:var(--kh-meta-size);color:var(--kh-meta-text);margin-top:var(--kh-space-1)}
 .ctxr{display:flex;align-items:center;gap:var(--kh-space-4);margin-top:var(--kh-space-3);font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
 svg.spark{display:block;flex:none}
 .ctxt{border-collapse:collapse;min-width:0;width:auto;font-size:var(--kh-body-size)}.ctxt th,.ctxt td{padding-block:var(--kh-space-1);padding-inline:0 var(--kh-space-5);border:0;vertical-align:baseline;background:none}
 .ctxt th{color:var(--kh-meta-text)}.ctxt td.n,.ctxt th.n{text-align:right;white-space:nowrap}.ctxt td.f{overflow-wrap:anywhere}
 .ctxt tr.sep td{padding-top:var(--kh-space-4);color:var(--kh-meta-text)}.ctxt .msq{margin-inline-end:var(--kh-space-2);vertical-align:baseline}
-.ctxnr{display:flex;align-items:center;gap:var(--kh-space-1)}.ctxnr .ibw{margin-inline-start:var(--kh-space-2)}
-.ctxcard:has(.ib:hover) .pop,.ctxcard:has(.ib:focus) .pop{display:none!important}
 
 /* == Tooltips and pop-ups == */
 .tl{position:relative;display:inline-block;border-bottom:var(--kh-border-width) dotted var(--kh-meta-text);cursor:help;min-width:1.5em}
@@ -825,7 +833,7 @@ background:var(--kh-header-bg);color:var(--kh-logo-text);border:var(--kh-border-
 .trow .st{min-width:0}.wbar{justify-content:flex-start}
 .strip{grid-template-columns:repeat(2,minmax(0,1fr))}.fig,.fig:nth-child(4){border-inline-start:0;border-top:var(--kh-border-width) solid var(--kh-totals-divider)}.fig:nth-child(-n+2){border-top:0}
 .fig:nth-child(even){border-inline-start:var(--kh-border-width) solid var(--kh-totals-divider)}
-.pstrip{grid-template-columns:repeat(3,minmax(0,1fr))}.pstrip .fig{border-top:0}.pstrip .fig:nth-child(even){border-inline-start:0}.pstrip .fig+.fig{border-inline-start:var(--kh-border-width) solid var(--kh-totals-divider)}
+.pstrip .fig:nth-child(n){border:0}.schart{padding:var(--kh-space-4) var(--kh-space-5) var(--kh-space-3)}
 .fig{padding:var(--kh-space-4) var(--kh-space-5)}
 .ptable thead{display:none}.ptable,.ptable tbody{display:block}
 .ptable tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--kh-space-1) var(--kh-space-5);padding:var(--kh-space-4) 0;border-top:var(--kh-border-width) solid var(--kh-table-row-border)}

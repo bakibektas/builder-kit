@@ -229,7 +229,7 @@ class TestLook(unittest.TestCase):
         self.assertEqual(self.base_of("--kh-button-secondary-bg"), "--kh-surface-raised")
 
     def test_sections_sit_on_panels(self):
-        panel = self.rules[".waiting,.projects,.tchart,.tabgroup.main"]
+        panel = self.rules[".waiting,.projects,.tabgroup.main"]
         self.assertEqual(panel["background"], "var(--kh-panel-bg)")
         self.assertEqual(panel["box-shadow"], "var(--kh-panel-shadow)")
         self.assertEqual(self.base_of("--kh-totals-bg"), "--kh-surface-panel")

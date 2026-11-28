@@ -147,32 +147,46 @@ function toggleRow(tr,on){var d=tr.nextElementSibling;if(!d||!d.classList.contai
 var b=tr.querySelector("button.xt");if(b)b.setAttribute("aria-expanded",on?"true":"false")}
 window.kitToggleRow=toggleRow;
 
-/* A question answered: its note says so and its controls stop, so the same answer is never sent twice. */
+/* A question answered: its note says so and its controls stop, so the same answer is never sent twice. Served by
+   trail.py serve, Undo answer stays usable to take the answer back. */
 function answered(card,choice){card.classList.add("answered");var d=card.querySelector("[data-adone]");
 if(d&&choice!==null){d.textContent=kitT("answered in hub",{choice:choice||kitT("your comment")});d.hidden=false}
-var bs=card.querySelectorAll("button,textarea.acomment:not([data-draft-text])");for(var i=0;i<bs.length;i++)bs[i].disabled=true}
+var bs=card.querySelectorAll("button,textarea.acomment:not([data-draft-text])");for(var i=0;i<bs.length;i++)bs[i].disabled=true;
+var u=card.querySelector("[data-undo-answer]"),svc=window.kitService;if(u&&svc&&svc.live){u.hidden=false;u.disabled=false}}
 window.kitAnswered=answered;
+/* The answer was taken back: the card is an open question again, with its controls as they were before. */
+function reopen(card){card.classList.remove("answered");var d=card.querySelector("[data-adone]");if(d){d.textContent="";d.hidden=true}
+var bs=card.querySelectorAll("button,textarea.acomment:not([data-draft-text])");for(var i=0;i<bs.length;i++){bs[i].disabled=false;if(bs[i].hasAttribute("data-option-letter"))bs[i].setAttribute("aria-pressed","false")}
+var u=card.querySelector("[data-undo-answer]");if(u)u.hidden=true;if(card.kitReady)card.kitReady()}
+window.kitReopen=reopen;
+/* The Questions tab's count of questions waiting, moved by one after an answer (-1) or an undo (+1). */
+function badgeBy(pk,d){var t=pk?pk.querySelector('[data-tab="questions"]'):null;if(!t)return;var b=t.querySelector(".obadge");
+if(!b){b=document.createElement("span");b.className="obadge";var c=t.querySelector(".cnt");if(c)c.hidden=true;t.appendChild(document.createTextNode(" "));t.appendChild(b)}
+var n=Math.max(0,(parseInt(b.textContent,10)||0)+d);b.textContent=String(n);b.hidden=n<1}
 
 /* An open question. Served by trail.py serve, choosing an option saves the answer at once, with any comment typed
    above it; a question without options is saved with its Save button. Opened as a file, the card only prepares text
    to paste into the chat, because a file cannot write. */
 function initDraft(card){
 var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),copy=card.querySelector("[data-copy-answer]"),
-save=card.querySelector("[data-save-answer]"),output=card.querySelector("[data-draft-text]"),status=card.querySelector(".asnote"),selected=null,
+save=card.querySelector("[data-save-answer]"),undo=card.querySelector("[data-undo-answer]"),output=card.querySelector("[data-draft-text]"),status=card.querySelector(".asnote"),selected=null,
 svc=window.kitService,live=!!(svc&&svc.live);
-if(card.classList.contains("answered")){answered(card,null);return}
 var help=document.createElement("p");help.className="ahelp";help.textContent=kitT(live?(options.length?"answer how live":"answer how live text"):"answer how file");
 comment.parentNode.insertBefore(help,comment);
 if(live){copy.hidden=true;save.hidden=options.length>0}
 function ready(){copy.disabled=!selected&&!comment.value.trim();if(save)save.disabled=!comment.value.trim()}
+card.kitReady=ready;
 function submit(letter){var pk=card.closest("[data-pkey]");status.textContent=kitT("saving");
 for(var i=0;i<options.length;i++)options[i].disabled=true;
 svc.project({kind:"answer",project:pk?pk.getAttribute("data-pkey"):"",choice:letter,comment:comment.value.trim(),
 question:{src:card.getAttribute("data-src"),line:card.getAttribute("data-line"),n:card.getAttribute("data-n"),lead:card.getAttribute("data-lead")}})
 .then(function(r){if(r.ok){var a=(r.body.info||{}).answer||{};answered(card,a.choice);status.textContent=kitT("answer saved");
-if(window.kitMarkHome)window.kitMarkHome(card.getAttribute("data-akey"),a.choice);
-var badge=pk?pk.querySelector('[data-tab="questions"] .obadge'):null;if(badge){var left=(parseInt(badge.textContent,10)||1)-1;badge.textContent=String(left);badge.hidden=left<1}}
+if(window.kitMarkHome)window.kitMarkHome(card.getAttribute("data-akey"),a.choice);badgeBy(pk,-1)}
 else{for(var i=0;i<options.length;i++)options[i].disabled=false;status.textContent=svc.err(r.body)}})}
+if(undo)undo.addEventListener("click",function(){var pk=card.closest("[data-pkey]");status.textContent=kitT("saving");undo.disabled=true;
+svc.project({kind:"undo",project:pk?pk.getAttribute("data-pkey"):"",akey:card.getAttribute("data-akey")}).then(function(r){
+if(!r.ok){undo.disabled=false;status.textContent=svc.err(r.body);return}var u=(r.body.info||{}).undo||{};reopen(card);
+status.textContent=kitT(u.how==="removed"?"undo removed":"undo withdrawn");if(window.kitUnmarkHome)window.kitUnmarkHome(card.getAttribute("data-akey"));badgeBy(pk,1)})});
 for(var i=0;i<options.length;i++)(function(option){option.addEventListener("click",function(){
 if(live){for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(options[j]===option));submit(option.getAttribute("data-option-letter"));return}
 selected=selected===option?null:option;
@@ -182,7 +196,7 @@ if(save)save.addEventListener("click",function(){if(comment.value.trim())submit(
 copy.addEventListener("click",function(){var title=card.querySelector("[data-question]").textContent.trim(),qid=card.querySelector("[data-qid]");
 var choice=selected?selected.querySelector("[data-choice]").textContent.trim():"";
 var reply=[kitT(qid?"my answer to id":"my answer to",{id:qid?qid.textContent.trim():"",title:title}),choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)});
-ready()}
+ready();if(card.classList.contains("answered"))answered(card,null)}
 
 function initArtifacts(scope,sig){var af=scope.querySelector("[data-afilter]");if(!af)return;
 var q=af.querySelector("input[data-q]"),chips=af.querySelectorAll("button[data-atag]"),cards=af.querySelectorAll("[data-acard]"),cnt=af.querySelector(".fcount"),none=af.querySelector(".fnone"),cur="",txt=[];

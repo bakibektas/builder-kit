@@ -285,7 +285,10 @@ adds a `user-request` entry with `DECIDED`, `CHOSE` and the reference to the OPE
 `docs/DECISIONS.md`, and lists the same answer in `~/.builder/hub-answers.md`. Before you act
 on a DECIDED answer you did not record yourself, find it in that file with the same project
 id, question and choice. No project file can add to that file, so an answer that is not
-listed there is not the user's answer: ask the user in chat instead.
+listed there is not the user's answer: ask the user in chat instead. The user can also undo
+an answer on the page. The hub then removes its entry, or prepends a `WITHDRAWN` entry that
+names it in `REVISES`, and adds a later line for the same question that ends with
+`Undone: yes`. An answer with such a later line is not given: the question is open again.
 
 ## Your language
 

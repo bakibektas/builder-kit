@@ -1775,32 +1775,33 @@ def assistant_rows(alog, entries):
     return rows
 
 
-def assistants_html(rows, alog):
-    """Return the project view's table of tokens per assistant, or '' when there is nothing to show."""
+def assistants_fig(rows, alog):
+    """Return the project strip's figure of the assistants that worked on the project, or '' when none did and every
+    log could be read.
+
+    It names them with their colour marks; resting the pointer on it, or focusing it, shows each one's sessions,
+    tokens, tokens written and last use, all time."""
     from html import escape as e
     notes = []
     if alog.get("partial"):
         notes.append(T("logs partial"))
     if alog.get("unread"):
         notes.append(TN("codex unread", alog["unread"]))
-    if not rows and not notes:
-        return ""
-    o = ["<div class=\"asst\"><div class=\"lbl\">%s%s</div>" % (T("tokens by assistant"), info_btn(T("tokens by assistant info")))]
-    if rows:
-        o.append("<div class=\"scroll\"><table><tr><th>%s</th><th class=\"n\">%s</th><th class=\"n\">%s</th><th class=\"n\">%s</th>"
-                 "<th class=\"n\">%s</th><th class=\"n\">%s</th><th class=\"n\">%s</th><th class=\"n\">%s</th></tr>" % (
-                     T("assistant"), T("sessions"), T("tokens"), T("input"), T("written"), T("cache writes"), T("cache reads"), T("last used")))
-        for r in rows:
-            t = parse_ts(r.get("last") or "")
-            last = dtag(t) if t else "-"
-            o.append("<tr><td><i class=\"dot %s\"></i> %s</td><td class=\"n\">%d</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td>"
-                     "<td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td></tr>" % (
-                         LOG_COLORS[r["key"]], e(r["label"]), int(r.get("sessions") or 0), fmt(r["tokens"]), fmt(r.get("input")), fmt(r.get("output")),
-                         fmt(r.get("cache_write")), fmt(r.get("cache_read")), last))
-        o.append("</table></div>")
-    o += ["<p class=\"muted\">%s</p>" % n for n in notes]
-    o.append("</div>")
-    return "".join(o)
+    if not rows:
+        # Nothing counted, but logs that could not be read are still worth saying.
+        return ("<div class=\"fig\" data-fig=\"assistants\"><span class=\"fl\">%s</span><span class=\"fsub fnote\">%s</span></div>" % (
+            T("assistants"), " ".join(notes))) if notes else ""
+    o = ["<span class=\"pop wide\" role=\"tooltip\"><b>%s</b><table class=\"ctxt\"><tr><th>%s</th><th class=\"n\">%s</th><th class=\"n\">%s</th>"
+         "<th class=\"n\">%s</th><th class=\"n\">%s</th></tr>" % (T("tokens by assistant"), T("assistant"), T("sessions"), T("tokens"), T("written"), T("last used"))]
+    for r in rows:
+        t = parse_ts(r.get("last") or "")
+        o.append("<tr><td class=\"f\"><i class=\"dot %s\"></i>%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td></tr>" % (
+            LOG_COLORS[r["key"]], e(r["label"]), int(r.get("sessions") or 0) or "", fmt(r["tokens"]), fmt(r.get("output")) if r.get("output") else "",
+            dtag(t) if t else ""))
+    o.append("</table>%s<i class=\"muted\">%s</i></span>" % ("".join("<i class=\"note\">%s</i>" % n for n in notes), T("tokens by assistant note")))
+    names = "".join("<span class=\"aname\"><i class=\"dot %s\"></i>%s</span>" % (LOG_COLORS[r["key"]], e(r["label"])) for r in rows)
+    return ("<div class=\"fig tl\" data-fig=\"assistants\" tabindex=\"0\" aria-label=\"%s\"><span class=\"fl\">%s</span>"
+            "<span class=\"fv anames\">%s</span>%s</div>") % (TA("assistants details", names=e(", ".join(r["label"] for r in rows), True)), T("assistants"), names, "".join(o))
 
 
 def merge_assistant_summary(sm, rows, alog):
@@ -2292,6 +2293,9 @@ def _dec_file(path, src, used, text=None):
     Lines with '| COMPACTED:' in the active file are summaries. '<date> | OPEN | ...' lines are open questions (active file only),
     never decisions. '<date> | DECIDED <date> by user [via dashboard] | ...' lines are decisions."""
     out, sums, opens, wdr, refs = [], [], [], [], []
+    # A WITHDRAWN line that names an answer in REVISES takes back the DECIDED entry below it (an older one), so the
+    # question it answered is open again; a newer answer above the withdrawal stays in force.
+    revokes = []
     text = read_text(path) if text is None else text
     in_c, cat = False, ""
     for lineno, line in enumerate(text.splitlines()):
@@ -2322,6 +2326,12 @@ def _dec_file(path, src, used, text=None):
             ref = open_reference(segs)
             if ref and "via dashboard" not in who_raw.lower():
                 refs.append(ref)
+            for x in segs[1:]:
+                # '<date> <DECIDED stamp> <question ID or words>': the stamp stays in the records' own word, so it is
+                # skipped and the rest compared with what follows the stamp of the answer.
+                rv = re.match(r"^(\d{4}-\d{2}-\d{2})\s+\S+\s+(\S.*)$", field_value(x, "REVISES") or "")
+                if rv:
+                    revokes.append([rv.group(1), _norm(rv.group(2)).strip(" :.")])
             # '<date> | WITHDRAWN <stamp> by user via dashboard | <title> | FROM: STATUS [| AFTER PICK-UP BY: <who>]': informational, not a decision
             if src == "active":
                 wsegs = split_fields(m.group(3))
@@ -2334,6 +2344,11 @@ def _dec_file(path, src, used, text=None):
                 wdr.append(wd)
             continue
         if who_raw.lower() in ("user-request", "joint") and CONFIRMED_DECIDED.match(segs[0]):
+            head = _norm(segs[0][CONFIRMED_DECIDED.match(segs[0]).end():]).strip(" :.")
+            hit = next((r for r in revokes if r[0] == m.group(1) and r[1] and (head == r[1] or head.startswith(r[1] + ":") or head.startswith(r[1] + " "))), None)
+            if hit:
+                revokes.remove(hit)
+                continue
             ref = open_reference(segs[1:])
             if ref:
                 refs.append(ref)
@@ -2428,6 +2443,7 @@ def parse_decision_sets(root):
         act, sums, opens, wdr, refs = _dec_file(None, "active", used, read_record(root, "DECISIONS.md"))
         arc, _s, _o, _w, arc_refs = _dec_file(None, "archive", used, read_record(root, "decisions-archive.md"))
         res["opens"] = resolved_open_items(opens, refs + arc_refs)
+        res["closed_opens"] = [o for o in opens if o not in res["opens"]]
         res["withdrawn"] = wdr
         res["saved"] = [item for item in act if item.get("via")]
         act = [item for item in act if not item.get("via")]
@@ -2677,11 +2693,11 @@ def review_setting(instructions):
 
 
 # ---------------------------------------------------------------- cost guardrails
-GUARD_DEFAULT_COST = 0.0  # live cost alerts are off unless a number is set (the dashboard always shows cost per day)
+GUARD_DEFAULT_COST = 0.0  # live cost alerts are off unless a number is set (the hub always shows the estimated cost)
 GUARD_EVERY = 120  # seconds between guardrail checks in one session
 GUARD_TEXT = """Builder tracker: cost guardrails
 
-Every dashboard shows each project's estimated cost per day. Live alerts are off: to have a
+The kit hub shows each project's estimated cost so far. Live alerts are off: to have a
 live session warned once when a project's estimate for the day passes an amount (and again
 at each further multiple), put a number in place of "off" and save. Estimates use list
 prices and token counts; they are not a bill.
@@ -5470,12 +5486,16 @@ def info_btn(text, warn=False, infofor=None):
         TA("about this warning" if warn else "about this section"), pid, _WSVG if warn else _ISVG, pid, text if UI_MARK.search(text) else e(text))
 
 
-def ctx_card(ctx, measured, snaps):
+def ctx_fig(ctx, measured, snaps):
+    """Return the project strip's figure for what a session reads at its start, or '' when it is unknown.
+
+    The figure shows the estimate and a thin bar of its files; resting the pointer on it, or focusing it, shows the
+    table of files, what is not counted, the measured first reply and the trend over the last renders."""
     from html import escape as e
     files, total = ctx["files"], ctx["total"]
     if not files or not total:
         return ""
-    bar = "".join("<span class=\"%s\" style=\"width:%.2f%%\" title=\"%s\"></span>" % (CTX_COL[f["kind"]], 100.0 * f["tokens"] / total, TA("file about tokens", file=e(f["name"], True), n=fmt(f["tokens"]))) for f in files)
+    bar = "".join("<span class=\"%s\" style=\"width:%.2f%%\"></span>" % (CTX_COL[f["kind"]], 100.0 * f["tokens"] / total) for f in files)
     rows = "".join("<tr><td class=\"f\"><span class=\"msq %s\"></span><span translate=\"no\">%s</span></td><td class=\"n\">%d</td><td class=\"n\">%s</td><td class=\"n\">%.0f%%</td></tr>" % (
         CTX_COL[f["kind"]], e(f["name"]), f["lines"], fmt(f["tokens"]), 100.0 * f["tokens"] / total) for f in files)
     extra = ["<tr class=\"sep\"><td colspan=\"4\">%s</td></tr>" % T("not added to total")]
@@ -5483,26 +5503,22 @@ def ctx_card(ctx, measured, snaps):
     extra.append("<tr><td class=\"f\">%s</td><td></td><td class=\"n\">&asymp; %s</td><td></td></tr>" % (T("archives not read"), fmt(ctx["archives"])))
     if measured:
         extra.append("<tr><td class=\"f\">%s</td><td></td><td class=\"n\">%s</td><td></td></tr>" % (T("measured first reply"), fmt(measured["tokens"])))
-    pop = ("<span class=\"pop wide ctxp\" role=\"tooltip\"><table class=\"ctxt\"><tr><th>%s</th><th class=\"n\">%s</th><th class=\"n\">&asymp; %s</th><th class=\"n\">%s</th></tr>%s"
-           "<tr><td class=\"f\"><b>%s</b></td><td></td><td class=\"n\"><b>&asymp; %s</b></td><td class=\"n\">100%%</td></tr>%s</table>"
-           "<i class=\"muted\">%s</i></span>" % (T("file"), T("lines"), T("tokens"), T("share"), rows, T("total"), fmt(total), "".join(extra), T("context estimate note")))
-    o = ["<div class=\"ctxcard tl\" tabindex=\"0\" aria-label=\"%s\">" % TA("context aria", n=e(fmt(total), True)),
-         "<div class=\"ctxh\">%s%s</div><div class=\"ctxnr\"><b class=\"ctxn\">&asymp; %s</b>%s</div>" % (
-             T("session start context"), info_btn(T("context info")),
-             T("n tokens", n=e(ktok(total))), info_btn(T("context warning", n="%.0f" % ctx["ld_share"]), True) if (ctx["ld_share"] > 50 or ctx["ld_tokens"] > 20000) else ""),
-         "<div class=\"ctxbar\" role=\"img\" aria-label=\"%s\">%s</div>" % (TA("context bar aria"), bar)]
-    if measured:
-        o.append("<div class=\"ctxs\">%s</div>" % T("tokens measured", n=e(ktok(measured["tokens"]))))
+    trend = ""
     if len(snaps) >= 2:
         vals = [x.get("total") or 0 for x in snaps[-30:]]
         lo, hi = min(vals), max(vals)
         pts = " ".join("%.1f,%.1f" % (1 + 88.0 * i / (len(vals) - 1), 17 - (16.0 * (v - lo) / (hi - lo) if hi > lo else 8)) for i, v in enumerate(vals))
-        o.append("<div class=\"ctxr\"><svg class=\"spark\" width=\"90\" height=\"18\" viewBox=\"0 0 90 18\" role=\"img\" aria-label=\"%s\"><title>%s</title>"
-                 "<polyline class=\"spark-line\" points=\"%s\"/></svg><span>%s</span></div>" % (
-                     TA("context trend", n=len(vals), first=fmt(vals[0]), last=fmt(vals[-1])), TA("context trend", n=len(vals), first=fmt(vals[0]), last=fmt(vals[-1])),
-                     pts, T("context trend short", first=e(ktok(vals[0])), last=e(ktok(vals[-1])), n=len(vals))))
-    o.append(pop + "</div>")
-    return "".join(o)
+        trend = ("<i class=\"ctxr\"><svg class=\"spark\" width=\"90\" height=\"18\" viewBox=\"0 0 90 18\" aria-hidden=\"true\"><polyline class=\"spark-line\" points=\"%s\"/></svg>"
+                 "<span>%s</span></i>") % (pts, T("context trend short", first=e(ktok(vals[0])), last=e(ktok(vals[-1])), n=len(vals)))
+    warn = ctx["ld_share"] > 50 or ctx["ld_tokens"] > 20000
+    pop = ("<span class=\"pop wide ctxp\" role=\"tooltip\"><i class=\"plead\">%s</i><table class=\"ctxt\"><tr><th>%s</th><th class=\"n\">%s</th><th class=\"n\">&asymp; %s</th><th class=\"n\">%s</th></tr>%s"
+           "<tr><td class=\"f\"><b>%s</b></td><td></td><td class=\"n\"><b>&asymp; %s</b></td><td class=\"n\">100%%</td></tr>%s</table>%s%s"
+           "<i class=\"muted\">%s</i></span>" % (T("context info"), T("file"), T("lines"), T("tokens"), T("share"), rows, T("total"), fmt(total), "".join(extra),
+                                                 "<i class=\"note\">%s</i>" % T("context warning", n="%.0f" % ctx["ld_share"]) if warn else "", trend,
+                                                 T("context estimate note")))
+    return ("<div class=\"fig tl%s\" data-fig=\"context\" tabindex=\"0\" aria-label=\"%s\"><span class=\"fl\">%s</span><span class=\"fv\">"
+            "<span class=\"fnum\">&asymp; %s</span><span class=\"fsub\">%s</span></span><span class=\"ctxbar\" aria-hidden=\"true\">%s</span>%s</div>") % (
+        " fwarn" if warn else "", TA("context aria", n=e(fmt(total), True)), T("session start context"), e(ktok(total)), T("tokens unit"), bar, pop)
 
 
 # ---------------------------------------------------------------- raw file helpers (byte-preserving)
@@ -5879,6 +5895,40 @@ def answer_entry(root, path, text, question, choice, comment, today):
     return new, record
 
 
+def undo_entry(root, path, text, rec, today):
+    """Return (new decisions text, how) that takes back one answer the hub wrote, rec being its hub-answers.md line.
+
+    When the record is exactly as the hub left it (rec's Record hash), how is "removed" and the hub's line, the first
+    entry of the record, is taken out again. Otherwise how is "withdrawn" and a WITHDRAWN entry is prepended that names
+    the answer's DECIDED entry in REVISES, so the record keeps its history and the question is open again."""
+    hs = hub_module()
+    if text is None:
+        raise ValueError("The project has no decisions record, so there is no answer to undo.")
+    pack, view = _record_words(root, "DECISIONS.md", text)
+    raw_lines = text.splitlines(True)
+    vis, vvis = vis_lines(raw_lines), vis_lines(view.splitlines(True))
+    at = next((i for i, v in enumerate(vis) if DEC_RE.match(v)), None)
+    if rec.get("record") and hs.text_hash(text) == rec["record"] and at is not None:
+        m = DEC_RE.match(vvis[at])
+        if m and m.group(2).strip().lower() == "user-request" and CONFIRMED_DECIDED.match(split_fields(m.group(3))[0]):
+            return "".join(raw_lines[:at] + raw_lines[at + 1:]), "removed"
+    clean = hs._one_line
+    qm = hs.QUESTION_ID.match(rec.get("question") or "")
+    qid = (rec["question"][:qm.end()].strip(" :.：．*_`") if qm else "")
+    # The DECIDED entry opens with the stamp and the question's ID, or the question itself when it has no ID.
+    named = qid or _cut_at_word(clean(rec.get("question")).rstrip(" :.?"), 80)
+    code = pack["_code"] if pack else "en"
+    answer = rec.get("choice") if rec.get("choice") not in (None, "", "none") else rec.get("comment") or ""
+    fields = [ui_text(code, "undo withdrawn title", answer=clean(answer)),
+              "%s: %s" % (pack_word(pack, "WHY"), ui_text(code, "undo why")),
+              "%s: %s %s %s" % (pack_word(pack, "REVISES"), rec["date"], pack_word(pack, "DECIDED"), named)]
+    eol = "\r\n" if "\r\n" in text else "\n"
+    line = "%s | %s | %s" % (today, pack_word(pack, "WITHDRAWN"), " | ".join(fields))
+    if at is None:
+        return (text if text.endswith(("\n", "\r")) or not text else text + eol) + line + eol, "withdrawn"
+    return "".join(raw_lines[:at] + [line + eol] + raw_lines[at:]), "withdrawn"
+
+
 def utility_title(code, kind):
     """Return the status task title of a utility task kind in the language `code`, marked as asked from the kit hub."""
     hs = hub_module()
@@ -5959,6 +6009,10 @@ class ProjectRecords:
         self._registered(proj)
         return answer_entry(proj["root"], proj["decisions"], text, question, choice, comment, today)
 
+    def undo(self, proj, text, rec, today):
+        self._registered(proj)
+        return undo_entry(proj["root"], proj["decisions"], text, rec, today)
+
     def utility(self, proj, text, kind):
         self._registered(proj)
         return utility_task(proj["root"], text, kind)
@@ -5970,8 +6024,8 @@ class ProjectRecords:
 def hub_answered(pid):
     """Return {answer key: choice} for the answers to project pid listed in ~/.builder/hub-answers.md."""
     hs = hub_module()
-    return {hs.answer_key(a["asked"], a["question"]): a.get("choice") or "" for a in hs.parse_answers(read_text(os.path.join(hub_dir(), hs.ANSWERS_NAME)))
-            if a["project"] == pid}
+    return {hs.answer_key(a["asked"], a["question"]): a.get("choice") or ""
+            for a in hs.given_answers(hs.parse_answers(read_text(os.path.join(hub_dir(), hs.ANSWERS_NAME)))) if a["project"] == pid}
 
 
 # ---------------------------------------------------------------- project identity: fill missing Name / About / Works with
@@ -6107,13 +6161,13 @@ def ask_card_html(a, md, entry="", pack=None, ra="", status_name="", answered=No
             '<span class="md" data-question%s>%s</span></div>%s'
             '<textarea class="acomment" rows="1" dir="auto" placeholder="%s" aria-label="%s"></textarea>%s%s'
             '<div class="asave"><button type="button" data-save-answer hidden>%s</button><button type="button" data-copy-answer disabled>%s</button>'
-            '<span class="asnote" aria-live="polite"></span></div>'
+            '<button type="button" data-undo-answer hidden>%s</button><span class="asnote" aria-live="polite"></span></div>'
             '<textarea class="acomment" data-draft-text aria-label="%s" readonly hidden></textarea></div>'
             % (" answered" if answered is not None else "", ' data-entry="%s"' % e(entry, True) if entry else "", who,
                '<bdi class="an" data-qid translate="no">%s</bdi>' % e(ident) if ident else "",
                ra or ' dir="auto"', md(lead), meta, TA("comment optional"),
                TA("comment on", id=e(ident, True)) if ident else TA("comment on question"), choices, done,
-               T("save answer"), T("copy answer"), TA("answer draft")))
+               T("save answer"), T("copy answer"), T("undo answer"), TA("answer draft")))
 
 
 def saved_block_html(saved, md, ra=""):
@@ -6577,13 +6631,16 @@ def home_figures(entries, alog, decisions, lessons, tasks):
             "tstate": {k: states.count(k) for k in ("done", "doing", "blocked", "todo")}}
 
 
-def write_hub_entry(summary, section, title, root_label, search=None):
+def write_hub_entry(summary, section, title, root_label, search=None, head=None):
     """Store one project's home-view summary, full view and search rows in the hub folder, replacing its earlier render.
+
+    head holds the parts of the project's header made at its render: "about", shown under its name, and "figs", the
+    figures over all time that join the windowed ones in its strip.
 
     The file is named by the Project id and the folder (store_file), so a render from any assistant replaces the one
     before it. A file of the older name, the id key alone, is removed once it holds this same folder."""
     entry = {"v": 1, "host": HOST, "summary": summary, "title": title, "root_label": root_label, "section": section,
-             "search": search or []}
+             "search": search or [], "head": head or {}}
     write_json(store_file(summary["id"], summary["root"]), entry)
     legacy = os.path.join(hub_store(), "project-%s.json" % hub_key(summary["id"]))
     s = (read_json(legacy) or {}).get("summary") if os.path.isfile(legacy) else None
@@ -6609,8 +6666,8 @@ def _nk(p):
 
 def load_hub_entries():
     """Return the summaries of every stored project that still exists, one per project folder, the newest render
-    winning, each under a key no other project uses. Each carries its stored view as _section, _title, _root_label
-    and its search rows as _search."""
+    winning, each under a key no other project uses. Each carries its stored view as _section, _title, _root_label,
+    its header parts as _about and _figs (see write_hub_entry) and its search rows as _search."""
     d = hub_store()
     best = {}
     try:
@@ -6632,7 +6689,9 @@ def load_hub_entries():
             continue
         if k not in best or (s.get("built") or "") > (best[k].get("built") or ""):
             rows = en.get("search")
+            hd = en.get("head") if isinstance(en.get("head"), dict) else {}
             best[k] = dict(s, _section=en["section"], _title=str(en.get("title") or s.get("name") or ""),
+                           _about=str(hd.get("about") or ""), _figs=str(hd.get("figs") or ""),
                            _root_label=str(en.get("root_label") or s["root"]), _search=rows if isinstance(rows, list) else [])
     out, keys = sorted(best.values(), key=lambda s: (s.get("built") or "", s["root"])), set()
     for s in out:
@@ -6654,19 +6713,6 @@ def script_json(obj):
     for ch, esc in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026"), (" ", "\\u2028"), (" ", "\\u2029")):
         text = text.replace(ch, esc)
     return text
-
-
-def _bars(vals, days, w, h, cls="", label=None):
-    """Thin bar sparkline as inline SVG; vals oldest to newest. label(v) gives a bar's hover text (default: tokens)."""
-    mx = max(vals) if vals and max(vals) > 0 else 0
-    n = len(vals)
-    bw = float(w) / n
-    out = []
-    for i, v in enumerate(vals):
-        bh = max(1.0, (h - 2) * v / mx) if mx and v else 1.0
-        out.append("<rect%s x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" rx=\"0.6\"><title>%s: %s</title></rect>" % (
-            "" if v else " class=\"z\"", i * bw + 0.6, h - bh, max(1.0, bw - 1.2), bh, days[i], label(v) if label else fmt(v) + " tokens"))
-    return "".join(out)
 
 
 def hub_look(settings):
@@ -6798,9 +6844,13 @@ def build_hub():
     A(fig("decisions", T("decisions window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"d\">%d</span>" % tot["dec"]))
     A(fig("lessons", T("lessons window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"l\">%d</span>" % tot["les"]))
     A(fig("tokens", T("tokens window", window=wlabel()),
-          "<span class=\"fnum\" data-wsum=\"t\" title=\"%s\">%s</span><svg class=\"trend\" id=\"kit-trend\" viewBox=\"0 0 80 20\" aria-hidden=\"true\"></svg>" % (
-              TA("n tokens", n=e(fmt(tot["tok"]), True)), tile_n(tot["tok"]))))
+          "<span class=\"fnum\" data-wsum=\"t\" title=\"%s\">%s</span>" % (TA("n tokens", n=e(fmt(tot["tok"]), True)), tile_n(tot["tok"]))))
     A(fig("active", T("active projects"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s</span>" % (len(active), T("of n", n=len(sums)))))
+    # The strip's second row: the tokens per day behind the figures above it, over the same window.
+    A("<div class=\"schart\" role=\"group\" aria-labelledby=\"chart-h\"><div class=\"shead\"><h2 id=\"chart-h\">%s</h2>"
+      "<button type=\"button\" class=\"quiet\" data-chart-table aria-pressed=\"false\">%s</button></div>"
+      "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div></div>" % (
+          T("tokens per day", window=wlabel()), T("show as table"), T("turn on javascript chart")))
     A("</section>")
 
     def rattr(s):
@@ -6896,11 +6946,6 @@ def build_hub():
         A("<p class=\"empty\" id=\"ptable-none\"%s>%s</p>" % ("" if not active and not show_all else " hidden", T("none active")))
         A("<button type=\"button\" class=\"quiet\" data-pmore aria-expanded=\"false\" hidden>%s</button>" % T("show all projects"))
     A("</section>")
-    A("<section class=\"tchart\" aria-labelledby=\"chart-h\"><div class=\"shead\"><h2 id=\"chart-h\">%s</h2>"
-      "<button type=\"button\" class=\"quiet\" data-chart-table aria-pressed=\"false\">%s</button></div>"
-      "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div></section>" % (
-          T("tokens per day", window=wlabel()), T("show as table"), T("turn on javascript chart")))
-
     home_data = {"today": today, "window": win, "series": series, "p": {r["s"]["key"]: r["maps"] for r in rows},
                  "sort": dash["Sort"], "columns": cols, "show": "all" if show_all else "active", "view": dash["Default view"]}
 
@@ -6925,18 +6970,25 @@ def build_hub():
         # What Project settings shows and changes; the page builds the panel from these attributes.
         pset = ("<div data-pset hidden data-pid=\"%s\" data-have=\"%s\" data-want=\"%s\" data-folder=\"%s\" data-listed=\"%d\"></div>") % (
             e(pid, True), e(have, True), e(want, True), e(s["root"], True), 1 if _nk(s["root"]) in listed else 0)
-        strip = ("<section class=\"strip pstrip\" aria-label=\"%s\">%s%s%s</section>") % (
+        written = int((s.get("totals") or {}).get("written") or 0)
+
+        def wfig(key, label, value, n):
+            # A windowed figure with nothing in the window is hidden; the page shows it again for a window that has some.
+            return fig(key, label, value, cls=" fwin").replace("<div ", "<div hidden " if not n else "<div ", 1)
+        strip = ("<section class=\"strip pstrip\" aria-label=\"%s\">%s%s%s%s</section>") % (
             TA("totals"),
-            fig("decisions", T("decisions window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"d\">%d</span>" % r["dec"]),
-            fig("lessons", T("lessons window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"l\">%d</span>" % r["les"]),
-            fig("tokens", T("tokens window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"t\" title=\"%s\">%s</span>" % (
-                TA("n tokens", n=e(fmt(r["tok"]), True)), tile_n(r["tok"]))))
+            wfig("decisions", T("decisions window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"d\">%d</span>" % r["dec"], r["dec"]),
+            wfig("lessons", T("lessons window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"l\">%d</span>" % r["les"], r["les"]),
+            wfig("tokens", T("tokens window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"t\" title=\"%s\">%s</span>%s" % (
+                TA("n tokens", n=e(fmt(r["tok"]), True)), tile_n(r["tok"]),
+                "<span class=\"fsub fline\">%s</span>" % T("n written all time", n=tile_n(written)) if written else ""), r["tok"]),
+            s.get("_figs") or "")
         return ("<template data-project=\"%s\" data-name=\"%s\"><a class=\"backlink\" href=\"#home\">%s</a>"
-                "<header class=\"phead\"><div class=\"ptitle\"><h1%s>%s</h1><bdi class=\"pfolder\" translate=\"no\" dir=\"ltr\" title=\"%s\">%s</bdi>"
-                "<span class=\"pupd\">%s</span></div><button type=\"button\" class=\"psetbtn\" data-psettings aria-haspopup=\"dialog\">%s</button></header>"
+                "<header class=\"phead\"><div class=\"pmain\"><div class=\"ptitle\"><h1%s>%s</h1><bdi class=\"pfolder\" translate=\"no\" dir=\"ltr\" title=\"%s\">%s</bdi>"
+                "<span class=\"pupd\">%s</span></div>%s</div><button type=\"button\" class=\"psetbtn\" data-psettings aria-haspopup=\"dialog\">%s</button></header>"
                 "%s<div class=\"wbar\">%s</div>%s%s</template>") % (
             e(s["key"], True), e(s["_title"], True), T("all projects"), ra, e(s["_title"]), e(s["root"], True), e(label),
-            T("rendered", when=dtag(built)) if built else T("rendered unknown"), T("project settings"),
+            T("rendered", when=dtag(built)) if built else T("rendered unknown"), s.get("_about") or "", T("project settings"),
             pset, window_control("project"), strip, s["_section"])
 
     try:
@@ -7225,6 +7277,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
         answered = {}
     hub_done = [a for a in st["asks"] if a["src"] == "status" and ask_akey(a) in answered]
     st["asks"] = [a for a in st["asks"] if a not in hub_done]
+    # An OPEN line its DECIDED entry closed is no longer asked, but when the answer came from the hub its card stays,
+    # marked answered, so the user can undo it there.
+    hub_done += [a for a in compose_asks({"asks": []}, dsets.get("closed_opens") or []) if ask_akey(a) in answered]
     hp = "#project/%s/" % key
     INFO_PREFIX[0] = "ip-%s-" % key
     entries = [x for x in all_entries if x.get("kind") in ("turn", "helper")]
@@ -7335,56 +7390,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
     def sess_label(ts):
         return time_tag(ts)
 
-    def metric_tiles(items, cls="tiles", tokens=None, nsess=None):
-        """Five tiles in one row: tokens, tool uses, time spent, agents (sessions + model chips), cost.
-
-        tokens, a {"total", "output"} dict, and nsess replace figures that otherwise come from items."""
-        tt = tokens or agg_totals(merge_models(items))
-        tl, tn = tools_total(items)
-        hs = [x for x in items if x["kind"] == "helper"]
-        if nsess is None:
-            nsess = len({x.get("session_id") for x in items if x.get("session_id")})
-        wks = [x.get("week_delta") for x in items if x.get("week_delta") is not None]
-        tsp = utime_of(items) if items else None
-        atsp = time_of(items) if items else None
-        o_ = ["<div class=\"%s\">" % cls]
-        o_.append("<div class=\"tile\"><b title=\"%s\">%s</b><span class=\"s\">%s</span></div>" % (TA("n tokens", n=fmt(tt["total"])), tile_n(tt["total"]), T("tokens written", n=tile_n(tt["output"]))))
-        if tl:
-            rows = sorted(tl.items(), key=lambda kv: (-(kv[1].get("result_tokens") or 0), -(kv[1].get("count") or 0), kv[0]))
-            pop = "".join("<i>%s</i>" % T("tool returned", tool="<span translate=\"no\">%s</span>" % e(k), n=v.get("count", 0), tokens=fmt(v.get("result_tokens", 0))) for k, v in rows)
-            o_.append("<div class=\"tile tl\" tabindex=\"0\" aria-label=\"%s\"><b>%d</b><span class=\"s\">%s</span><span class=\"pop\" role=\"tooltip\">%s</span></div>" % (TA("tool uses details", n=tn), tn, T("tool uses"), pop))
-        else:
-            o_.append("<div class=\"tile\"><b>%d</b><span class=\"s\">%s</span></div>" % (tn, T("tool uses")))
-        o_.append("<div class=\"tile tm\"><b>%s</b><span class=\"s\">%s</span>%s</div>" % (dur_ui(tsp), T("your time agent time", agent=dur_ui(atsp)), info_btn(T("time info"))))
-        hm = {}
-        grp = {}
-        for h in hs:
-            f_ = fam(h.get("model"))
-            hm[f_] = hm.get(f_, 0) + 1
-            grp.setdefault(f_, []).append(h)
-        chips_ = fam_chips(hm, "<span class=\"mchips\">%s</span>" % T("no helpers"))
-        if hs:
-            pl, left = [], 15
-            for f_ in FAMS:
-                lst = sorted(grp.get(f_, []), key=lambda x: -(parse_ts(x.get("last_ts") or x.get("ts") or "") or 0))
-                if not lst:
-                    continue
-                pl.append("<i class=\"g\">%s (%d)</i>" % (f_ if f_ != "Other" else T("other models"), len(lst)))
-                for h in lst:
-                    if left <= 0:
-                        break
-                    left -= 1
-                    pl.append("<i>%s%s</i>" % (e(h.get("description")) if h.get("description") else T("no description"), " <span class=\"muted\" translate=\"no\">(%s)</span>" % e(h["agent_type"]) if h.get("agent_type") else ""))
-            if len(hs) > 15:
-                pl.append("<i class=\"more\">%s</i>" % T("n more", n=len(hs) - 15))
-            o_.append("<div class=\"tile tl\" tabindex=\"0\" aria-label=\"%s\"><b>%d</b><span class=\"s\">%s</span>%s<span class=\"pop wide\" role=\"tooltip\">%s</span></div>" % (TA("sessions helpers details", n=nsess, h=len(hs)), nsess, T("sessions"), chips_, "".join(pl)))
-        else:
-            o_.append("<div class=\"tile\"><b>%d</b><span class=\"s\">%s</span>%s</div>" % (nsess, T("sessions"), chips_))
-        wk = T("share of week", n="%.1f" % sum(wks)) if wks else ""
-        o_.append("<div class=\"tile\"><b>%s</b><span class=\"s\">%s%s</span></div>" % (money(items_cost(items)) if items else T("n/a"), T("est at list price"), (", " + wk) if wk else ""))
-        o_.append("</div>")
-        return "".join(o_)
-
     # ---------------- task data
     status_keys = {tkey(t["title"]) for t in st["tasks"]}
     lineage = {"final": {}, "from": {}, "dropped": {}, "info": {}}
@@ -7439,33 +7444,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
             r["renamed"] = lfrom[k]
         cards_drop.setdefault(dv["epic"], []).append(r)
 
-    def task_table(rs, empty):
-        if not rs:
-            return "<p class=\"empty\">%s</p>" % empty
-        rs = sorted(rs, key=lambda r: (0 if r["items"] else 1, -last_num(r["items"]), r["order"]))
-        o2 = ["<div class=\"scroll\"><table><tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th>"
-              "<th class=\"n\">%s</th><th>%s</th><th class=\"n\">%s</th><th class=\"n\" title=\"%s\">%s</th><th class=\"n\">%s</th><th class=\"n\" title=\"%s\">%s</th><th class=\"n\" title=\"%s\">%s</th><th class=\"n\">%s</th></tr>" % (
-                  T("task"), T("priority"), T("status"), T("owner"), T("sessions"), T("helpers"), T("tokens"), TA("est at list price"), T("est cost"), T("tools"),
-                  TA("time info"), T("your time"), TA("time info"), T("agent time"), T("last active"))]
-        for r in rs:
-            items = r["items"]
-            hs = [x for x in items if x["kind"] == "helper"]
-            hm = {}
-            for h in hs:
-                k = fam(h.get("model"))
-                hm[k] = hm.get(k, 0) + 1
-            hl = "%d %s" % (len(hs), fam_chips(hm)) if hs else "0"
-            tt = agg_totals(merge_models(items))
-            tl, n = tools_total(items)
-            o2.append(("<tr%s><td class=\"tk\"" + ra + ">%s%s</td><td>%s</td><td" + ra + ">%s</td><td translate=\"no\">%s</td><td class=\"n\">%d</td><td>%s</td><td class=\"n\">%s<span class=\"muted sub2\">%s</span></td>"
-                      "<td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td><td class=\"n\">%s</td></tr>") % (
-                          " data-entry=\"%s\"" % r["anchor"] if r.get("anchor") else "", e(r["title"]), ("<span class=\"muted sub2\">%s</span>" % e(r["why"]) if r["why"] else "") + (
-                              "<span class=\"muted sub2\">%s</span>" % T("renamed from", names=e("; ".join(r["renamed"]))) if r.get("renamed") else ""), e(r["prio"] or "-"), e(r["status"] or "-"),
-                          e(r["owner"] or "-"), len({x.get("session_id") for x in items}), hl, fmt(tt["total"]), T("written paren", n=fmt(tt["output"])),
-                          money(items_cost(items)) if items else "-", tools_cell(tl, n), dur_ui(utime_of(items)) if items else "-", dur_ui(time_of(items)) if items else "-", time_tag(last_of(items)) if items else "-"))
-        o2.append("</table></div>")
-        return "".join(o2)
-
     def uniq_items(rs):
         seen, out = set(), []
         for r in rs:
@@ -7484,7 +7462,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         o3.append("<div class=\"tablist%s\" role=\"tablist\" aria-label=\"%s\" hidden>" % (" main" if main else "", label))
         for k, lab, cnt, lv, body in tabs:
             o3.append("<button type=\"button\" role=\"tab\" id=\"%s-tab-%s\" data-tab=\"%s\" aria-controls=\"%s-panel-%s\" aria-selected=\"false\" tabindex=\"-1\">%s%s</button>" % (
-                gid, k, k, gid, k, lab, (" <span class=\"cnt\">%s</span>" % cnt if cnt is not None and not (badges and badges.get(k)) else "") + (
+                gid, k, k, gid, k, lab, (" <span class=\"cnt\">%s</span>" % cnt if cnt not in (None, 0) and not (badges and badges.get(k)) else "") + (
                     " <span class=\"obadge\" title=\"%s\">%d</span>" % (TA("n awaiting", n=badges[k]), badges[k]) if badges and badges.get(k) else "")))
         for k, lab, cnt, lv, body in tabs:
             if infos and infos.get(k):
@@ -7506,37 +7484,14 @@ def build_html(root, maintain=False, collect=True, hook=False):
     if not any(g["standing"] for g in egroups):  # Maintenance is a standing epic: always listed, even with no tasks
         egroups.append({"name": "Maintenance", "label": T("maintenance"), "named": True, "standing": True, "open": [], "closed": [], "items": [], "order": 0})
     egroups.sort(key=lambda g: (2 if not g["named"] else 1 if g["standing"] else 0, -last_num(g["items"]), g["order"]))
-    only_default = not any(g["named"] and not g["standing"] for g in egroups)
     if not any(not g["standing"] for g in egroups):
         egroups.append({"name": "No epic", "label": T("no epic"), "named": False, "standing": False, "open": [], "closed": [], "items": [], "order": 0})
     if unattr:
         egroups.append({"name": "Unattributed work", "label": T("unattributed work"), "named": False, "standing": False, "open": [], "closed": unattr, "items": uniq_items(unattr), "order": 0})
-    first_open_i = next((i_ for i_, g_ in enumerate(egroups) if not g_["standing"]), 0)
     ecols = epic_colors([g["name"] for g in egroups if g["named"] and not g["standing"]])
     for g in egroups:
         if g["standing"]:
             ecols[g["name"]] = "ep-standing"
-    eh = []
-    for i, g in enumerate(egroups):
-        items = g["items"]
-        hs = [x for x in items if x["kind"] == "helper"]
-        tt = agg_totals(merge_models(items))
-        tl, tn = tools_total(items)
-        tspent = T("your time agent short", you=dur_ui(utime_of(items)), agent=dur_ui(time_of(items))) if items else T("n/a")
-        lastt = T("last active when", when=time_tag(last_of(items))) if items else T("no activity yet")
-        isopen = " open" if (only_default and i == first_open_i) else ""
-        eh.append("<details class=\"epic %s\"%s><summary><i class=\"edot\"></i><b%s>%s</b><span>%s</span><span>%s</span><span>%s</span><span>%s</span><span title=\"%s\">%s</span><span>%s</span><span>%s</span><span>%s</span><span>%s</span></summary>" % (
-            (ecols.get(g["name"]) if g["named"] else "ep-neutral"), isopen, ra if g["named"] and not g["standing"] else "", g["label"], T("n open", n=len(g["open"])),
-            T("n closed", n=len(g["closed"])) + ("</span><span>%s" % T("n dropped", n=len(g["dropped"])) if g.get("dropped") else ""), T("n tokens", n=fmt(tt["total"])), T("n written", n=fmt(tt["output"])),
-            TA("est at list price"), money(items_cost(items)) if items else T("n/a"), TN("n helpers", len(hs)), TN("n tool uses", tn), tspent, lastt))
-        eh.append("<div class=\"epbody\">" + metric_tiles(items, "mstrip"))
-        etabs = [("open", T("open tasks"), len(g["open"]), 4, task_table(g["open"], T("no open tasks"))),
-                 ("closed", T("closed tasks"), len(g["closed"]), 4, task_table(g["closed"], T("no closed tasks")))]
-        if g.get("dropped"):
-            etabs.append(("dropped", T("dropped from status"), len(g["dropped"]), 4,
-                          "<p class=\"muted\">%s</p>" % T("dropped help") + task_table(g["dropped"], "")))
-        eh.append(tab_group("ep%d" % i, etabs, "open", "", TA("tasks in", name=g["label"] if not g["named"] or g["standing"] else e(g["name"], True))))
-        eh.append("</div></details>")
 
     def chips(opts, chose, with_rec=True):
         out = []
@@ -7609,6 +7564,21 @@ def build_html(root, maintain=False, collect=True, hook=False):
         o_.append("<span class=\"muted fcount\" aria-live=\"polite\"></span></div>")
         return "".join(o_)
 
+    try:
+        open_util = {u_["kind"]: u_["title"] for u_ in open_utility_tasks(root, read_text(record_path(root, "STATUS.md")) or "")}
+    except Exception:
+        log_error()
+        open_util = {}
+
+    def compact_bar(kind, rec, key):
+        """The button that asks the assistant to compact one record, as a utility task, with its note beside it. When
+        that task is open already, the button is off and the note links to the task in the Tasks list."""
+        title = open_util.get(kind)
+        note = ("%s <a href=\"#\" data-show-task=\"%s\">%s</a>" % (T("compact open note"), e(title, True), T("show the task"))) if title else ""
+        return ("<div class=\"cmpbar\"><button type=\"button\" class=\"cmpbtn\" data-utility=\"%s\" data-file=\"%s\" data-label=\"%s\"%s>%s</button>"
+                "<span class=\"cmpnote\" aria-live=\"polite\">%s</span><textarea data-draft-text aria-label=\"%s\" readonly hidden></textarea></div>") % (
+            kind, e(rec_rel(rec), True), TA(key), " disabled" if title else "", T("compact in tasks") if title else T(key), note, TA("compaction request label"))
+
     canon = {}
     for g_ in egroups:
         if g_["named"]:
@@ -7645,7 +7615,13 @@ def build_html(root, maintain=False, collect=True, hook=False):
             more += "<div><b>%s:</b> %s</div>" % (T("s:COMPACTED"), e(d["compacted"]))
         more += picked_html(d.get("picked"))
         who = (d.get("who") or "").strip()
-        return xrow([("did", "<bdi translate=\"no\">%s</bdi>" % e(shown_id(ident, dpack))), ("ddate", day_tag(d["date"])), ("x", e(rest or d["text"])),
+        shown = e(rest or d["text"])
+        # A user's answer opens with the DECIDED keyword and the question's ID; it reads as "Q-7 answered: <choice>".
+        am = re.match(r"^\**DECIDED\b\**\s*(.*)$", rest or d["text"], re.I)
+        if am:
+            qid_, said = entry_id(am.group(1))
+            shown = T("question answered", id="<bdi translate=\"no\">%s</bdi>" % e(shown_id(qid_, dpack)), choice=e(said)) if qid_ else T("answered text", text=e(am.group(1)))
+        return xrow([("did", "<bdi translate=\"no\">%s</bdi>" % e(shown_id(ident, dpack))), ("ddate", day_tag(d["date"])), ("x", shown),
                      ("dtags", dtag_words(tags)), ("dwho", who_words.get(who.lower()) or e(who) or T("unknown"))], more, d.get("_a", ""), tags)
 
     dinfo, dctx_n = [], 0
@@ -7727,12 +7703,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
             for t_ in split_tags(d_.get("tags")):
                 dtags[t_] = dtags.get(t_, 0) + 1
         dh.append("<div data-filter>")
-        dh.append("<div class=\"dgctl\" data-dgctl><span class=\"lb\">%s</span><span class=\"seg\">%s</span>"
-                  "<button type=\"button\" class=\"cmpbtn\" data-utility=\"tidy\" data-copy-compaction data-file=\"%s\">%s</button> "
-                  "<span class=\"cmpnote asnote\" aria-live=\"polite\"></span>"
-                  "<textarea data-draft-text aria-label=\"%s\" readonly hidden></textarea></div>" % (T("group by"), "".join(
-                      "<button type=\"button\" data-g=\"%s\" aria-pressed=\"%s\">%s</button>" %
-                      (k_, "true" if k_ == "epic" else "false", l_) for k_, l_, _h in dmodes), e(rec_rel("DECISIONS.md"), True), T("utility tidy button"), TA("compaction request label")))
+        dh.append("<div class=\"dgctl\" data-dgctl><span class=\"lb\">%s</span><span class=\"seg\">%s</span></div>" % (T("group by"), "".join(
+            "<button type=\"button\" data-g=\"%s\" aria-pressed=\"%s\">%s</button>" %
+            (k_, "true" if k_ == "epic" else "false", l_) for k_, l_, _h in dmodes)))
         dh.append(filter_bar("decisions", sorted(dtags, key=lambda t_: (-dtags[t_], t_)), tag_word))
         for k_, l_, h_ in dmodes:
             dh.append("<div data-gm=\"%s\"%s>%s</div>" % (k_, "" if k_ == "epic" else " hidden", h_))
@@ -7953,54 +7926,50 @@ def build_html(root, maintain=False, collect=True, hook=False):
         + mm_legend() + "<div class=\"svgwrap\" tabindex=\"0\" aria-label=\"%s\"%s>%s%s</div><div id=\"mmpop\" class=\"mmpop\" role=\"tooltip\"%s></div>" % (TA("mind map aria"), ra, mm["svg_lr"], mm["svg_tb"], ra) \
         + "<div id=\"mm-pops\" hidden>%s</div></div>" % mm["pops"]
 
-    o = []
-    A = o.append
-    A(metric_tiles(entries, tokens=head, nsess=max(len(sessions), sum(int(r.get("sessions") or 0) for r in arows))))
-    A(assistants_html(arows, alog))
-    if tot["total"]:
-        A("<div class=\"msplit\"><div class=\"bar\" role=\"img\" aria-label=\"%s\">" % TA("model split"))
-        for f in FAMS:
-            if famtot.get(f):
-                A("<div class=\"%s\" style=\"width:%.2f%%\" title=\"%s\"></div>" % (COL[f], 100.0 * famtot[f] / tot["total"], f))
-        A("</div><div class=\"legend\">")
-        for f in FAMS:
-            if famtot.get(f):
-                A("<span><i class=\"dot %s\"></i>%s %.1f%%</span>" % (COL[f], f, 100.0 * famtot[f] / tot["total"]))
-        A("</div></div>")
-    if entries:
-        over = bool(g_cost) and t_cost >= g_cost
-        osh = (100.0 * t_opus / t_tok) if t_tok else 0.0
-        oover = bool(g_opus) and t_tok and osh >= g_opus
-        gl = [T("cost today", money=money(t_cost))]
-        gl.append(T("alert at", money=money(g_cost)) if g_cost else T("daily alert off"))
-        if t_tok:
-            gl.append(T("opus share alert", n="%.0f" % osh, alert="%.0f" % g_opus) if g_opus else T("opus share", n="%.0f" % osh))
-        A("<div class=\"cday%s\"><div class=\"lbl\">%s%s</div><svg class=\"dspark\" viewBox=\"0 0 280 34\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"%s\">%s</svg><div class=\"%s\">%s</div></div>" % (
-            " over" if (over or oover) else "", T("cost per day"),
-            info_btn(T("cost info", file="<code translate=\"no\">%s</code>" % e(GUARD_FILE.replace(HOME, "~")), status=rec_name("STATUS.md")), bool(over or oover)),
-            TA("cost per day"), _bars([round(dcost.get(k_, 0.0), 2) for k_ in days14], days14, 280, 34, "", money),
-            "note" if (over or oover) else "muted", ", ".join(gl)))
-
-    # ---------------- about this project (description, meta line, session start context)
+    # ---------------- the project strip's figures over all time, and what the project is, under its name
+    nsess_all = max(len(sessions), sum(int(r.get("sessions") or 0) for r in arows))
+    cost_all = items_cost(entries) if entries else 0
+    strip_figs = "".join(x for x in (
+        "<div class=\"fig\" data-fig=\"sessions\"><span class=\"fl\">%s</span><span class=\"fv\"><span class=\"fnum\">%d</span></span></div>" % (
+            T("sessions all time"), nsess_all) if nsess_all else "",
+        assistants_fig(arows, alog),
+        ctx_fig(ctx, measured, ctx_snaps),
+        "<div class=\"fig\" data-fig=\"cost\"><span class=\"fl\" title=\"%s\">%s</span><span class=\"fv\"><span class=\"fnum\">%s</span></span></div>" % (
+            TA("est at list price"), T("est cost all time"), money(cost_all)) if cost_all else "") if x)
+    about_p = []
     if ident["about"]:
-        desc_h = "<div class=\"desc\"><p%s>%s</p></div>" % (ra, md_inline(ident["about"], mdctx))
-    else:
-        desc_h = "<div class=\"desc hint\"><p>%s%s</p></div>" % (T("no description yet"), info_btn(T("add about", status=rec_name("STATUS.md"))))
-    meta_p = []
-    if ident["focus"]:
-        meta_p.append("<b>%s:</b> <span%s>%s</span>" % (T("s:Focus"), ra, md_inline(ident["focus"], mdctx)))
-    if ident["next"]:
-        meta_p.append("<b>%s:</b> <span%s>%s</span>" % (T("s:Next action"), ra, md_inline(ident["next"], mdctx)))
-    if ident["pid"]:
-        meta_p.append("<span class=\"nw\"><b>%s:</b> <span translate=\"no\">%s</span></span>" % (T("s:Project id"), e(ident["pid"])))
-    meta_h = "<div class=\"ameta\">%s</div>" % ", ".join(meta_p) if meta_p else ""
+        about_p.append("<p class=\"desc\"%s>%s</p>" % (ra, md_inline(ident["about"], mdctx)))
     for lab_, key_ in (("Trail", "trail"), ("Parked", "parked")):
         for tx_ in ident.get(key_) or []:
-            meta_h += "<div class=\"ameta\"><b>%s:</b> <span%s>%s</span></div>" % (T("s:" + lab_), ra, md_inline(tx_, mdctx))
-    usage_body = ("<section class=\"about\" aria-label=\"%s\"><div><h2>%s</h2>%s%s</div>%s</section>" % (TA("about this project"), T("about this project"), 
-        desc_h, meta_h, ctx_card(ctx, measured, ctx_snaps))) + "".join(o)
+            about_p.append("<p class=\"ameta\"><b>%s:</b> <span%s>%s</span></p>" % (T("s:" + lab_), ra, md_inline(tx_, mdctx)))
+    head_about = "<div class=\"pabout\">%s</div>" % "".join(about_p) if about_p else ""
     o = []
     A = o.append
+
+    state_words = {"doing": T("state doing"), "blocked": T("state blocked"), "todo": T("state todo"), "done": T("state done")}
+
+    def task_row(t, anchored=True):
+        """One status task as a row that opens to its details. anchored=False leaves out the search anchor, for a
+        second copy of the row: a search result must open the task in the Tasks list."""
+        k_ = task_state(t)
+        items = by_task.get(tkey(t["title"]), [])
+        done = (t.get("done") or t.get("_d") or "") if t["closed"] else ""
+        reason = blocked_reason(t) if k_ == "blocked" else ""
+        tok = agg_totals(merge_models(items))["total"] if items else 0
+        facts = [(T("priority"), e(t["prio"])) if t["prio"] else None,
+                 (T("epic"), "<span%s>%s</span>" % (ra, e(t["epic"]))) if t["epic"] and anchored else None,
+                 (T("owner"), "<span translate=\"no\">%s</span>" % e(t["owner"])) if t["owner"] else None,
+                 (T("tokens"), fmt(tok)) if tok else None,
+                 (T("state done"), day_tag(done)) if done else None]
+        body = "".join(x for x in (
+            "<p class=\"breason\">%s</p>" % T("blocked reason", reason=e(reason)) if reason else "",
+            "<p%s>%s</p>" % (ra, e(t["why"])) if t["why"] else "",
+            "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "") if x)
+        return ("<details class=\"trow\" data-card data-tags=\"%s\"%s><summary><span class=\"st st-%s\">%s</span>%s"
+                "<span class=\"tt\"%s>%s</span></summary><div class=\"tbody\">%s</div></details>") % (
+            k_, " data-entry=\"%s\"" % t["_a"] if t.get("_a") and anchored else "", k_, state_words[k_],
+            "<span class=\"tp\">%s</span>" % e(t["prio"]) if t["prio"] else "", ra, e(t["title"]),
+            body or "<p class=\"muted\">%s</p>" % T("no task details"))
 
     def tasks_list():
         """The tasks of docs/STATUS.md in four groups: In progress, Next (the to-do tasks by priority, under the status
@@ -8008,27 +7977,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         nxt = ident.get("next") or ""
         if not st["tasks"] and not nxt:
             return "<p class=\"empty\">%s</p>" % T("no tasks in status", file=rec_name("STATUS.md"))
-        words = {"doing": T("state doing"), "blocked": T("state blocked"), "todo": T("state todo"), "done": T("state done")}
-
-        def row(t):
-            k_ = task_state(t)
-            items = by_task.get(tkey(t["title"]), [])
-            done = (t.get("done") or t.get("_d") or "") if t["closed"] else ""
-            reason = blocked_reason(t) if k_ == "blocked" else ""
-            facts = [(T("priority"), e(t["prio"])) if t["prio"] else None,
-                     (T("epic"), "<span%s>%s</span>" % (ra, e(t["epic"]))) if t["epic"] else None,
-                     (T("owner"), "<span translate=\"no\">%s</span>" % e(t["owner"])) if t["owner"] else None,
-                     (T("tokens"), fmt(agg_totals(merge_models(items))["total"])) if items else None,
-                     (T("state done"), day_tag(done)) if done else None]
-            body = "".join(x for x in (
-                "<p class=\"breason\">%s</p>" % T("blocked reason", reason=e(reason)) if reason else "",
-                "<p%s>%s</p>" % (ra, e(t["why"])) if t["why"] else "",
-                "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "") if x)
-            return ("<details class=\"trow\" data-card data-tags=\"%s\"%s><summary><span class=\"st st-%s\">%s</span>%s"
-                    "<span class=\"tt\"%s>%s</span></summary><div class=\"tbody\">%s</div></details>") % (
-                k_, " data-entry=\"%s\"" % t["_a"] if t.get("_a") else "", k_, words[k_],
-                "<span class=\"tp\">%s</span>" % e(t["prio"]) if t["prio"] else "", ra, e(t["title"]),
-                body or "<p class=\"muted\">%s</p>" % T("no task details"))
+        row = task_row
         open_ = [t for t in st["tasks"] if not t["closed"]]
         by_state = {k_: sorted([t for t in open_ if task_state(t) == k_], key=lambda t: t["prio"] or "P9") for k_ in ("doing", "todo", "blocked")}
         closed = sorted([t for t in st["tasks"] if t["closed"]], key=lambda t: t.get("_d") or "", reverse=True)
@@ -8075,11 +8024,76 @@ def build_html(root, maintain=False, collect=True, hook=False):
         h_.append("</div>")
         return "".join(h_)
 
-    epics_body = "".join(eh)
+    def plans_body():
+        """One row per plan, an epic of the status record, that opens to its tasks, its decisions and its progress.
+        "No plan" holds the tasks without an epic. A figure shows only when it has a value, and a plan with nothing in
+        it is left out."""
+        by_epic = {}
+        for t in st["tasks"]:
+            by_epic.setdefault((t["epic"] or "").strip().lower(), []).append(t)
+        decs_of = {}
+        for i_ in dinfo:
+            decs_of.setdefault((i_["epic"] or "").strip().lower(), []).append(i_)
+        rows_ = []
+        for g in egroups:
+            if g["name"] == "Unattributed work":  # usage without a task: the project strip counts it
+                continue
+            k_ = "" if not g["named"] else g["name"].strip().lower()
+            tasks_ = by_epic.get(k_, [])
+            logged = [r for r in g["closed"] + g.get("dropped", []) if tkey(r["title"]) not in status_keys]
+            dl = decs_of.get(k_, []) if g["named"] else []  # No plan holds tasks only
+            if not tasks_ and not logged and not dl:
+                continue
+            states = [task_state(t) for t in tasks_]
+            n = {s_: states.count(s_) for s_ in ("done", "doing", "blocked", "todo")}
+            rows_.append((g, tasks_, logged, dl, n))
+        if not rows_:
+            return "<p class=\"empty\">%s</p>" % T("no plans yet", file=rec_name("STATUS.md"))
+        # Plans with work still open come first, each group by its latest activity.
+        rows_.sort(key=lambda r: (2 if not r[0]["named"] else 1 if r[0]["standing"] else 0, 0 if len(r[1]) > r[4]["done"] else 1, -last_num(r[0]["items"])))
+        out_ = []
+        for g, tasks_, logged, dl, n in rows_:
+            items = g["items"]
+            total = len(tasks_)
+            tt = agg_totals(merge_models(items)) if items else {"total": 0, "output": 0}
+            bar = "".join("<i class=\"%s\" style=\"flex-grow:%d\"></i>" % (c, n[s_]) for c, s_ in (
+                ("tdone", "done"), ("tdoing", "doing"), ("tblocked", "blocked"), ("ttodo", "todo")) if n[s_])
+            facts = [x for x in (
+                "<span class=\"tbar\" aria-hidden=\"true\">%s</span><span class=\"pprog\">%s</span>" % (bar, T("n of m done", n=n["done"], m=total)) if total else "",
+                T("n in progress", n=n["doing"]) if n["doing"] else "",
+                "<span class=\"warn\">%s</span>" % T("n blocked", n=n["blocked"]) if n["blocked"] else "",
+                TN("n decisions", len(dl)) if dl else "",
+                T("n tokens", n=fmt(tt["total"])) if tt["total"] else "",
+                T("last active when", when=time_tag(last_of(items))) if items else "") if x]
+            name_ = "<b%s>%s</b>" % (ra if g["named"] and not g["standing"] else "", g["label"] if g["named"] else T("no plan"))
+            open_t = sorted([t for t in tasks_ if not t["closed"]], key=lambda t: (["doing", "blocked", "todo"].index(task_state(t)), t["prio"] or "P9"))
+            done_t = sorted([t for t in tasks_ if t["closed"]], key=lambda t: t.get("_d") or "", reverse=True)
+            body = []
+            more = [x for x in (
+                T("n written", n=fmt(tt["output"])) if tt["output"] else "",
+                "%s %s" % (T("est cost"), money(items_cost(items))) if items and items_cost(items) else "",
+                TN("n sessions", len({x.get("session_id") for x in items if x.get("session_id")})) if items else "") if x]
+            if more:
+                body.append("<p class=\"pfacts\">%s</p>" % ", ".join(more))
+            if open_t:
+                body.append("<h4>%s <span class=\"cnt\">%d</span></h4>%s" % (T("open tasks"), len(open_t), "".join(task_row(t, False) for t in open_t)))
+            if done_t or logged:
+                body.append("<details class=\"tgroup tgdone\"><summary><h4>%s <span class=\"cnt\">%d</span></h4></summary>%s%s</details>" % (
+                    T("group done"), len(done_t) + len(logged), "".join(task_row(t, False) for t in done_t),
+                    "".join("<details class=\"trow\"><summary><span class=\"st st-done\">%s</span><span class=\"tt\"%s>%s</span></summary>"
+                            "<div class=\"tbody\"><p class=\"muted\">%s</p></div></details>" % (
+                                state_words["done"], ra, e(r["title"]), e(r["status"]) if r["status"] != "archived" else T("archived task"))
+                            for r in logged)))
+            if dl:
+                body.append("<h4>%s <span class=\"cnt\">%d</span></h4>" % (T("decisions"), len(dl)) +
+                            re.sub(r' data-entry="[^"]*"', "", dtable([("", dl)])))
+            out_.append("<details class=\"plan %s\"><summary><i class=\"edot\"></i>%s<span class=\"pmeta\">%s</span></summary><div class=\"planbody\">%s</div></details>" % (
+                ecols.get(g["name"]) if g["named"] else "ep-neutral", name_, "".join("<span>%s</span>" % f for f in facts), "".join(body)))
+        return "<div class=\"plans\">%s</div>" % "".join(out_)
     sess_body = ("<div class=\"bt\">"
                  "<button type=\"button\" id=\"toggle-all\" data-open=\"0\" hidden>%s</button></div>" % T("expand all") + "".join(sh))
     lessons_tabs.append(("area", T("by area"), len(active["lessons"]), 3, area_body("lessons")))
-    lessons_body = tab_group("les", lessons_tabs, "current", "lessons-tab", TA("lesson views"))
+    lessons_body = compact_bar("compact-lessons", "LESSONS.md", "compact lessons") + tab_group("les", lessons_tabs, "current", "lessons-tab", TA("lesson views"))
     research_body = ("<div id=\"research-list\">" + tab_group("res", research_tabs, "current", "research-tab", TA("research views")) + "</div>"
                      "<div id=\"research-views\">" + "".join(rviews) + "</div>")
     list_body = "".join(dh)
@@ -8177,22 +8191,23 @@ def build_html(root, maintain=False, collect=True, hook=False):
             r.append("</ul>")
         return "".join(r)
 
-    decisions_body = (tab_group("dec", [("list", T("list"), len(decs), 3, list_body), ("area", T("by area"), len(active["decisions"]), 3, area_body("decisions")),
+    decisions_body = compact_bar("compact-decisions", "DECISIONS.md", "compact decisions") + (tab_group("dec", [("list", T("list"), len(decs), 3, list_body), ("area", T("by area"), len(active["decisions"]), 3, area_body("decisions")),
                                         ("ledger", T("ledger"), len(ledger.get("own") or {}) or None, 3, ledger_body()), ("trail", T("trail map"), None, 3, trail_body)],
                                   "list", "decisions-tab", TA("decision views"), False, None,
                                   {"area": T("info area"), "ledger": T("info ledger", file=rec_name("DECISIONS.md")), "trail": T("info trail")}))
-    tasks_body = tab_group("tsk", [("list", T("list"), len(st["tasks"]), 3, tasks_list()), ("epics", T("by epic"), len(egroups), 3, epics_body),
-                                   ("sessions", T("sessions"), len(by), 3, sess_body), ("usage", T("usage"), None, 3, usage_body)],
-                           "list", "tasks-tab", TA("task views"), False, None,
-                           {"epics": T("info epics"), "sessions": T("info sessions"), "usage": T("info usage")})
+    tasks_body = tab_group("tsk", [("list", T("list"), len(st["tasks"]), 3, tasks_list()), ("sessions", T("sessions"), len(by), 3, sess_body)],
+                           "list", "tasks-tab", TA("task views"), False, None, {"sessions": T("info sessions")})
     n_open = len([t for t in st["tasks"] if not t["closed"]])
     art_rel = os.path.relpath(art_dir, root).replace(os.sep, "/") + "/"
-    A(tab_group("proj", [("tasks", T("tasks"), T("n open", n=n_open), 2, tasks_body), ("questions", T("questions"), n_asks, 2, ask_cards()),
+    plans_html = plans_body()
+    A(tab_group("proj", [("plans", T("plans"), plans_html.count("<details class=\"plan ") or None, 2, plans_html),
+                         ("tasks", T("tasks"), T("n open", n=n_open) if n_open else None, 2, tasks_body), ("questions", T("questions"), n_asks, 2, ask_cards()),
                          ("decisions", T("decisions"), len(decs), 2, decisions_body),
                          ("lessons", T("lessons"), len(les_cur) + len(les_arc), 2, lessons_body),
                          ("research", T("research"), len(res_cur) + len(res_arc), 2, research_body),
                          ("journal", T("journal"), len(jents), 2, journal_body),
-                         ("files", T("files"), len(art_files), 2, art_body)], "tasks", "", TA("project sections"), True, {"questions": n_asks}, {
+                         ("files", T("files"), len(art_files), 2, art_body)], "plans", "", TA("project sections"), True, {"questions": n_asks}, {
+        "plans": T("info plans", file=rec_name("STATUS.md")),
         "tasks": T("info tasks", file=rec_name("STATUS.md")),
         "questions": T("info questions", file=rec_name("DECISIONS.md"), status=rec_name("STATUS.md")),
         "decisions": T("info decisions", file=rec_name("DECISIONS.md")),
@@ -8228,7 +8243,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
             sm_["guard"] = {"day": today_k, "today": round(t_cost, 4), "alert": g_cost, "opus_share": round(100.0 * t_opus / t_tok, 1) if t_tok else 0, "opus_alert": g_opus}
             sm_["ledger"] = {"in_use": bool(ledger.get("in_use")), "next": ledger.get("next", 1), "since": ledger.get("since", 0),
                              "clashes": len(ledger.get("clashes") or []), "due": bool((bmaint or {}).get("due"))}
-            write_hub_entry(sm_, section, ident["name"], os.environ.get("TRAIL_DISPLAY_ROOT") or folder_label(root), search)
+            write_hub_entry(sm_, section, ident["name"], os.environ.get("TRAIL_DISPLAY_ROOT") or folder_label(root), search,
+                            {"about": head_about, "figs": strip_figs})
             build_hub()
         except Exception:
             if not collect:

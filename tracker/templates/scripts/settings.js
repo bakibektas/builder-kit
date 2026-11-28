@@ -327,19 +327,25 @@ msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");pg.appendChild(m
 var o=outBox();outs.push(o);box.appendChild(o);refreshOut();
 pov.appendChild(box);pov.hidden=false;document.body.classList.add("kh-noscroll");var f=box.querySelector("select");if(f)f.focus()}
 /* Answers the hub saved since the page was built show as answered, here and in the list waiting on the home view. */
+/* An answer taken back since the render, in another tab for example, opens its card again. */
 function markAnswers(scope,key){var L=(st.live||{})[key];if(!L||!scope)return;var cs=scope.querySelectorAll("[data-answer-draft][data-akey]");
-for(var i=0;i<cs.length;i++){var k=cs[i].getAttribute("data-akey");if(L.answered.indexOf(k)>=0&&!cs[i].classList.contains("answered"))window.kitAnswered(cs[i],(L.choices||{})[k]||"")}}
+for(var i=0;i<cs.length;i++){var k=cs[i].getAttribute("data-akey"),on=L.answered.indexOf(k)>=0,was=cs[i].classList.contains("answered");
+if(on&&!was)window.kitAnswered(cs[i],(L.choices||{})[k]||"");else if(!on&&was&&window.kitReopen)window.kitReopen(cs[i])}}
 function markHome(akey,choice){var rs=document.querySelectorAll(".wtable tr[data-akey]");for(var i=0;i<rs.length;i++){if(rs[i].getAttribute("data-akey")!==akey||rs[i].classList.contains("answered"))continue;
-rs[i].classList.add("answered");var a=rs[i].querySelector(".wans");if(a){a.textContent="";a.appendChild(el("span","muted",kitT("answered short")))}}}
+rs[i].classList.add("answered");var a=rs[i].querySelector(".wans");if(a){rs[i].kitAns=[].slice.call(a.childNodes);a.textContent="";a.appendChild(el("span","muted",kitT("answered short")))}}}
 window.kitMarkHome=markHome;
+window.kitUnmarkHome=function(akey){var rs=document.querySelectorAll(".wtable tr[data-akey]");for(var i=0;i<rs.length;i++){if(rs[i].getAttribute("data-akey")!==akey||!rs[i].classList.contains("answered"))continue;
+rs[i].classList.remove("answered");var a=rs[i].querySelector(".wans");if(a&&rs[i].kitAns){a.textContent="";for(var j=0;j<rs[i].kitAns.length;j++)a.appendChild(rs[i].kitAns[j])}}};
 function markAll(){var L=st.live||{};for(var k in L)for(var i=0;i<L[k].answered.length;i++)markHome(L[k].answered[i]);
 var pv=document.getElementById("pview");if(pv&&!pv.hidden)markAnswers(pv,pv.getAttribute("data-pkey"))}
 /* Show a utility task in the Tasks list and point at it. A task added after the page was built is not in the list
    yet, so a row stands in for it until the next render. */
 function pointAt(scope,title,added){if(window.kitTab)window.kitTab("proj","tasks");if(window.kitTab)window.kitTab("tsk","list");
-var want=String(title||"").toLowerCase(),rows=scope.querySelectorAll(".trow"),hit=null;
+/* Only the Tasks list: the Plans tab holds copies of the same rows. */
+var tl=scope.querySelector('[data-tabgroup="tsk"]>[data-panel="list"]')||scope;
+var want=String(title||"").toLowerCase(),rows=tl.querySelectorAll(".trow"),hit=null;
 for(var i=0;i<rows.length;i++){var t=rows[i].querySelector(".tt");if(t&&t.textContent.toLowerCase().indexOf(want)>=0&&rows[i].getAttribute("data-tags")!=="done"){hit=rows[i];break}}
-if(!hit){var grp=scope.querySelector('[data-tgroup="todo"]'),list=scope.querySelector("[data-filter]")||scope.querySelector('[data-panel="list"]');
+if(!hit){var grp=tl.querySelector('[data-tgroup="todo"]'),list=tl.querySelector("[data-filter]")||tl;
 if(!grp&&list){grp=el("section","tgroup");grp.setAttribute("data-tgroup","todo");grp.appendChild(el("h4",null,kitT("group next")));list.insertBefore(grp,list.firstChild.nextSibling)}
 if(!grp)return;hit=el("details","trow tnew");var sm=el("summary"),s1=el("span","st st-todo",kitT("state todo"));sm.appendChild(s1);sm.appendChild(el("span","tp","P2"));
 var tt=el("span","tt",title);tt.dir="auto";sm.appendChild(tt);hit.appendChild(sm);var tb=el("div","tbody");tb.appendChild(el("p","muted",kitT(added?"utility added row":"utility open row")));hit.appendChild(tb);
@@ -349,13 +355,20 @@ var prev=scope.querySelector(".hit");if(prev)prev.classList.remove("hit");hit.cl
 window.kitProjectView=function(scope,key){
 var b=scope.querySelector("[data-psettings]");if(b)b.addEventListener("click",function(){openP(scope,b)});
 markAnswers(scope,key);
-var us=scope.querySelectorAll("[data-utility]");for(var i=0;i<us.length;i++)(function(u){var form=u.parentElement,noteEl=form.querySelector(".asnote");
-if(!live)u.textContent=kitT("copy compaction");
+/* A Compact button adds its own utility task. While that task is open the button is off, and the note beside it
+   links to the task in the Tasks list. */
+var us=scope.querySelectorAll("[data-utility]");for(var i=0;i<us.length;i++)(function(u){var form=u.parentElement,noteEl=form.querySelector(".cmpnote"),kind=u.getAttribute("data-utility");
+function inTasks(title,added){u.disabled=true;u.textContent=kitT("compact in tasks");noteEl.textContent="";
+noteEl.appendChild(document.createTextNode(kitT(added?"compact added note":"compact open note")+" "));
+var a=el("a",null,kitT("show the task"));a.href="#";a.setAttribute("data-show-task",title||"");noteEl.appendChild(a)}
+noteEl.addEventListener("click",function(ev){var a=ev.target.closest?ev.target.closest("a[data-show-task]"):null;if(!a)return;ev.preventDefault();pointAt(scope,a.getAttribute("data-show-task"),false)});
+var L=(st.live||{})[key],open=L&&(L.utility||[]).filter(function(t){return t.kind===kind})[0];if(open&&!u.disabled)inTasks(open.title,false);
+if(!live&&!u.disabled)u.textContent=kitT("copy compaction");
 u.addEventListener("click",function(){if(!svc.live){window.kitCopy(kitT("compaction request",{file:u.getAttribute("data-file")||"docs/DECISIONS.md"}),form.querySelector("[data-draft-text]"),noteEl);return}
 noteEl.textContent=kitT("saving");u.disabled=true;
-svc.project({kind:"utility",project:key,task:u.getAttribute("data-utility")}).then(function(r){u.disabled=false;sync();
-if(!r.ok){noteEl.textContent=svc.err(r.body);return}var info=(r.body.info||{}).utility||{};
-noteEl.textContent=kitT(info.added?"utility added":"utility exists",{title:info.title||""});pointAt(scope,info.title,info.added)})})})(us[i])};
+svc.project({kind:"utility",project:key,task:kind}).then(function(r){sync();
+if(!r.ok){u.disabled=false;noteEl.textContent=svc.err(r.body);return}var info=(r.body.info||{}).utility||{};
+inTasks(info.title,info.added);pointAt(scope,info.title,info.added)})})})(us[i])};
 /* A project opened straight from the address bar was shown before this script ran. */
 var pv0=document.getElementById("pview");if(pv0&&!pv0.hidden&&pv0.getAttribute("data-pkey"))window.kitProjectView(pv0,pv0.getAttribute("data-pkey"));
 markAll();
