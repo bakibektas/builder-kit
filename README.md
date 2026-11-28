@@ -383,7 +383,8 @@ You are the human in the loop, so stay mindful of what an AI assistant could dam
 lose on your system. The kit offers no guarantee against the mistakes of an AI or of a
 person. It is a structured way of working, not a promise about the outcome.
 
-The formal wording is the standard MIT licence, in [LICENSE](LICENSE).
+The formal wording is the standard MIT licence, in [LICENSE](LICENSE). The "b" logo of the kit hub is
+a mark, not covered by that licence: see [TRADEMARKS.md](TRADEMARKS.md).
 
 ---
 
@@ -402,4 +403,5 @@ Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**
 | [HISTORY.md](HISTORY.md) | Every version: what changed, and why |
 | [ROADMAP.md](ROADMAP.md) | What isn't built yet |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where to ask a question, share an idea or report a problem |
+| [TRADEMARKS.md](TRADEMARKS.md) | The kit hub's default logo is a mark, not part of the licence |
 | [project-template/](project-template/AGENTS.md) | The starter notes a new project begins with |

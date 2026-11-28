@@ -137,7 +137,8 @@ DIN Alternate (macOS) first, and falls back to the text family on a computer tha
 
 ## Logo and name
 
-The header shows a logo and a name. The default logo is the "b" of baki.io; it takes the theme's text colour, and its
+The header shows a logo and a name. The default logo is the "b" of baki.io, the mark of its maker: [TRADEMARKS.md](../TRADEMARKS.md) lets you use it as the kit hub's
+logo, not as the mark of your own product, so a white-label hub uses your own. It takes the theme's text colour, and its
 dot takes the accent. Under **Appearance**, **Name and logo**, you can change both, so the hub carries your own brand:
 
 | Setting | Values | In `~/.builder/hub-settings.md` |
