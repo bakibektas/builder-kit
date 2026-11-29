@@ -180,7 +180,7 @@ class TestUtilityTasks(HubWrites):
         title = "Compact the decisions record (asked from the kit hub)"
         self.assertEqual(info["utility"], {"kind": "compact-decisions", "title": title, "added": True})
         lines = self.status.read_text(encoding="utf-8").splitlines()
-        added = "- [ ] [P2] %s: run the tidy-records skill on the decisions record (todo; owner: none)" % title
+        added = "- [ ] [P2] [plan: Maintenance] %s: run the tidy-records skill on the decisions record (todo; owner: none)" % title
         # It goes on top of the task list, in the status record's own task format.
         self.assertEqual(lines[lines.index("## Tasks") + 2], added)
         self.assertEqual([t["title"] for t in self.trail.parse_status(str(self.root))["tasks"] if "Compact" in t["title"]], [title])
@@ -332,17 +332,18 @@ class TestTwoSettingsAndTasks(HubWrites):
         self.assertEqual(len(re.findall(r'data-wctl="home"', home)), 1)
         self.assertIn('data-wctl="project"', view)
 
-    def test_tasks_open_first_in_groups_with_the_next_action_on_top(self):
+    def test_the_plans_tab_holds_every_task_with_the_next_action_on_top(self):
         html = (self.profile / ".builder" / "kit-hub.html").read_text(encoding="utf-8")
         view = re.search(r'<template data-project="%s"[^>]*>(.*?)</template>' % re.escape(self.key), html, re.S).group(1)
         self.assertIn('data-tabgroup="proj" data-default="plans"', view)
-        groups = re.findall(r'data-tgroup="([a-z]+)"', view)
-        self.assertEqual(groups, ["doing", "todo", "blocked", "done"])
-        nxt = re.search(r'<section class="tgroup" data-tgroup="todo">(.*?)</section>', view, re.S).group(1)
-        self.assertRegex(nxt, r'^<h4>Next <span class="cnt">1</span></h4><p class="tnext"><span class="lb">Next action</span> <span[^>]*>Render both\.</span></p>')
-        self.assertIn('<details class="tgroup tgdone" data-tgroup="done">', view)
-        # Each task opens to its details.
-        self.assertRegex(view, r'<details class="trow" data-card data-tags="doing"[^>]*><summary>')
+        self.assertNotIn('id="proj-tab-tasks"', view)
+        plans = re.search(r'id="proj-panel-plans"[^>]*>(.*?)</section><section class="tabpanel', view, re.S).group(1)
+        self.assertRegex(plans, r'^<h2 class="ph">Plans</h2><p class="tnext pnext"><span class="lb">Next action</span> <span[^>]*>Render both\.</span></p>')
+        # Each task of the status record is a row of exactly one plan, and opens to its details.
+        for title in ("Measure the sample", "Write the summary", "Order clay", "Check the clay"):
+            self.assertEqual(len(re.findall(r'class="xt" aria-expanded="false">%s</button>' % title, plans)), 1, title)
+        self.assertEqual(len(re.findall(r'<tr class="xr xm" data-card data-tags="[^"]*" data-entry="e[0-9a-f]{10}">', plans)), 4)
+        self.assertRegex(plans, r'<tr class="xd" hidden><td></td><td colspan="\d"><p[^>]*>Confirm the tolerance</p>')
 
 
 class TestInstructionCatalogue(unittest.TestCase):

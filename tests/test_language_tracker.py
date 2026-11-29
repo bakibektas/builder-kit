@@ -452,7 +452,7 @@ class TestLanguageRender(unittest.TestCase):
                 "cwd": str(self.local), "session_id": sid, "transcript_path": str(transcript), "hook_event_name": "Stop"})
         text = status.read_text(encoding="utf-8")
         self.assertEqual(text.count("Arokontrolo: K11-K20"), 1)
-        self.assertIn("- [ ] [P0] [epic: Maintenance] Arokontrolo: K11-K20", text)
+        self.assertIn("- [ ] [P0] [plan: Maintenance] Arokontrolo: K11-K20", text)
         self.assertTrue((self.local / "werko" / "usage-log.jsonl").is_file())
         self.assertTrue((self.profile / ".builder" / "kit-hub.html").is_file())
         self.assertFalse((self.local / "werko" / "trail-map.html").exists())

@@ -44,7 +44,7 @@ var gm2=n.closest("[data-gm]");if(gm2&&gm2.hidden){var gb=pv.querySelector('[dat
 var chain=[];for(var x=n.parentElement;x&&x!==pv;x=x.parentElement){if(x.getAttribute("role")==="tabpanel")chain.push(x);if(x.tagName==="DETAILS")x.open=true}
 for(i=chain.length-1;i>=0;i--){var g=chain[i].parentElement,gid=g&&g.getAttribute("data-tabgroup");if(gid&&hk.sel[gid])hk.sel[gid](chain[i].getAttribute("data-panel"),false,false)}
 if(n.classList.contains("xr")&&window.kitToggleRow)window.kitToggleRow(n,true);
-if(n.hidden){var f=n.closest("[data-filter]");if(f){var bs=f.querySelectorAll("[data-tag][aria-pressed=true]");for(var b=0;b<bs.length;b++)bs[b].click()}}
+if(n.hidden){var f=n.closest("[data-filter]");if(f&&f.kitReveal)f.kitReveal(n)}
 if(n.tagName==="DETAILS")n.open=true;if(lastHit)lastHit.classList.remove("hit");n.classList.add("hit");lastHit=n;if(n.scrollIntoView)n.scrollIntoView({block:"center"})}
 function showHome(){if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;setScope();
 if(window.kitHome)window.kitHome.draw()}
@@ -63,6 +63,8 @@ function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}
 var p=h.split("/");
 if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome();return}
 var m=p[2]||"",s=hk.sel;
+/* Tasks live inside their plans: an older link to the tasks opens the plans. */
+if(m==="tasks")m="plans";
 if(m==="find"){findEntry(p[3]||"");return}
 if(m==="trail"){if(s.proj)s.proj("decisions",false,false);if(s.dec)s.dec("trail",false,false);return}
 if(m==="decisions"){if(s.proj)s.proj("decisions",false,false);if(s.dec&&p.length===3)s.dec("list",false,false);return}

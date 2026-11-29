@@ -338,25 +338,38 @@ window.kitUnmarkHome=function(akey){var rs=document.querySelectorAll(".wtable tr
 rs[i].classList.remove("answered");var a=rs[i].querySelector(".wans");if(a&&rs[i].kitAns){a.textContent="";for(var j=0;j<rs[i].kitAns.length;j++)a.appendChild(rs[i].kitAns[j])}}};
 function markAll(){var L=st.live||{};for(var k in L)for(var i=0;i<L[k].answered.length;i++)markHome(L[k].answered[i]);
 var pv=document.getElementById("pview");if(pv&&!pv.hidden)markAnswers(pv,pv.getAttribute("data-pkey"))}
-/* Show a utility task in the Tasks list and point at it. A task added after the page was built is not in the list
-   yet, so a row stands in for it until the next render. */
-function pointAt(scope,title,added){if(window.kitTab)window.kitTab("proj","tasks");if(window.kitTab)window.kitTab("tsk","list");
-/* Only the Tasks list: the Plans tab holds copies of the same rows. */
-var tl=scope.querySelector('[data-tabgroup="tsk"]>[data-panel="list"]')||scope;
-var want=String(title||"").toLowerCase(),rows=tl.querySelectorAll(".trow"),hit=null;
+/* Show a utility task in its plan, Maintenance, and point at it. A task added after the page was built is not in the
+   plan yet, so a row stands in for it until the next render, in a Maintenance plan made for it when there is none. */
+function pointAt(scope,title,added){if(window.kitTab)window.kitTab("proj","plans");
+var pp=scope.querySelector('[data-tabgroup="proj"]>[data-panel="plans"]')||scope;
+var want=String(title||"").toLowerCase(),rows=pp.querySelectorAll("tr.xr"),hit=null;
 for(var i=0;i<rows.length;i++){var t=rows[i].querySelector(".tt");if(t&&t.textContent.toLowerCase().indexOf(want)>=0&&rows[i].getAttribute("data-tags")!=="done"){hit=rows[i];break}}
-if(!hit){var grp=tl.querySelector('[data-tgroup="todo"]'),list=tl.querySelector("[data-filter]")||tl;
-if(!grp&&list){grp=el("section","tgroup");grp.setAttribute("data-tgroup","todo");grp.appendChild(el("h4",null,kitT("group next")));list.insertBefore(grp,list.firstChild.nextSibling)}
-if(!grp)return;hit=el("details","trow tnew");var sm=el("summary"),s1=el("span","st st-todo",kitT("state todo"));sm.appendChild(s1);sm.appendChild(el("span","tp","P2"));
-var tt=el("span","tt",title);tt.dir="auto";sm.appendChild(tt);hit.appendChild(sm);var tb=el("div","tbody");tb.appendChild(el("p","muted",kitT(added?"utility added row":"utility open row")));hit.appendChild(tb);
-var after=grp.querySelector(".tnext");grp.insertBefore(hit,after?after.nextSibling:grp.children[1]||null)}
-if(hit.classList.contains("tnew")){var note=hit.querySelector(".tbody p");if(note)note.textContent=kitT(added?"utility added row":"utility open row")}
-var prev=scope.querySelector(".hit");if(prev)prev.classList.remove("hit");hit.classList.add("hit");hit.open=true;if(hit.scrollIntoView)hit.scrollIntoView({block:"center"})}
+if(!hit)hit=standIn(pp,title);if(!hit)return;
+if(hit.classList.contains("tnew")){var note=hit.nextElementSibling&&hit.nextElementSibling.querySelector("p");if(note)note.textContent=kitT(added?"utility added row":"utility open row")}
+var plan=hit.closest("details");if(plan)plan.open=true;var f=hit.closest("[data-filter]");if(hit.hidden&&f&&f.kitReveal)f.kitReveal(hit);
+if(window.kitToggleRow)window.kitToggleRow(hit,true);
+var prev=scope.querySelector(".hit");if(prev)prev.classList.remove("hit");hit.classList.add("hit");if(hit.scrollIntoView)hit.scrollIntoView({block:"center"})}
+/* The stand-in row goes on top of the Maintenance plan's table. Without that plan, a copy of another plan's table
+   frame (its chips, filter and headings) holds it, so it looks and works like every other task row. */
+function standIn(pp,title){var plan=pp.querySelector('details.plan[data-plan="maintenance"]'),tb=plan?plan.querySelector("table.tasks tbody"):null;
+if(!tb){var frame=pp.querySelector(".ptasks"),list=pp.querySelector(".plans");if(!frame||!list)return null;
+plan=el("details","plan ep-standing");plan.setAttribute("data-plan","maintenance");var sm=el("summary");sm.appendChild(el("i","edot"));
+var nm=el("span","pname");nm.appendChild(el("b",null,kitT("maintenance")));sm.appendChild(nm);plan.appendChild(sm);
+var body=el("div","planbody"),box=frame.cloneNode(true);var old=box.querySelector("tbody");old.textContent="";tb=old;
+var cs=box.querySelectorAll("[data-tag]");for(var c=0;c<cs.length;c++){var tg=cs[c].getAttribute("data-tag"),has=tg==="open"||tg==="todo";cs[c].setAttribute("aria-pressed",tg==="open"?"true":"false");cs[c].disabled=!has;var n=cs[c].querySelector(".cnt");if(n)n.textContent=has?"1":"0"}
+body.appendChild(box);plan.appendChild(body);var needs=list.querySelector("details.pneeds");list.insertBefore(plan,needs);
+window.kitInitFilter(box)}
+var cols=tb.closest("table").tHead.rows[0].cells,tr=el("tr","xr xm tnew"),dr=el("tr","xd");tr.setAttribute("data-card","");tr.setAttribute("data-tags","open|todo");
+for(var i=0;i<cols.length;i++){var k=(cols[i].className.match(/c-(\w+)/)||[])[1],td=el("td");
+if(k==="state"){td.className="ts";td.appendChild(el("span","st st-todo",kitT("state todo")))}else if(k==="prio"){td.className="tp";td.textContent="P2"}
+else if(k==="task"){td.className="x tt";var b=el("button","xt",title);b.type="button";b.dir="auto";b.setAttribute("aria-expanded","false");td.appendChild(b)}tr.appendChild(td)}
+dr.hidden=true;dr.appendChild(el("td"));var dd=el("td");dd.colSpan=cols.length-1;dd.appendChild(el("p","muted",""));dr.appendChild(dd);
+tb.insertBefore(dr,tb.firstChild);tb.insertBefore(tr,dr);var f=tb.closest("[data-filter]");if(f&&f.kitRun)f.kitRun();return tr}
 window.kitProjectView=function(scope,key){
 var b=scope.querySelector("[data-psettings]");if(b)b.addEventListener("click",function(){openP(scope,b)});
 markAnswers(scope,key);
 /* A Compact button adds its own utility task. While that task is open the button is off, and the note beside it
-   links to the task in the Tasks list. */
+   links to the task in its plan. */
 var us=scope.querySelectorAll("[data-utility]");for(var i=0;i<us.length;i++)(function(u){var form=u.parentElement,noteEl=form.querySelector(".cmpnote"),kind=u.getAttribute("data-utility");
 function inTasks(title,added){u.disabled=true;u.textContent=kitT("compact in tasks");noteEl.textContent="";
 noteEl.appendChild(document.createTextNode(kitT(added?"compact added note":"compact open note")+" "));

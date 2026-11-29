@@ -851,7 +851,7 @@ class TestDashboard(unittest.TestCase):
         for heading in ("Decisions, 30 days", "Lessons, 30 days", "Tokens, 30 days"):
             self.assertIn(heading, table)
 
-    def test_blocked_tasks_show_on_home_strip_and_tasks_tab(self):
+    def test_blocked_tasks_show_on_home_strip_and_in_their_plan(self):
         _, script = self.install("codex")
         status = self.docs / "STATUS.md"
         self.write(status, status.read_text(encoding="utf-8").replace(
@@ -868,8 +868,9 @@ class TestDashboard(unittest.TestCase):
         view = self.project_view()
         self.assertIn('<span class="st st-blocked">Blocked</span>', view)
         self.assertIn("Blocked: the supplier is closed", view)
-        self.assertIn('data-tgroup="blocked"', view)
-        self.assertIn('Tasks <span class="cnt">2 open</span>', view)
+        # The blocked task waits in Needs a plan, since it names none, under the chip for blocked tasks.
+        self.assertRegex(view, r'<tr class="xr xm" data-card data-tags="open\|blocked"[^>]*><td class="ts" data-v="1"><span class="st st-blocked">')
+        self.assertIn('data-tag="blocked" aria-pressed="false">Blocked <span class="cnt">1</span></button>', view)
 
     def test_last_active_comes_from_the_records_not_the_file_times(self):
         _, script = self.install("codex")

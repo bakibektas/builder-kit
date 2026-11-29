@@ -212,8 +212,8 @@ styles these classes through the tokens; it never needs to change the page's mar
 | Search box | `.ksearch input`, `kbd`, `mark` | `--kh-search-*`, `--kh-kbd-*`, `--kh-highlight-*` |
 | Chips, tags, badges, counters | `button.chip`, `.fbar button.chip`, `.chip` (not a button: drawn as a tag), `.tag`, `.sp-badge`, `.cnt`, `.obadge` | `--kh-chip-*`, `--kh-filter-chip-*`, `--kh-tag-*`, `--kh-badge-*`, `--kh-counter-*` |
 | Tabs and sub tabs | `.tablist.main button`, and inside a tab `.tablist button` | `--kh-tablist-*`, `--kh-tab-*`, `--kh-subtab-*` |
-| Tables | `table`, `th`, `td`, `td.n`, `.ptable`, `table.xtable` | `--kh-table-header-*`, `--kh-table-row-*`, `--kh-table-number-*` |
-| Expandable rows | `details > summary`, `.trow`, `.tbody`, `button.xt` | `--kh-disclosure-*`, `--kh-disclosure-body-*` |
+| Tables | `table`, `th`, `td`, `td.n`, `.ptable`, `table.xtable`, a plan's task table `table.tasks` | `--kh-table-header-*`, `--kh-table-row-*`, `--kh-table-number-*` |
+| Expandable rows | `details > summary`, `details.plan`, `button.xt`, the details row `table.xtable tr.xd` | `--kh-disclosure-*`, `--kh-disclosure-body-*` |
 | Panels, cards and the totals strip | `.waiting`, `.projects`, `.tabgroup.main`, `.strip`, `.schart`, `.fig`, `.planbody`, `.askcard` | `--kh-panel-*`, `--kh-card-*`, `--kh-totals-*` |
 | Task and progress bars, status dots | `.tbar`, `.bar`, `.kh-progress`, `.st` | `--kh-taskbar-*`, `--kh-progress-*`, `--kh-status-dot-*` |
 | Charts and legends | `.chart`, `.clegend`, `.legend`, `.ctip`, and colour marks `.sw-series-1` to `.sw-series-8`, `.sw-assistant-*`, `.sw-model-*`, `.sw-context-*` | `--kh-chart-*`, `--kh-legend-*`, `--kh-chart-tooltip-*` |

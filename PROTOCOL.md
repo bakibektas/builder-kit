@@ -330,7 +330,10 @@ asks for a switch in chat.
 ## Task and session lifecycle
 
 Before edits, identify the task, intended result and acceptance checks. Record its
-priority, status and owner in STATUS, in the format that file's header gives.
+priority, status and owner in STATUS, with each acceptance check as an `Accept:` line under
+it, in the format that file's header gives. Every task belongs to a plan from the
+`## Plans` list in STATUS and names it with `[plan: <name>]`; when no plan fits, add the
+plan to that list first. Utility tasks added from the kit hub belong to the Maintenance plan.
 
 An unfinished task is not automatically abandoned. Inspect ownership, checkpoints and
 evidence that the other session is still working. Never reset another active session's work. At session end,

@@ -235,7 +235,7 @@ _PROJECT_PACKS = {}
 RECORD_KIND = {"STATUS.md": "status", "JOURNAL.md": "journal", "journal-archive.md": "journal", "LESSONS.md": "lessons",
                "lessons-archive.md": "lessons", "RESEARCH.md": "research", "research-archive.md": "research",
                "DECISIONS.md": "decisions", "decisions-archive.md": "decisions"}
-PACK_HEADINGS = {"status": ("Status", "Project", "Now", "Tasks", "Needs from you"), "journal": ("Journal",),
+PACK_HEADINGS = {"status": ("Status", "Project", "Now", "Plans", "Tasks", "Needs from you"), "journal": ("Journal",),
                  "lessons": ("Lessons",), "research": ("Research",), "decisions": ("Decisions",)}
 PACK_LABELS = {"status": ("Project id", "Project root", "Name", "About", "Works with", "Focus", "Next action", "Blocked on",
                           "Batch review from", RECORDS_LANGUAGE),
@@ -243,6 +243,11 @@ PACK_LABELS = {"status": ("Project id", "Project root", "Name", "About", "Works 
                "lessons": ("Context", "What failed", "What worked", "Mitigation", "Tags"),
                "research": ("Verdict", "Sources", "Confidence", "Informed"), "decisions": ()}
 PACK_TASK_STATES = ("todo", "doing", "blocked", "done", "waiting")
+PACK_PLAN_STATES = ("proposed", "active", "parked", "done")
+# The fields of a plan block in the status record ("- Goal: ..."), and the lines a task may carry under it.
+PACK_PLAN_FIELDS = ("Goal", "Definition", "Tags", "State", "Owner", "Started", "Target")
+PACK_TASK_FIELDS = ("Accept", "Review")
+PACK_REVIEW_STATES = ("none", "requested", "passed by", "failed by")
 PACK_WHO = ("agent-decision", "joint", "user-request", "OPEN")
 PACK_STAMPS = ("DECIDED", "WITHDRAWN")
 PACK_FIELDS = ("WHY ASKED", "WHY", "OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED", "TAGS", "OPEN", "WITHDRAWN")
@@ -264,6 +269,10 @@ PACK_BOLD_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*]+?)(\s*%s\s*\*\*|\*\*\
 PACK_PAREN_LABEL = re.compile(r"^(\s*(?:[-*]\s+)?\*\*)([^*(\uff08]+?)(\s*%s)" % LPAR)
 PACK_TASK_PAREN = re.compile(r"^(\s*[-*]\s*\[[ xX]\].*%s)([^()\uff08\uff09]*)(%s\s*[.\u3002]?\s*)$" % (LPAR, RPAR))
 PACK_LIST_ITEM = re.compile(r"^(\s*[-*]\s+(?:\*\*)?)(?!\[)")
+# A line of the status record's plans list: "- <name>: <goal> (<state>)", a list item without a checkbox.
+PACK_PLAN_PAREN = re.compile(r"^(\s*[-*]\s+(?!\[[ xX]\]).*%s)([^()（）]*)(%s\s*[.。]?\s*)$" % (LPAR, RPAR))
+# "- Label: value", a field of a plan block or, indented under a task, an Accept or Review line.
+PACK_FIELD_ITEM = re.compile(r"^(\s*[-*]\s+)([^:：\[]+?)(\s*%s)(.*)$" % CO)
 PACK_DECISION = re.compile(r"^(\s*\d{4}-\d{2}-\d{2}\s*%s\s*)([^|\uff5c]*?)(\s*%s\s*)(.*)$" % (BAR, BAR))
 # Right-to-left scripts among the pack languages; the page and the text direction follow this one list.
 RTL_LANGUAGES = ("ar", "fa", "ur", "he", "yi", "ps", "sd", "ug", "ckb", "dv")
@@ -677,6 +686,9 @@ def english_view(text, name, pack):
     labels = _back(pack, PACK_LABELS.get(kind, ()))
     parens = _back(pack, ("Trail", "Parked"))
     states = _back(pack, PACK_TASK_STATES)
+    plan_states = _back(pack, PACK_PLAN_STATES)
+    plan_fields, task_fields = _back(pack, PACK_PLAN_FIELDS), _back(pack, PACK_TASK_FIELDS)
+    reviews = _back(pack, PACK_REVIEW_STATES)
     who_words, stamps = _back(pack, PACK_WHO), _back(pack, PACK_STAMPS)
     fields, heads = _back(pack, PACK_FIELDS), _back(pack, PACK_REVIEW_HEADS)
     tags = {word.lower(): key for word, key in _back(pack, AREA_TAGS).items()}
@@ -708,8 +720,26 @@ def english_view(text, name, pack):
     def status_line(line):
         m = PACK_HEADING_LINE.match(line)
         if m:
+            # A plan's own heading inside the plans list is its name: free text, and still in that list.
+            if section[0] == "Plans" and len(m[1].strip()) > 2:
+                return line
             section[0] = headings.get(m[2], m[2])
             return heading(m)
+        m = PACK_FIELD_ITEM.match(line) if section[0] in ("Plans", "Tasks") else None
+        if m:
+            table = plan_fields if section[0] == "Plans" else task_fields
+            key = table.get(m[2])
+            if key:
+                rest = m[4]
+                if key == "State":
+                    hit = _lead(rest.strip(), plan_states, r"(?=$|[\s;:,；：，])")
+                    rest = (" " + hit[0] + hit[1]) if hit else rest
+                elif key == "Review":
+                    hit = _lead(rest.strip(), reviews, r"(?=$|[\s;:,；：，])")
+                    rest = (" " + hit[0] + hit[1]) if hit else rest
+                elif key == "Tags":
+                    rest = tag_values(rest, tags)
+                return m[1] + key + m[3] + rest
         m = PACK_BOLD_LABEL.match(line)
         if m and m[2] in labels:
             key, rest = labels[m[2]], line[m.end():]
@@ -723,6 +753,10 @@ def english_view(text, name, pack):
         m = PACK_TASK_PAREN.match(line)
         if m:
             hit = _lead(m[2], states, r"(?=$|[\s;:,；：，])")
+            return m[1] + (hit[0] + hit[1] if hit else m[2]) + m[3]
+        m = PACK_PLAN_PAREN.match(line) if section[0] == "Plans" else None
+        if m:
+            hit = _lead(m[2].strip(), plan_states, r"(?=$|[\s;:,；：，])")
             return m[1] + (hit[0] + hit[1] if hit else m[2]) + m[3]
         m = PACK_LIST_ITEM.match(line) if section[0] == "Needs from you" else None
         if m:
@@ -2044,7 +2078,8 @@ def parse_task(closed, s):
         if not mm:
             break
         tag = mm.group(1).strip()
-        em = re.match(r"epic\s*%s" % CO, tag, re.I)
+        # A task names its plan with [plan: Name]; older records wrote the same as [epic: Name].
+        em = re.match(r"(?:plan|epic)\s*%s" % CO, tag, re.I)
         if em:
             epic = tag[em.end():].strip()
         elif re.match(r"^P\d$", tag, re.I):
@@ -2068,7 +2103,7 @@ def parse_task(closed, s):
     title, why = (body[:tm.start()], body[tm.end():]) if tm else (body, "")
     dm = re.search(r"done\s+(\d{4}-\d{2}-\d{2})", status)
     return {"closed": closed, "prio": prio, "epic": epic, "title": title.strip(), "why": why.strip(),
-            "status": status, "owner": owner, "done": dm.group(1) if dm else ""}
+            "status": status, "owner": owner, "done": dm.group(1) if dm else "", "accept": [], "review": None}
 
 
 OLD_BUL = re.compile(r"^\s*[-*]\s*(?:\[(P\d)\]\s*|(P\d)\s+)?(todo|doing|blocked|done|waiting)\b\s*(\d{4}-\d{2}-\d{2})?\s*"
@@ -2116,8 +2151,55 @@ def parse_old_task(line, tcols):
             "done": date if word == "done" else ""}
 
 
+PLAN_LINE = re.compile(r"^\s*[-*]\s+(?!\[[ xX]\])(.+)$")
+PLAN_HEADING = re.compile(r"^###\s+(.+?)\s*#*\s*$")
+PLAN_KEYS = tuple(f.lower() for f in PACK_PLAN_FIELDS)
+FIELD_ITEM = re.compile(r"^(\s*)[-*]\s+([A-Za-z][A-Za-z ]*?)\s*%s\s*(.*)$" % CO)
+REVIEW_DONE = re.compile(r"^(passed|failed)\s+by\s+(.*?)(?:\s*[,，、،]\s*(\d{4}-\d{2}-\d{2}))?\s*[.。]?$", re.I)
+
+
+def plan_fields(name):
+    return {"name": name.strip().strip("*_` ").strip(), "goal": "", "definition": "", "tags": "", "state": "", "owner": "",
+            "started": "", "target": ""}
+
+
+def parse_plan(s):
+    """One line of an older plans list, "<name>: <goal> (<state>)", as the fields of a plan block."""
+    state = ""
+    pm = re.search(r"%s([^()（）]*)%s\s*[.。]?\s*$" % (LPAR, RPAR), s)
+    if pm:
+        state, s = pm.group(1).strip(), s[:pm.start()].rstrip()
+    tm = re.search(r":\s|：", s)
+    name, goal = (s[:tm.start()], s[tm.end():]) if tm else (s, "")
+    return dict(plan_fields(name), goal=goal.strip(), state=state)
+
+
+def plan_state(p):
+    """A plan's state: proposed, active, parked or done. No state reads as active; an older "paused" reads as parked."""
+    s = (p.get("state") or "").strip().lower()
+    for k in ("proposed", "parked", "done"):
+        if s.startswith(k):
+            return k
+    return "parked" if s.startswith("paused") else "active"
+
+
+def parse_review(text):
+    """A task's Review line as {"state": none, requested, passed or failed, "by", "date", "text"}; unknown words keep
+    the text as written with the state "other"."""
+    t = (text or "").strip()
+    low = t.lower().rstrip(".。")
+    if low in ("", "none"):
+        return {"state": "none", "by": "", "date": "", "text": t}
+    if low == "requested":
+        return {"state": "requested", "by": "", "date": "", "text": t}
+    m = REVIEW_DONE.match(t)
+    if m:
+        return {"state": m.group(1).lower(), "by": m.group(2).strip(), "date": m.group(3) or "", "text": t}
+    return {"state": "other", "by": "", "date": "", "text": t}
+
+
 def parse_status(root, text=None):
-    res = {"focus": "", "tasks": [], "asks": []}
+    res = {"focus": "", "tasks": [], "asks": [], "plans": []}
     try:
         if text is None:
             text = read_record(root, "STATUS.md")
@@ -2125,6 +2207,7 @@ def parse_status(root, text=None):
         if m:
             res["focus"] = m.group(1).strip()
         section, in_c, cur, old_last, tcols = "", False, None, None, {}
+        plan_cur, task_cur = None, None
         for line in text.splitlines():
             if in_c:
                 if "-->" in line:
@@ -2139,6 +2222,7 @@ def parse_status(root, text=None):
             hm = re.match(r"^##\s+(.*)$", line)
             if hm:
                 section, cur, old_last, tcols = hm.group(1).strip().lower(), None, None, {}
+                plan_cur, task_cur = None, None
                 continue
             if section.startswith("needs from you"):
                 named = re.match(r"^\s*[-*]\s+\*\*Ask\s+(\d+)\s*[-–—]\s*(.+?)\*\*\s*(.*)$", line, re.I)
@@ -2154,16 +2238,48 @@ def parse_status(root, text=None):
                 elif cur is not None and line.strip() and not line.strip().startswith("#"):
                     cur["text"] += " " + line.strip()
                 continue
+            if section == "plans" and not TASK_RE.match(line):
+                ph = PLAN_HEADING.match(line)
+                fm = FIELD_ITEM.match(line) if plan_cur is not None else None
+                if ph:
+                    # A template's placeholder block is read into a plan that is never listed, so its fields are
+                    # not taken for one-line plans.
+                    plan_cur = plan_fields(ph.group(1))
+                    if plan_cur["name"] and not has_placeholder(line):
+                        res["plans"].append(plan_cur)
+                elif fm and fm.group(2).strip().lower() in PLAN_KEYS:
+                    if not has_placeholder(fm.group(3)):
+                        plan_cur[fm.group(2).strip().lower()] = fm.group(3).strip()
+                else:
+                    pl = PLAN_LINE.match(line)
+                    if pl and not has_placeholder(line):
+                        plan_cur = None
+                        p = parse_plan(pl.group(1))
+                        if p["name"]:
+                            res["plans"].append(p)
+                continue
+            fm = FIELD_ITEM.match(line)
+            if fm and fm.group(1) and task_cur is not None and fm.group(2).strip().lower() in ("accept", "review"):
+                if not has_placeholder(fm.group(3)):
+                    if fm.group(2).strip().lower() == "accept":
+                        task_cur["accept"].append(fm.group(3).strip())
+                    else:
+                        task_cur["review"] = parse_review(fm.group(3))
+                continue
             tm = TASK_RE.match(line)
             if tm:
+                task_cur = None
                 try:
                     t = parse_task(tm.group(1).lower() == "x", tm.group(2))
                     if t["title"] and not has_placeholder(line):
                         res["tasks"].append(t)
+                        task_cur = t
                         old_last = None
                 except Exception:
                     pass
                 continue
+            if line.strip() and line[:1] not in " \t":
+                task_cur = None
             if section.startswith("task"):
                 try:
                     t = parse_old_task(line, tcols)
@@ -5614,7 +5730,7 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
             cur = hm.group(1).strip().lower()
         secs.append(cur)
     body = body or MAINT_TEXT % n
-    task = kit_line or "- [ ] [P0] [epic: Maintenance] %s (%s; owner: none)" % (body, todo)
+    task = kit_line or "- [ ] [P0] [plan: Maintenance] %s (%s; owner: none)" % (body, todo)
 
     def put(idx, new_line, eol):
         if idx >= len(lines) and lines and not lines[-1].endswith(("\n", "\r\n")):
@@ -5705,6 +5821,8 @@ def maintenance(root, sets):
         if has_open_maint(view, root):
             info["open"], info["would_insert"] = True, False
             return info
+        text = maintenance_plan(text, view, pack, (pack or {}).get("_code") or "en")
+        view = english_view(text, "STATUS.md", pack) if pack else text
         new, fm = insert_maint_task(text, info["n"], body, view=view, todo=todo)
         write_raw_atomic(sp, new)
         info["inserted"], info["format"] = True, fm
@@ -5791,6 +5909,8 @@ def batch_maint(root, ledger, setting, write=False):
     view, info["open"] = reminder_open(text)
     if info["open"]:
         return info
+    text = maintenance_plan(text, view, pack, (pack or {}).get("_code") or "en")
+    view = english_view(text, "STATUS.md", pack) if pack else text
     new, info["format"] = insert_maint_task(text, 0, body, label, view, todo)
     write_raw_atomic(sp, new)
     info["inserted"] = True
@@ -5962,10 +6082,35 @@ def utility_task(root, text, kind):
             return None, t["title"]
     pack, view = _record_words(root, "STATUS.md", text)
     code = pack["_code"] if pack else "en"
+    text = maintenance_plan(text, view, pack, code)
+    pack, view = _record_words(root, "STATUS.md", text)
     title, why, todo = utility_title(code, kind), ui_text(code, hub_module().UTILITY_TASKS[kind] + " why"), pack_word(pack, "todo")
-    line = "- [ ] [P2] %s: %s (%s; owner: none)" % (title, why, todo)
+    line = "- [ ] [P2] [plan: Maintenance] %s: %s (%s; owner: none)" % (title, why, todo)
     new = insert_maint_task(text, 0, "%s: %s" % (title, why), title, view, todo, kit_line=line, prio="P2")[0]
     return new, title
+
+
+def maintenance_plan(text, view, pack, code):
+    """Return the status text with a Maintenance plan in its plans list, the plan every utility task belongs to.
+
+    Only a record that keeps a plans list gets one, in the list's own form: a block under its own heading, or one line
+    in an older one-line list. A record without the list, or with Maintenance in it, comes back unchanged."""
+    vis = vis_lines(view.splitlines(True))
+    lines = text.splitlines(True)
+    start = next((i for i, v in enumerate(vis) if re.match(r"^##\s+Plans\s*$", v.rstrip(), re.I)), None)
+    if start is None or any(p["name"].strip().lower() == "maintenance" for p in parse_status(None, view)["plans"]):
+        return text
+    end = next((i for i in range(start + 1, len(vis)) if re.match(r"^#{1,2}\s", vis[i])), len(vis))
+    last = max([i for i in range(start + 1, end) if vis[i].strip()] or [start])
+    eol = "\r\n" if "\r\n" in text else "\n"
+    goal, active = ui_text(code, "maintenance plan goal"), pack_word(pack, "active")
+    if any(PLAN_HEADING.match(vis[i]) for i in range(start + 1, end)):
+        add = ["", "### Maintenance", "- %s: %s" % (pack_word(pack, "Goal"), goal), "- %s: %s" % (pack_word(pack, "State"), active)]
+    else:
+        add = ([""] if last == start else []) + ["- Maintenance: %s (%s)" % (goal, active)]
+    if not lines[last].endswith(("\n", "\r")):
+        lines[last] += eol
+    return "".join(lines[:last + 1] + [a + eol for a in add] + lines[last + 1:])
 
 
 class ProjectRecords:
@@ -7572,7 +7717,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
 
     def compact_bar(kind, rec, key):
         """The button that asks the assistant to compact one record, as a utility task, with its note beside it. When
-        that task is open already, the button is off and the note links to the task in the Tasks list."""
+        that task is open already, the button is off and the note links to the task in its plan."""
         title = open_util.get(kind)
         note = ("%s <a href=\"#\" data-show-task=\"%s\">%s</a>" % (T("compact open note"), e(title, True), T("show the task"))) if title else ""
         return ("<div class=\"cmpbar\"><button type=\"button\" class=\"cmpbtn\" data-utility=\"%s\" data-file=\"%s\" data-label=\"%s\"%s>%s</button>"
@@ -7947,55 +8092,107 @@ def build_html(root, maintain=False, collect=True, hook=False):
     A = o.append
 
     state_words = {"doing": T("state doing"), "blocked": T("state blocked"), "todo": T("state todo"), "done": T("state done")}
+    state_rank = {"doing": 0, "blocked": 1, "todo": 2, "done": 3}
+    review_words = {"requested": T("review requested"), "passed": T("review passed"), "failed": T("review failed")}
 
-    def task_row(t, anchored=True):
-        """One status task as a row that opens to its details. anchored=False leaves out the search anchor, for a
-        second copy of the row: a search result must open the task in the Tasks list."""
-        k_ = task_state(t)
+    def review_short(rv):
+        """The word for a task's review state in its row; '' when it has no review line or the line says none."""
+        if not rv or rv["state"] == "none":
+            return ""
+        return review_words.get(rv["state"]) or e(rv["text"])
+
+    def review_long(rv):
+        """A task's review state for its details, with who reviewed it and when."""
+        if rv["state"] in ("passed", "failed"):
+            return T("review " + rv["state"] + " by", who="<span translate=\"no\">%s</span>" % e(rv["by"])) + (", " + day_tag(rv["date"]) if rv["date"] else "")
+        return review_words.get(rv["state"]) or (T("review none") if rv["state"] == "none" else e(rv["text"]))
+
+    def owner_of(t):
+        """The task's owner, or '' when the record says nobody owns it ("owner: none")."""
+        o_ = (t.get("owner") or "").strip()
+        return "" if o_.lower() in ("none", "nobody", "n/a") else o_
+
+    def task_last(t, logged=False):
+        """The epoch of a task's last activity: its last logged work or the day it was done, 0 when neither is known."""
         items = by_task.get(tkey(t["title"]), [])
-        done = (t.get("done") or t.get("_d") or "") if t["closed"] else ""
+        done = (t.get("done") or t.get("_d") or "") if (logged or task_state(t) == "done") else ""
+        last = last_of(items) if items else ""
+        return max(parse_ts(last) or 0 if last else 0, parse_ts(done[:10]) or 0 if done else 0)
+
+    def task_tr(t, review_col, logged_note="", last_col=True, owner_col=True):
+        """One task as a row of its plan's table, with a details row under it that opens when the row is selected:
+        why, blocked reason, acceptance items, review, owner and dates. logged_note marks a task found only in the
+        logs. Cells carry data-v, the value their column sorts by."""
+        k_ = "done" if logged_note else task_state(t)
+        items = by_task.get(tkey(t["title"]), [])
+        done = (t.get("done") or t.get("_d") or "") if k_ == "done" else ""
+        last = last_of(items) if items else ""
+        last_v = max(parse_ts(last) or 0 if last else 0, parse_ts(done[:10]) or 0 if done else 0)
+        first = start_of(items) if items else 0
+        rv = t.get("review")
+        tags = ["done"] if k_ == "done" else ["open", k_]
+        if rv and rv["state"] == "requested":
+            tags.append("review")
         reason = blocked_reason(t) if k_ == "blocked" else ""
         tok = agg_totals(merge_models(items))["total"] if items else 0
-        facts = [(T("priority"), e(t["prio"])) if t["prio"] else None,
-                 (T("epic"), "<span%s>%s</span>" % (ra, e(t["epic"]))) if t["epic"] and anchored else None,
-                 (T("owner"), "<span translate=\"no\">%s</span>" % e(t["owner"])) if t["owner"] else None,
+        acc = t.get("accept") or []
+        facts = [(T("priority"), e(t["prio"])) if t.get("prio") else None,
+                 (T("owner"), "<span translate=\"no\">%s</span>" % e(owner_of(t))) if owner_of(t) else None,
                  (T("tokens"), fmt(tok)) if tok else None,
+                 (T("first worked on"), dtag(first)) if first else None,
+                 (T("last worked on"), time_tag(last)) if last else None,
                  (T("state done"), day_tag(done)) if done else None]
         body = "".join(x for x in (
             "<p class=\"breason\">%s</p>" % T("blocked reason", reason=e(reason)) if reason else "",
-            "<p%s>%s</p>" % (ra, e(t["why"])) if t["why"] else "",
+            "<p%s>%s</p>" % (ra, e(t["why"])) if t.get("why") else "",
+            "<p class=\"muted\">%s</p>" % logged_note if logged_note else "",
+            "<div class=\"tacc\"><b>%s</b><ul%s>%s</ul></div>" % (T("acceptance"), ra, "".join("<li>%s</li>" % e(a) for a in acc)) if acc else "",
+            "<p><b>%s:</b> %s</p>" % (T("s:Review"), review_long(rv)) if rv else "",
             "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "") if x)
-        return ("<details class=\"trow\" data-card data-tags=\"%s\"%s><summary><span class=\"st st-%s\">%s</span>%s"
-                "<span class=\"tt\"%s>%s</span></summary><div class=\"tbody\">%s</div></details>") % (
-            k_, " data-entry=\"%s\"" % t["_a"] if t.get("_a") and anchored else "", k_, state_words[k_],
-            "<span class=\"tp\">%s</span>" % e(t["prio"]) if t["prio"] else "", ra, e(t["title"]),
-            body or "<p class=\"muted\">%s</p>" % T("no task details"))
+        cells = ["<td class=\"ts\" data-v=\"%d\"><span class=\"st st-%s\">%s</span></td>" % (state_rank[k_], k_, state_words[k_]),
+                 "<td class=\"tp\" data-v=\"%s\">%s</td>" % (e(t.get("prio") or "P9", True), e(t.get("prio") or "")),
+                 "<td class=\"x tt\"%s><button type=\"button\" class=\"xt\" aria-expanded=\"false\">%s</button></td>" % (ra, e(t["title"])),
+                 "<td class=\"to\" translate=\"no\">%s</td>" % e(owner_of(t))][:4 if owner_col else 3]
+        if review_col:
+            cells.append("<td class=\"trv%s\">%s</td>" % (" warn" if rv and rv["state"] == "failed" else "", review_short(rv)))
+        if last_col:
+            cells.append("<td class=\"tdn\" data-v=\"%d\">%s</td>" % (last_v, (time_tag(last) if last else day_tag(done)) if last_v else ""))
+        anchor = " data-entry=\"%s\"" % t["_a"] if t.get("_a") and not logged_note else ""
+        return ("<tr class=\"xr xm\" data-card data-tags=\"%s\"%s>%s</tr><tr class=\"xd\" hidden><td></td><td colspan=\"%d\">%s</td></tr>" % (
+            "|".join(tags), anchor, "".join(cells), len(cells) - 1, body or "<p class=\"muted\">%s</p>" % T("no task details")))
 
-    def tasks_list():
-        """The tasks of docs/STATUS.md in four groups: In progress, Next (the to-do tasks by priority, under the status
-        record's next action), Blocked and Done, which starts folded. Each row opens to its details."""
-        nxt = ident.get("next") or ""
-        if not st["tasks"] and not nxt:
-            return "<p class=\"empty\">%s</p>" % T("no tasks in status", file=rec_name("STATUS.md"))
-        row = task_row
-        open_ = [t for t in st["tasks"] if not t["closed"]]
-        by_state = {k_: sorted([t for t in open_ if task_state(t) == k_], key=lambda t: t["prio"] or "P9") for k_ in ("doing", "todo", "blocked")}
-        closed = sorted([t for t in st["tasks"] if t["closed"]], key=lambda t: t.get("_d") or "", reverse=True)
-        r_ = ["<div data-filter><div class=\"fbar\"><input type=\"search\" data-q placeholder=\"%s\" aria-label=\"%s\">"
-              "<span class=\"muted fcount\" aria-live=\"polite\"></span></div>" % (TA("filter tasks"), TA("filter tasks"))]
-        for k_, head in (("doing", T("group in progress")), ("todo", T("group next")), ("blocked", T("group blocked"))):
-            ts_ = by_state[k_]
-            if not ts_ and not (k_ == "todo" and nxt):
-                continue
-            lead = ("<p class=\"tnext\"><span class=\"lb\">%s</span> <span%s>%s</span></p>" % (T("s:Next action"), ra, md_inline(nxt, mdctx))
-                    if k_ == "todo" and nxt else "")
-            r_.append("<section class=\"tgroup\" data-tgroup=\"%s\"><h4>%s <span class=\"cnt\">%d</span></h4>%s%s</section>" % (
-                k_, head, len(ts_), lead, "".join(row(t) for t in ts_)))
-        if closed:
-            r_.append("<details class=\"tgroup tgdone\" data-tgroup=\"done\"><summary><h4>%s <span class=\"cnt\">%d</span></h4></summary>%s</details>" % (
-                T("group done"), len(closed), "".join(row(t) for t in closed)))
-        r_.append("<p class=\"empty fnone\" hidden>%s</p></div>" % T("no matches"))
-        return "".join(r_)
+    def task_table(tasks_, logged):
+        """A plan's tasks as one table under state chips and a text filter. The open tasks show first; Done is a
+        chip of its own. A plan with nothing open starts on Done. The Review column and the Needs review chip show
+        when a task of the plan has a review line."""
+        rows = sorted(tasks_, key=lambda t: (state_rank[task_state(t)], t.get("prio") or "P9", -(parse_ts((t.get("done") or t.get("_d") or "")[:10]) or 0)))
+        review_col = any(t.get("review") for t in tasks_)
+        logged_rows = [{"title": r["title"], "why": r.get("why") or "", "prio": r.get("prio") or "", "owner": r.get("owner") or "", "closed": True,
+                        "status": "", "_d": last_of(r["items"])[:10] if r["items"] else ""} for r in logged]
+        last_col = any(task_last(t) for t in tasks_) or any(task_last(t, True) for t in logged_rows)
+        # A column that would stay empty for every task of the plan is left out.
+        owner_col = any(owner_of(t) for t in tasks_ + logged_rows)
+        n = {s_: 0 for s_ in state_rank}
+        for t in tasks_:
+            n[task_state(t)] += 1
+        n["done"] += len(logged)
+        n_open = n["doing"] + n["blocked"] + n["todo"]
+        n_rev = sum(1 for t in tasks_ if (t.get("review") or {}).get("state") == "requested" and not t["closed"])
+        first = "open" if n_open else "done"
+        chips_ = [("open", T("all open"), n_open), ("doing", T("state doing"), n["doing"]), ("blocked", T("state blocked"), n["blocked"]),
+                  ("todo", T("state todo"), n["todo"])] + ([("review", T("needs review"), n_rev)] if review_col else []) + [("done", T("state done"), n["done"])]
+        bar = "".join("<button type=\"button\" class=\"chip\" data-tag=\"%s\" aria-pressed=\"%s\"%s>%s <span class=\"cnt\">%d</span></button>" % (
+            k_, "true" if k_ == first else "false", " disabled" if not c_ and k_ != first else "", l_, c_) for k_, l_, c_ in chips_)
+        heads = [("state", T("state")), ("prio", T("priority")), ("task", T("task"))] + ([("owner", T("owner"))] if owner_col else []) + (
+            [("review", T("s:Review"))] if review_col else []) + ([("last", T("last activity"))] if last_col else [])
+        head = "".join("<th scope=\"col\" class=\"c-%s\" aria-sort=\"none\"><button type=\"button\" data-sort=\"%s\">%s</button></th>" % (k_, k_, l_) for k_, l_ in heads)
+        body = "".join(task_tr(t, review_col, "", last_col, owner_col) for t in rows) + "".join(
+            task_tr(lt, review_col, e(r["status"]) if r["status"] != "archived" else T("archived task"), last_col, owner_col) for lt, r in zip(logged_rows, logged))
+        return ("<div class=\"ptasks\" data-filter data-one><div class=\"fbar\"><span class=\"tchips\" role=\"group\" aria-label=\"%s\">%s</span>"
+                "<input type=\"search\" data-q placeholder=\"%s\" aria-label=\"%s\"><span class=\"muted fcount\" aria-live=\"polite\"></span></div>"
+                "<div class=\"scroll\"><table class=\"compact xtable tasks\" data-sortable><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>"
+                "<p class=\"empty fnone\" hidden>%s</p></div>") % (
+            TA("task states"), bar, TA("filter tasks"), TA("filter tasks"), head, body, T("no tasks match"))
 
     def area_body(kind):
         """Decisions or lessons in force grouped by area tag: one row per area with its count and latest entry."""
@@ -8025,71 +8222,103 @@ def build_html(root, maintain=False, collect=True, hook=False):
         return "".join(h_)
 
     def plans_body():
-        """One row per plan, an epic of the status record, that opens to its tasks, its decisions and its progress.
-        "No plan" holds the tasks without an epic. A figure shows only when it has a value, and a plan with nothing in
-        it is left out."""
-        by_epic = {}
+        """Every task of the status record inside its plan. The plans come from the record's plans list, with its
+        goal, definition, tags, state, owner and dates, and from the plan each task names; an older record that only
+        tags its tasks still shows each tagged plan. Each plan is a row with its progress that opens to its facts and
+        its tasks as a table. Tasks that name no plan wait in a last row, Needs a plan, drawn as a warning. The
+        status record's next action stays on top as one line."""
+        listed = {}
+        for p in st.get("plans") or []:
+            listed.setdefault(p["name"].strip().lower(), p)
+        by_plan, needs = {}, []
         for t in st["tasks"]:
-            by_epic.setdefault((t["epic"] or "").strip().lower(), []).append(t)
+            k_ = (t["epic"] or "").strip().lower()
+            if k_:
+                by_plan.setdefault(k_, []).append(t)
+            else:
+                needs.append(t)
+        usage, logged_of, shown = {}, {}, {}
+        for g in egroups:
+            if not g["named"]:
+                continue
+            k_ = g["name"].strip().lower()
+            usage.setdefault(k_, []).extend(g["items"])
+            logged_of.setdefault(k_, []).extend(r for r in g["closed"] + g.get("dropped", []) if tkey(r["title"]) not in status_keys)
+            shown.setdefault(k_, g["name"])
+        unnamed = next((g for g in egroups if g["name"] == "No epic"), None)
         decs_of = {}
         for i_ in dinfo:
             decs_of.setdefault((i_["epic"] or "").strip().lower(), []).append(i_)
+        keys = list(listed) + [k_ for k_ in by_plan if k_ not in listed]
+        rank = {"active": 0, "proposed": 1, "parked": 2, "done": 3}
         rows_ = []
-        for g in egroups:
-            if g["name"] == "Unattributed work":  # usage without a task: the project strip counts it
-                continue
-            k_ = "" if not g["named"] else g["name"].strip().lower()
-            tasks_ = by_epic.get(k_, [])
-            logged = [r for r in g["closed"] + g.get("dropped", []) if tkey(r["title"]) not in status_keys]
-            dl = decs_of.get(k_, []) if g["named"] else []  # No plan holds tasks only
-            if not tasks_ and not logged and not dl:
-                continue
-            states = [task_state(t) for t in tasks_]
-            n = {s_: states.count(s_) for s_ in ("done", "doing", "blocked", "todo")}
-            rows_.append((g, tasks_, logged, dl, n))
-        if not rows_:
-            return "<p class=\"empty\">%s</p>" % T("no plans yet", file=rec_name("STATUS.md"))
-        # Plans with work still open come first, each group by its latest activity.
-        rows_.sort(key=lambda r: (2 if not r[0]["named"] else 1 if r[0]["standing"] else 0, 0 if len(r[1]) > r[4]["done"] else 1, -last_num(r[0]["items"])))
-        out_ = []
-        for g, tasks_, logged, dl, n in rows_:
-            items = g["items"]
+        for k_ in keys:
+            p = listed.get(k_) or plan_fields(next((t["epic"] for t in by_plan[k_]), k_))
+            tasks_, logged, dl = by_plan.get(k_, []), logged_of.get(k_, []), decs_of.get(k_, [])
+            items = usage.get(k_, [])
+            n = {s_: 0 for s_ in state_rank}
+            for t in tasks_:
+                n[task_state(t)] += 1
+            rows_.append({"k": k_, "p": p, "tasks": tasks_, "logged": logged, "dl": dl, "items": items, "n": n, "state": plan_state(p),
+                          "standing": k_ == "maintenance", "listed": k_ in listed})
+        # Plans with work still open come first, then by state and latest activity; Maintenance after the others.
+        rows_.sort(key=lambda r: (r["state"] == "done", r["standing"], 0 if len(r["tasks"]) > r["n"]["done"] else 1, rank[r["state"]], -last_num(r["items"])))
+        ecol = epic_colors([r["p"]["name"] for r in rows_ if not r["standing"]])
+        nxt = ident.get("next") or ""
+        out_ = ["<p class=\"tnext pnext\"><span class=\"lb\">%s</span> <span%s>%s</span></p>" % (T("s:Next action"), ra, md_inline(nxt, mdctx))] if nxt else []
+        if not rows_ and not needs:
+            return "".join(out_) + "<p class=\"empty\">%s</p>" % T("no plans yet", file=rec_name("STATUS.md"))
+        out_.append("<div class=\"plans\">")
+        for r in rows_:
+            p, n, items, tasks_ = r["p"], r["n"], r["items"], r["tasks"]
             total = len(tasks_)
             tt = agg_totals(merge_models(items)) if items else {"total": 0, "output": 0}
             bar = "".join("<i class=\"%s\" style=\"flex-grow:%d\"></i>" % (c, n[s_]) for c, s_ in (
                 ("tdone", "done"), ("tdoing", "doing"), ("tblocked", "blocked"), ("ttodo", "todo")) if n[s_])
             facts = [x for x in (
-                "<span class=\"tbar\" aria-hidden=\"true\">%s</span><span class=\"pprog\">%s</span>" % (bar, T("n of m done", n=n["done"], m=total)) if total else "",
+                "<span class=\"tag\">%s</span>" % T("plan " + r["state"]) if r["state"] != "active" else "",
+                "<span class=\"tbar\" aria-hidden=\"true\">%s</span><span class=\"pprog\">%s</span>" % (bar, T("n of m done", n=n["done"], m=total)) if total else T("no tasks yet"),
                 T("n in progress", n=n["doing"]) if n["doing"] else "",
                 "<span class=\"warn\">%s</span>" % T("n blocked", n=n["blocked"]) if n["blocked"] else "",
-                TN("n decisions", len(dl)) if dl else "",
+                TN("n decisions", len(r["dl"])) if r["dl"] else "",
                 T("n tokens", n=fmt(tt["total"])) if tt["total"] else "",
                 T("last active when", when=time_tag(last_of(items))) if items else "") if x]
-            name_ = "<b%s>%s</b>" % (ra if g["named"] and not g["standing"] else "", g["label"] if g["named"] else T("no plan"))
-            open_t = sorted([t for t in tasks_ if not t["closed"]], key=lambda t: (["doing", "blocked", "todo"].index(task_state(t)), t["prio"] or "P9"))
-            done_t = sorted([t for t in tasks_ if t["closed"]], key=lambda t: t.get("_d") or "", reverse=True)
-            body = []
+            label = T("maintenance") if r["standing"] else "<span%s>%s</span>" % (ra, e(shown.get(r["k"]) if not r["listed"] and shown.get(r["k"]) else p["name"]))
+            goal = "<span class=\"pgoal\"%s>%s</span>" % (ra, md_inline(p["goal"], mdctx)) if p.get("goal") else ""
+            info = [(T("s:Definition"), "<span%s>%s</span>" % (ra, md_inline(p["definition"], mdctx))) if p.get("definition") else None,
+                    (T("s:Tags"), ", ".join(tag_word(t_) for t_ in split_tags(p["tags"]))) if p.get("tags") else None,
+                    (T("s:State"), T("plan " + r["state"])) if p.get("state") else None,
+                    (T("s:Owner"), "<span translate=\"no\">%s</span>" % e(p["owner"])) if p.get("owner") else None,
+                    (T("s:Started"), day_tag(p["started"])) if p.get("started") else None,
+                    (T("s:Target"), day_tag(p["target"])) if p.get("target") else None]
             more = [x for x in (
                 T("n written", n=fmt(tt["output"])) if tt["output"] else "",
                 "%s %s" % (T("est cost"), money(items_cost(items))) if items and items_cost(items) else "",
                 TN("n sessions", len({x.get("session_id") for x in items if x.get("session_id")})) if items else "") if x]
+            body = []
+            if any(info):
+                body.append("<dl class=\"pinfo\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in info if f))
             if more:
                 body.append("<p class=\"pfacts\">%s</p>" % ", ".join(more))
-            if open_t:
-                body.append("<h4>%s <span class=\"cnt\">%d</span></h4>%s" % (T("open tasks"), len(open_t), "".join(task_row(t, False) for t in open_t)))
-            if done_t or logged:
-                body.append("<details class=\"tgroup tgdone\"><summary><h4>%s <span class=\"cnt\">%d</span></h4></summary>%s%s</details>" % (
-                    T("group done"), len(done_t) + len(logged), "".join(task_row(t, False) for t in done_t),
-                    "".join("<details class=\"trow\"><summary><span class=\"st st-done\">%s</span><span class=\"tt\"%s>%s</span></summary>"
-                            "<div class=\"tbody\"><p class=\"muted\">%s</p></div></details>" % (
-                                state_words["done"], ra, e(r["title"]), e(r["status"]) if r["status"] != "archived" else T("archived task"))
-                            for r in logged)))
-            if dl:
-                body.append("<h4>%s <span class=\"cnt\">%d</span></h4>" % (T("decisions"), len(dl)) +
-                            re.sub(r' data-entry="[^"]*"', "", dtable([("", dl)])))
-            out_.append("<details class=\"plan %s\"><summary><i class=\"edot\"></i>%s<span class=\"pmeta\">%s</span></summary><div class=\"planbody\">%s</div></details>" % (
-                ecols.get(g["name"]) if g["named"] else "ep-neutral", name_, "".join("<span>%s</span>" % f for f in facts), "".join(body)))
-        return "<div class=\"plans\">%s</div>" % "".join(out_)
+            if listed and not r["listed"]:
+                body.append("<p class=\"note\">%s</p>" % T("plan not listed", file=rec_name("STATUS.md")))
+            body.append(task_table(tasks_, r["logged"]) if tasks_ or r["logged"] else "<p class=\"empty\">%s</p>" % T("no tasks in plan"))
+            if r["dl"]:
+                body.append("<h4>%s <span class=\"cnt\">%d</span></h4>" % (T("decisions"), len(r["dl"])) + re.sub(r' data-entry="[^"]*"', "", dtable([("", r["dl"])])))
+            out_.append("<details class=\"plan %s\" data-plan=\"%s\"><summary><i class=\"edot\"></i><span class=\"pname\"><b>%s</b>%s</span>"
+                        "<span class=\"pmeta\">%s</span></summary><div class=\"planbody\">%s</div></details>" % (
+                            "ep-standing" if r["standing"] else ecol.get(p["name"], "ep-neutral"), e(r["k"], True), label, goal,
+                            "".join("<span>%s</span>" % f for f in facts), "".join(body)))
+        if needs:
+            n_open = len([t for t in needs if not t["closed"]])
+            nl = [r for r in (unnamed["closed"] + unnamed.get("dropped", []) if unnamed else []) if tkey(r["title"]) not in status_keys]
+            out_.append("<details class=\"plan pneeds\" data-plan=\"\"><summary><i class=\"edot\"></i><span class=\"pname\"><b>%s</b>"
+                        "<span class=\"pgoal\">%s</span></span><span class=\"pmeta\"><span class=\"warn\">%s</span></span></summary>"
+                        "<div class=\"planbody\"><p class=\"note\">%s</p>%s</div></details>" % (
+                            T("needs a plan"), T("needs a plan goal"), TN("n open tasks", n_open) if n_open else TN("n tasks", len(needs)),
+                            T("needs a plan help", file=rec_name("STATUS.md")), task_table(needs, nl)))
+        out_.append("</div>")
+        return "".join(out_)
     sess_body = ("<div class=\"bt\">"
                  "<button type=\"button\" id=\"toggle-all\" data-open=\"0\" hidden>%s</button></div>" % T("expand all") + "".join(sh))
     lessons_tabs.append(("area", T("by area"), len(active["lessons"]), 3, area_body("lessons")))
@@ -8195,20 +8424,20 @@ def build_html(root, maintain=False, collect=True, hook=False):
                                         ("ledger", T("ledger"), len(ledger.get("own") or {}) or None, 3, ledger_body()), ("trail", T("trail map"), None, 3, trail_body)],
                                   "list", "decisions-tab", TA("decision views"), False, None,
                                   {"area": T("info area"), "ledger": T("info ledger", file=rec_name("DECISIONS.md")), "trail": T("info trail")}))
-    tasks_body = tab_group("tsk", [("list", T("list"), len(st["tasks"]), 3, tasks_list()), ("sessions", T("sessions"), len(by), 3, sess_body)],
-                           "list", "tasks-tab", TA("task views"), False, None, {"sessions": T("info sessions")})
-    n_open = len([t for t in st["tasks"] if not t["closed"]])
+    # The sessions sit beside the journal: both tell what happened, entry by entry and session by session.
+    journal_tabs = tab_group("jrn", [("entries", T("entries"), len(jents), 3, journal_body), ("sessions", T("sessions"), len(by), 3, sess_body)],
+                             "entries", "journal-tab", TA("journal views"), False, None, {"sessions": T("info sessions")})
     art_rel = os.path.relpath(art_dir, root).replace(os.sep, "/") + "/"
     plans_html = plans_body()
-    A(tab_group("proj", [("plans", T("plans"), plans_html.count("<details class=\"plan ") or None, 2, plans_html),
-                         ("tasks", T("tasks"), T("n open", n=n_open) if n_open else None, 2, tasks_body), ("questions", T("questions"), n_asks, 2, ask_cards()),
+    n_plans = plans_html.count("<details class=\"plan ") - plans_html.count("<details class=\"plan pneeds\"")
+    A(tab_group("proj", [("plans", T("plans"), n_plans or None, 2, plans_html),
+                         ("questions", T("questions"), n_asks, 2, ask_cards()),
                          ("decisions", T("decisions"), len(decs), 2, decisions_body),
                          ("lessons", T("lessons"), len(les_cur) + len(les_arc), 2, lessons_body),
                          ("research", T("research"), len(res_cur) + len(res_arc), 2, research_body),
-                         ("journal", T("journal"), len(jents), 2, journal_body),
+                         ("journal", T("journal"), len(jents), 2, journal_tabs),
                          ("files", T("files"), len(art_files), 2, art_body)], "plans", "", TA("project sections"), True, {"questions": n_asks}, {
         "plans": T("info plans", file=rec_name("STATUS.md")),
-        "tasks": T("info tasks", file=rec_name("STATUS.md")),
         "questions": T("info questions", file=rec_name("DECISIONS.md"), status=rec_name("STATUS.md")),
         "decisions": T("info decisions", file=rec_name("DECISIONS.md")),
         "lessons": T("info lessons", file=rec_name("LESSONS.md")),

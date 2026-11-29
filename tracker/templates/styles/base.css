@@ -283,12 +283,20 @@ line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-numbe
 .pmain{display:flex;flex-direction:column;gap:var(--kh-space-3);min-width:0}
 .pabout .desc{margin:0}.pabout .ameta{margin-top:var(--kh-space-2)}
 /* Plans: each row opens to its tasks, its decisions and its figures. */
-details.plan>summary .pmeta{display:contents}
+/* The name takes the row's free width and the figures keep a column of their own, so every plan's progress starts at
+   the same place and the list scans like a table. */
+details.plan>summary .pname{flex:1 1 22em}
+details.plan>summary .pmeta{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-1) var(--kh-space-5);flex:0 1 30em;min-width:0}
 details.plan>summary .pmeta>span{display:inline-flex;align-items:center;gap:var(--kh-space-3)}
+@media (max-width:640px){details.plan>summary .pname{flex:1 1 0}details.plan>summary .pmeta{flex-basis:100%;padding-inline-start:calc(6px + var(--kh-space-5) + var(--kh-legend-mark-size) + var(--kh-space-2))}}
 details.plan .tbar{width:60px;margin:0}
+details.plan .pname{display:inline-flex;flex-direction:column;min-width:0}
+details.plan .pgoal{font-size:var(--kh-meta-size);color:var(--kh-meta-text);overflow-wrap:anywhere}
+/* Tasks that name no plan: the last row, drawn as a warning so it is clear they still need a plan. */
+details.plan.pneeds>summary{background:var(--kh-state-warning-surface)}details.plan.pneeds>summary b{color:var(--kh-state-warning)}
+details.plan.pneeds .edot{background:var(--kh-state-warning)}
 .planbody h4{margin:var(--kh-space-5) 0 var(--kh-space-2)}.planbody>h4:first-child,.planbody>.pfacts+h4{margin-top:var(--kh-space-3)}
 .planbody .pfacts{margin:var(--kh-space-3) 0 0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
-.planbody .tgroup{margin:var(--kh-space-4) 0 0}
 /* An open plan's content sits on a card of its own, so it reads as one group under its row. */
 details.plan[open]>.planbody{background:var(--kh-card-bg);border:var(--kh-border-width) solid var(--kh-card-border);border-radius:var(--kh-card-radius);margin:0 var(--kh-table-row-inset) var(--kh-space-4);padding:var(--kh-space-2) var(--kh-space-6) var(--kh-space-5)}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:var(--kh-space-5) 0 var(--kh-space-3);border-top:var(--kh-border-width) solid var(--kh-border-subtle);border-bottom:var(--kh-border-width) solid var(--kh-border-subtle)}
@@ -344,11 +352,11 @@ td.c-now{width:34%;max-width:0}
 .ptable th,.ptable td{white-space:nowrap;padding-inline-end:var(--kh-space-6)}.ptable th:last-child,.ptable td:last-child{padding-inline-end:var(--kh-table-row-inset)}
 /* A heading that sorts its column is a button in the heading's own type; two arrows say so, and one arrow shows the
    order when the table is sorted by it. */
-.ptable th button{min-height:0;padding:0;border:0;border-radius:var(--kh-radius-small);background:none;box-shadow:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;gap:var(--kh-space-2)}
-.ptable th button:hover,.ptable th button:active{color:var(--kh-table-header-text-hover);background:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
-.ptable th[aria-sort] button::after{content:"\2195";color:var(--kh-table-header-mark);text-decoration:none;display:inline-block}
-.ptable th[aria-sort=ascending] button::after{content:"\2191";color:var(--kh-table-header-mark-selected)}.ptable th[aria-sort=descending] button::after{content:"\2193";color:var(--kh-table-header-mark-selected)}
-.ptable th[aria-sort=ascending],.ptable th[aria-sort=descending]{color:var(--kh-table-header-text-selected)}
+:is(.ptable,table.tasks) th button{min-height:0;padding:0;border:0;border-radius:var(--kh-radius-small);background:none;box-shadow:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;gap:var(--kh-space-2)}
+:is(.ptable,table.tasks) th button:hover,:is(.ptable,table.tasks) th button:active{color:var(--kh-table-header-text-hover);background:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
+:is(.ptable,table.tasks) th[aria-sort] button::after{content:"\2195";color:var(--kh-table-header-mark);text-decoration:none;display:inline-block}
+:is(.ptable,table.tasks) th[aria-sort=ascending] button::after{content:"\2191";color:var(--kh-table-header-mark-selected)}:is(.ptable,table.tasks) th[aria-sort=descending] button::after{content:"\2193";color:var(--kh-table-header-mark-selected)}
+:is(.ptable,table.tasks) th[aria-sort=ascending],:is(.ptable,table.tasks) th[aria-sort=descending]{color:var(--kh-table-header-text-selected)}
 .ptable td.c-now{width:34%;max-width:0}
 .ptable tbody tr{cursor:pointer}
 .ptable tbody tr:hover td,table.xtable tr.xm:hover td{background:var(--kh-table-row-bg-hover)}
@@ -362,7 +370,7 @@ table.xtable tr.xm{cursor:pointer}
 table.xtable tr.xm td{border-bottom:0}table.xtable tr.xm+tr.xd td{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
 table.xtable tr.xm:has(+tr.xd[hidden]) td{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
 table.xtable tr.xr[hidden]+tr.xd{display:none!important}
-table.xtable tr.xd td{padding-top:0;color:var(--kh-disclosure-body-text);background:var(--kh-disclosure-body-bg);font-size:var(--kh-disclosure-body-size)}table.xtable tr.xd b{color:var(--kh-body-text)}
+table.xtable tr.xd td{padding-top:0;color:var(--kh-disclosure-body-text);background:var(--kh-disclosure-body-bg);font-family:var(--kh-disclosure-body-family),var(--kh-font-script);font-size:var(--kh-disclosure-body-size);font-weight:var(--kh-disclosure-body-weight);line-height:var(--kh-disclosure-body-leading);letter-spacing:var(--kh-disclosure-body-tracking);text-transform:var(--kh-disclosure-body-case)}table.xtable tr.xd b{color:var(--kh-body-text)}
 table.xtable tr.xd div{margin:var(--kh-space-1) 0;max-width:80ch}
 /* The title of a row that opens: an arrowhead before it turns down when the row is open. */
 button.xt{min-height:0;padding:0;border:0;background:none;box-shadow:none;font:inherit;color:inherit;text-align:start;white-space:normal;cursor:pointer;display:inline;user-select:text}
@@ -453,24 +461,24 @@ button.chip:disabled{background:var(--kh-chip-bg-disabled);color:var(--kh-chip-t
 details>summary{cursor:pointer}
 details.sess,details.plan{border-top:var(--kh-border-width) solid var(--kh-table-row-border);margin:0 calc(var(--kh-table-row-inset) * -1)}
 details.sess:last-of-type,details.plan:last-of-type{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
-details.sess>summary,details.plan>summary,details.area>summary,.trow>summary,details.tgroup>summary,.sp-item>summary{list-style:none;cursor:pointer;
+details.sess>summary,details.plan>summary,details.area>summary,.sp-item>summary{list-style:none;cursor:pointer;
 background:var(--kh-disclosure-bg);color:var(--kh-disclosure-text);transition:background-color var(--kh-motion-hover) var(--kh-motion-easing);
 font-family:var(--kh-disclosure-family),var(--kh-font-script);font-size:var(--kh-disclosure-size);font-weight:var(--kh-disclosure-weight);
 line-height:var(--kh-disclosure-leading);letter-spacing:var(--kh-disclosure-tracking);text-transform:var(--kh-disclosure-case)}
 details>summary::-webkit-details-marker{display:none}
-details.sess>summary:hover,details.plan>summary:hover,details.area>summary:hover,.trow>summary:hover,details.tgroup>summary:hover,.sp-item>summary:hover{background:var(--kh-disclosure-bg-hover);color:var(--kh-disclosure-text-hover)}
+details.sess>summary:hover,details.plan>summary:hover,details.area>summary:hover,.sp-item>summary:hover{background:var(--kh-disclosure-bg-hover);color:var(--kh-disclosure-text-hover)}
 details>summary:focus-visible{background:var(--kh-disclosure-bg-focus)}
 details[open]>summary{background:var(--kh-disclosure-bg-open)}
 details.sess>summary,details.plan>summary{padding:var(--kh-table-row-padding-y) var(--kh-table-row-inset);display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-5);align-items:baseline;color:var(--kh-meta-text)}
 /* Every row that opens carries the same arrowhead: it points along the reading direction when the row is closed and
    down when it is open. */
-details.sess>summary::before,details.plan>summary::before,details.area>summary::before,.trow>summary::before,details.tgroup>summary h4::before{content:"";flex:none;align-self:center;display:inline-block;width:6px;height:6px;
+details.sess>summary::before,details.plan>summary::before,details.area>summary::before{content:"";flex:none;align-self:center;display:inline-block;width:6px;height:6px;
 border-inline-end:1.5px solid var(--kh-disclosure-marker);border-bottom:1.5px solid var(--kh-disclosure-marker);transform:rotate(-45deg);transition:transform var(--kh-motion-open) var(--kh-motion-easing)}
-details.sess>summary:hover::before,details.plan>summary:hover::before,details.area>summary:hover::before,.trow>summary:hover::before,details.tgroup>summary:hover h4::before{border-color:var(--kh-disclosure-marker-hover)}
-details.sess[open]>summary::before,details.plan[open]>summary::before,details.area[open]>summary::before,.trow[open]>summary::before,details.tgroup[open]>summary h4::before{transform:rotate(45deg);border-color:var(--kh-disclosure-marker-open)}
+details.sess>summary:hover::before,details.plan>summary:hover::before,details.area>summary:hover::before{border-color:var(--kh-disclosure-marker-hover)}
+details.sess[open]>summary::before,details.plan[open]>summary::before,details.area[open]>summary::before{transform:rotate(45deg);border-color:var(--kh-disclosure-marker-open)}
 /* Right to left, the arrowhead is drawn from the other side edge, so its two turns swap. */
-:root[dir=rtl] details.sess>summary::before,:root[dir=rtl] details.plan>summary::before,:root[dir=rtl] details.area>summary::before,:root[dir=rtl] .trow>summary::before,:root[dir=rtl] details.tgroup>summary h4::before{transform:rotate(45deg)}
-:root[dir=rtl] details.sess[open]>summary::before,:root[dir=rtl] details.plan[open]>summary::before,:root[dir=rtl] details.area[open]>summary::before,:root[dir=rtl] .trow[open]>summary::before,:root[dir=rtl] details.tgroup[open]>summary h4::before{transform:rotate(-45deg)}
+:root[dir=rtl] details.sess>summary::before,:root[dir=rtl] details.plan>summary::before,:root[dir=rtl] details.area>summary::before{transform:rotate(45deg)}
+:root[dir=rtl] details.sess[open]>summary::before,:root[dir=rtl] details.plan[open]>summary::before,:root[dir=rtl] details.area[open]>summary::before{transform:rotate(-45deg)}
 details.sess>summary b,details.plan>summary b{font-size:var(--kh-body-size);color:var(--kh-body-text);overflow-wrap:anywhere}
 .edot{display:inline-block;width:var(--kh-legend-mark-size);height:var(--kh-legend-mark-size);border-radius:var(--kh-radius-round);background:var(--kh-chart-epic-neutral);align-self:center;margin-inline-end:calc(var(--kh-space-3) * -1)}
 .planbody{padding:var(--kh-space-2) var(--kh-table-row-inset) var(--kh-space-5);padding-inline-start:calc(var(--kh-table-row-inset) + 6px + var(--kh-space-5))}
@@ -492,34 +500,37 @@ details.area{border-top:var(--kh-border-width) solid var(--kh-table-row-border)}
 @media (max-width:640px){.ahead{display:none}details.area>summary{grid-template-columns:12px minmax(0,1fr) auto;row-gap:var(--kh-space-1)}
 details.area .alatest{grid-column:1/-1;white-space:normal}}
 
-/* == Tasks in groups; each row opens to its details == */
-.tgroup{margin:var(--kh-space-6) 0 0}.tgroup>h4,.tgroup>summary h4{margin:0 0 var(--kh-space-3)}
-details.tgroup>summary{display:block;padding:var(--kh-space-3) var(--kh-table-row-inset);margin-inline:calc(var(--kh-table-row-inset) * -1);border-radius:var(--kh-radius-small)}
-details.tgroup>summary h4{margin:0;display:flex;align-items:center}details.tgroup>summary h4::before{margin-inline-end:var(--kh-space-5)}
-.trow{border-top:var(--kh-border-width) solid var(--kh-table-row-border);margin-inline:calc(var(--kh-table-row-inset) * -1)}.tgroup .trow:last-child{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
-.trow>summary{display:flex;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-5);padding:var(--kh-table-row-padding-y) var(--kh-table-row-inset)}
-.trow .st{flex:none;min-width:7.5em}
-/* In a group the heading names the state, so a row keeps only its dot; the word stays for screen readers. */
-.tgroup .trow .st{min-width:0;font-size:0}.tgroup .trow .st::before{margin-inline-end:0}.tgroup .tbody{padding-inline-start:calc(var(--kh-table-row-inset) + 6px + var(--kh-status-dot-size) + var(--kh-space-5) * 3 + var(--kh-meta-size) * 2.2)}
-.trow .tp{flex:none;font-size:var(--kh-meta-size);color:var(--kh-meta-text);min-width:2.2em}.trow .tt{min-width:0;overflow-wrap:anywhere}
-.tbody{padding:0 var(--kh-table-row-inset) var(--kh-space-5);padding-inline-start:calc(var(--kh-table-row-inset) + 6px + var(--kh-space-5));color:var(--kh-disclosure-body-text);background:var(--kh-disclosure-body-bg);
-font-family:var(--kh-disclosure-body-family),var(--kh-font-script);font-size:var(--kh-disclosure-body-size);font-weight:var(--kh-disclosure-body-weight);
-line-height:var(--kh-disclosure-body-leading);letter-spacing:var(--kh-disclosure-body-tracking);text-transform:var(--kh-disclosure-body-case)}
-.tbody p{margin:var(--kh-space-1) 0 var(--kh-space-3)}
-.tfacts{display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-7);margin:0;font-size:var(--kh-meta-size)}.tfacts div{display:flex;gap:var(--kh-space-3)}.tfacts dt{color:var(--kh-meta-text)}.tfacts dd{margin:0}
+/* == A plan's tasks: one table under state chips; each row opens to its details == */
+.tfacts,.pinfo{display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-7);margin:0;font-size:var(--kh-meta-size)}.tfacts div,.pinfo div{display:flex;gap:var(--kh-space-3)}
+.tfacts dt,.pinfo dt{color:var(--kh-meta-text)}.tfacts dd,.pinfo dd{margin:0}
+.pinfo{margin:var(--kh-space-3) 0 0;font-size:var(--kh-body-size)}
 .tnext{margin:var(--kh-space-1) 0 var(--kh-space-3)}.tnext .lb{color:var(--kh-meta-text)}
-.trow.tnew{background:var(--kh-table-row-bg-selected)}
-/* the task list folds on a phone: state and priority on the left, the task and its details on the right */
-@media (max-width:640px){table.tasks{min-width:0}table.tasks thead{display:none}
-table.tasks tr{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:0 var(--kh-space-5);padding:var(--kh-table-row-padding-y) 0;border-top:var(--kh-border-width) solid var(--kh-table-row-border)}
-table.tasks td{display:block;border:0;padding:0;text-align:start}table.tasks td:empty{display:none}
-table.tasks td.ts{grid-column:1;grid-row:1}table.tasks td.tp{grid-column:1;grid-row:2;color:var(--kh-meta-text)}
-table.tasks td.tt{grid-column:2;grid-row:1/span 2}table.tasks td.te,table.tasks td.to,table.tasks td.tk,table.tasks td.tdn{grid-column:2;color:var(--kh-meta-text);font-size:var(--kh-meta-size)}}
+.pnext{margin:0 0 var(--kh-space-5)}
+.ptasks{margin:var(--kh-space-5) 0 0}.ptasks .fbar{margin-bottom:var(--kh-space-3)}
+.tchips{display:inline-flex;flex-wrap:wrap;gap:var(--kh-space-2)}.tchips .cnt{margin-inline-start:var(--kh-space-1)}
+table.tasks td.ts,table.tasks td.tp,table.tasks td.tdn,table.tasks td.to,table.tasks td.trv{white-space:nowrap}
+table.tasks td.tp,table.tasks td.to,table.tasks td.tdn,table.tasks td.trv{color:var(--kh-meta-text)}table.tasks td.trv.warn{color:var(--kh-state-warning)}
+table.tasks td.tt{width:100%;overflow-wrap:anywhere}
+table.tasks tr.xd p{margin:var(--kh-space-1) 0 var(--kh-space-3);max-width:80ch}
+.tacc{margin:var(--kh-space-1) 0 var(--kh-space-3)}.tacc ul{margin:var(--kh-space-1) 0 0;padding-inline-start:var(--kh-space-6)}
+table.tasks tr.tnew td{background:var(--kh-table-row-bg-selected)}
+/* On a phone a task row folds into two lines: its state and title, then its priority, owner, review and last activity. */
+@media (max-width:640px){table.xtable.tasks tr.xr{grid-template-columns:auto auto auto minmax(0,1fr);row-gap:var(--kh-space-1)}
+table.xtable.tasks tr.xr td.ts{grid-column:1;grid-row:1}table.xtable.tasks tr.xr td.tt{grid-column:2/-1;grid-row:1}
+table.xtable.tasks tr.xr td.tp{grid-column:1;grid-row:2}table.xtable.tasks tr.xr td.to{grid-column:2;grid-row:2}
+table.xtable.tasks tr.xr td.trv{grid-column:3;grid-row:2}table.xtable.tasks tr.xr td.tdn{grid-column:4;grid-row:2}
+table.xtable.tasks td.tp,table.xtable.tasks td.to,table.xtable.tasks td.trv,table.xtable.tasks td.tdn{font-size:var(--kh-meta-size)}
+table.xtable.tasks td.to:empty,table.xtable.tasks td.trv:empty{display:none}
+.planbody{padding-inline-start:var(--kh-table-row-inset)}details.plan[open]>.planbody{padding:var(--kh-space-2) var(--kh-space-4) var(--kh-space-4);margin-inline:0}
+.ptasks .fbar input{min-width:0;flex:1 1 12em}}
 @media (max-width:640px){table.xtable{min-width:0}table.xtable thead{display:none}
 table.xtable tr.xr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--kh-space-1) var(--kh-space-5);padding:var(--kh-table-row-padding-y) 0;border-top:var(--kh-border-width) solid var(--kh-table-row-border)}
 table.xtable tr.xr td{display:block;border:0;padding:0}table.xtable tr.xr td.x,table.xtable tr.xr td.rtitle{grid-column:1/-1}
 table.xtable tr.xd{display:block}table.xtable tr.xd[hidden]{display:none}table.xtable tr.xd td{display:block;border:0;padding:0 0 var(--kh-table-row-padding-y)}table.xtable tr.xd td:first-child{display:none}
-table.xtable tr.gh{display:block}table.xtable tr.gh th{display:block}}
+table.xtable tr.gh{display:block}table.xtable tr.gh th{display:block}
+/* A folded row draws one line above it; its cells draw none of their own. */
+table.xtable tr.xm td,table.xtable tr.xm:has(+tr.xd[hidden]) td{border-bottom:0}
+table.xtable tr.xm:hover td{background:none}table.xtable tr.xm:hover{background:var(--kh-table-row-bg-hover)}}
 
 /* == Progress and task bars == */
 .bar{display:flex;height:var(--kh-progress-height);overflow:hidden;background:var(--kh-progress-track);gap:var(--kh-chart-bar-gap);border-radius:var(--kh-taskbar-radius)}
@@ -830,7 +841,7 @@ background:var(--kh-header-bg);color:var(--kh-logo-text);border:var(--kh-border-
 .kupw{display:none}.kfile{display:none}.ksearch{width:auto;flex:1}
 /* With a logo the name leaves the narrow header, but stays the link's name for screen readers. */
 .kname.has-logo .kproduct{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.trow .st{min-width:0}.wbar{justify-content:flex-start}
+.wbar{justify-content:flex-start}
 .strip{grid-template-columns:repeat(2,minmax(0,1fr))}.fig,.fig:nth-child(4){border-inline-start:0;border-top:var(--kh-border-width) solid var(--kh-totals-divider)}.fig:nth-child(-n+2){border-top:0}
 .fig:nth-child(even){border-inline-start:var(--kh-border-width) solid var(--kh-totals-divider)}
 .pstrip .fig:nth-child(n){border:0}.schart{padding:var(--kh-space-4) var(--kh-space-5) var(--kh-space-3)}

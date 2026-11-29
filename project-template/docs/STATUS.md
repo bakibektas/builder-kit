@@ -5,12 +5,17 @@ HOW TO USE THIS FILE
 
 The present only: overwrite it freely, never append history here. Cap: about 40 lines.
 
-- Tasks: `- [ ] [P0] <title>: <why it matters> (status; owner: <codename>)`.
-  Priorities: P0 urgent or blocking, P1 high, P2 normal.
-  Statuses: `todo`, `doing`, `blocked: <reason>`, `done <date>`.
-- Add `[epic: <name>]` after the priority only when the project uses named epics.
+- Plans: each plan is a block under `## Plans`: `### <plan name>`, then `- Goal:`,
+  `- Definition:` (what done looks like), `- Tags:` (area tags), `- State:` (`proposed`,
+  `active`, `done` or `parked`), `- Owner:`, `- Started:` and `- Target:` (dates).
+- Tasks: `- [ ] [P0] [plan: <plan name>] <title>: <why it matters> (status; owner: <codename>)`.
+  Every task names a plan from the list above. Priorities: P0 urgent or blocking, P1 high,
+  P2 normal. Statuses: `todo`, `doing`, `blocked: <reason>`, `done <date>`.
+- Under a task, indented: one `- Accept: <requirement>` line per requirement, and one
+  `- Review:` line: `none`, `requested`, `passed by <name>, <date>` or `failed by <name>, <date>`.
 - A task marked `(asked from the kit hub)` is a utility task the user added on the kit
-  hub's page, such as tidying the records. Pick it up like any other task.
+  hub's page, such as compacting a record. It belongs to the Maintenance plan. Pick it up
+  like any other task.
 - A completed task can leave this list once its title, completion date and outcome are
   saved in JOURNAL or another project task history.
 - In every record, refer to people by role, never by name, and keep personal data out.
@@ -42,7 +47,20 @@ The present only: overwrite it freely, never append history here. Cap: about 40 
 **Next action:** <the single next concrete step>
 **Blocked on:** <what is needed from the user or from someone else, or "nothing">
 
+## Plans
+
+### <plan name>
+- Goal: <what this plan achieves>
+- Definition: <what done looks like>
+- Tags: <area tags, such as product, code>
+- State: active
+- Owner: <codename or role>
+- Started: <YYYY-MM-DD>
+- Target: <YYYY-MM-DD>
+
 ## Tasks
 
-- [ ] [P0] <title>: <why it matters> (todo)
-- [ ] [P1] <title>: <why it matters> (todo)
+- [ ] [P0] [plan: <plan name>] <title>: <why it matters> (todo)
+  - Accept: <a requirement the result must meet>
+  - Review: none
+- [ ] [P1] [plan: <plan name>] <title>: <why it matters> (todo)

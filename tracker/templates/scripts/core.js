@@ -128,6 +128,8 @@ var q=f.querySelector("input[data-q]"),chips=f.querySelectorAll("[data-tag]"),al
 for(var i=0;i<all.length;i++)txt.push(fold(all[i].textContent));
 function any(){for(var t in on)if(on[t])return true;return false}
 function run(){var s=q?fold(q.value).trim():"",words=s?s.split(/\s+/):[],n=0,tot=0;
+/* A row the page added since, such as a task the hub just wrote, joins the rows the filter knows. */
+var now=f.querySelectorAll("[data-card]");if(now.length!==all.length){all=now;txt=[];for(var a=0;a<all.length;a++)txt.push(fold(all[a].textContent))}
 for(var i=0;i<all.length;i++){var gm=all[i].closest("[data-gm]");if(gm&&gm.hidden)continue;tot++;var ok=true;
 for(var w=0;w<words.length;w++){if(txt[i].indexOf(words[w])<0){ok=false;break}}
 if(ok){var tg="|"+(all[i].getAttribute("data-tags")||"")+"|";for(var t in on){if(on[t]&&tg.indexOf("|"+t+"|")<0){ok=false;break}}}
@@ -136,11 +138,33 @@ var gh=f.querySelectorAll("tr.gh");for(var g=0;g<gh.length;g++){var tb=gh[g].par
 if(cnt)cnt.textContent=(s||any())?kitT("n of m shown",{n:kitNum(n),m:kitNum(tot)}):"";if(none)none.hidden=n>0}
 f.kitRun=run;
 if(q)q.addEventListener("input",run);
-/* With data-one the chips are alternatives, such as task states: choosing one clears the others. */
+/* With data-one the chips are alternatives, such as task states: choosing one clears the others, and the chosen one
+   stays chosen, so a list such as a plan's tasks always shows one state. */
 var one=f.hasAttribute("data-one");
-for(var c=0;c<chips.length;c++)(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-tag"),v=!on[t];
+function pick(b){var t=b.getAttribute("data-tag"),v=one?true:!on[t];
 if(one){on={};for(var k=0;k<chips.length;k++)chips[k].setAttribute("aria-pressed","false")}
-on[t]=v;b.setAttribute("aria-pressed",v?"true":"false");run()})})(chips[c])}
+on[t]=v;b.setAttribute("aria-pressed",v?"true":"false");run()}
+for(var c=0;c<chips.length;c++){if(chips[c].getAttribute("aria-pressed")==="true")on[chips[c].getAttribute("data-tag")]=true;
+chips[c].addEventListener("click",function(){pick(this)})}
+/* Show one row the filter hides, for a search result or a task the page points at: an open task among all open ones,
+   any other row under its own chip, and no text filter. */
+f.kitReveal=function(row){if(q)q.value="";var tg="|"+(row.getAttribute("data-tags")||"")+"|",b=null;
+for(var i=0;i<chips.length;i++){var t=chips[i].getAttribute("data-tag");if(tg.indexOf("|"+t+"|")>=0&&(!b||t==="open"))b=chips[i]}
+if(one&&b){b.disabled=false;pick(b)}else{on={};for(var j=0;j<chips.length;j++)chips[j].setAttribute("aria-pressed","false");run()}};
+if(any())run()}
+
+/* A table with data-sortable sorts by the column whose heading is selected: once ascending, again descending. A row
+   keeps its details row under it. Cells sort by their data-v value when they have one, else by their text. */
+var collate=window.Intl&&Intl.Collator?new Intl.Collator(kitLang(),{numeric:true,sensitivity:"base"}):{compare:function(x,y){return String(x).localeCompare(String(y))}};
+function initSort(t){var head=t.tHead,body=t.tBodies[0];if(!head||!body)return;var ths=head.rows[0].cells;
+function val(tr,i){var c=tr.cells[i];if(!c)return"";var v=c.getAttribute("data-v");if(v!==null)return/^-?\d+(\.\d+)?$/.test(v)?parseFloat(v):v;return c.textContent.trim()}
+for(var i=0;i<ths.length;i++)(function(th,i){var b=th.querySelector("button[data-sort]");if(!b)return;b.addEventListener("click",function(){
+var dir=th.getAttribute("aria-sort")==="ascending"?"descending":"ascending",pairs=[],r=body.firstElementChild;
+while(r){var nx=r.nextElementSibling,d=nx&&nx.classList.contains("xd")?nx:null;pairs.push([r,d]);r=d?d.nextElementSibling:nx}
+pairs.sort(function(a,z){var x=val(a[0],i),y=val(z[0],i),c=typeof x==="number"&&typeof y==="number"?x-y:collate.compare(String(x),String(y));return dir==="descending"?-c:c});
+for(var p=0;p<pairs.length;p++){body.appendChild(pairs[p][0]);if(pairs[p][1])body.appendChild(pairs[p][1])}
+for(var j=0;j<ths.length;j++)if(ths[j].hasAttribute("aria-sort"))ths[j].setAttribute("aria-sort",ths[j]===th?dir:"none")})})(ths[i],i)}
+window.kitInitFilter=function(f){initFilter(f);var t=f.querySelector("table[data-sortable]");if(t)initSort(t)};
 
 /* A table row with more to show opens a details row under it; on is true to open, false to close, absent to switch. */
 function toggleRow(tr,on){var d=tr.nextElementSibling;if(!d||!d.classList.contains("xd"))return;if(on===undefined)on=d.hidden;d.hidden=!on;
@@ -248,6 +272,7 @@ for(i=0;i<dgb.length;i++)(function(b){b.addEventListener("click",function(){setG
 setG(lsGet("dec-group")||"epic",false)}
 var box=scope.querySelector("#trailbox");if(box)initTrail(box,sig,hk);
 var fl=scope.querySelectorAll("[data-filter]");for(i=0;i<fl.length;i++)initFilter(fl[i]);
+var sts=scope.querySelectorAll("table[data-sortable]");for(i=0;i<sts.length;i++)initSort(sts[i]);
 var rvs=scope.querySelectorAll(".rview"),rl=scope.querySelector("#research-list");
 for(i=0;i<rvs.length;i++)rvs[i].hidden=true;
 hk.showView=function(slug){var found=null;for(var i=0;i<rvs.length;i++){var on=!!slug&&rvs[i].getAttribute("data-slug")===slug;rvs[i].hidden=!on;if(on)found=rvs[i]}

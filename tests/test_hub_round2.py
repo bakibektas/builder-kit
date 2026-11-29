@@ -141,23 +141,22 @@ class TestPlansAndStrip(HubWrites):
         view = self.view()
         self.assertIn('data-tabgroup="proj" data-default="plans"', view)
         tabs = re.findall(r'role="tab" id="proj-tab-([a-z]+)"', view)
-        self.assertEqual(tabs[:2], ["plans", "tasks"])
+        self.assertEqual(tabs[:2], ["plans", "questions"])
         plans = panel(view, "proj", "plans")
-        rows = re.findall(r'<details class="plan [^"]*"><summary>(.*?)</summary>', plans, re.S)
+        rows = re.findall(r'<details class="plan ([^"]*)" data-plan="[^"]*"><summary>(.*?)</summary>', plans, re.S)
         self.assertEqual(len(rows), 2)
-        self.assertIn("Ledger", rows[0])
-        self.assertIn("0 of 1 done", rows[0])
-        self.assertIn("1 in progress", rows[0])
-        self.assertIn("No plan", rows[1])
-        self.assertIn("1 of 3 done", rows[1])
-        self.assertIn("1 blocked", rows[1])
+        self.assertIn("Ledger", rows[0][1])
+        self.assertIn("0 of 1 done", rows[0][1])
+        self.assertIn("1 in progress", rows[0][1])
+        # Tasks that name no plan wait in the last row, drawn as a warning.
+        self.assertEqual(rows[1][0], "pneeds")
+        self.assertIn("<b>Needs a plan</b>", rows[1][1])
+        self.assertIn("2 open tasks", rows[1][1])
         self.assertIn("Measure the sample", plans)
         self.assertIn("Write the summary", plans)
-        # No empty figures, no Maintenance plan without tasks, and no second search anchor for the same task.
+        # No empty figures and no Maintenance plan without tasks.
         for empty in ("n/a", ">0 tokens", "0 helpers", "Maintenance"):
             self.assertNotIn(empty, plans)
-        self.assertNotIn("data-entry=", plans)
-        # By epic and Usage left the Tasks tab.
         self.assertNotIn('data-tab="epics"', view)
         self.assertNotIn('data-tab="usage"', view)
 
@@ -185,7 +184,7 @@ class TestPlansAndStrip(HubWrites):
         view = project_view(self.render(), self.key)
         dec = panel(view, "proj", "decisions")
         les = panel(view, "proj", "lessons")
-        self.assertRegex(dec, r'data-utility="compact-decisions"[^>]* disabled>Compaction is in the tasks</button><span class="cmpnote"[^>]*>'
+        self.assertRegex(dec, r'data-utility="compact-decisions"[^>]* disabled>Compaction is in the Maintenance plan</button><span class="cmpnote"[^>]*>'
                               r'The task is open already\. <a href="#" data-show-task="Compact the decisions record \(asked from the kit hub\)">Show the task</a>')
         self.assertRegex(les, r'data-utility="compact-lessons"[^>]*>Compact lessons</button>')
         # The lessons task is its own: adding it leaves the decisions task alone.
