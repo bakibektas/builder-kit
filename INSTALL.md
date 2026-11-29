@@ -41,8 +41,9 @@ preferences together. Here is what can come up and why.
 | What do you do, and how should I talk to you (tone, language)? | So it speaks to you in the language and level of detail you prefer. Your project notes use the same language unless you choose another. |
 | Which plans or tiers do you use, and which models should work in each role? | So it can propose a setup that fits your hosts and allowance. You can skip the plan names and let each host use its defaults. |
 | One assistant in charge with help, or work solo? | So you choose whether the assistant can delegate. This is part of the same preferences question. |
+| Add the role files for helpers and reviewers, and the hooks? Should the hooks only warn, or also stop the work? | Role files give a helper only its task and its rules. Hooks are small checks the assistant runs by itself, for example a warning when a task is closed without a review. They need Python. Warn is the default. |
 | Turn on the kit hub? | Off by default. Turn it on if you want one page on your computer that shows all your projects. |
-| Python is not installed: may I install it? | Only on Linux, or when the kit's own Python cannot be downloaded, and only if you turn on the kit hub. The hub is built by a small Python program; on Windows and macOS the kit brings its own. |
+| Python is not installed: may I install it? | Only on Linux, or when the kit's own Python cannot be downloaded, and only if you turn on the kit hub or the hooks. The hub is built by a small Python program; on Windows and macOS the kit brings its own. |
 | Claude Code deletes chats after 30 days: may I keep them for a year? | Only for Claude Code. A project you come back to after a month still has its chats, and the kit hub still has their token counts. |
 | Which assistants should I set up: Claude Code, Codex, Antigravity CLI, or a combination? | They keep their instructions in different folders. |
 | Which project folder, if you want one set up now? | It never guesses a folder; your notes go where you say and nowhere else. |
@@ -158,7 +159,9 @@ instructions first.
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
 | All 21 language packs, `languages/<code>.md` | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry |
 | Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
-| Ten default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
+| Fifteen default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
+| Role files, `roles/<host>/` (optional, [Roles and hooks](#roles-and-hooks)) | `~/.claude/agents/` | `$CODEX_HOME/agents/`, default `~/.codex/agents/` | `~/.gemini/config/agents/` |
+| Hooks, `hooks/` (optional, [Roles and hooks](#roles-and-hooks)) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` |
 
 User instructions and skills apply across the user's projects; project instructions and
 skills apply within one chosen project. The remaining targets and the invocation form:
@@ -169,10 +172,11 @@ skills apply within one chosen project. The remaining targets and the invocation
 | Project instructions | `CLAUDE.md` imports shared `AGENTS.md` | `AGENTS.md` | `AGENTS.md`, read directly |
 | Explicit skill | `/checkpoint` or name | `$checkpoint` or name | Ask for `checkpoint` by name |
 
-Keep the adjacent `@./builder-protocol.md` import in the Claude Code global template.
-Codex and Antigravity CLI follow the explicit read instruction in their global templates.
-Never turn that instruction into an include for Antigravity CLI: it cuts each instruction
-file off at 24 KB, and the protocol is longer.
+The global templates are a small core: the role switch and the safety rails. They do not
+include the protocol. The orchestrator reads `builder-protocol.md` before its first edit,
+and loads its rules from the `role-orchestrator` skill, so a helper never carries either.
+Never turn the read instruction into an include: helpers would then load the protocol too,
+and Antigravity CLI cuts each instruction file off at 24 KB, while the protocol is longer.
 [Claude Code memory files](https://code.claude.com/docs/en/memory#import-additional-files)
 
 For Codex, the documented portable skill path is `.agents/skills`; some deployments also
@@ -197,7 +201,7 @@ loading.
 
 For a manual install, follow this target mapping and the conflict checks below: copy the
 personalized instruction file, PROTOCOL.md as builder-protocol.md, the project template as
-`builder-template/` and the language packs as `builder-languages/` beside it, and the ten
+`builder-template/` and the language packs as `builder-languages/` beside it, and the fifteen
 default skill folders into the user-wide locations. The assistant copies records from `builder-template/` when it sets up a new
 folder. Copy the template into a project folder only when the user names one. Leave the fetched copy unchanged while you install from it; it
 is a scratch source, not a folder the user keeps working in.
@@ -214,7 +218,7 @@ another copy.
 translated the kit into their own language. Look at the installed protocol, the
 instruction file, the skills folder and the project records. The setup is adapted if the
 protocol or instruction file is not in English or is a rewrite of the kit's text, if there
-are skill folders not named like the kit's ten whose content is the kit's routines, or
+are skill folders not named like the kit's fifteen whose content is the kit's routines, or
 if a project's `docs/STATUS.md` has the kit's shape under headings that no language pack
 gives. If it is, pause
 the core install or update. Preserve the existing instructions, skills and project
@@ -470,12 +474,13 @@ copies": the identity makes a mistake visible to the assistant, it does not prev
 
 Copy the chosen instruction file, shared protocol, the project template as
 `builder-template/` and the 21 language packs as `builder-languages/` beside them, and the
-ten default skill folders, each containing SKILL.md: checkpoint, create-theme, log-lesson,
-next-task, premortem, research-method, session-end, session-start, switch-language and tidy-records. Copy only the files reviewed for this install.
+fifteen default skill folders, each containing SKILL.md: checkpoint, create-theme, log-lesson,
+next-task, premortem, research-method, review-task, role-helper, role-orchestrator,
+role-reviewer, session-end, session-start, start-helper, switch-language and tidy-records. Copy only the files reviewed for this install.
 Write each file yourself, with your file tools or the shell; never hand the user a script or
 commands to run in place of the install.
 The core install is offline once you have the source files. Python and hooks belong to
-the optional kit hub setup below. The core can add the projects-list settings
+the optional roles and hooks and the optional kit hub setup below. The core can add the projects-list settings
 allowance described below when the user requests it.
 
 For an explicitly named fresh project, copy the project template's shared `AGENTS.md`,
@@ -495,6 +500,66 @@ put project rules in CLAUDE.md or always give a confidence percentage. Follow PR
 save corrections promptly, keep shared project rules in AGENTS.md when multiple assistants
 use it, and explain confidence through evidence. Percentages are optional. Preserve
 existing records and do not rewrite historical entries during installation.
+
+### Roles and hooks
+
+Offer these after the core files, one host at a time, in the same message as the other
+choices. Each comes with a one-line reason. Install nothing the user did not say yes to.
+
+**Why the roles exist.** The orchestrator, the session the user started, follows the global
+file, the protocol and the `role-orchestrator` skill. A helper it starts should get only its
+brief and its role's rules. Role files make the host start a helper with exactly that.
+
+**Role files.** Reason to give: "These tell your assistant how to start a helper or a
+reviewer with only its task and its rules, so it does not carry your long instructions or
+our whole conversation." Copy the two files of the host from `roles/` into the folder in
+the table in section 1. Before copying, set each file's model from the user's `Role models`
+line: for `Helper` and `Reviewer`, put the model the user named in place of the commented
+model line (Claude Code `model: <alias or id>`, Codex `model = "<id>"`, Antigravity CLI
+`model: <flash or pro>`). For `auto` or `host default`, leave the line commented (Claude
+Code, Codex) or `inherit` (Antigravity CLI): then the orchestrator picks, or the host does.
+
+| Host | What the role files can do | What they cannot do |
+|---|---|---|
+| Claude Code (2.1.271 or later) | Keep the global and project instruction files away from the helper (`omitClaudeMd`); limit its tools; set its model and leave out the helper tool, so a helper starts no helpers | Limit the reviewer's edits to two files: the reviewer hook below does that |
+| Codex | Give the helper its role's rules and model | Keep the global `AGENTS.md` away from a helper (the core's first paragraph tells a helper to skip it); limit tools or make a role read-only |
+| Antigravity CLI | Keep rules, skills and hooks away from the helper (`inheritCustomizations: false`); set a model tier | Set an exact model; run the kit's hooks inside the helper |
+
+**Hooks.** Reason to give: "Hooks are small checks your assistant runs by itself: at the
+start they load the right role's rules, when a helper starts they check its brief names a
+task, and when a turn ends they warn if a task was closed without a review." Hooks need
+Python: use the kit hub's Python steps in [Kit hub](#kit-hub) (the kit's own Python on
+Windows and macOS, otherwise the system's), and copy the tracker as the tracker guide says,
+even when the kit hub stays off. If Python is missing, a hook prints one line saying the
+checks did not run, and the assistant carries on.
+
+Ask one more question when the user says yes: "Should the checks only warn, or also stop
+the work? Warn is the default." On **stop**, add ` --block` after the event name in the
+`PreToolUse` and `Stop` commands. Then a helper start that breaks the rules is refused, and
+a turn that ends with a broken task rule goes on once so the assistant can put it right.
+
+Take the host's file from `hooks/`. Put the Python path in place of `{PYTHON}` and the path
+of `trail.py` in the tracker folder in place of `{TRAIL}`, both absolute, with forward
+slashes. Back up the settings file first, then add each event's entries to the file's
+existing arrays and keep everything else. Read the file back and check that it is valid
+JSON. Show the user the exact entries before writing.
+
+| Host | Settings file | Events | Note |
+|---|---|---|---|
+| Claude Code | `~/.claude/settings.json`, `hooks` object | SessionStart, SubagentStart, PreToolUse, SubagentStop, Stop | The `PreToolUse` check also stops a reviewer editing anything but the journal and STATUS |
+| Codex | `$CODEX_HOME/hooks.json`, default `~/.codex/hooks.json` | SessionStart, SubagentStart, PreToolUse, SubagentStop, Stop | The user must trust each hook once with `/hooks`; Codex skips a hook that changed until it is trusted again. Codex hides a helper's brief from hooks, so only its type, `fork_turns` and `task_name` are checked |
+| Antigravity CLI | `~/.gemini/config/hooks.json` | SessionStart, PreToolUse, PreInvocation, Stop | There is no helper start or stop event. A warning at helper start asks the user to confirm; warnings at the end of a turn appear before the next reply |
+
+On updates, keep the user's choices: the role files they installed, the hooks, and warn or
+stop. Show the differences in the role files and hook entries and replace them only on the
+user's yes. To remove the hooks, delete only the kit's entries (their commands name
+`trail.py hook`) and check the JSON.
+
+To check the setup, start a fresh session in a registered project. The opening reply should
+follow the orchestrator's rules. Ask it to start a helper for a small task; with hooks, a
+brief without `Task:` and `Role:` lines draws a warning. `trail.py check <project>` prints
+the task rules a project breaks and exits with 0 when none is broken, 3 when some are, and
+1 when it cannot check.
 
 ### Full audit and Design guide
 
@@ -526,7 +591,7 @@ turn it on. Explain that it is one local page, `~/.builder/kit-hub.html`, that s
 Builder project with its full records, and that it is off by default. Reuse any earlier
 choice. Record `Kit hub: on` or `Kit hub: off` in a fresh or explicitly approved
 PERSONALIZE block. If the user says no or skips it, leave it off.
-Install no tracker files or templates, skip Python and hooks, and generate no hub.
+Install no tracker files or templates, skip Python and hooks, and generate no hub, unless the user chose the kit's hooks in [Roles and hooks](#roles-and-hooks), which need the tracker and Python.
 The project records, decision reviews and Job-search research HTML reports work
 independently of this option.
 
@@ -685,7 +750,7 @@ permission line is in the settings file exactly as shown to the user.
 Start a fresh session in the intended project for each selected host. Ask it to name the
 loaded instruction files and project records and invoke `session-start`. Verify that it
 can read the adjacent protocol. A fresh assistant reply also checks working authentication
-and access. Check that the ten core skills and each selected optional skill are enabled
+and access. Check that the fifteen core skills and each selected optional skill are enabled
 and available using the host's own discovery.
 
 - **Claude Code** uses the slash-command picker. Use `/skills` if the installed version
@@ -695,7 +760,8 @@ and available using the host's own discovery.
   its instructions say about the reply opening, check that it opens with `<Codename> [O]`,
   and ask it to list the Builder skills it can use.
 
-If the user turned on the kit hub, verify manual rendering, the desktop shortcut if the
+If the user chose role files or hooks, check them as [Roles and hooks](#roles-and-hooks)
+says. If the user turned on the kit hub, verify manual rendering, the desktop shortcut if the
 user asked for one, and any explicitly installed Claude Code hooks. Report **files verified; fresh-session loading unverified** for each
 host where you could check the files only.
 

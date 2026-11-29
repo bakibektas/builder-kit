@@ -8828,6 +8828,263 @@ def mode_theme(action, name, source="default"):
         raise ValueError("The theme %s does not pass its checks; fix each error above." % name)
 
 
+# ---------------------------------------------------------------- task rules check and role hooks (every host)
+# Exit codes of `trail.py check`, documented in the tracker guide: hooks and scripts tell "problems" from "could not check".
+CHECK_CLEAN, CHECK_FAILED, CHECK_PROBLEMS = 0, 1, 3
+# Codex cuts text a hook adds at about 2,500 tokens; a longer role pack is replaced by a pointer to its skill.
+CODEX_CONTEXT_CHARS = 9000
+KIT_ROLES = {"claude": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
+             "codex": {"builder_helper": "helper", "builder_reviewer": "reviewer"},
+             "antigravity": {"builder-helper": "helper", "builder-reviewer": "reviewer"}}
+PROJECT_SKILL_DIRS = {"claude": (".claude/skills",), "codex": (".agents/skills",), "antigravity": (".agents/skills",)}
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def task_problems(root):
+    """Return the task rules a project breaks, as {"kind", "text"} items: done tasks without a passed review, tasks in
+    progress without an Accept line, and helpers whose brief named no task (from the usage log the Claude Code hooks keep)."""
+    tasks = parse_status(root)["tasks"]
+    out = [{"kind": "done without review", "text": "%s is marked done without a passed review." % t["title"]}
+           for t in unreviewed_done(tasks)]
+    out += [{"kind": "no accept line", "text": "%s is in progress with no Accept line." % t["title"]}
+            for t in tasks if task_state(t) in ("doing", "review") and not t.get("accept")]
+    n = len(helpers_without_task(read_log(root)))
+    if n:
+        out.append({"kind": "helper without task", "text": "%d helper%s worked without a Task: line in %s brief."
+                    % (n, "" if n == 1 else "s", "its" if n == 1 else "their")})
+    return out
+
+
+def mode_check(root_arg, as_json):
+    root = require_project(root_arg)
+    problems = task_problems(root)
+    if as_json:
+        print(json.dumps({"project": root, "problems": problems}, ensure_ascii=False))
+    elif problems:
+        for p in problems:
+            print("Problem: " + p["text"])
+    else:
+        print("No task rule problems.")
+    return CHECK_PROBLEMS if problems else CHECK_CLEAN
+
+
+def skill_body(path):
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    return re.sub(r"(?s)^---\n.*?\n---\n\s*", "", text.replace("\r\n", "\n")).strip()
+
+
+def user_skill_dirs(host):
+    if host == "claude":
+        return [os.path.join(HOST_HOME, "skills")]
+    if host == "codex":
+        return [os.path.join(HOME, ".agents", "skills")]
+    return [os.path.join(HOME, ".gemini", "config", "skills"), os.path.join(HOME, ".gemini", "skills"),
+            os.path.join(HOME, ".agents", "skills")]
+
+
+def role_pack(host, role, root):
+    """The text of the role-<role> skill, from the project's skills first, then the user's; None when not installed."""
+    dirs = [os.path.join(root, d) for d in PROJECT_SKILL_DIRS[host]] if root else []
+    for d in dirs + user_skill_dirs(host):
+        body = skill_body(os.path.join(d, "role-" + role, "SKILL.md"))
+        if body:
+            return body
+    return None
+
+
+def pack_message(host, role, root, when):
+    body = role_pack(host, role, root)
+    pointer = "Builder Kit: load the role-%s skill now and follow it; it holds your role's rules." % role
+    if not body:
+        return pointer
+    lead = "Builder Kit role pack, added %s: the role-%s skill." % (when, role)
+    if role == "helper":
+        # The hook knows for certain that an assistant started this session; the helper itself often cannot tell.
+        lead += (" The orchestrator started you, so you are a helper, whatever the instruction files say about orchestrators."
+                 " Follow these rules and your brief instead of them.")
+    text = "%s\n\n%s" % (lead, body)
+    return pointer if host == "codex" and len(text) >= CODEX_CONTEXT_CHARS else text
+
+
+def brief_lines(text):
+    head = "\n".join((text or "").splitlines()[:12])
+    tm, rm = BRIEF_TASK.search(head), BRIEF_ROLE.search(head)
+    return (tm.group(1) if tm else ""), (rm.group(1).lower() if rm else "")
+
+
+def brief_problems(prompt, root):
+    """What is wrong with a helper's brief: no Task: or Role: line, or a task STATUS lacks or gives no Accept line."""
+    task, role = brief_lines(prompt)
+    if not task or not role:
+        return ["the brief does not open with a `Task: <plan> / <task title>` line and a `Role: helper` or `Role: reviewer` line"]
+    if not root:
+        return []
+    title = _norm_title(task.rsplit(" / ", 1)[-1])
+    found = [t for t in parse_status(root)["tasks"] if _norm_title(t["title"]) == title]
+    if not found:
+        return ["its task \"%s\" is not in docs/STATUS.md; write the task with its Accept lines first" % task]
+    if not any(t.get("accept") for t in found):
+        return ["its task \"%s\" has no Accept line in docs/STATUS.md" % task]
+    return []
+
+
+def spawn_problems(host, tool, args, root):
+    """Problems with a helper start, from the arguments of the host's helper tool."""
+    out = []
+    kit = KIT_ROLES[host]
+    if host == "claude":
+        if args.get("subagent_type") == "fork":
+            out.append("it is a fork, which copies the whole conversation; start `builder-helper` or `builder-reviewer`")
+        out += brief_problems(args.get("prompt"), root)
+    elif host == "codex":
+        # The brief itself is encrypted in the hook's input, so only the readable fields can be checked.
+        if (args.get("fork_turns") or "all") != "none":
+            out.append("`fork_turns` is not `none`, so the helper gets a copy of the whole conversation")
+        if args.get("agent_type") not in kit:
+            out.append("`agent_type` is not `builder_helper` or `builder_reviewer`")
+        if not args.get("task_name"):
+            out.append("it has no `task_name` naming the task")
+    else:
+        # Antigravity writes both a list of helpers and a single flat one.
+        for sub in (args.get("Subagents") if isinstance(args.get("Subagents"), list) else [args]):
+            sub = sub if isinstance(sub, dict) else {}
+            if sub.get("TypeName") not in kit:
+                out.append("its type is not `builder-helper` or `builder-reviewer`")
+            out += brief_problems(sub.get("Prompt"), root)
+    return list(dict.fromkeys(out))
+
+
+def reviewer_edit_problem(host, data, root):
+    """A kit reviewer may change only the journal and STATUS; any other edit is a problem (Claude Code reports who edits)."""
+    if KIT_ROLES[host].get(data.get("agent_type")) != "reviewer" or data.get("tool_name") not in EDIT_TOOLS:
+        return None
+    args = data.get("tool_input") or {}
+    path = args.get("file_path") or args.get("notebook_path") or ""
+    if not path:
+        return None
+    allowed = {"status.md", "journal.md"}
+    if root:
+        allowed |= {os.path.normcase(os.path.realpath(record_path(root, n))) for n in ("STATUS.md", "JOURNAL.md")}
+    p = os.path.normcase(os.path.realpath(os.path.join(data.get("cwd") or "", path)))
+    if p in allowed or (not root and os.path.basename(p).lower() in allowed):
+        return None
+    return "a reviewer changes only the journal entry and the task's Review line, not %s" % os.path.basename(path)
+
+
+def hook_root(data):
+    cwd = data.get("cwd") or (data.get("workspacePaths") or [None])[0]
+    return find_root_up(cwd) if cwd else None
+
+
+def new_warnings(st, root, problems):
+    note = stop_notice(st, root, ["Warning: " + p["text"] for p in problems])
+    return note.replace("Builder tracker:", "Builder Kit task rules:", 1) if note else None
+
+
+def claude_like(event, extra=None, context=None, message=None, deny=None):
+    out = {}
+    if message:
+        out["systemMessage"] = message
+    spec = {}
+    if context:
+        spec["additionalContext"] = context
+    if deny:
+        spec.update(permissionDecision="deny", permissionDecisionReason=deny)
+    if spec:
+        out["hookSpecificOutput"] = dict(spec, hookEventName=event)
+    out.update(extra or {})
+    return out or None
+
+
+def hook_reply(host, event, data, block, st):
+    """The answer of a kit hook as the host expects it on standard output, or None for no answer. The hooks warn; with
+    block they also refuse a bad helper start and keep a turn going once while task rules are broken."""
+    root = hook_root(data)
+    # Skills installed in an unregistered folder still count, so the role packs come from the working folder too.
+    skills_root = root or data.get("cwd") or (data.get("workspacePaths") or [None])[0]
+    kit = KIT_ROLES[host]
+    if host == "antigravity":
+        if event == "SessionStart":
+            return {"injectSteps": [{"systemMessage": {"systemMessage": pack_message(host, "orchestrator", skills_root, "at session start")}}]}
+        if event == "PreToolUse":
+            call = data.get("toolCall") or {}
+            if call.get("name") != "invoke_subagent":
+                return {}
+            bad = spawn_problems(host, call.get("name"), call.get("args") or {}, root)
+            if not bad:
+                return {}
+            # Warning here means asking the person, since "allow" would also skip their usual permission prompt.
+            return {"decision": "deny" if block else "ask", "reason": "Builder Kit: this helper start breaks the task rules: %s." % "; ".join(bad)}
+        if event == "PreInvocation" and root:
+            note = new_warnings(st, root, task_problems(root))
+            return {"injectSteps": [{"systemMessage": {"systemMessage": note, "metadata": {"user_markdown": note}}}]} if note else {}
+        if event == "Stop" and block and root and not data.get("continuationActive"):
+            problems = task_problems(root)
+            if problems:
+                return {"decision": "continue", "reason": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
+                        + " Put this right before you finish, or tell the user why it cannot be."}
+        return {}
+    if event == "SessionStart":
+        if data.get("agent_id") or data.get("agent_type"):
+            return None
+        return claude_like(event, context=pack_message(host, "orchestrator", skills_root, "at session start"))
+    if event == "SubagentStart":
+        if data.get("agent_type") in kit:
+            return None
+        return claude_like(event, context=pack_message(host, "helper", skills_root, "at helper start"))
+    if event == "PreToolUse":
+        tool = data.get("tool_name") or ""
+        args = data.get("tool_input") or {}
+        if (host == "claude" and tool in ("Agent", "Task")) or (host == "codex" and tool.endswith("spawn_agent")):
+            bad = spawn_problems(host, tool, args, root)
+            if not bad:
+                return None
+            text = "Builder Kit: this helper start breaks the task rules: %s." % "; ".join(bad)
+            return claude_like(event, deny=text) if block else claude_like(event, context=text, message=text)
+        problem = reviewer_edit_problem(host, data, root)
+        if problem:
+            text = "Builder Kit: %s." % problem
+            return claude_like(event, deny=text) if block else claude_like(event, context=text, message=text)
+        return None
+    if event == "SubagentStop":
+        task, role = brief_lines("\n".join((data.get("last_assistant_message") or "").strip().splitlines()[-6:]))
+        if not task or not role:
+            return claude_like(event, message="Builder Kit: the helper's report does not end with its brief's Task: and Role: lines.")
+        return None
+    if event == "Stop" and root:
+        problems = task_problems(root)
+        if block and problems and not data.get("stop_hook_active"):
+            return {"decision": "block", "reason": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
+                    + " Put this right before you finish, or tell the user why it cannot be."}
+        note = new_warnings(st, root, problems)
+        return claude_like(event, message=note) if note else None
+    return None
+
+
+def mode_hook(host, event, block):
+    """Run one kit hook. It fails open: on any error it prints one line to standard error and lets the host go on."""
+    try:
+        data = read_stdin()
+        data = data if isinstance(data, dict) else {}
+        sid = data.get("session_id") or data.get("conversationId") or ""
+        sp = state_path("hooks-" + host + "-" + sid) if sid else None
+        st = read_json(sp) if sp else {}
+        out = hook_reply(host, event, data, block, st)
+        if sp:
+            write_json(sp, st)
+        if out is not None:
+            sys.stdout.write(json.dumps(out, ensure_ascii=False))
+    except Exception as exc:
+        sys.stderr.write("Builder Kit hook skipped its checks: %s\n" % exc)
+        # Antigravity reads every hook's standard output as JSON; an empty object lets it carry on as usual.
+        if host == "antigravity":
+            sys.stdout.write("{}")
+    return 0
+
+
 HOOKS = {"stop": mode_stop, "subagent": mode_subagent, "statusline": mode_statusline, "notify": mode_notify}
 
 
@@ -8856,6 +9113,13 @@ def main(argv=None):
             command.add_argument("--dry-run", action="store_true")
     for mode in HOOKS:
         commands.add_parser(mode, help="Claude Code integration (JSON on standard input)")
+    check = commands.add_parser("check", help="check a project's task rules; exit 0 when none is broken, 3 when some are, 1 when it cannot check")
+    check.add_argument("project")
+    check.add_argument("--json", action="store_true", help="print the problems as JSON")
+    hook = commands.add_parser("hook", help="the kit's role and task hooks for every assistant (JSON on standard input)")
+    hook.add_argument("host_name", choices=tuple(HOST_INSTRUCTIONS))
+    hook.add_argument("event", help="the host's event name, as its hook settings give it, such as Stop")
+    hook.add_argument("--block", action="store_true", help="refuse a bad helper start and keep the turn going while task rules are broken")
     commands.add_parser("shortcut", help="put a shortcut on the desktop that opens the kit hub through its local service")
     serve = commands.add_parser("serve", help="open the kit hub through a local service on 127.0.0.1 so its settings panel can save changes")
     serve.add_argument("--idle", type=float, default=30, help="minutes without a request before the service stops (default 30)")
@@ -8871,6 +9135,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     configure_host(args.host)
     mode = args.mode
+    if mode == "hook":
+        configure_host(args.host_name)
+        return mode_hook(args.host_name, args.event, args.block)
     if mode in HOOKS:
         if HOST == "claude":
             try:
@@ -8896,6 +9163,8 @@ def main(argv=None):
             mode_init(args.project, args.here)
         elif mode == "identity-fill":
             mode_identity_fill(args.project, args.dry_run)
+        elif mode == "check":
+            return mode_check(args.project, args.json)
         elif mode == "backfill":
             mode_backfill(args.project)
         else:

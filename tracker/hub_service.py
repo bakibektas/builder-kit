@@ -733,6 +733,7 @@ def _norm(s):
 INSTRUCTION_CATEGORIES = ("startup", "folder", "records", "safety", "language", "own")
 INSTRUCTION_CATALOGUE = (
     ("builderprotocolmd", "load protocol", "startup"),
+    ("your role first", "load protocol", "startup"),
     ("follow the shared builder protocol", "read protocol", "startup"),
     ("before working read the shared builder rules", "read protocol", "startup"),
     ("use project agentsmd instructions", "project files", "startup"),

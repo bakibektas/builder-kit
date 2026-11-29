@@ -26,23 +26,21 @@ protocol's location check and write gate, naming the project and this folder.
 4. Inspect affected references before changes. Execute and validate within the authorized
    scope. Continue without another confirmation when the user asked you to take the task.
 5. Work as the orchestrator unless the user asked you to work solo. Split off the parts
-   that are routine legwork, bounded and independent of each other. For each part, write
-   its task with its Accept lines in STATUS first, then start the helper with a brief whose
-   first two lines are `Task: <plan name> / <task title>` and `Role: helper`, followed by
-   the Accept lines, the files it may edit and the context it needs. Follow the protocol's
-   `Helper` model selection. Verify that each worker started, then inspect each result and
-   how it fits the whole task before it reaches the user.
+   that are routine legwork, bounded and independent of each other. For each part, run the
+   start-helper skill: it writes the part's task with its Accept lines in STATUS first,
+   opens the brief with `Task: <plan name> / <task title>` and `Role: helper`, and starts a
+   fresh helper with the `Helper` model. Verify that each worker started, then inspect
+   each result and how it fits the whole task before it reaches the user.
 6. Do the work yourself where delegating would cost more than it saves: a short task, a
    host that offers no helpers, pieces that are not independent, or a piece that needs the
    context you are already holding. That is the ordinary answer on a small plan, not a
    failure. Say which parts you handed out when you report.
 
-7. When the work meets its Accept lines, set the task to `review` with `Review: requested`
-   and run the protocol's "Review before done": a reviewer helper with `Role: reviewer`
-   where you can start one, otherwise you, saying so. The reviewer checks every Accept
-   line, prepends the JOURNAL review entry with its findings and sets the Review line.
-   Mark the task done only after a passed review; on a failed one, set it back to `doing`
-   and fix the findings.
+7. When the work meets its Accept lines, run the review-task skill: it sets the task to
+   `review` with `Review: requested`, has a reviewer helper with `Role: reviewer` check
+   every Accept line where you can start one (otherwise you, saying so), writes the
+   findings in a JOURNAL review entry and sets the Review line. Mark the task done only
+   after a passed review; on a failed one, set it back to `doing` and fix the findings.
 
 Report task, why it was selected, ownership, what you delegated and material blockers concisely. Save a
 checkpoint at useful milestones and close your task honestly when finished.

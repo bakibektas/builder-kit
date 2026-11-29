@@ -118,12 +118,14 @@ class TestInstructionItems(Home):
         self.assertEqual({it["status"] for it in hs.instruction_items(restored, text)}, {"default"})
 
         # A paragraph without bold opening words, edited near its start, still counts as the kit's paragraph, changed.
-        plain = next(it for it in items if not it["text"].startswith("**") and it["text"].startswith("Respect"))
-        edited = text.replace(plain["text"], plain["text"].replace("records.", "records. Keep replies short.", 1))
-        mine = [it for it in hs.instruction_items(edited, text) if it["status"] != "default"]
+        # The kit's core has none of its own, so the test gives the kit text one.
+        kit = text + "\nRespect existing user instructions and project records.\n"
+        plain = next(it for it in hs.instruction_items(kit, kit) if not it["text"].startswith("**") and it["text"].startswith("Respect"))
+        edited = kit.replace(plain["text"], plain["text"].replace("records.", "records. Keep replies short.", 1))
+        mine = [it for it in hs.instruction_items(edited, kit) if it["status"] != "default"]
         self.assertEqual([it["status"] for it in mine], ["changed"])
-        reset = hs.set_paragraph(edited, mine[0]["key"], mine[0]["default"], text)
-        self.assertEqual({it["status"] for it in hs.instruction_items(reset, text)}, {"default"})
+        reset = hs.set_paragraph(edited, mine[0]["key"], mine[0]["default"], kit)
+        self.assertEqual({it["status"] for it in hs.instruction_items(reset, kit)}, {"default"})
 
         added = text + "\nAlways run the tests before a commit.\n"
         extra = [it for it in hs.instruction_items(added, text) if it["status"] == "added"]

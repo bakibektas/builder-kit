@@ -1,0 +1,65 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook codex SessionStart || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30,
+            "commandWindows": "cmd /d /c \"\"{PYTHON}\" \"{TRAIL}\" hook codex SessionStart || echo Builder Kit hooks: Python was not found, so the task checks did not run.\""
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook codex SubagentStart || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30,
+            "commandWindows": "cmd /d /c \"\"{PYTHON}\" \"{TRAIL}\" hook codex SubagentStart || echo Builder Kit hooks: Python was not found, so the task checks did not run.\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "spawn_agent$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook codex PreToolUse || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30,
+            "commandWindows": "cmd /d /c \"\"{PYTHON}\" \"{TRAIL}\" hook codex PreToolUse || echo Builder Kit hooks: Python was not found, so the task checks did not run.\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook codex SubagentStop || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30,
+            "commandWindows": "cmd /d /c \"\"{PYTHON}\" \"{TRAIL}\" hook codex SubagentStop || echo Builder Kit hooks: Python was not found, so the task checks did not run.\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook codex Stop || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30,
+            "commandWindows": "cmd /d /c \"\"{PYTHON}\" \"{TRAIL}\" hook codex Stop || echo Builder Kit hooks: Python was not found, so the task checks did not run.\""
+          }
+        ]
+      }
+    ]
+  }
+}

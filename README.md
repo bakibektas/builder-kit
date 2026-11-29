@@ -114,6 +114,14 @@ prefer to work solo, say so during setup. [Model preferences](INSTALL.md#persona
 
 Helpers never talk to you. They report to the orchestrator, and it answers for their work.
 
+**Each role gets only its own rules.** A chat you start is the orchestrator, and it loads the
+orchestrator's rules. A helper it starts gets a brief that names its task and its role, and
+the short rules of a helper or a reviewer, not the orchestrator's long instructions. Where
+your assistant supports it, the kit adds role files for the helper and the reviewer. With
+your yes it also adds hooks: small checks your assistant runs by itself, which warn when a
+task is closed without a review or a helper is started without a task.
+[Roles and hooks](INSTALL.md#roles-and-hooks)
+
 ---
 
 ## A partner
@@ -258,7 +266,7 @@ notes are preserved. A change to your preferences needs your approval.
 
 ## Optional
 
-The core includes ten shared skills. The following additions are available separately.
+The core includes fifteen shared skills. The following additions are available separately.
 
 ### Full audit and Design guide
 
@@ -397,7 +405,8 @@ Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**
 | [INSTALL.md](INSTALL.md) | Exactly what gets installed where, and how existing files are kept |
 | [ETHOS.md](ETHOS.md) | Why this discipline exists, and the kind of collaborator it's aiming to be |
 | [PROTOCOL.md](PROTOCOL.md) | The shared working rules all three hosts follow |
-| [skills/](skills/session-start/SKILL.md) | Ten default routines, plus optional Full audit and Job-search research |
+| [skills/](skills/session-start/SKILL.md) | Fifteen default routines, plus optional Full audit and Job-search research |
+| [roles/](roles/claude/builder-helper.md) and [hooks/](hooks/claude-settings.json) | Helper and reviewer role files and optional hooks for each assistant |
 | [editions/](editions/README.md) | Optional guidance for design projects |
 | [tracker/](tracker/README.md) | Optional kit hub: Python tracker and HTML templates |
 | [HISTORY.md](HISTORY.md) | Every version: what changed, and why |

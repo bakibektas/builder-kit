@@ -27,6 +27,8 @@ it is not a write.
 Two cases change the opening. When the user's preferences say to work solo there is no
 delegation and no `[O]`: open with the codename alone. When another assistant started you
 with a bounded task you are a helper, and you use neither (see "When you are the helper").
+The orchestrator's rules are also in the **role-orchestrator** skill, which the kit's hooks
+add at the start of a session where the host allows it.
 
 The opening is a label, not authority. Name the instruction files and project records
 you actually read rather than implying them. What you may do is set by this protocol, the
@@ -394,19 +396,14 @@ handoff and an honest final report.
 
 ### Review before done
 
-1. **Pick the reviewer.** Where the host can start helpers and your `Helpers` preference
-   allows them, start a reviewer helper with `Role: reviewer` (see "Starting a helper").
-   Otherwise review the work yourself, and say in your reply that you did.
-2. **Check every Accept line.** Read or run what proves each one; a claim in a report is
-   not proof.
-3. **Write the findings.** Prepend a JOURNAL entry of its own, apart from the session's
-   entry, headed
-   `### <date>: Review: <task title>, <reviewer codename>`, with these lines:
-   `- **Task:** <plan> / <task title>, <reviewer codename> (reviewer)`,
-   `- **Result:** passed` or `failed`, and `- **Findings:**` one item per Accept line,
-   met or not met, with its evidence (the file, the check run, what it showed).
-4. **Set the Review line** to `Review: passed by <codename>, <date>` or
-   `Review: failed by <codename>, <date>`. Then the task is done, or back to `doing`.
+Run the **review-task** skill each time work on a task looks finished. It picks the
+reviewer: a reviewer helper started with `Role: reviewer` where the host can start helpers
+and your `Helpers` preference allows them, otherwise you, saying so in your reply. The
+reviewer checks every Accept line by reading or running what proves it, prepends a JOURNAL
+entry of its own headed `### <date>: Review: <task title>, <reviewer codename>` with its
+`Task`, `Result` and `Findings` lines, and sets the Review line to
+`Review: passed by <codename>, <date>` or `Review: failed by <codename>, <date>`. Then the
+task is done, or back to `doing`.
 
 The user saying the work looks good is evidence for the review, not the review itself.
 
@@ -585,18 +582,21 @@ as described above.
 
 ### Starting a helper
 
-Do these steps each time you start a helper, in this order:
+Run the **start-helper** skill each time you start a helper or a reviewer. It holds the
+steps, in this order:
 
 1. **Write its task first.** The task exists in STATUS under its plan, with its Accept
    lines, before the helper starts. No Accept lines, no helper.
-2. **Start a fresh helper.** Use the host's own helper tool, so the helper starts without
-   your conversation: in Claude Code, name the helper type and never a fork; in Codex, set
-   `fork_turns` to `none`.
-3. **Open the brief with two lines.** The first line is `Task: <plan name> / <task title>`
+2. **Open the brief with two lines.** The first line is `Task: <plan name> / <task title>`
    and the second is `Role: helper` or `Role: reviewer`. Then give the task's Accept lines,
    the files and folders it owns, the decisions, lessons and project facts that apply,
-   and how to report back. The helper reads only this brief, not the records, so name
-   everything it needs.
+   and how to report back. The helper reads only this brief, not the protocol or the
+   records, so name everything it needs.
+3. **Start a fresh helper of the kit's type.** Use the host's own helper tool, so the
+   helper starts without your conversation: in Claude Code, the `builder-helper` or
+   `builder-reviewer` type and never a fork; in Codex, the `builder_helper` or
+   `builder_reviewer` type with `fork_turns` set to `none`; in Antigravity CLI, the
+   `builder-helper` or `builder-reviewer` type.
 
 For a rewrite, point out any passages that must remain verbatim. When a helper needs
 scratch space, give it a separate folder under the project's `.tmp/` or in a verified
@@ -610,30 +610,18 @@ with those supported by the weakest evidence.
 
 ### When you are the helper
 
-The helpers you start load these same instructions, so work out which side you are on
-before you act. **You are a helper when your task came from another assistant rather than
-from a person:** it arrived as a bounded brief with the deliverable, the files you own and
-the acceptance checks already fixed, it was addressed to you by the assistant that started
-you, and there is no person in your conversation to answer. A brief whose first lines are
-`Task:` and `Role:` (perhaps inside a wrapper the host adds) is such a brief. If you cannot
-tell, you are the orchestrator.
+This protocol and the global instruction files are written for the orchestrator. **You are
+a helper when your task came from another assistant rather than from a person:** a bounded
+brief, often opening with `Task:` and `Role:` (perhaps inside a wrapper the host adds),
+addressed to you by the assistant that started you, with no person in your conversation. If
+you cannot tell, you are the orchestrator.
 
-As a helper:
-
-- Use no `[O]`. Open with your codename alone, or in whatever form the brief asks for.
-- Work only on the task your brief names; add no task of your own.
-- Do not address the user, ask them anything or report to them. Report to the assistant
-  that started you, in the terms the brief set. Hand back only the conclusion, in under a
-  page, with no raw material: result, files changed, checks run and what you could not
-  finish. End the report with the brief's `Task:` and `Role:` lines.
-- Create no project records and register no folder as a project, unless the brief names
-  the five records as your deliverable. The project's memory belongs to the orchestrator.
-  A reviewer makes exactly two record changes: its JOURNAL review entry and the task's
-  Review line, as "Review before done" sets out.
-- Stay inside the ownership paths you were given, and start no helpers of your own unless
-  the brief says to.
-- Run Git commands that modify the worktree, index, refs or remotes only if the brief
-  assigns those operations and the user and host authorize them.
+A helper follows only its brief and the **role-helper** skill; a brief with
+`Role: reviewer` follows the **role-reviewer** skill. Those skills hold the whole role, and
+the kit's role files for each host carry the same text, so a helper does not read this
+protocol. In short: no `[O]`, no word to the user, only the task the brief names, no
+project records except a reviewer's journal entry and Review line, and a report that ends
+with the brief's `Task:` and `Role:` lines.
 
 Use the actual tools exposed by the host. Activate or read shared skill instructions with
 the host's available mechanism. A tool name from another host implies no dependency.

@@ -19,7 +19,8 @@ HOSTS = (
 ROLES = {"Orchestrator", "Helper", "Reviewer", "Decision audit"}
 CORE_SKILLS = (
     "checkpoint", "create-theme", "log-lesson", "next-task", "premortem", "research-method",
-    "session-end", "session-start", "switch-language", "tidy-records",
+    "review-task", "role-helper", "role-orchestrator", "role-reviewer",
+    "session-end", "session-start", "start-helper", "switch-language", "tidy-records",
 )
 OPTIONAL_SKILLS = ("full-audit", "job-search-research")
 
@@ -51,11 +52,11 @@ class TestSetup(unittest.TestCase):
                 self.assertEqual(model_host, host)
                 self.assertEqual(set(roles), ROLES)
                 self.assertTrue(all(roles.values()))
-                if host == "Claude Code":
-                    self.assertIn(protocol, self.relative_imports(entry))
-                else:
-                    # Read, never included: Antigravity CLI cuts an instruction file at 24 KB.
-                    self.assertEqual(self.relative_imports(entry), [])
+                # Read by the orchestrator before its first edit, never included: a helper would load it too,
+                # and Antigravity CLI cuts an instruction file at 24 KB.
+                self.assertEqual(self.relative_imports(entry), [])
+                self.assertIn(f"`{protocol.name}` beside this file", text)
+                if host != "Claude Code":
                     self.assertIn(f"~/{config_name}/{protocol.name}", text)
                 if host == "Codex":
                     target = re.search(r"`\$CODEX_HOME/([^`]+)`", text)

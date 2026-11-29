@@ -30,7 +30,7 @@ protocol's location check and write gate, naming the project and this folder.
    you would close, check that every `Accept:` line is met and that its line reads
    `Review: passed by <name>, <date>`, with the review's JOURNAL entry present. A finished
    task without that passed review gets the status `review` and `Review: requested`, and
-   the review runs as the protocol's "Review before done" sets out. If
+   you run the review-task skill for it. If
    your instruction file names a projects list, bring this project's `Status` line there
    up to date. Record any unsaved decisions, lessons (always the lesson from a correction
    the user gave) and research in their existing records. Save substantive drafts in

@@ -1,0 +1,60 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook claude SessionStart || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook claude SubagentStart || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook claude PreToolUse || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook claude SubagentStop || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook claude Stop || echo Builder Kit hooks: Python was not found, so the task checks did not run.",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

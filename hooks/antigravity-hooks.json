@@ -1,0 +1,35 @@
+{
+  "SessionStart": [
+    {
+      "type": "command",
+      "command": "\"{PYTHON}\" \"{TRAIL}\" hook antigravity SessionStart || echo {\"injectSteps\":[{\"systemMessage\":{\"systemMessage\":\"Builder Kit hooks: Python was not found, so the task checks did not run.\",\"metadata\":{\"user_markdown\":\"Builder Kit hooks: Python was not found, so the task checks did not run.\"}}}]}",
+      "timeout": 30
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": "invoke_subagent",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "\"{PYTHON}\" \"{TRAIL}\" hook antigravity PreToolUse || echo {}",
+          "timeout": 30
+        }
+      ]
+    }
+  ],
+  "PreInvocation": [
+    {
+      "type": "command",
+      "command": "\"{PYTHON}\" \"{TRAIL}\" hook antigravity PreInvocation || echo {\"injectSteps\":[{\"systemMessage\":{\"systemMessage\":\"Builder Kit hooks: Python was not found, so the task checks did not run.\",\"metadata\":{\"user_markdown\":\"Builder Kit hooks: Python was not found, so the task checks did not run.\"}}}]}",
+      "timeout": 30
+    }
+  ],
+  "Stop": [
+    {
+      "type": "command",
+      "command": "\"{PYTHON}\" \"{TRAIL}\" hook antigravity Stop || echo {}",
+      "timeout": 30
+    }
+  ]
+}

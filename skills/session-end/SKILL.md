@@ -16,9 +16,9 @@ checked at session start: this folder's `docs/STATUS.md` Project root names this
 protocol's location check and write gate, naming the project and this folder.
 
 1. Update only tasks you own. Mark a task done only when every `Accept:` line is met and
-   its line reads `Review: passed by <name>, <date>`. Leave finished work whose review has
-   not passed in `review`, and list each such task in your report as "still in review",
-   with what its review needs. Mark blocked work with its actual reason, and unfinished
+   its line reads `Review: passed by <name>, <date>`. For finished work whose review has
+   not passed, run the review-task skill if the session allows it; otherwise leave it in
+   `review` and list it in your report as "still in review", with what its review needs. Mark blocked work with its actual reason, and unfinished
    work todo with an exact resume step. Preserve other owners.
    Before removing a finished task from STATUS, verify that its title, completion date
    and outcome are saved in JOURNAL or another project task history.
