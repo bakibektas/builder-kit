@@ -8965,11 +8965,13 @@ def reviewer_edit_problem(host, data, root):
     path = args.get("file_path") or args.get("notebook_path") or ""
     if not path:
         return None
-    allowed = {"status.md", "journal.md"}
-    if root:
-        allowed |= {os.path.normcase(os.path.realpath(record_path(root, n))) for n in ("STATUS.md", "JOURNAL.md")}
+    # Only the two records of the project the session runs in count; a file that merely has the same name elsewhere
+    # does not, and without a project there is nothing to compare with, so the edit is reported.
+    if not root:
+        return "a reviewer edit outside a Builder project cannot be checked: %s" % os.path.basename(path)
+    allowed = {os.path.normcase(os.path.realpath(record_path(root, n))) for n in ("STATUS.md", "JOURNAL.md")}
     p = os.path.normcase(os.path.realpath(os.path.join(data.get("cwd") or "", path)))
-    if p in allowed or (not root and os.path.basename(p).lower() in allowed):
+    if p in allowed:
         return None
     return "a reviewer changes only the journal entry and the task's Review line, not %s" % os.path.basename(path)
 
