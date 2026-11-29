@@ -58,6 +58,8 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - requested = diminta
 - passed by = lulus oleh
 - failed by = gagal oleh
+- review = sedang ditinjau
+- Worked = Dikerjakan
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - Blockers = Hambatan
 - Files/assets = Berkas/aset
 - Next = Berikutnya
+- Task = Tugas
+- Result = Hasil
+- Findings = Temuan
+- passed = lulus
+- failed = gagal
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - REVISES = MEREVISI
 - COMPACTED = DIRINGKAS
 - TAGS = TAG
+- TASK = TUGAS
 - Batch review = Tinjauan berkala
 - Consistency check = Pemeriksaan konsistensi
 - Tidy = Merapikan
@@ -630,7 +638,7 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - work solo = Bekerja sendiri
 - paste helpers = Di {file}, pada blok PERSONALIZE, atur Helpers line menjadi {value}.
 - saved on change = Tiap pengaturan disimpan saat kamu mengubahnya.
-- instructions help = Tiap paragraf instruksi global dari tiap asisten aktif. Bawaan kit berarti sama dengan teks kit; diubah berarti kamu atau asisten mengeditnya. Paragraf tiga pagar pengaman, pemeriksaan folder, aturan menulis, dan pembuka balasan, meminta konfirmasi sebelum perubahan disimpan.
+- instructions help = Tiap paragraf instruksi global dari tiap asisten aktif. Bawaan kit berarti sama dengan teks kit; diubah berarti kamu atau asisten mengeditnya. Paragraf empat pagar pengaman, pemeriksaan folder, aturan menulis, aturan tugas, dan pembuka balasan, meminta konfirmasi sebelum perubahan disimpan.
 - no kit copy = Salinan kit dari berkas ini tidak ditemukan di samping pelacak, jadi tidak ada yang bisa dibandingkan.
 - version differs = Berkas ini menyebut versi kit {v}; dibandingkan dengan teks kit {kit}.
 - badge default = bawaan kit
@@ -862,3 +870,16 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - entries = Entri
 - journal views = Tampilan jurnal
 - maintenance plan goal = Menjaga catatan proyek tetap ringkas dan rapi
+- state review = Sedang ditinjau
+- n in review = {n} sedang ditinjau
+- done without review = Selesai tanpa tinjauan yang lulus
+- n done without review = {n} selesai tanpa tinjauan yang lulus
+- n helpers without task = {n} pembantu bekerja tanpa tugas di arahannya
+- n helpers without task one = {n} pembantu bekerja tanpa tugas di arahannya
+- task rules note = Aturan tugas: {items}. Minta asisten membetulkannya: tugas baru selesai setelah tinjauannya lulus, dan setiap pembantu mengerjakan tugas yang disebut di arahannya.
+- review findings = Temuan tinjauan
+- open journal entry = Buka entri jurnal
+- worked on by = Dikerjakan oleh
+- rail task rules = aturan tugas
+- instr task rules = Ikat semua pekerjaan ke tugas dan tinjauannya
+- instr task rules summary = Tidak ada kerja tanpa tugas dan baris penerimaannya, tidak ada pembantu tanpa tugas, dan tidak ada tugas selesai sebelum tinjauannya lulus.

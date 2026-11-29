@@ -15,8 +15,11 @@ checked at session start: this folder's `docs/STATUS.md` Project root names this
 (or reads `any clone of this repository`). If not, write nothing yet; follow the Builder
 protocol's location check and write gate, naming the project and this folder.
 
-1. Update only tasks you own. Mark verified work done, blocked work with its actual
-   reason, and unfinished work todo with an exact resume step. Preserve other owners.
+1. Update only tasks you own. Mark a task done only when every `Accept:` line is met and
+   its line reads `Review: passed by <name>, <date>`. Leave finished work whose review has
+   not passed in `review`, and list each such task in your report as "still in review",
+   with what its review needs. Mark blocked work with its actual reason, and unfinished
+   work todo with an exact resume step. Preserve other owners.
    Before removing a finished task from STATUS, verify that its title, completion date
    and outcome are saved in JOURNAL or another project task history.
 2. Update docs/STATUS.md and add a docs/JOURNAL.md entry at the top (date/model/codename plus Summary,
@@ -41,5 +44,5 @@ protocol's location check and write gate, naming the project and this folder.
    Never sweep a shared .tmp directory or another contributor's edits.
 
 Report `Project: <id> at <root>`, what was delivered, where it lives, what was checked, what you
-delegated, limitations, any files that could not be saved, and what remains. Distinguish local edits, committed work and published
+delegated, the tasks still in review, limitations, any files that could not be saved, and what remains. Distinguish local edits, committed work and published
 work. Do not call the task complete merely because the session is ending.

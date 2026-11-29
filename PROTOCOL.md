@@ -329,23 +329,45 @@ asks for a switch in chat.
 
 ## Task and session lifecycle
 
-Before edits, identify the task, intended result and acceptance checks. Record its
-priority, status and owner in STATUS, with each acceptance check as an `Accept:` line under
-it, in the format that file's header gives. Every task belongs to a plan from the
-`## Plans` list in STATUS and names it with `[plan: <name>]`; when no plan fits, add the
-plan to that list first. Utility tasks added from the kit hub belong to the Maintenance plan.
+Every piece of work goes through the same five steps: a plan, a task, the work, a review,
+and only then done. Each step is a line you write in `docs/STATUS.md`, in the format that
+file's header gives.
+
+1. **Plan first.** Every task belongs to a plan in the `## Plans` list. Before you add a
+   task to a plan, write or update the plan's block: its goal, its definition of done, its
+   tags, its state, its owner and its dates. When no plan fits, add one. Utility tasks
+   added from the kit hub belong to the Maintenance plan.
+2. **No task, no work.** Before your first edit for a piece of work, it has a task under
+   its plan, named with `[plan: <name>]`, with its priority, its status and its owner (the
+   codename of whoever does it). Under it, write at least one `Accept:` line: something that
+   must be true when the work is finished, worded so that someone else can check it. Use an
+   existing task when one matches; never make a duplicate.
+3. **Who worked on it.** When you start or finish a turn of work on a task, add an
+   indented line under it: `- Worked: <date> <codename> (<role>)`, where the role is
+   `orchestrator`, `helper` or `reviewer`. You add these lines for your helpers too, from
+   their reports.
+4. **No passed review, not done.** When the work meets its Accept lines as far as you can
+   tell, set its status to `review` and its Review line to `Review: requested`. Then the
+   review runs, as "Review before done" below sets out.
+5. **Done.** Mark the task done only when every Accept line is met and its Review line
+   reads `passed by <name>, <date>`. A failed review sends the task back to `doing`, with
+   the findings as its next step. Nothing else closes a task. A plan is done when its
+   definition is met and all its tasks are done; then set its `State:` to `done`.
 
 An unfinished task is not automatically abandoned. Inspect ownership, checkpoints and
 evidence that the other session is still working. Never reset another active session's work. At session end,
-close only your tasks: done when verified, blocked with a concrete reason, or returned
-to todo with the precise resume step. Do not mark incomplete work done to tidy a board.
+close only your tasks: done when its review passed, `review` while its review is still to
+run, blocked with a concrete reason, or returned to todo with the precise resume step. Do
+not mark incomplete or unreviewed work done to tidy a board.
 Before removing a completed task from STATUS, verify that its title, completion date
 and outcome are recorded in JOURNAL or another project task history.
 
 **Checkpoint before you report.** Before any reply that reports a finished task, a change
 you made, or a stop, update `docs/STATUS.md` (the task's state and the exact next step)
 and prepend a `docs/JOURNAL.md` entry, commit locally (below), then end that reply with
-one line: `checkpoint saved`. If the user corrected you during the task, write the lesson to `docs/LESSONS.md`
+one line: `checkpoint saved`. The entry's `- **Task:**` line names the task
+(`<plan> / <task title>`), your codename and your role. A checkpoint never marks a task
+done; only a passed review does. If the user corrected you during the task, write the lesson to `docs/LESSONS.md`
 in the same step. Another session may be saving here: read STATUS again just before you
 write it, change only your own lines (Trail, Parked, your tasks; Focus and Next action
 only if your job moves them), and add your journal entry on top. While a long task is in
@@ -370,6 +392,24 @@ conversation context (compaction), run the location check again, then read the s
 checkpoint and inspect current work before continuing. A session ends with a durable
 handoff and an honest final report.
 
+### Review before done
+
+1. **Pick the reviewer.** Where the host can start helpers and your `Helpers` preference
+   allows them, start a reviewer helper with `Role: reviewer` (see "Starting a helper").
+   Otherwise review the work yourself, and say in your reply that you did.
+2. **Check every Accept line.** Read or run what proves each one; a claim in a report is
+   not proof.
+3. **Write the findings.** Prepend a JOURNAL entry of its own, apart from the session's
+   entry, headed
+   `### <date>: Review: <task title>, <reviewer codename>`, with these lines:
+   `- **Task:** <plan> / <task title>, <reviewer codename> (reviewer)`,
+   `- **Result:** passed` or `failed`, and `- **Findings:**` one item per Accept line,
+   met or not met, with its evidence (the file, the check run, what it showed).
+4. **Set the Review line** to `Review: passed by <codename>, <date>` or
+   `Review: failed by <codename>, <date>`. Then the task is done, or back to `doing`.
+
+The user saying the work looks good is evidence for the review, not the review itself.
+
 ## Decisions and review
 
 A decision is material if it can change the outcome, for example by changing scope, data
@@ -379,7 +419,7 @@ separate unnumbered `user-request` entry for a ruling the user made. An assistan
 the user approves is a `joint` decision. Record its confirmation with the reason.
 
 Use `YYYY-MM-DD | agent-decision | D1: <decision> | WHY: <reason> | TAGS: <area>` (or
-`joint`). Every entry, user rulings included, carries one or two area tags from the
+`joint`). A decision made while working on a task ends with `| TASK: <task title>`. Every entry, user rulings included, carries one or two area tags from the
 tidy-records list (product, design, code, data, content, research, process, cost, legal,
 release), so people and assistants can read decisions by area. To
 allocate the next ID, reread `docs/DECISIONS.md` and `docs/decisions-archive.md`, then
@@ -543,7 +583,21 @@ Where a host offers no helpers, ordinary work can proceed inline within the user
 instructions. Report a blind batch as pending or an explicitly approved alternative
 as described above.
 
-Give each worker a bounded deliverable, ownership paths, context and acceptance checks.
+### Starting a helper
+
+Do these steps each time you start a helper, in this order:
+
+1. **Write its task first.** The task exists in STATUS under its plan, with its Accept
+   lines, before the helper starts. No Accept lines, no helper.
+2. **Start a fresh helper.** Use the host's own helper tool, so the helper starts without
+   your conversation: in Claude Code, name the helper type and never a fork; in Codex, set
+   `fork_turns` to `none`.
+3. **Open the brief with two lines.** The first line is `Task: <plan name> / <task title>`
+   and the second is `Role: helper` or `Role: reviewer`. Then give the task's Accept lines,
+   the files and folders it owns, the decisions, lessons and project facts that apply,
+   and how to report back. The helper reads only this brief, not the records, so name
+   everything it needs.
+
 For a rewrite, point out any passages that must remain verbatim. When a helper needs
 scratch space, give it a separate folder under the project's `.tmp/` or in a verified
 host-provided temporary location.
@@ -560,18 +614,22 @@ The helpers you start load these same instructions, so work out which side you a
 before you act. **You are a helper when your task came from another assistant rather than
 from a person:** it arrived as a bounded brief with the deliverable, the files you own and
 the acceptance checks already fixed, it was addressed to you by the assistant that started
-you, and there is no person in your conversation to answer. If you cannot tell, you are
-the orchestrator.
+you, and there is no person in your conversation to answer. A brief whose first lines are
+`Task:` and `Role:` (perhaps inside a wrapper the host adds) is such a brief. If you cannot
+tell, you are the orchestrator.
 
 As a helper:
 
 - Use no `[O]`. Open with your codename alone, or in whatever form the brief asks for.
+- Work only on the task your brief names; add no task of your own.
 - Do not address the user, ask them anything or report to them. Report to the assistant
   that started you, in the terms the brief set. Hand back only the conclusion, in under a
   page, with no raw material: result, files changed, checks run and what you could not
-  finish.
+  finish. End the report with the brief's `Task:` and `Role:` lines.
 - Create no project records and register no folder as a project, unless the brief names
   the five records as your deliverable. The project's memory belongs to the orchestrator.
+  A reviewer makes exactly two record changes: its JOURNAL review entry and the task's
+  Review line, as "Review before done" sets out.
 - Stay inside the ownership paths you were given, and start no helpers of your own unless
   the brief says to.
 - Run Git commands that modify the worktree, index, refs or remotes only if the brief

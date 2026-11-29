@@ -15,9 +15,17 @@ Append-only session log, newest first.
 Entry format:
 
 ### YYYY-MM-DD: <model used>, <session codename>
+- **Task:** <plan name> / <task title>, <session codename> (<role: orchestrator, helper or reviewer>)
 - **Summary:** <what actually got done, one or two sentences>
 - **Decisions:** <decisions made, or "none"; anything direction-changing also goes in DECISIONS.md>
 - **Blockers:** <what stopped progress, or "none">
 - **Files/assets:** <files, documents, scenes, prefabs or artboards created or changed>
 - **Next:** <the recommended next step for whoever picks this up>
+
+A review entry, written by the task's reviewer before it sets the task's Review line:
+
+### YYYY-MM-DD: Review: <task title>, <reviewer codename>
+- **Task:** <plan name> / <task title>, <reviewer codename> (reviewer)
+- **Result:** <passed or failed>
+- **Findings:** <one item per Accept line: met or not met, with its evidence>
 -->

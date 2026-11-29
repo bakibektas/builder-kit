@@ -58,6 +58,8 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - requested = 依頼済み
 - passed by = 合格 確認者
 - failed by = 不合格 確認者
+- review = レビュー中
+- Worked = 作業記録
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - Blockers = 障害
 - Files/assets = ファイル/素材
 - Next = 次に
+- Task = タスク
+- Result = 結果
+- Findings = 所見
+- passed = 合格
+- failed = 不合格
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - REVISES = 改訂
 - COMPACTED = 圧縮済み
 - TAGS = タグ
+- TASK = タスク
 - Batch review = 一括レビュー
 - Consistency check = 整合性チェック
 - Tidy = 整理
@@ -630,7 +638,7 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - work solo = 単独で作業する
 - paste helpers = {file} の PERSONALIZE ブロックで Helpers line を {value} にしてください。
 - saved on change = 各設定は変更したときに保存します。
-- instructions help = 有効な各アシスタントの全体指示の各段落。キットの既定はキットの文面と同じこと、変更済みはあなたかアシスタントが編集したことを示します。3 つの安全柵、フォルダー確認、書き込み規則、返答の書き出しの段落は、変更を保存する前に確認を求めます。
+- instructions help = 有効な各アシスタントの全体指示の各段落。キットの既定はキットの文面と同じこと、変更済みはあなたかアシスタントが編集したことを示します。4 つの安全柵、フォルダー確認、書き込み規則、タスク規則、返答の書き出しの段落は、変更を保存する前に確認を求めます。
 - no kit copy = このファイルのキット側の写しがトラッカーの隣に見つからないため、比較できません。
 - version differs = このファイルのキットバージョンは {v} です。キット {kit} の文面と比較しています。
 - badge default = キットの既定
@@ -862,3 +870,16 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - entries = 項目
 - journal views = 日誌の表示
 - maintenance plan goal = プロジェクトの記録を短く整理された状態に保つ
+- state review = レビュー中
+- n in review = レビュー中 {n}
+- done without review = レビュー合格前に完了
+- n done without review = レビュー合格前に完了 {n}
+- n helpers without task = 依頼文にタスクのない補助役 {n}
+- n helpers without task one = 依頼文にタスクのない補助役 {n}
+- task rules note = タスク規則：{items}。アシスタントに直すよう頼んでください。タスクはレビューに合格して初めて完了し、補助役は依頼文に書かれたタスクだけに取り組みます。
+- review findings = レビューの所見
+- open journal entry = 日誌の記録を開く
+- worked on by = 作業した人
+- rail task rules = タスク規則
+- instr task rules = すべての作業をタスクとそのレビューに結びつける
+- instr task rules summary = タスクと受け入れ条件のない作業はせず、タスクのない補助役は立てず、レビュー合格前にタスクを完了にしません。

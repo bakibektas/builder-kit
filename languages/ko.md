@@ -58,6 +58,8 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - requested = 요청됨
 - passed by = 통과 검토자
 - failed by = 실패 검토자
+- review = 검토 중
+- Worked = 작업 기록
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - Blockers = 걸림돌
 - Files/assets = 파일/자료
 - Next = 다음
+- Task = 작업
+- Result = 결과
+- Findings = 발견 사항
+- passed = 통과
+- failed = 불합격
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - REVISES = 개정
 - COMPACTED = 압축됨
 - TAGS = 태그
+- TASK = 작업
 - Batch review = 일괄 검토
 - Consistency check = 일관성 검사
 - Tidy = 정리
@@ -630,7 +638,7 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - work solo = 혼자 일하기
 - paste helpers = {file}의 PERSONALIZE 블록에서 Helpers line을 {value}로 설정하세요.
 - saved on change = 각 설정은 바꿀 때 저장됩니다.
-- instructions help = 활성 어시스턴트마다 전역 지시의 모든 문단입니다. 키트 기본값은 키트 문구와 같다는 뜻이고, 변경됨은 나나 어시스턴트가 고쳤다는 뜻입니다. 세 안전장치인 폴더 확인, 쓰기 규칙, 답변 첫머리의 문단은 변경을 저장하기 전에 확인을 요청합니다.
+- instructions help = 활성 어시스턴트마다 전역 지시의 모든 문단입니다. 키트 기본값은 키트 문구와 같다는 뜻이고, 변경됨은 나나 어시스턴트가 고쳤다는 뜻입니다. 네 안전장치인 폴더 확인, 쓰기 규칙, 작업 규칙, 답변 첫머리의 문단은 변경을 저장하기 전에 확인을 요청합니다.
 - no kit copy = 트래커 옆에서 이 파일의 키트 사본을 찾지 못해 비교할 수 없습니다.
 - version differs = 이 파일에는 키트 버전 {v}로 적혀 있으며, 키트 {kit} 문구와 비교합니다.
 - badge default = 키트 기본값
@@ -862,3 +870,16 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - entries = 항목
 - journal views = 작업일지 보기
 - maintenance plan goal = 프로젝트 기록을 짧고 깔끔하게 유지
+- state review = 검토 중
+- n in review = 검토 중 {n}
+- done without review = 검토 통과 없이 완료
+- n done without review = 검토 통과 없이 완료 {n}
+- n helpers without task = 지시에 작업이 없는 보조 어시스턴트 {n}
+- n helpers without task one = 지시에 작업이 없는 보조 어시스턴트 {n}
+- task rules note = 작업 규칙: {items}. 어시스턴트에게 바로잡아 달라고 하세요. 작업은 검토를 통과해야만 완료되고, 모든 보조 어시스턴트는 지시에 적힌 작업만 합니다.
+- review findings = 검토 결과
+- open journal entry = 작업일지 항목 열기
+- worked on by = 작업한 사람
+- rail task rules = 작업 규칙
+- instr task rules = 모든 작업을 작업 항목과 그 검토에 묶기
+- instr task rules summary = 작업과 수용 조건 없이는 일하지 않고, 작업 없이는 보조 어시스턴트를 두지 않으며, 검토 통과 전에는 작업을 완료로 두지 않습니다.

@@ -20,9 +20,17 @@ protocol's location check and write gate, naming the project and this folder.
 
 1. Capture the project id and root, the current task, owner/session identity, requested
    outcome, decisions, changed files, completed checks, blockers, unfinished work and exact next step.
+   Name the task as `<plan> / <task title>` and yourself as `<codename> (<role>)`, the role
+   being orchestrator, helper or reviewer.
 2. Read docs/STATUS.md again, then update only your own lines in it (the task's state, the
-   exact next step, and the `Trail` and `Parked` lines under Now while a side task or a
-   parked idea exists) and add a docs/JOURNAL.md entry at the top, marked checkpoint. If
+   exact next step, a `- Worked: <date> <codename> (<role>)` line under the task, and the
+   `Trail` and `Parked` lines under Now while a side task or a parked idea exists) and add a
+   docs/JOURNAL.md entry at the top, marked checkpoint, whose `- **Task:**` line reads
+   `<plan> / <task title>, <codename> (<role>)`. Never mark a task done here: for each task
+   you would close, check that every `Accept:` line is met and that its line reads
+   `Review: passed by <name>, <date>`, with the review's JOURNAL entry present. A finished
+   task without that passed review gets the status `review` and `Review: requested`, and
+   the review runs as the protocol's "Review before done" sets out. If
    your instruction file names a projects list, bring this project's `Status` line there
    up to date. Record any unsaved decisions, lessons (always the lesson from a correction
    the user gave) and research in their existing records. Save substantive drafts in

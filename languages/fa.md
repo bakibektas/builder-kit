@@ -58,6 +58,8 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - requested = درخواست شده
 - passed by = پذیرفته شد توسط
 - failed by = رد شد توسط
+- review = در حال بازبینی
+- Worked = کار کرد
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - Blockers = موانع
 - Files/assets = فایل/منابع
 - Next = بعدی
+- Task = کار
+- Result = نتیجه
+- Findings = یافته‌ها
+- passed = پذیرفته شد
+- failed = رد شد
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - REVISES = بازنگری
 - COMPACTED = فشرده شد
 - TAGS = برچسب
+- TASK = کار
 - Batch review = بازبینی گروهی
 - Consistency check = بررسی سازگاری
 - Tidy = مرتب سازی
@@ -630,7 +638,7 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - work solo = کار به تنهایی
 - paste helpers = در {file}، در بلوک PERSONALIZE، Helpers line را {value} کنید.
 - saved on change = هر تنظیم هنگام تغییر ذخیره می‌شود.
-- instructions help = هر بند از دستورالعمل‌های سراسری هر دستیار فعال. پیش‌فرض کیت یعنی با متن خود کیت یکی است؛ تغییرکرده یعنی شما یا یک دستیار آن را ویرایش کرده‌اید. بندهای سه ریل ایمنی، بررسی پوشه، قواعد نوشتن و آغاز پاسخ، پیش از ذخیره تغییر از شما تأیید می‌خواهند.
+- instructions help = هر بند از دستورالعمل‌های سراسری هر دستیار فعال. پیش‌فرض کیت یعنی با متن خود کیت یکی است؛ تغییرکرده یعنی شما یا یک دستیار آن را ویرایش کرده‌اید. بندهای چهار ریل ایمنی، بررسی پوشه، قواعد نوشتن، قواعد کار و آغاز پاسخ، پیش از ذخیره تغییر از شما تأیید می‌خواهند.
 - no kit copy = نسخه خود کیت از این پرونده کنار ردیاب پیدا نشد، پس چیزی برای مقایسه نیست.
 - version differs = این پرونده نسخه کیت {v} را می‌گوید؛ با متن کیت {kit} مقایسه می‌شود.
 - badge default = پیش‌فرض کیت
@@ -862,3 +870,16 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - entries = یادداشت‌ها
 - journal views = نماهای روزنوشت
 - maintenance plan goal = کوتاه و مرتب نگه داشتن سوابق پروژه
+- state review = در حال بازبینی
+- n in review = {n} در حال بازبینی
+- done without review = انجام‌شده بدون بازبینی پذیرفته
+- n done without review = {n} انجام‌شده بدون بازبینی پذیرفته
+- n helpers without task = {n} دستیار کمکی بدون کار در دستورش کار کرد
+- n helpers without task one = {n} دستیار کمکی بدون کار در دستورش کار کرد
+- task rules note = قواعد کار: {items}. از دستیار بخواهید آن را درست کند: هر کار فقط پس از بازبینی پذیرفته انجام‌شده است و هر دستیار کمکی روی کاری کار می‌کند که در دستورش نام برده شده.
+- review findings = یافته‌های بازبینی
+- open journal entry = باز کردن مدخل روزنوشت
+- worked on by = روی آن کار کردند
+- rail task rules = قواعد کار
+- instr task rules = هر کار را به یک کار و بازبینی آن گره بزن
+- instr task rules summary = بی کار و سطرهای پذیرش کاری نیست، بی کار دستیار کمکی نیست، و پیش از پذیرفته شدن بازبینی هیچ کاری انجام‌شده نیست.

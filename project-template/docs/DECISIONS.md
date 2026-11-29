@@ -35,6 +35,7 @@ Optional fields and conventions:
 
 - For a decision between alternatives, add `| OPTIONS: A) <short>; B) <short> | CHOSE: A`.
   For a reversal, add `| REVISES: <D ID or date and opening words>`.
+- For a decision made while working on a task, end the line with `| TASK: <task title>`.
 - For a choice that needs the user's answer, prepend
   `YYYY-MM-DD | OPEN | Q-<n>: <question> | WHY ASKED: <what it unblocks>`, with OPTIONS
   as `Q-<n>-A) <short>; Q-<n>-B) <short>` and `RECOMMEND: Q-<n>-B`. Take `<n>` as one more

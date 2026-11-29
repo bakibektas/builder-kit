@@ -124,7 +124,8 @@ class TestPlansTab(HubWrites):
         # A row opens to its acceptance items and its review.
         self.assertRegex(launch, r'<div class="tacc"><b>Accepted when</b><ul[^>]*><li>Adds and removes items</li><li>Keeps the cart after a reload</li></ul></div>')
         self.assertIn("<b>Review:</b> Passed by <span translate=\"no\">Reviewer</span>, <time", launch)
-        self.assertIn('data-tags="open|doing|review"', launch)
+        # A task whose review is requested is in review, a state of its own.
+        self.assertIn('data-tags="open|review"', launch)
 
     def test_plans_without_tasks_untagged_tasks_and_older_tags_each_have_their_place(self):
         photos = self.plan("photos")

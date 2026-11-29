@@ -58,6 +58,8 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - requested = 已请求
 - passed by = 通过 评审人
 - failed by = 未通过 评审人
+- review = 评审中
+- Worked = 工作记录
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - Blockers = 阻碍
 - Files/assets = 文件/素材
 - Next = 接下来
+- Task = 任务
+- Result = 结果
+- Findings = 发现
+- passed = 通过
+- failed = 未通过
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - REVISES = 修订
 - COMPACTED = 已压缩
 - TAGS = 标签
+- TASK = 任务
 - Batch review = 批量复核
 - Consistency check = 一致性检查
 - Tidy = 整理
@@ -630,7 +638,7 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - work solo = 独自工作
 - paste helpers = 在 {file} 的 PERSONALIZE 区块中，把 Helpers line 设为 {value}。
 - saved on change = 每项设置在更改时保存。
-- instructions help = 每个已启用助手全局指令中的每一段。工具包默认表示与工具包原文一致；已更改表示你或助手编辑过。三道安全护栏（文件夹检查、写入规则和回复开头）的段落在保存更改前会请你确认。
+- instructions help = 每个已启用助手全局指令中的每一段。工具包默认表示与工具包原文一致；已更改表示你或助手编辑过。四道安全护栏（文件夹检查、写入规则、任务规则和回复开头）的段落在保存更改前会请你确认。
 - no kit copy = 在追踪器旁边没有找到这个文件的工具包副本，所以无法比较。
 - version differs = 这个文件写的是工具包版本 {v}；正在与工具包 {kit} 的原文比较。
 - badge default = 工具包默认
@@ -862,3 +870,16 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - entries = 条目
 - journal views = 日志视图
 - maintenance plan goal = 让项目记录保持简短整洁
+- state review = 评审中
+- n in review = 评审中 {n}
+- done without review = 未经通过的评审就已完成
+- n done without review = {n} 个未经通过的评审就已完成
+- n helpers without task = {n} 个助手的任务说明里没有任务
+- n helpers without task one = {n} 个助手的任务说明里没有任务
+- task rules note = 任务规则：{items}。请让助手改正：任务只有在评审通过后才算完成，每个助手都只做任务说明里写明的任务。
+- review findings = 评审发现
+- open journal entry = 打开这条日志
+- worked on by = 参与者
+- rail task rules = 任务规则
+- instr task rules = 让每项工作都对应一个任务和它的评审
+- instr task rules summary = 没有任务和验收行就不开工，没有任务就不启动助手，评审通过之前任务不算完成。

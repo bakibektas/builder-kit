@@ -58,6 +58,8 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - requested = запрошена
 - passed by = пройдена у
 - failed by = не пройдена у
+- review = на проверке
+- Worked = Работал
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - Blockers = Препятствия
 - Files/assets = Файлы/материалы
 - Next = Дальше
+- Task = Задача
+- Result = Результат
+- Findings = Замечания
+- passed = пройдена
+- failed = не пройдена
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - REVISES = ПЕРЕСМАТРИВАЕТ
 - COMPACTED = СЖАТО
 - TAGS = ТЕГИ
+- TASK = ЗАДАЧА
 - Batch review = Сводная проверка
 - Consistency check = Проверка согласованности
 - Tidy = Уборка
@@ -630,7 +638,7 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - work solo = Работать одному
 - paste helpers = В {file}, в блоке PERSONALIZE, установите Helpers line в {value}.
 - saved on change = Каждая настройка сохраняется при изменении.
-- instructions help = Каждый абзац глобальных инструкций каждого включённого ассистента. «Как в наборе» значит, что он совпадает с текстом набора; «изменено» значит, что его правили вы или ассистент. Абзацы трёх ограждений безопасности, проверки папки, правил записи и начала ответа, просят подтверждения перед сохранением изменения.
+- instructions help = Каждый абзац глобальных инструкций каждого включённого ассистента. «Как в наборе» значит, что он совпадает с текстом набора; «изменено» значит, что его правили вы или ассистент. Абзацы четырёх ограждений безопасности, проверки папки, правил записи, правил задач и начала ответа, просят подтверждения перед сохранением изменения.
 - no kit copy = Копия этого файла из набора не найдена рядом с трекером, поэтому сравнить нельзя.
 - version differs = В этом файле указана версия набора {v}; он сравнивается с текстом набора {kit}.
 - badge default = как в наборе
@@ -862,3 +870,16 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - entries = Записи
 - journal views = Виды журнала
 - maintenance plan goal = Держать записи проекта короткими и в порядке
+- state review = На проверке
+- n in review = на проверке: {n}
+- done without review = Готово без пройденной проверки
+- n done without review = готово без пройденной проверки: {n}
+- n helpers without task = помощников без задачи в поручении: {n}
+- n helpers without task one = помощников без задачи в поручении: {n}
+- task rules note = Правила задач: {items}. Попросите ассистента исправить это: задача готова только после пройденной проверки, и каждый помощник работает над задачей, названной в его поручении.
+- review findings = Замечания проверки
+- open journal entry = Открыть запись журнала
+- worked on by = Над ней работали
+- rail task rules = правила задач
+- instr task rules = Привязывать всю работу к задаче и её проверке
+- instr task rules summary = Никакой работы без задачи и строк приёмки, никакого помощника без задачи и никакой готовой задачи до пройденной проверки.

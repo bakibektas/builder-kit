@@ -58,6 +58,8 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - requested = مطلوبة
 - passed by = نجحت لدى
 - failed by = أخفقت لدى
+- review = قيد المراجعة
+- Worked = عمل
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - Blockers = العوائق
 - Files/assets = الملفات/المواد
 - Next = التالي
+- Task = المهمة
+- Result = النتيجة
+- Findings = الملاحظات
+- passed = نجحت
+- failed = أخفقت
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - REVISES = يعدّل
 - COMPACTED = مختصر
 - TAGS = الوسوم
+- TASK = المهمة
 - Batch review = مراجعة مجمّعة
 - Consistency check = فحص الاتساق
 - Tidy = ترتيب
@@ -630,7 +638,7 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - work solo = اعمل وحدك
 - paste helpers = في {file}، في كتلة PERSONALIZE، اجعل Helpers line يساوي {value}.
 - saved on change = يُحفظ كل إعداد حين تغيّره.
-- instructions help = كل فقرة من التعليمات العامة لكل مساعد مفعّل. افتراضي الحزمة يعني أنها تطابق نص الحزمة؛ معدّلة تعني أنك أو مساعدًا عدّلها. فقرات سكك الأمان الثلاث، فحص المجلد وقواعد الكتابة وافتتاحية الرد، تطلب تأكيدك قبل حفظ أي تغيير.
+- instructions help = كل فقرة من التعليمات العامة لكل مساعد مفعّل. افتراضي الحزمة يعني أنها تطابق نص الحزمة؛ معدّلة تعني أنك أو مساعدًا عدّلها. فقرات سكك الأمان الأربع، فحص المجلد وقواعد الكتابة وقواعد المهام وافتتاحية الرد، تطلب تأكيدك قبل حفظ أي تغيير.
 - no kit copy = لم توجد نسخة الحزمة من هذا الملف بجوار المتتبع، فلا يمكن المقارنة.
 - version differs = يذكر هذا الملف إصدار الحزمة {v}؛ ويُقارن بنص الحزمة {kit}.
 - badge default = افتراضي الحزمة
@@ -862,3 +870,16 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - entries = المدخلات
 - journal views = طرق عرض اليوميات
 - maintenance plan goal = إبقاء سجلات المشروع قصيرة ومرتبة
+- state review = قيد المراجعة
+- n in review = {n} قيد المراجعة
+- done without review = منجزة دون مراجعة ناجحة
+- n done without review = {n} منجزة دون مراجعة ناجحة
+- n helpers without task = {n} مساعدين عملوا دون مهمة في تكليفهم
+- n helpers without task one = {n} مساعد عمل دون مهمة في تكليفه
+- task rules note = قواعد المهام: {items}. اطلب من المساعد إصلاح ذلك: لا تُنجز المهمة إلا بعد مراجعة ناجحة، وكل مساعد يعمل على مهمة مسمّاة في تكليفه.
+- review findings = ملاحظات المراجعة
+- open journal entry = افتح مدخلة اليوميات
+- worked on by = عمل عليها
+- rail task rules = قواعد المهام
+- instr task rules = اربط كل عمل بمهمة ومراجعتها
+- instr task rules summary = لا عمل دون مهمة وأسطر قبولها، ولا مساعد دون مهمة، ولا مهمة منجزة قبل نجاح مراجعتها.

@@ -58,6 +58,8 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - requested = đã yêu cầu
 - passed by = đạt, người duyệt
 - failed by = không đạt, người duyệt
+- review = đang duyệt
+- Worked = Đã làm
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - Blockers = Trở ngại
 - Files/assets = Tệp/tài nguyên
 - Next = Tiếp theo
+- Task = Việc
+- Result = Kết quả
+- Findings = Phát hiện
+- passed = đạt
+- failed = không đạt
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - REVISES = SỬA ĐỔI
 - COMPACTED = ĐÃ TÓM GỌN
 - TAGS = THẺ
+- TASK = VIỆC
 - Batch review = Rà soát theo đợt
 - Consistency check = Kiểm tra nhất quán
 - Tidy = Dọn dẹp
@@ -630,7 +638,7 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - work solo = Làm một mình
 - paste helpers = Trong {file}, ở khối PERSONALIZE, đặt Helpers line thành {value}.
 - saved on change = Mỗi cài đặt được lưu khi bạn thay đổi.
-- instructions help = Mọi đoạn trong chỉ dẫn chung của mỗi trợ lý đang bật. Mặc định của bộ công cụ nghĩa là giống văn bản gốc; đã đổi nghĩa là bạn hoặc một trợ lý đã sửa. Các đoạn của ba rào an toàn, kiểm tra thư mục, quy tắc ghi và phần mở đầu câu trả lời, sẽ hỏi xác nhận trước khi lưu thay đổi.
+- instructions help = Mọi đoạn trong chỉ dẫn chung của mỗi trợ lý đang bật. Mặc định của bộ công cụ nghĩa là giống văn bản gốc; đã đổi nghĩa là bạn hoặc một trợ lý đã sửa. Các đoạn của bốn rào an toàn, kiểm tra thư mục, quy tắc ghi, quy tắc công việc và phần mở đầu câu trả lời, sẽ hỏi xác nhận trước khi lưu thay đổi.
 - no kit copy = Không tìm thấy bản gốc của tệp này cạnh trình theo dõi, nên không so sánh được.
 - version differs = Tệp này ghi phiên bản bộ công cụ {v}; nó được so với văn bản của bản {kit}.
 - badge default = mặc định của bộ công cụ
@@ -862,3 +870,16 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - entries = Mục
 - journal views = Các cách xem nhật ký
 - maintenance plan goal = Giữ hồ sơ dự án ngắn gọn và gọn gàng
+- state review = Đang duyệt
+- n in review = {n} đang duyệt
+- done without review = Xong mà chưa qua duyệt
+- n done without review = {n} xong mà chưa qua duyệt
+- n helpers without task = {n} trợ lý phụ làm việc mà chỉ dẫn không có việc nào
+- n helpers without task one = {n} trợ lý phụ làm việc mà chỉ dẫn không có việc nào
+- task rules note = Quy tắc công việc: {items}. Hãy nhờ trợ lý sửa lại: một việc chỉ xong khi đã qua duyệt, và mỗi trợ lý phụ chỉ làm việc được nêu trong chỉ dẫn.
+- review findings = Phát hiện khi duyệt
+- open journal entry = Mở mục nhật ký
+- worked on by = Người đã làm
+- rail task rules = quy tắc công việc
+- instr task rules = Gắn mọi việc với một việc cụ thể và lần duyệt của nó
+- instr task rules summary = Không làm khi chưa có việc và dòng nghiệm thu, không có trợ lý phụ khi chưa có việc, và không việc nào xong trước khi qua duyệt.

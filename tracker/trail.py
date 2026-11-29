@@ -9,7 +9,7 @@ The hub's home view shows the totals, one table row per project, the questions w
 day; a project's view shows its name, folder, focus and next action and the tabs Tasks, Questions, Decisions, Lessons,
 Research, Journal and Files. `serve` opens the hub through hub_service.py so its settings panel can save changes.
 Cost is estimated from token counts at list price (see PRICES); nothing is read from the status line for it.
-Stores only counts, model ids, timestamps, task titles and helper descriptions.
+Stores only counts, model ids, timestamps, task titles, helper descriptions and the Task and Role lines of helper briefs.
 Container folders (a game repo holding several projects, e.g. studies/<study>/): hooks started there find the projects up to
 three levels down; with several, a run goes to the project its tool calls name most often, else to state/unattributed.jsonl.
 """
@@ -239,18 +239,20 @@ PACK_HEADINGS = {"status": ("Status", "Project", "Now", "Plans", "Tasks", "Needs
                  "lessons": ("Lessons",), "research": ("Research",), "decisions": ("Decisions",)}
 PACK_LABELS = {"status": ("Project id", "Project root", "Name", "About", "Works with", "Focus", "Next action", "Blocked on",
                           "Batch review from", RECORDS_LANGUAGE),
-               "journal": ("Summary", "Decisions", "Blockers", "Files/assets", "Next"),
+               "journal": ("Summary", "Decisions", "Blockers", "Files/assets", "Next", "Task", "Result", "Findings", "Review"),
                "lessons": ("Context", "What failed", "What worked", "Mitigation", "Tags"),
                "research": ("Verdict", "Sources", "Confidence", "Informed"), "decisions": ()}
-PACK_TASK_STATES = ("todo", "doing", "blocked", "done", "waiting")
+PACK_TASK_STATES = ("todo", "doing", "blocked", "done", "waiting", "review")
 PACK_PLAN_STATES = ("proposed", "active", "parked", "done")
-# The fields of a plan block in the status record ("- Goal: ..."), and the lines a task may carry under it.
+# The fields of a plan block in the status record ("- Goal: ..."), and the lines a task may carry under it. A review
+# entry in the journal reports its result with the words of PACK_REVIEW_RESULTS.
 PACK_PLAN_FIELDS = ("Goal", "Definition", "Tags", "State", "Owner", "Started", "Target")
-PACK_TASK_FIELDS = ("Accept", "Review")
+PACK_TASK_FIELDS = ("Accept", "Review", "Worked")
 PACK_REVIEW_STATES = ("none", "requested", "passed by", "failed by")
+PACK_REVIEW_RESULTS = ("passed", "failed")
 PACK_WHO = ("agent-decision", "joint", "user-request", "OPEN")
 PACK_STAMPS = ("DECIDED", "WITHDRAWN")
-PACK_FIELDS = ("WHY ASKED", "WHY", "OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED", "TAGS", "OPEN", "WITHDRAWN")
+PACK_FIELDS = ("WHY ASKED", "WHY", "OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED", "TAGS", "TASK", "OPEN", "WITHDRAWN")
 PACK_ID_FIELDS = ("OPTIONS", "CHOSE", "RECOMMEND", "REVISES", "COMPACTED")
 PACK_REVIEW_HEADS = ("Batch review", "Consistency check", "Tidy")
 AREA_TAGS = ("product", "design", "code", "data", "content", "research", "process", "cost", "legal", "release")
@@ -2103,7 +2105,7 @@ def parse_task(closed, s):
     title, why = (body[:tm.start()], body[tm.end():]) if tm else (body, "")
     dm = re.search(r"done\s+(\d{4}-\d{2}-\d{2})", status)
     return {"closed": closed, "prio": prio, "epic": epic, "title": title.strip(), "why": why.strip(),
-            "status": status, "owner": owner, "done": dm.group(1) if dm else "", "accept": [], "review": None}
+            "status": status, "owner": owner, "done": dm.group(1) if dm else "", "accept": [], "review": None, "worked": []}
 
 
 OLD_BUL = re.compile(r"^\s*[-*]\s*(?:\[(P\d)\]\s*|(P\d)\s+)?(todo|doing|blocked|done|waiting)\b\s*(\d{4}-\d{2}-\d{2})?\s*"
@@ -2259,10 +2261,13 @@ def parse_status(root, text=None):
                             res["plans"].append(p)
                 continue
             fm = FIELD_ITEM.match(line)
-            if fm and fm.group(1) and task_cur is not None and fm.group(2).strip().lower() in ("accept", "review"):
+            if fm and fm.group(1) and task_cur is not None and fm.group(2).strip().lower() in ("accept", "review", "worked"):
                 if not has_placeholder(fm.group(3)):
-                    if fm.group(2).strip().lower() == "accept":
+                    field = fm.group(2).strip().lower()
+                    if field == "accept":
                         task_cur["accept"].append(fm.group(3).strip())
+                    elif field == "worked":
+                        task_cur["worked"].append(fm.group(3).strip())
                     else:
                         task_cur["review"] = parse_review(fm.group(3))
                 continue
@@ -3187,11 +3192,55 @@ def mode_stop(d):
                "tool_map": dict(list(tmap.items())[-300:]),
                "last_week_pct": week if week is not None else st.get("last_week_pct"),
                "last_cost_usd": cost if cost is not None else st.get("last_cost_usd")})
+    notice = None
     if entry:
         with Locked(root):
             append_entries(root, [entry])
             build_html(root, True, hook=True)
+        notice = stop_notice(st, root, getattr(build_html, "warnings", []))
     write_json(sp, st)
+    if notice:
+        sys.stdout.write(json.dumps({"systemMessage": notice}))
+
+
+def stop_notice(st, root, warnings):
+    """Return the text of the project's task warnings that the session has not been told yet, or None. The set told
+    is kept in st, so a warning returns only after it was gone for a turn."""
+    told = st.get("told") if isinstance(st.get("told"), dict) else {}
+    new = [w for w in warnings if w not in (told.get(root) or [])]
+    told[root] = list(warnings)
+    st["told"] = told
+    return ("Builder tracker: " + " ".join(new)) if new else None
+
+
+BRIEF_TASK = re.compile(r"^\s*Task:\s*(.+?)\s*$", re.M)
+BRIEF_ROLE = re.compile(r"^\s*Role:\s*(helper|reviewer)\b", re.M | re.I)
+
+
+def brief_of(atp):
+    """Return {"task", "role"} from the Task: and Role: lines of a helper's brief, the first user entry of its log;
+    each is '' when the brief has no such line or the log cannot be read."""
+    out = {"task": "", "role": ""}
+    try:
+        with open(atp, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                msg = d.get("message") if isinstance(d, dict) else None
+                if not isinstance(msg, dict) or msg.get("role") != "user":
+                    continue
+                c = msg.get("content")
+                text = c if isinstance(c, str) else "\n".join(b.get("text") or "" for b in c if isinstance(b, dict)) if isinstance(c, list) else ""
+                # Only the opening of the brief counts: a Task: line further down is part of the work, not its label.
+                head = "\n".join(text.splitlines()[:12])
+                tm, rm = BRIEF_TASK.search(head), BRIEF_ROLE.search(head)
+                out = {"task": tm.group(1) if tm else "", "role": rm.group(1).lower() if rm else ""}
+                break
+    except OSError:
+        pass
+    return out
 
 
 def helper_entry(root, sid, agent_id, atp, agent_type, codename, agg, ntools, t0, t1, tools=None, st=None, active_s=None, iv=None, texts=None):
@@ -3211,7 +3260,7 @@ def helper_entry(root, sid, agent_id, atp, agent_type, codename, agg, ntools, t0
             "agent_type": agent_type or meta.get("agentType", ""),
             "description": meta.get("description", ""), "spawn_depth": meta.get("spawnDepth", 1),
             "model": top, "models": agg, "tool_uses": ntools, "tools": tools or {}, "duration_s": dur,
-            "first_ts": t0, "last_ts": t1, "active_s": active_s, "iv": iv if iv is not None else []}
+            "first_ts": t0, "last_ts": t1, "active_s": active_s, "iv": iv if iv is not None else [], "brief": brief_of(atp)}
 
 
 def mode_subagent(d):
@@ -3373,6 +3422,8 @@ def mode_rebuild(root_arg):
         build_html(root, collect=False)
     print("Rendered " + root)
     print("Kit hub " + hub_path())
+    for w in getattr(build_html, "warnings", []):
+        print(w)
     if os.environ.get("TRAIL_STATS"):
         print("STATS " + json.dumps(getattr(build_html, "stats", {})))
 
@@ -6721,17 +6772,95 @@ XROW_TEXT = ("x", "jwho", "lmit", "rtitle")
 WAIT_ROWS = 8  # questions listed before "Show all questions"; eight still fit a 650 px tall window with the strip
 IN_PROGRESS = re.compile(r"\b(doing|in progress|in-progress|started|working on)\b", re.I)
 BLOCKED = re.compile(r"^\s*blocked\b[\s:;,.\-\u2013\u2014]*", re.I)
+IN_REVIEW = re.compile(r"^\s*(?:in\s+)?review\b", re.I)
+TASK_STATES = ("done", "doing", "review", "blocked", "todo")
 
 
 def task_state(t):
-    """Return a STATUS task's state: done, blocked, doing or todo. A blocked task is open but cannot move on."""
+    """Return a STATUS task's state: done, blocked, review, doing or todo. A blocked task is open but cannot move on;
+    a task in review is finished work waiting for its review, by its status word or by a requested Review line."""
     if t["closed"]:
         return "done"
     status = t.get("status") or ""
     # Checked first: a reason such as "blocked: started on the wrong sheet" must not read as in progress.
     if BLOCKED.match(status):
         return "blocked"
+    if IN_REVIEW.match(status) or (t.get("review") or {}).get("state") == "requested":
+        return "review"
     return "doing" if IN_PROGRESS.search(status) else "todo"
+
+
+def task_warnings(tasks, entries):
+    """The task rules a project's records break, as plain English lines for the render command and the stop hook."""
+    out = ["Warning: %s is marked done without a passed review." % t["title"] for t in unreviewed_done(tasks)]
+    n = len(helpers_without_task(entries))
+    if n:
+        out.append("Warning: %d helper%s worked without a Task: line in %s brief." % (n, "" if n == 1 else "s", "its" if n == 1 else "their"))
+    return out
+
+
+def unreviewed_done(tasks):
+    """Return the done tasks whose review did not pass. A record where no task carries an Accept or Review line is
+    from before the review rule, so its done tasks are not flagged."""
+    if not any(t.get("accept") or t.get("review") for t in tasks):
+        return []
+    return [t for t in tasks if task_state(t) == "done" and (t.get("review") or {}).get("state") != "passed"]
+
+
+def helpers_without_task(entries):
+    """Return the helper entries whose brief names no task. Entries recorded before briefs were read carry no brief
+    and are left out."""
+    return [x for x in entries if x.get("kind") == "helper" and "brief" in x and not (x.get("brief") or {}).get("task")]
+
+
+def _norm_title(s):
+    return " ".join(re.sub(r"[*_`]", "", s or "").lower().split())
+
+
+def review_findings(body):
+    """The text of a review entry from its Findings label on, one finding per line without list marks."""
+    lines = (body or "").splitlines()
+    start = next((i for i, l in enumerate(lines) if field_of(l) and field_of(l)[0] == "findings"), None)
+    if start is None:
+        return ""
+    first = field_of(lines[start])[1]
+    rest = [re.sub(r"^\s*(?:[-*]|\d+[.)])\s+", "", l).strip() for l in lines[start + 1:] if l.strip()]
+    return "\n".join(x for x in [first] + rest if x)
+
+
+def review_entries(jents, title, pack=None):
+    """Return the journal's review entries for the task titled title, newest first, each as {"entry", "result" (passed,
+    failed or ''), "by", "findings"}. A review entry's heading reads "Review: <task title>, <codename>", or its Task
+    line names the task; Review, passed and failed may be the words of the journal's pack. A session entry whose Task
+    line names the task and that holds its review in a Review field counts too, with that field as its findings."""
+    want = _norm_title(title)
+    if not want:
+        return []
+    review_word = pack_word(pack, "Review").lower()
+    results = {k: k for k in PACK_REVIEW_RESULTS}
+    results.update({pack_word(pack, k).lower(): k for k in PACK_REVIEW_RESULTS})
+    out = []
+    for en in jents:
+        head = (en.get("title") or "").strip()
+        task_line = en["fields"].get("task") or ""
+        hm = re.match(r"^(?:review|%s)\s*%s\s*(.+?)(?:\s*[,\uff0c\u3001\u060c]\s*([^,\uff0c\u3001\u060c]+))?$" % (re.escape(review_word), CO), head, re.I)
+        on_task = bool(task_line) and _norm_title(re.split(r"\s*[,\uff0c\u3001\u060c]\s*", task_line.split("/", 1)[-1])[0]) == want
+        inline = en["fields"].get("review") or ""
+        if not ((hm and _norm_title(hm.group(1)) == want) or (on_task and (en["fields"].get("result") or inline))):
+            continue
+        res = (en["fields"].get("result") or "").strip().lower()
+        result = next((k for w, k in results.items() if res.startswith(w)), "")
+        findings = review_findings(en["body"])
+        if not res and not findings and inline:
+            low = inline.lower()
+            # Failed wins: a review that names any failure did not pass.
+            result = "failed" if any(w in low for w, k in results.items() if k == "failed") else (
+                "passed" if any(w in low for w, k in results.items() if k == "passed") else "")
+            findings = inline
+        by = hm.group(2).strip() if hm and hm.group(2) else ""
+        out.append({"entry": en, "result": result, "by": by, "findings": findings})
+    out.sort(key=lambda r: r["entry"]["date"], reverse=True)
+    return out
 
 
 def blocked_reason(t):
@@ -6773,7 +6902,8 @@ def home_figures(entries, alog, decisions, lessons, tasks):
     states = [task_state(t) for t in tasks]
     return {"adays": adays, "ddays": per_day((d.get("date") or "")[:10] for d in decisions),
             "ldays": per_day((en.get("date") or "")[:10] for en in lessons),
-            "tstate": {k: states.count(k) for k in ("done", "doing", "blocked", "todo")}}
+            "tstate": {k: states.count(k) for k in TASK_STATES}, "unreviewed": len(unreviewed_done(tasks)),
+            "helpers_no_task": len(helpers_without_task(entries))}
 
 
 def write_hub_entry(summary, section, title, root_label, search=None, head=None):
@@ -6956,7 +7086,8 @@ def build_hub():
         used = [a for a, _l in LOG_ASSISTANTS if ad.get(a) or ((s.get("assistants") or {}).get(a) or {}).get("tokens")]
         maps = {"d": days_of(s.get("ddays")), "l": days_of(s.get("ldays")), "t": days_of(token_days(s))}
         rows.append({"s": s, "wait": int((s.get("decisions") or {}).get("open") or 0), "done": int(ts.get("done") or 0),
-                     "doing": int(ts.get("doing") or 0), "blocked": int(ts.get("blocked") or 0), "todo": int(ts.get("todo") or 0),
+                     "doing": int(ts.get("doing") or 0), "review": int(ts.get("review") or 0), "blocked": int(ts.get("blocked") or 0),
+                     "todo": int(ts.get("todo") or 0), "unrev": int(s.get("unreviewed") or 0),
                      "maps": maps, "dec": wsum(maps["d"]), "les": wsum(maps["l"]), "tok": wsum(maps["t"]), "active": s in active, "used": used})
     names = dict(LOG_ASSISTANTS)
     series = []
@@ -6974,9 +7105,11 @@ def build_hub():
     o = []
     A = o.append
     tot_wait = sum(r["wait"] for r in rows)
-    tot_open = sum(r["doing"] + r["blocked"] + r["todo"] for r in rows)
+    tot_open = sum(r["doing"] + r["review"] + r["blocked"] + r["todo"] for r in rows)
     tot_doing = sum(r["doing"] for r in rows)
+    tot_review = sum(r["review"] for r in rows)
     tot_blocked = sum(r["blocked"] for r in rows)
+    tot_unrev = sum(r["unrev"] for r in rows)
     tot = {f: sum(r[f] for r in rows) for f in ("dec", "les", "tok")}
 
     def fig(key, label, value, extra="", cls=""):
@@ -6984,8 +7117,10 @@ def build_hub():
     A("<div class=\"wbar\">%s</div>" % window_control("home"))
     A("<section class=\"strip\" aria-label=\"%s\">" % TA("totals"))
     A(fig("waiting", T("waiting for you"), "<span class=\"fnum%s\">%d</span>" % (" hot" if tot_wait else "", tot_wait)))
-    A(fig("tasks", T("open tasks"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s%s</span>" % (
-        tot_open, T("n in progress", n=tot_doing), ", <span class=\"warn\">%s</span>" % T("n blocked", n=tot_blocked) if tot_blocked else "")))
+    A(fig("tasks", T("open tasks"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s%s%s%s</span>" % (
+        tot_open, T("n in progress", n=tot_doing), ", %s" % T("n in review", n=tot_review) if tot_review else "",
+        ", <span class=\"warn\">%s</span>" % T("n blocked", n=tot_blocked) if tot_blocked else "",
+        ", <span class=\"warn\">%s</span>" % T("n done without review", n=tot_unrev) if tot_unrev else "")))
     A(fig("decisions", T("decisions window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"d\">%d</span>" % tot["dec"]))
     A(fig("lessons", T("lessons window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"l\">%d</span>" % tot["les"]))
     A(fig("tokens", T("tokens window", window=wlabel()),
@@ -7056,11 +7191,12 @@ def build_hub():
         for r in rows:
             s = r["s"]
             ra = rattr(s)
-            nopen = r["doing"] + r["blocked"] + r["todo"]
+            nopen = r["doing"] + r["review"] + r["blocked"] + r["todo"]
             ntask = r["done"] + nopen
             bar = "".join("<i class=\"%s\" style=\"flex-grow:%d\"></i>" % (c, v) for c, v in (
-                ("tdone", r["done"]), ("tdoing", r["doing"]), ("tblocked", r["blocked"]), ("ttodo", r["todo"])) if v)
-            title = TA("tasks bar", done=r["done"], doing=r["doing"], blocked=r["blocked"], todo=r["todo"])
+                ("tdone", r["done"]), ("tdoing", r["doing"]), ("treview", r["review"]), ("tblocked", r["blocked"]), ("ttodo", r["todo"])) if v)
+            title = TA("tasks bar", done=r["done"], doing=r["doing"], blocked=r["blocked"], todo=r["todo"]) + (
+                ", " + TA("n in review", n=r["review"]) if r["review"] else "") + (", " + TA("n done without review", n=r["unrev"]) if r["unrev"] else "")
             la = r["s"]["_la"]
             dots = "".join("<i class=\"%s\" title=\"%s\"></i>" % (LOG_COLORS[a], e(names[a], True)) for a in r["used"])
             alabel = e(", ".join(names[a] for a in r["used"]), True) or TA("none recorded")
@@ -8091,8 +8227,10 @@ def build_html(root, maintain=False, collect=True, hook=False):
     o = []
     A = o.append
 
-    state_words = {"doing": T("state doing"), "blocked": T("state blocked"), "todo": T("state todo"), "done": T("state done")}
-    state_rank = {"doing": 0, "blocked": 1, "todo": 2, "done": 3}
+    state_words = {"doing": T("state doing"), "review": T("state review"), "blocked": T("state blocked"), "todo": T("state todo"), "done": T("state done")}
+    state_rank = {"doing": 0, "blocked": 1, "review": 2, "todo": 3, "done": 4}
+    unrev_ids = {id(t) for t in unreviewed_done(st["tasks"])}
+    n_no_task = len(helpers_without_task(entries))
     review_words = {"requested": T("review requested"), "passed": T("review passed"), "failed": T("review failed")}
 
     def review_short(rv):
@@ -8131,9 +8269,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
         first = start_of(items) if items else 0
         rv = t.get("review")
         tags = ["done"] if k_ == "done" else ["open", k_]
-        if rv and rv["state"] == "requested":
-            tags.append("review")
+        unrev = id(t) in unrev_ids and not logged_note
         reason = blocked_reason(t) if k_ == "blocked" else ""
+        revs = [] if logged_note else review_entries(jents, t["title"], jpack)[:2]
         tok = agg_totals(merge_models(items))["total"] if items else 0
         acc = t.get("accept") or []
         facts = [(T("priority"), e(t["prio"])) if t.get("prio") else None,
@@ -8146,8 +8284,11 @@ def build_html(root, maintain=False, collect=True, hook=False):
             "<p class=\"breason\">%s</p>" % T("blocked reason", reason=e(reason)) if reason else "",
             "<p%s>%s</p>" % (ra, e(t["why"])) if t.get("why") else "",
             "<p class=\"muted\">%s</p>" % logged_note if logged_note else "",
+            "<p class=\"warn\">%s</p>" % T("done without review") if unrev else "",
             "<div class=\"tacc\"><b>%s</b><ul%s>%s</ul></div>" % (T("acceptance"), ra, "".join("<li>%s</li>" % e(a) for a in acc)) if acc else "",
             "<p><b>%s:</b> %s</p>" % (T("s:Review"), review_long(rv)) if rv else "",
+            "".join(review_html(r_) for r_ in revs),
+            "<div class=\"tacc tworked\"><b>%s</b><ul%s>%s</ul></div>" % (T("worked on by"), ra, "".join("<li>%s</li>" % e(w_) for w_ in t["worked"])) if t.get("worked") else "",
             "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "") if x)
         cells = ["<td class=\"ts\" data-v=\"%d\"><span class=\"st st-%s\">%s</span></td>" % (state_rank[k_], k_, state_words[k_]),
                  "<td class=\"tp\" data-v=\"%s\">%s</td>" % (e(t.get("prio") or "P9", True), e(t.get("prio") or "")),
@@ -8158,8 +8299,21 @@ def build_html(root, maintain=False, collect=True, hook=False):
         if last_col:
             cells.append("<td class=\"tdn\" data-v=\"%d\">%s</td>" % (last_v, (time_tag(last) if last else day_tag(done)) if last_v else ""))
         anchor = " data-entry=\"%s\"" % t["_a"] if t.get("_a") and not logged_note else ""
-        return ("<tr class=\"xr xm\" data-card data-tags=\"%s\"%s>%s</tr><tr class=\"xd\" hidden><td></td><td colspan=\"%d\">%s</td></tr>" % (
-            "|".join(tags), anchor, "".join(cells), len(cells) - 1, body or "<p class=\"muted\">%s</p>" % T("no task details")))
+        return ("<tr class=\"xr xm%s\" data-card data-tags=\"%s\"%s>%s</tr><tr class=\"xd\" hidden><td></td><td colspan=\"%d\">%s</td></tr>" % (
+            " unrev" if unrev else "", "|".join(tags), anchor, "".join(cells), len(cells) - 1, body or "<p class=\"muted\">%s</p>" % T("no task details")))
+
+    def review_html(r_):
+        """One review of a task from the journal: its result, who reviewed it and when, its findings and a link to
+        the journal entry."""
+        en_ = r_["entry"]
+        who = T("review " + r_["result"] + " by", who="<span translate=\"no\">%s</span>" % e(r_["by"])) if r_["result"] and r_["by"] else (
+            T("review " + r_["result"]) if r_["result"] else "")
+        meta = ", ".join(x for x in (who, day_tag(en_["date"]) if en_["date"] else "") if x)
+        items = [x for x in r_["findings"].splitlines() if x.strip()]
+        link = "<a href=\"%sfind/%s\">%s</a>" % (hp, en_["_a"], T("open journal entry")) if en_.get("_a") else ""
+        return "<div class=\"tacc trev%s\"><b>%s</b>%s%s%s</div>" % (
+            " warn" if r_["result"] == "failed" else "", T("review findings"), " <span class=\"muted\">%s</span>" % meta if meta else "",
+            "<ul%s>%s</ul>" % (ra, "".join("<li>%s</li>" % e(x) for x in items)) if items else "", "<p>%s</p>" % link if link else "")
 
     def task_table(tasks_, logged):
         """A plan's tasks as one table under state chips and a text filter. The open tasks show first; Done is a
@@ -8176,11 +8330,11 @@ def build_html(root, maintain=False, collect=True, hook=False):
         for t in tasks_:
             n[task_state(t)] += 1
         n["done"] += len(logged)
-        n_open = n["doing"] + n["blocked"] + n["todo"]
-        n_rev = sum(1 for t in tasks_ if (t.get("review") or {}).get("state") == "requested" and not t["closed"])
+        n_open = n["doing"] + n["review"] + n["blocked"] + n["todo"]
         first = "open" if n_open else "done"
         chips_ = [("open", T("all open"), n_open), ("doing", T("state doing"), n["doing"]), ("blocked", T("state blocked"), n["blocked"]),
-                  ("todo", T("state todo"), n["todo"])] + ([("review", T("needs review"), n_rev)] if review_col else []) + [("done", T("state done"), n["done"])]
+                  ("todo", T("state todo"), n["todo"])] + ([("review", T("needs review"), n["review"])] if review_col or n["review"] else []) + [
+                  ("done", T("state done"), n["done"])]
         bar = "".join("<button type=\"button\" class=\"chip\" data-tag=\"%s\" aria-pressed=\"%s\"%s>%s <span class=\"cnt\">%d</span></button>" % (
             k_, "true" if k_ == first else "false", " disabled" if not c_ and k_ != first else "", l_, c_) for k_, l_, c_ in chips_)
         heads = [("state", T("state")), ("prio", T("priority")), ("task", T("task"))] + ([("owner", T("owner"))] if owner_col else []) + (
@@ -8268,18 +8422,25 @@ def build_html(root, maintain=False, collect=True, hook=False):
         out_ = ["<p class=\"tnext pnext\"><span class=\"lb\">%s</span> <span%s>%s</span></p>" % (T("s:Next action"), ra, md_inline(nxt, mdctx))] if nxt else []
         if not rows_ and not needs:
             return "".join(out_) + "<p class=\"empty\">%s</p>" % T("no plans yet", file=rec_name("STATUS.md"))
+        broken = [x for x in (T("n done without review", n=len(unrev_ids)) if unrev_ids else "",
+                              TN("n helpers without task", n_no_task) if n_no_task else "") if x]
+        if broken:
+            out_.append("<p class=\"note warn\">%s</p>" % T("task rules note", items=", ".join(broken)))
         out_.append("<div class=\"plans\">")
         for r in rows_:
             p, n, items, tasks_ = r["p"], r["n"], r["items"], r["tasks"]
             total = len(tasks_)
             tt = agg_totals(merge_models(items)) if items else {"total": 0, "output": 0}
             bar = "".join("<i class=\"%s\" style=\"flex-grow:%d\"></i>" % (c, n[s_]) for c, s_ in (
-                ("tdone", "done"), ("tdoing", "doing"), ("tblocked", "blocked"), ("ttodo", "todo")) if n[s_])
+                ("tdone", "done"), ("tdoing", "doing"), ("treview", "review"), ("tblocked", "blocked"), ("ttodo", "todo")) if n[s_])
+            n_unrev = sum(1 for t in tasks_ if id(t) in unrev_ids)
             facts = [x for x in (
                 "<span class=\"tag\">%s</span>" % T("plan " + r["state"]) if r["state"] != "active" else "",
                 "<span class=\"tbar\" aria-hidden=\"true\">%s</span><span class=\"pprog\">%s</span>" % (bar, T("n of m done", n=n["done"], m=total)) if total else T("no tasks yet"),
                 T("n in progress", n=n["doing"]) if n["doing"] else "",
+                T("n in review", n=n["review"]) if n["review"] else "",
                 "<span class=\"warn\">%s</span>" % T("n blocked", n=n["blocked"]) if n["blocked"] else "",
+                "<span class=\"warn\">%s</span>" % T("n done without review", n=n_unrev) if n_unrev else "",
                 TN("n decisions", len(r["dl"])) if r["dl"] else "",
                 T("n tokens", n=fmt(tt["total"])) if tt["total"] else "",
                 T("last active when", when=time_tag(last_of(items))) if items else "") if x]
@@ -8489,6 +8650,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
     pstats["originals"] = len(decs)
     pstats["trail_nodes"] = len(mm["lines"])
     build_html.stats = pstats
+    build_html.warnings = task_warnings(st["tasks"], entries)
 
 # ---------------------------------------------------------------- notify: tell the live session about dashboard answers
 def _mt(path):

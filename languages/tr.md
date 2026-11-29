@@ -58,6 +58,8 @@ Builder Kit dil paketi, makine çevirisi. Düzeltmelere açığız.
 - requested = istendi
 - passed by = geçti, inceleyen
 - failed by = kaldı, inceleyen
+- review = incelemede
+- Worked = Çalıştı
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder Kit dil paketi, makine çevirisi. Düzeltmelere açığız.
 - Blockers = Engeller
 - Files/assets = Dosyalar/varlıklar
 - Next = Sonraki
+- Task = Görev
+- Result = Sonuç
+- Findings = Bulgular
+- passed = geçti
+- failed = kaldı
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder Kit dil paketi, makine çevirisi. Düzeltmelere açığız.
 - REVISES = GÜNCELLER
 - COMPACTED = ÖZETLENDİ
 - TAGS = ETİKETLER
+- TASK = GÖREV
 - Batch review = Toplu gözden geçirme
 - Consistency check = Tutarlılık kontrolü
 - Tidy = Toparlama
@@ -630,7 +638,7 @@ Builder Kit dil paketi, makine çevirisi. Düzeltmelere açığız.
 - work solo = Tek başına çalış
 - paste helpers = {file} içinde PERSONALIZE bloğunda Helpers line değerini {value} yap.
 - saved on change = Her ayar, değiştirdiğinde kaydedilir.
-- instructions help = Her etkin asistanın genel talimatlarının her paragrafı. Kit varsayılanı, kitin kendi metniyle aynı demektir; değişti, senin ya da bir asistanın düzenlediği demektir. Üç güvenlik rayının paragrafları, klasör denetimi, yazma kuralları ve yanıt açılışı, bir değişiklik kaydedilmeden önce onay ister.
+- instructions help = Her etkin asistanın genel talimatlarının her paragrafı. Kit varsayılanı, kitin kendi metniyle aynı demektir; değişti, senin ya da bir asistanın düzenlediği demektir. Dört güvenlik rayının paragrafları, klasör denetimi, yazma kuralları, görev kuralları ve yanıt açılışı, bir değişiklik kaydedilmeden önce onay ister.
 - no kit copy = Bu dosyanın kitteki kopyası izleyicinin yanında bulunamadı, bu yüzden karşılaştırma yapılamıyor.
 - version differs = Bu dosya kit sürümü {v} diyor; kit {kit} metniyle karşılaştırılıyor.
 - badge default = kit varsayılanı
@@ -862,3 +870,16 @@ Builder Kit dil paketi, makine çevirisi. Düzeltmelere açığız.
 - entries = Kayıtlar
 - journal views = Günlük görünümleri
 - maintenance plan goal = Proje kayıtlarını kısa ve düzenli tutmak
+- state review = İncelemede
+- n in review = {n} incelemede
+- done without review = Geçen bir inceleme olmadan bitti
+- n done without review = {n} görev geçen bir inceleme olmadan bitti
+- n helpers without task = {n} yardımcı talimatında görev olmadan çalıştı
+- n helpers without task one = {n} yardımcı talimatında görev olmadan çalıştı
+- task rules note = Görev kuralları: {items}. Asistandan bunu düzeltmesini iste: bir görev ancak inceleme geçince biter ve her yardımcı talimatında adı geçen görev üzerinde çalışır.
+- review findings = İnceleme bulguları
+- open journal entry = Günlük kaydını aç
+- worked on by = Üzerinde çalışanlar
+- rail task rules = görev kuralları
+- instr task rules = Her işi bir göreve ve incelemesine bağla
+- instr task rules summary = Görev ve kabul satırları olmadan iş yok, görev olmadan yardımcı yok, incelemesi geçmeden biten görev yok.

@@ -858,7 +858,7 @@ class TestDashboard(unittest.TestCase):
             "- [x] [P2] Check the clay",
             "- [ ] [P2] Order the glaze: Needed for the test (blocked: the supplier is closed)\n- [x] [P2] Check the clay"))
         self.run_tracker(script, "--host", "codex", "render", self.project)
-        self.assertEqual(self.stored_summary()["tstate"], {"done": 1, "doing": 1, "blocked": 1, "todo": 0})
+        self.assertEqual(self.stored_summary()["tstate"], {"done": 1, "doing": 1, "review": 0, "blocked": 1, "todo": 0})
         home, strip, table, rest = self.home_parts()
         # The strip counts the blocked task among the open ones, and says so once.
         self.assertIn("Open tasks 2 1 in progress, 1 blocked", strip)

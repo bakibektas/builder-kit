@@ -58,6 +58,8 @@ Pack de langue du Builder Kit, traduit automatiquement. Les corrections sont les
 - requested = demandée
 - passed by = validée par
 - failed by = refusée par
+- review = en revue
+- Worked = Travaillé
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Pack de langue du Builder Kit, traduit automatiquement. Les corrections sont les
 - Blockers = Blocages
 - Files/assets = Fichiers/ressources
 - Next = Ensuite
+- Task = Tâche
+- Result = Résultat
+- Findings = Constats
+- passed = validée
+- failed = refusée
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Pack de langue du Builder Kit, traduit automatiquement. Les corrections sont les
 - REVISES = RÉVISE
 - COMPACTED = CONDENSÉE
 - TAGS = ÉTIQUETTES
+- TASK = TÂCHE
 - Batch review = Revue groupée
 - Consistency check = Contrôle de cohérence
 - Tidy = Rangement
@@ -630,7 +638,7 @@ Pack de langue du Builder Kit, traduit automatiquement. Les corrections sont les
 - work solo = Travailler seul
 - paste helpers = Dans {file}, dans le bloc PERSONALIZE, mettez la Helpers line à {value}.
 - saved on change = Chaque réglage est enregistré dès que vous le changez.
-- instructions help = Chaque paragraphe des instructions globales de chaque assistant activé. Par défaut du kit signifie qu'il correspond au texte du kit ; modifié signifie que vous ou un assistant l'avez édité. Les paragraphes des trois garde-fous, la vérification du dossier, les règles d'écriture et l'ouverture des réponses, demandent une confirmation avant d'enregistrer un changement.
+- instructions help = Chaque paragraphe des instructions globales de chaque assistant activé. Par défaut du kit signifie qu'il correspond au texte du kit ; modifié signifie que vous ou un assistant l'avez édité. Les paragraphes des quatre garde-fous, la vérification du dossier, les règles d'écriture, les règles des tâches et l'ouverture des réponses, demandent une confirmation avant d'enregistrer un changement.
 - no kit copy = La copie du kit de ce fichier n'a pas été trouvée à côté du suivi ; aucune comparaison n'est possible.
 - version differs = Ce fichier indique la version du kit {v} ; il est comparé au texte du kit {kit}.
 - badge default = par défaut du kit
@@ -862,3 +870,16 @@ Pack de langue du Builder Kit, traduit automatiquement. Les corrections sont les
 - entries = Entrées
 - journal views = Vues du journal
 - maintenance plan goal = Garder les registres du projet courts et en ordre
+- state review = En revue
+- n in review = {n} en revue
+- done without review = Faite sans revue validée
+- n done without review = {n} faites sans revue validée
+- n helpers without task = {n} assistants auxiliaires ont travaillé sans tâche dans leur consigne
+- n helpers without task one = {n} assistant auxiliaire a travaillé sans tâche dans sa consigne
+- task rules note = Règles des tâches : {items}. Demandez à l'assistant de corriger cela : une tâche n'est faite qu'après une revue validée, et chaque auxiliaire travaille sur une tâche nommée dans sa consigne.
+- review findings = Constats de la revue
+- open journal entry = Ouvrir l'entrée du journal
+- worked on by = Y ont travaillé
+- rail task rules = règles des tâches
+- instr task rules = Lier tout travail à une tâche et à sa revue
+- instr task rules summary = Aucun travail sans tâche ni lignes d'acceptation, aucun auxiliaire sans tâche, et aucune tâche faite avant que sa revue soit validée.

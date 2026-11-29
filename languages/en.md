@@ -58,6 +58,8 @@ in the same order, with the values in its own language. Keys left of ` = ` never
 - requested = requested
 - passed by = passed by
 - failed by = failed by
+- review = review
+- Worked = Worked
 
 ## Journal record
 
@@ -67,6 +69,11 @@ in the same order, with the values in its own language. Keys left of ` = ` never
 - Blockers = Blockers
 - Files/assets = Files/assets
 - Next = Next
+- Task = Task
+- Result = Result
+- Findings = Findings
+- passed = passed
+- failed = failed
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ in the same order, with the values in its own language. Keys left of ` = ` never
 - REVISES = REVISES
 - COMPACTED = COMPACTED
 - TAGS = TAGS
+- TASK = TASK
 - Batch review = Batch review
 - Consistency check = Consistency check
 - Tidy = Tidy
@@ -630,7 +638,7 @@ in the same order, with the values in its own language. Keys left of ` = ` never
 - work solo = Work solo
 - paste helpers = In {file}, in the PERSONALIZE block, set the Helpers line to {value}.
 - saved on change = Each setting is saved when you change it.
-- instructions help = Every paragraph of each enabled assistant's global instructions. Kit default means it matches the kit's own text; changed means you or an assistant edited it. The paragraphs of the three safety rails, the folder check, the write rules and the reply opening, ask you to confirm before a change is saved.
+- instructions help = Every paragraph of each enabled assistant's global instructions. Kit default means it matches the kit's own text; changed means you or an assistant edited it. The paragraphs of the four safety rails, the folder check, the write rules, the task rules and the reply opening, ask you to confirm before a change is saved.
 - no kit copy = The kit's own copy of this file was not found beside the tracker, so nothing can be compared.
 - version differs = This file says kit version {v}; it is compared with the kit {kit} text.
 - badge default = kit default
@@ -862,3 +870,16 @@ in the same order, with the values in its own language. Keys left of ` = ` never
 - entries = Entries
 - journal views = Journal views
 - maintenance plan goal = Keep the project records short and tidy
+- state review = In review
+- n in review = {n} in review
+- done without review = Done without a passed review
+- n done without review = {n} done without a passed review
+- n helpers without task = {n} helpers worked without a task in their brief
+- n helpers without task one = {n} helper worked without a task in its brief
+- task rules note = Task rules: {items}. Ask the assistant to put this right: a task is done only after a passed review, and every helper works on a task named in its brief.
+- review findings = Review findings
+- open journal entry = Open the journal entry
+- worked on by = Worked on by
+- rail task rules = task rules
+- instr task rules = Tie all work to a task and its review
+- instr task rules summary = No work without a task and its Accept lines, no helper without a task, and no task done before its review passed.

@@ -345,6 +345,10 @@ table.compact td{padding-top:var(--kh-space-3);padding-bottom:var(--kh-space-3)}
 margin-inline-end:var(--kh-space-3);border:1.5px solid var(--kh-status-dot-todo);vertical-align:0}
 .st-done::before{background:var(--kh-status-dot-done);border-color:var(--kh-status-dot-done)}.st-doing::before{background:var(--kh-status-dot-doing);border-color:var(--kh-status-dot-doing)}
 .st-blocked::before{background:var(--kh-status-dot-blocked);border-color:var(--kh-status-dot-blocked)}
+/* Work waiting for its review is half filled: finished, not yet done. A done task whose review did not pass
+   keeps the warning colour in its state cell. */
+.st-review::before{border-color:var(--kh-status-dot-doing);background:linear-gradient(90deg,var(--kh-status-dot-doing) 50%,transparent 50%)}
+tr.unrev td.ts{color:var(--kh-state-warning)}
 .warn,.breason{color:var(--kh-state-warning)}
 td.c-now{width:34%;max-width:0}
 .clip{display:block;overflow:hidden;text-overflow:ellipsis}
@@ -538,6 +542,7 @@ table.xtable tr.xm:hover td{background:none}table.xtable tr.xm:hover{background:
 .tbar{display:inline-flex;width:76px;height:var(--kh-taskbar-height);gap:var(--kh-taskbar-gap);vertical-align:middle;margin-inline-end:var(--kh-space-5);background:var(--kh-taskbar-track);
 border-radius:var(--kh-taskbar-radius);overflow:hidden}
 .tbar i{display:block;min-width:3px}.tdone{background:var(--kh-taskbar-done)}.tdoing{background:var(--kh-taskbar-doing)}.tblocked{background:var(--kh-taskbar-blocked)}.ttodo{background:var(--kh-taskbar-todo)}
+.treview{background:repeating-linear-gradient(135deg,var(--kh-taskbar-doing) 0 3px,var(--kh-taskbar-todo) 3px 6px)}
 .kh-progress{display:block;height:var(--kh-progress-height);background:var(--kh-progress-track);border-radius:var(--kh-taskbar-radius);overflow:hidden}
 .kh-progress>i{display:block;height:100%;background:var(--kh-progress-fill)}
 

@@ -58,6 +58,8 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - requested = angefordert
 - passed by = bestanden bei
 - failed by = nicht bestanden bei
+- review = in Prüfung
+- Worked = Gearbeitet
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - Blockers = Hindernisse
 - Files/assets = Dateien/Material
 - Next = Als Nächstes
+- Task = Aufgabe
+- Result = Ergebnis
+- Findings = Befunde
+- passed = bestanden
+- failed = nicht bestanden
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - REVISES = ÄNDERT
 - COMPACTED = VERDICHTET
 - TAGS = SCHLAGWÖRTER
+- TASK = AUFGABE
 - Batch review = Sammelprüfung
 - Consistency check = Konsistenzprüfung
 - Tidy = Aufräumen
@@ -630,7 +638,7 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - work solo = Allein arbeiten
 - paste helpers = Setze in {file} im PERSONALIZE-Block die Helpers line auf {value}.
 - saved on change = Jede Einstellung wird gespeichert, wenn du sie änderst.
-- instructions help = Jeder Absatz der globalen Anweisungen jedes aktivierten Assistenten. Kit-Standard heißt, er stimmt mit dem Text des Kits überein; geändert heißt, du oder ein Assistent haben ihn bearbeitet. Die Absätze der drei Sicherheitsschienen, Ordnerprüfung, Schreibregeln und Antworteröffnung, fragen vor dem Speichern einer Änderung nach Bestätigung.
+- instructions help = Jeder Absatz der globalen Anweisungen jedes aktivierten Assistenten. Kit-Standard heißt, er stimmt mit dem Text des Kits überein; geändert heißt, du oder ein Assistent haben ihn bearbeitet. Die Absätze der vier Sicherheitsschienen, Ordnerprüfung, Schreibregeln, Aufgabenregeln und Antworteröffnung, fragen vor dem Speichern einer Änderung nach Bestätigung.
 - no kit copy = Die Kopie dieser Datei aus dem Kit wurde neben dem Tracker nicht gefunden, deshalb kann nichts verglichen werden.
 - version differs = Diese Datei nennt Kit-Version {v}; sie wird mit dem Text von Kit {kit} verglichen.
 - badge default = Kit-Standard
@@ -862,3 +870,16 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - entries = Einträge
 - journal views = Protokollansichten
 - maintenance plan goal = Die Projektaufzeichnungen kurz und ordentlich halten
+- state review = In Prüfung
+- n in review = {n} in Prüfung
+- done without review = Erledigt ohne bestandene Prüfung
+- n done without review = {n} erledigt ohne bestandene Prüfung
+- n helpers without task = {n} Helfer arbeiteten ohne Aufgabe im Auftrag
+- n helpers without task one = {n} Helfer arbeitete ohne Aufgabe im Auftrag
+- task rules note = Aufgabenregeln: {items}. Bitte den Assistenten, das zu berichtigen: Eine Aufgabe ist erst nach einer bestandenen Prüfung erledigt, und jeder Helfer arbeitet an einer Aufgabe, die sein Auftrag nennt.
+- review findings = Befunde der Prüfung
+- open journal entry = Den Protokolleintrag öffnen
+- worked on by = Daran gearbeitet
+- rail task rules = Aufgabenregeln
+- instr task rules = Jede Arbeit an eine Aufgabe und ihre Prüfung binden
+- instr task rules summary = Keine Arbeit ohne Aufgabe und Abnahmezeilen, kein Helfer ohne Aufgabe und keine Aufgabe erledigt, bevor ihre Prüfung bestanden ist.

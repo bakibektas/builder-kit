@@ -709,16 +709,18 @@ def review_value(p):
 
 
 # ---------------------------------------------------------------- instruction items
-# The three safety rails. Each pattern matches the opening words of the paragraphs that carry it, in every global file.
+# The four safety rails. Each pattern matches the opening words of the paragraphs that carry it, in every global file.
 RAILS = (
     ("reply opening", re.compile(r"^\*\*Open every reply with")),
     ("folder check", re.compile(r"^(\*\*Be a Builder without being asked|\*\*Before anything else at every start|\*\*If (that )?STATUS has no"
                                 r"|Then compare HERE|Until the user answers|\*\*Register a fresh folder|\*\*Everywhere else, ask before you write)")),
     ("write rules", re.compile(r"^\*\*(Before your first edit or write|Checkpoint before you report)")),
+    ("task rules", re.compile(r"^\*\*No task, no work")),
 )
 RAIL_TEXT = {"reply opening": "the reply opening, which shows the instructions loaded",
              "folder check": "the folder check, which stops work in the wrong project",
-             "write rules": "the write rules, which keep the records up to date"}
+             "write rules": "the write rules, which keep the records up to date",
+             "task rules": "the task rules, which keep each piece of work tied to a task and its review"}
 
 
 def _norm(s):
@@ -750,6 +752,7 @@ INSTRUCTION_CATALOGUE = (
     ("everywhere else ask before you write", "ask elsewhere", "folder"),
     ("before your first edit or write", "read before edit", "records"),
     ("checkpoint before you report", "checkpoint", "records"),
+    ("no task no work", "task rules", "safety"),
     ("respect existing user instructions", "respect records", "safety"),
     ("keep the hosts configured permissions", "keep permissions", "safety"),
     ("your language", "language", "language"),

@@ -17,7 +17,8 @@ before reading or writing further if it does not pass. Read `docs/STATUS.md` and
 `docs/JOURNAL.md` entry at startup. Before the first edit, read `docs/LESSONS.md` and
 `docs/DECISIONS.md` in full and say which entry applies, or "no recorded lesson applies".
 Search `docs/RESEARCH.md` for prior research. Use `artifacts/` for deliverables. Record who
-is working on a task before editing; update only your own tasks. Before any reply that
+is working on a task before editing; update only your own tasks. Mark a task done only
+after its review passed. Before any reply that
 reports finished work, a change or a stop, update STATUS with the exact next step, prepend a
 JOURNAL entry and end the reply with `checkpoint saved`. Sign these records with your
 codename.

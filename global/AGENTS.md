@@ -98,6 +98,19 @@ whether to set this up as its own project or stop. The full check and answers ar
 
 **Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
 
+**No task, no work.** Before your first edit for a piece of work, give it a task in
+`docs/STATUS.md` under a plan (write the plan's block first if it has none), with your
+codename as owner and at least one `Accept:` line saying what must be true when it is
+finished. **No Accept lines, no helper:** write the task before you start a helper, and
+open the brief with `Task: <plan> / <task title>` and `Role: helper` (or `Role: reviewer`).
+**No passed review, not done:** finished work gets the status `review` and the line
+`Review: requested`; a reviewer (a reviewer helper where you can start one, else you,
+saying so) checks every Accept line, writes its findings in a JOURNAL entry of its own
+headed `### <date>: Review: <task title>, <codename>`, and sets
+`Review: passed by <name>, <date>` or `failed by <name>, <date>`. Mark the task
+done only after a passed review; a failed one sends it back to `doing`. A helper works
+only on the task its brief names.
+
 **Checkpoint before you report:** before any reply that reports a finished task, a change
 you made or a stop, update `docs/STATUS.md` (task state, exact next step) and prepend a
 `docs/JOURNAL.md` entry, commit the files you changed locally where Git is available,

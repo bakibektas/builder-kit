@@ -58,6 +58,8 @@ Paquete de idioma de Builder Kit, traducido automáticamente. Las correcciones s
 - requested = solicitada
 - passed by = aprobada por
 - failed by = suspendida por
+- review = en revisión
+- Worked = Trabajó
 
 ## Journal record
 
@@ -67,6 +69,11 @@ Paquete de idioma de Builder Kit, traducido automáticamente. Las correcciones s
 - Blockers = Bloqueos
 - Files/assets = Archivos/recursos
 - Next = Siguiente
+- Task = Tarea
+- Result = Resultado
+- Findings = Hallazgos
+- passed = aprobada
+- failed = suspendida
 
 ## Lessons record
 
@@ -103,6 +110,7 @@ Paquete de idioma de Builder Kit, traducido automáticamente. Las correcciones s
 - REVISES = REVISA
 - COMPACTED = COMPACTADA
 - TAGS = ETIQUETAS
+- TASK = TAREA
 - Batch review = Revisión en lote
 - Consistency check = Revisión de coherencia
 - Tidy = Limpieza
@@ -630,7 +638,7 @@ Paquete de idioma de Builder Kit, traducido automáticamente. Las correcciones s
 - work solo = Trabajar solo
 - paste helpers = En {file}, en el bloque PERSONALIZE, pon la Helpers line en {value}.
 - saved on change = Cada ajuste se guarda al cambiarlo.
-- instructions help = Cada párrafo de las instrucciones globales de cada asistente activo. Predeterminado del kit significa que coincide con el texto del kit; cambiado significa que tú o un asistente lo editasteis. Los párrafos de los tres rieles de seguridad, la comprobación de carpeta, las reglas de escritura y la apertura de respuesta, piden confirmación antes de guardar un cambio.
+- instructions help = Cada párrafo de las instrucciones globales de cada asistente activo. Predeterminado del kit significa que coincide con el texto del kit; cambiado significa que tú o un asistente lo editasteis. Los párrafos de los cuatro rieles de seguridad, la comprobación de carpeta, las reglas de escritura, las reglas de tareas y la apertura de respuesta, piden confirmación antes de guardar un cambio.
 - no kit copy = No se encontró junto al rastreador la copia del kit de este archivo, así que no se puede comparar.
 - version differs = Este archivo indica la versión del kit {v}; se compara con el texto del kit {kit}.
 - badge default = predeterminado del kit
@@ -862,3 +870,16 @@ Paquete de idioma de Builder Kit, traducido automáticamente. Las correcciones s
 - entries = Entradas
 - journal views = Vistas del diario
 - maintenance plan goal = Mantener los registros del proyecto breves y ordenados
+- state review = En revisión
+- n in review = {n} en revisión
+- done without review = Hecha sin una revisión aprobada
+- n done without review = {n} hechas sin una revisión aprobada
+- n helpers without task = {n} ayudantes trabajaron sin una tarea en sus instrucciones
+- n helpers without task one = {n} ayudante trabajó sin una tarea en sus instrucciones
+- task rules note = Reglas de tareas: {items}. Pide al asistente que lo corrija: una tarea está hecha solo tras una revisión aprobada, y cada ayudante trabaja en una tarea nombrada en sus instrucciones.
+- review findings = Hallazgos de la revisión
+- open journal entry = Abrir la entrada del diario
+- worked on by = Trabajaron en ella
+- rail task rules = reglas de tareas
+- instr task rules = Ligar todo trabajo a una tarea y su revisión
+- instr task rules summary = Ningún trabajo sin una tarea y sus líneas de aceptación, ningún ayudante sin una tarea y ninguna tarea hecha antes de aprobar su revisión.
