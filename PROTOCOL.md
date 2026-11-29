@@ -195,6 +195,24 @@ made here or copied from another folder.
 - Anything else, including "continue", "go on" or a task, is not an answer: change
   nothing and ask the same question again.
 
+### Records in an earlier format
+
+A registered project whose `docs/STATUS.md` has no `## Plans` section, or no `Records
+language` line in its Project block, was set up by a kit older than 3.0. Read its records as
+they are; everything in them still counts. Offer the move to the current format once, as
+the first task of the session: "This project's records are in an earlier format. The kit's
+installer can move them to the current one. It shows a plan of every change first, copies
+each record word for word into its archive, and commits them in Git first where Git is
+present. Shall I run it?"
+
+On yes, run `<python> <installer> migrate <HERE>`. The installer is `builder-kit/install.py`
+beside `builder-protocol.md`; the Python is the one in `~/.builder/python` when it exists,
+else `python3`, or `py -3` in Windows PowerShell. Show its plan in plain words, with every
+item it could not convert, run `<python> <installer> apply` only on the user's yes, then
+`<python> <installer> verify <HERE>`. Never convert the records by hand. If the user says
+no, or there is no installer or Python, carry on with the records as they are and do not
+ask again in this session.
+
 ## Project memory in files
 
 The project's five records below are its durable memory. If a file write fails, report

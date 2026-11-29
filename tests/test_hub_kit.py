@@ -4,7 +4,9 @@
 
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -279,13 +281,48 @@ class TestIntegrityAndSetup(KitHome):
         self.assertEqual([a["id"] for a in got["plan"]["actions"]], ["1"])
         self.assertTrue(got["plan"]["actions"][0]["conflict"])
 
-    def test_repairs_and_installer_actions_say_they_are_not_ready(self):
+    def test_repairs_and_installer_actions_without_an_installer_say_they_are_not_ready(self):
+        bare = self.home.parent / "bare-kit"
+        shutil.copytree(KIT_GLOBAL, bare / "global")
+        self.writer = hs.Writer(hs.Paths(str(self.home), {"HOME": str(self.home)}, str(bare / "global")))
         for change, key in (({"kind": "repair", "item": "a", "action": "kit"}, "repair not ready"),
                             ({"kind": "setup", "action": "apply"}, "installer not ready"),
-                            ({"kind": "plan-choice", "id": "1", "choice": "mine"}, "installer not ready")):
+                            ({"kind": "plan-choice", "id": "a1", "choice": "mine"}, "installer not ready")):
             with self.assertRaises(hs.Refused) as cm:
                 self.apply(change)
             self.assertEqual((cm.exception.status, cm.exception.extra["key"]), (501, key))
+
+    def test_kit_setup_requests_run_the_installer(self):
+        """A plan choice, Apply and Verify from the page run install.py against this home, and its words come back."""
+        claude = self.home / ".claude"
+        (claude / "CLAUDE.md").write_text("# My own rules\n\nAnswer briefly.\n", encoding="utf-8")
+        run = lambda *a: subprocess.run([sys.executable, "-B", str(ROOT / "install.py"), "--home", str(self.home)] + list(a),
+                                        capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, BUILDER_KIT_TODAY="2026-11-29"))
+        self.assertEqual(run("answers", "--force").returncode, 0)
+        answers = self.home / ".builder" / "install-answers.md"
+        text = re.sub(r"(?m)^- Assistants:.*$", "- Assistants: Claude Code", answers.read_text(encoding="utf-8"))
+        text = re.sub(r"(?m)^- Name:.*$", "- Name: Sam", text)
+        answers.write_text(text, encoding="utf-8")
+        self.assertEqual(run("plan").returncode, 0, run("plan").stdout)
+        plan = self.state()["setup"]["plan"]
+        conflict = next(a for a in plan["actions"] if a["conflict"])
+        with self.assertRaises(hs.Refused) as cm:
+            self.apply({"kind": "setup", "action": "apply"})
+        self.assertEqual(cm.exception.status, 409)
+        self.assertIn("waits for choices", str(cm.exception))
+        with self.assertRaises(hs.Refused):
+            self.apply({"kind": "plan-choice", "id": conflict["id"], "choice": "explode"})
+        self.apply({"kind": "plan-choice", "id": conflict["id"], "choice": "merge"})
+        self.assertEqual(next(a for a in self.state()["setup"]["plan"]["actions"] if a["id"] == conflict["id"])["choice"], "merge")
+        info = {}
+        self.writer.apply({"kind": "setup", "action": "apply"}, self.state()["hashes"], info)
+        self.assertEqual(info["installer"]["code"], 0)
+        self.assertIn("Manifest", info["installer"]["output"])
+        self.assertIn("Answer briefly.", (claude / "CLAUDE.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.state()["setup"]["last"]["action"], "install")
+        info = {}
+        self.writer.apply({"kind": "setup", "action": "verify"}, self.state()["hashes"], info)
+        self.assertIn("match what you approved", info["installer"]["output"])
 
 
 if __name__ == "__main__":

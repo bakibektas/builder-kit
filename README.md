@@ -231,8 +231,8 @@ When you are satisfied, say so:
 
 It asks for your personal preferences, models and optional plan names in your language,
 and sets the kit up for all your projects. It also asks whether to turn on the kit hub,
-which is off by default. It shows you the list of files it wants to write and waits for
-your yes. At the end it
+which is off by default. The kit's own installer then writes a plan of every file it would
+change, your assistant shows it to you, and nothing is written before your yes. At the end it
 offers to write a short version of these habits for the assistant you use in a browser or
 on your phone, ready to copy and paste if you want it. After that, open
 the project you want to work on and just say what you want. Your assistant finds its notes

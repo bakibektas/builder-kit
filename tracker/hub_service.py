@@ -16,6 +16,8 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -1136,6 +1138,38 @@ def plan_project_change(paths, change, info):
     return {"status:" + key: lambda old: access.utility(proj, old, task)[0] or old}
 
 
+def installer_request(paths, change, info):
+    """Run install.py for a Kit setup request: one plan choice, Apply or Verify. The installer writes its own files.
+
+    It runs from the folder that holds the kit's copies, against this hub's home and assistant folders. info receives
+    {"installer": {action, code, output}}. Raises Refused 501 without an installer, 400 for a malformed request, and
+    409 with the installer's own words when it refuses or verify finds differences."""
+    root = hub_kit.kit_root(paths)
+    script = os.path.join(root, hub_kit.INSTALLER_NAME) if root else ""
+    if not script or not os.path.isfile(script):
+        raise Refused("Planning and applying an install, update or project upgrade arrive with the installer.", 501, key="installer not ready")
+    if change.get("kind") == "plan-choice":
+        cid, choice = str(change.get("id") or ""), str(change.get("choice") or "")
+        if not re.fullmatch(r"a\d{1,5}", cid) or choice not in hub_kit.PLAN_CHOICES:
+            raise Refused("A plan choice names an action such as a3 and one of mine, kit or merge.", 400)
+        args = ["choose", cid, choice]
+    elif change.get("action") in ("apply", "verify"):
+        args = [change["action"]]
+    else:
+        raise Refused("Kit setup can apply the plan or verify the install.", 400)
+    cmd = [sys.executable, "-B", script, "--home", paths.home, "--claude-dir", paths.host_home("claude"),
+           "--codex-dir", paths.host_home("codex"), "--gemini-dir", paths.host_home("antigravity")] + args
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Refused("The installer could not run: %s" % exc, 500)
+    output = (res.stdout + res.stderr).strip()[-20000:]
+    info["installer"] = {"action": args[0], "code": res.returncode, "output": output}
+    if res.returncode != 0:
+        # No interface key: the page then shows the installer's own words, which say what to do.
+        raise Refused(output or "The installer stopped without saying why.", 409, installer=info["installer"])
+
+
 def plan_change(paths, change, info=None):
     """Return {file id: function(old text) -> new text} for one change from the panel, or raise Refused.
 
@@ -1224,11 +1258,12 @@ def plan_change(paths, change, info=None):
         except hub_kit.Refusal as exc:
             raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
         return {fid: fn}
-    # The integrity step and the installer add these; until then the page says they are not available yet.
+    # The integrity step adds this; until then the page says it is not available yet.
     if kind == "repair":
         raise Refused("Repairs are saved once change tracking is installed.", 501, key="repair not ready")
     if kind in ("setup", "plan-choice"):
-        raise Refused("Planning and applying an install, update or project upgrade arrive with the installer.", 501, key="installer not ready")
+        installer_request(paths, change, info)
+        return {}
     if kind in ("language", "records-language", "project-language"):
         code = str(change.get("value") or "").lower()
         if code not in paths.languages:

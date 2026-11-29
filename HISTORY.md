@@ -11,6 +11,7 @@ What changed in each release, and why. Newest first.
 - **Installed for all your projects.** The kit is always installed user-wide, so every
   project gets it. The install first checks that it runs in Claude Code, Codex or
   Antigravity CLI on your computer, because a chat window in a browser cannot install it.
+  The kit's own installer, `install.py`, does the writing, from a plan you read first.
 - **New folders set up by any model.** The project template is installed beside the
   protocol, and the assistant copies the notes from there. Small models set up a new
   folder far more often (10 of 12 test runs, against 4 of 12 before).

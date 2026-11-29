@@ -104,6 +104,9 @@ location check at step 2 decides what happens, and it happens before you create 
    **Before your first edit or write of any file in a session, read `docs/LESSONS.md` and `docs/DECISIONS.md` in full and say in your reply, after the opening line, which entry applies, or "no recorded lesson applies".**
    Check for a pending switch of the records language, as "Your language" in the protocol
    says. When one is pending, it is the next step you name at step 7.
+   If `docs/STATUS.md` has no `## Plans` section or no `Records language` line, the records
+   are in an earlier format: offer the installer's move once, as the first task, the way
+   the protocol's "Records in an earlier format" says, and never convert them by hand.
 5. Inspect relevant task ownership and changed files, as "Task and session lifecycle" in
    the protocol says. If the project tracks decision questions, match recorded answers
    to their OPEN entries. Check the current files and latest checkpoint before taking

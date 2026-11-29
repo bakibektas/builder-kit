@@ -1,0 +1,2317 @@
+#!/usr/bin/env python3
+# ABOUTME: Installs, updates and checks the Builder Kit from an answers file, through a plan the owner reads first.
+# ABOUTME: Also moves one project's records from an earlier kit to the current format without losing a word.
+"""The Builder Kit installer. It uses only Python's standard library.
+
+    python install.py answers            write the answers file, with defaults and any earlier answers
+    python install.py plan               read the answers, look at this computer, write the plan files
+    python install.py choose a3 merge    record one choice in the plan files
+    python install.py apply              back up, then write exactly what the plan lists
+    python install.py verify [folder]    check the installed files, or one migrated project
+    python install.py migrate <folder>   plan the move of one project's records to the current format
+
+Each command writes only the files its line names. `plan` and `migrate` write the plan files
+and nothing else. The same answers and the same files on this computer give the same plan,
+byte for byte.
+
+Exit codes: 0 done; 1 refused, with the reason printed and nothing written; 2 a command-line
+mistake; 3 verify found differences; 4 apply failed and put every file back from its backup.
+
+The home folder is the user's own. For a test or a scratch profile, give --home, or set
+BUILDER_KIT_HOME (and BUILDER_KIT_CLAUDE_DIR, BUILDER_KIT_CODEX_DIR, BUILDER_KIT_GEMINI_DIR
+for the assistants' folders). With another home, CLAUDE_CONFIG_DIR and CODEX_HOME are
+ignored, so a scratch run can never reach the real profile through them.
+"""
+
+import argparse
+import difflib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import date, datetime
+from pathlib import Path
+
+HOSTS = ("claude", "codex", "antigravity")
+HOST_LABEL = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI"}
+ENTRY_NAME = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md"}
+ROLE_FILES = {"claude": ("builder-helper.md", "builder-reviewer.md"),
+              "codex": ("builder_helper.toml", "builder_reviewer.toml"),
+              "antigravity": ("builder-helper.md", "builder-reviewer.md")}
+HOOK_TEMPLATE = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json"}
+OPTIONAL_SKILLS = ("full-audit", "job-search-research")
+RECORDS = ("STATUS.md", "JOURNAL.md", "DECISIONS.md", "LESSONS.md", "RESEARCH.md")
+ARCHIVE_OF = {"STATUS.md": "journal-archive.md", "JOURNAL.md": "journal-archive.md",
+              "DECISIONS.md": "decisions-archive.md", "LESSONS.md": "lessons-archive.md",
+              "RESEARCH.md": "research-archive.md"}
+ENTRY_SIDE = "builder-kit-entry.md"
+READ_LINE = "Read builder-kit-entry.md beside this file and follow its Builder protocol."
+KEPT_MARK = "<!-- Your own instructions, kept from your earlier file by the Builder Kit installer. -->"
+TO_FILL = "<to fill in>"
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "target", ".tmp", ".next"}
+
+PLAN_MD, PLAN_JSON = "install-plan.md", "install-plan.json"
+ANSWERS_MD = "install-answers.md"
+MANIFEST = "kit-manifest.json"
+
+EXIT_OK, EXIT_REFUSED, EXIT_USAGE, EXIT_DIFFERS, EXIT_ROLLED_BACK = 0, 1, 2, 3, 4
+
+VERSION_RE = re.compile(r"(?m)^Kit version (\d+(?:\.\d+)*)")
+PERSONALIZE_RE = re.compile(r"(<!--\s*PERSONALIZE\b.*?-->)(.*?)(<!--\s*/PERSONALIZE\s*-->)", re.S)
+IMPORT_RE = re.compile(r"(?m)^@(?:\./)?builder-protocol\.md[ \t\r]*$")
+KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity)\b")
+
+
+class Refused(Exception):
+    """The command will not go ahead; the message says why in plain words, and nothing was written."""
+
+
+# ---------------------------------------------------------------- text helpers
+
+def norm(text):
+    """Return text with Windows line ends made plain, trailing spaces cut and trailing blank lines dropped.
+
+    Every comparison with the kit's own text goes through this, so a copy that only gained
+    different line ends still counts as the kit's text."""
+    return "\n".join(l.rstrip() for l in text.replace("\r\n", "\n").split("\n")).rstrip("\n")
+
+
+def sha(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode("utf-8")).hexdigest()
+
+
+def text_sha12(text):
+    return sha(norm(text))[:12]
+
+
+def paragraphs(text):
+    return [p for p in re.split(r"\n[ \t]*\n", norm(text)) if p.strip()]
+
+
+def para_sha12(p):
+    return sha(" ".join(p.split()))[:12]
+
+
+def read_bytes(path):
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        return None
+
+
+def read_text(path):
+    data = read_bytes(path)
+    if data is None:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def fwd(path):
+    return str(path).replace("\\", "/")
+
+
+def fence(body, lang=""):
+    """Return body inside a Markdown fence longer than any backtick run it holds, so the copy stays word for word."""
+    run = max([len(m) for m in re.findall(r"`+", body)] + [2]) + 1
+    return "`" * run + lang + "\n" + body + ("" if body.endswith("\n") else "\n") + "`" * run
+
+
+def fenced_form(text):
+    """Return text as fence() stores it: with a final line end."""
+    return text if text.endswith("\n") else text + "\n"
+
+
+def udiff(before, after, name):
+    a = [] if before is None else before.replace("\r\n", "\n").split("\n")
+    b = [] if after is None else after.replace("\r\n", "\n").split("\n")
+    return "\n".join(difflib.unified_diff(a, b, "now/" + name, "after/" + name, lineterm=""))
+
+
+def decode(data):
+    if data is None:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+# ---------------------------------------------------------------- where things are
+
+class Profile:
+    """The home folder and each assistant's own folder, with the paths the kit installs into."""
+
+    def __init__(self, home=None, claude_dir=None, codex_dir=None, gemini_dir=None, env=None):
+        env = os.environ if env is None else env
+        given_home = home or env.get("BUILDER_KIT_HOME")
+        self.home = Path(given_home or Path.home()).resolve()
+        own = not given_home
+        self.dirs = {
+            "claude": Path(claude_dir or env.get("BUILDER_KIT_CLAUDE_DIR")
+                           or (own and env.get("CLAUDE_CONFIG_DIR")) or self.home / ".claude").resolve(),
+            "codex": Path(codex_dir or env.get("BUILDER_KIT_CODEX_DIR")
+                          or (own and env.get("CODEX_HOME")) or self.home / ".codex").resolve(),
+            "antigravity": Path(gemini_dir or env.get("BUILDER_KIT_GEMINI_DIR") or self.home / ".gemini").resolve(),
+        }
+
+    @classmethod
+    def from_record(cls, rec):
+        return cls(home=rec["home"], claude_dir=rec["claude"], codex_dir=rec["codex"], gemini_dir=rec["antigravity"], env={})
+
+    def record(self):
+        return {"home": fwd(self.home), "claude": fwd(self.dirs["claude"]), "codex": fwd(self.dirs["codex"]),
+                "antigravity": fwd(self.dirs["antigravity"])}
+
+    @property
+    def builder(self):
+        return self.home / ".builder"
+
+    def entry_dir(self, host):
+        return self.dirs[host]
+
+    def entry(self, host):
+        return self.dirs[host] / ENTRY_NAME[host]
+
+    def skills_dir(self, host):
+        if host == "claude":
+            return self.dirs["claude"] / "skills"
+        if host == "codex":
+            return self.home / ".agents" / "skills"
+        return self.dirs["antigravity"] / "config" / "skills"
+
+    def agents_dir(self, host):
+        if host == "antigravity":
+            return self.dirs["antigravity"] / "config" / "agents"
+        return self.dirs[host] / "agents"
+
+    def hooks_file(self, host):
+        if host == "claude":
+            return self.dirs["claude"] / "settings.json"
+        if host == "codex":
+            return self.dirs["codex"] / "hooks.json"
+        return self.dirs["antigravity"] / "config" / "hooks.json"
+
+    def kit_dir(self, host):
+        return self.dirs[host] / "builder-kit"
+
+    def private_python(self):
+        folder = self.builder / "python"
+        return folder / ("python.exe" if os.name == "nt" else "bin/python3")
+
+
+class Kit:
+    """The kit's own files: a checkout, a release package, a tracker copy, or the copy beside an installed entry.
+
+    The last can only migrate and verify, because it carries the template and language packs but not the rest."""
+
+    def __init__(self, root):
+        root = Path(root).resolve()
+        self.root = root
+        if (root / "global").is_dir() and (root / "project-template").is_dir():
+            self.full = True
+            self.template = root / "project-template"
+            self.languages = root / "languages"
+        elif (root.parent / "builder-template").is_dir():
+            self.full = False
+            self.template = root.parent / "builder-template"
+            self.languages = root.parent / "builder-languages"
+        else:
+            raise Refused("This folder holds no Builder Kit: %s. Run install.py from the kit you fetched." % fwd(root))
+        self.tracker = root / "tracker" if (root / "tracker" / "trail.py").is_file() else (
+            root if (root / "trail.py").is_file() else None)
+        self.version = self._version()
+        self.packs = self._packs()
+
+    def _version(self):
+        for cand in (self.root / "global" / "CLAUDE.md", self.root.parent / "CLAUDE.md"):
+            text = read_text(cand) or ""
+            m = VERSION_RE.search(text)
+            if m:
+                return m.group(1)
+        if self.tracker:
+            m = re.search(r'(?m)^VERSION = "([^"]+)"$', read_text(self.tracker / "trail.py") or "")
+            if m:
+                return m.group(1)
+        return "unknown"
+
+    def _packs(self):
+        """Return {code: {"native": name, "english": name, "path": file}} for each language pack."""
+        out = {}
+        for p in sorted(self.languages.glob("*.md")) if self.languages.is_dir() else []:
+            if p.name == "README.md":
+                continue
+            m = re.match(r"#\s*(.+?)\s*\(([a-z]{2,3}(?:-[A-Za-z0-9]+)*)\)", read_text(p) or "")
+            if m:
+                out[m.group(2)] = {"native": m.group(1), "english": m.group(1), "path": p}
+        readme = read_text(self.languages / "README.md") or ""
+        for code, native, english in re.findall(r"(?m)^\|\s*([a-z]{2,3})\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$", readme):
+            if code in out:
+                out[code]["english"] = english
+        return out
+
+    def path(self, rel):
+        return self.root / rel
+
+    def read(self, rel):
+        return read_bytes(self.root / rel)
+
+    def files(self, rel):
+        base = self.root / rel
+        if base.is_file():
+            return [rel]
+        out = []
+        for p in sorted(base.rglob("*")) if base.is_dir() else []:
+            if p.is_file() and not ({"__pycache__", ".DS_Store"} & set(p.parts)) and p.suffix != ".pyc":
+                out.append(p.relative_to(self.root).as_posix())
+        return out
+
+    def skills(self):
+        return sorted(p.name for p in (self.root / "skills").iterdir() if (p / "SKILL.md").is_file())
+
+    def history(self):
+        return read_text(self.root / "HISTORY.md") or ""
+
+    def pack_words(self, code):
+        """Return {English word: pack word} from every `- a = b` line of one pack."""
+        info = self.packs.get(code)
+        text = read_text(info["path"]) if info else ""
+        return dict(re.findall(r"(?m)^-\s+(\S.*?)\s+=\s+(\S.*?)\s*$", text or ""))
+
+
+# ---------------------------------------------------------------- earlier releases
+
+def earlier():
+    return EARLIER
+
+
+def known_file_version(text):
+    """Return the kit version whose released file has this text, or None for text no kit release had."""
+    return EARLIER["files"].get(text_sha12(text))
+
+
+def known_paragraph(p):
+    return para_sha12(p) in EARLIER_PARAS
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
+
+
+# ---------------------------------------------------------------- the preferences block
+
+V3_LABELS = ("Preferred name or nickname", "Role", "Tone", "Language", "Records language", "Helpers", "Plans",
+             "Role models", "Decision review", "Kit hub", "Projects list")
+HELPERS_ON = ("- Helpers: orchestrator, hand routine legwork to helper assistants. Say \"work solo\"\n"
+              "  instead to have none.")
+
+
+def bullets(block):
+    """Return the bullets of a preferences block as (label or None, value, raw text), continuation lines joined."""
+    out, cur = [], None
+    for line in (block or "").replace("\r\n", "\n").split("\n"):
+        if re.match(r"^\s*[-*]\s+", line):
+            if cur:
+                out.append(cur)
+            cur = [line]
+        elif cur and line.strip():
+            cur.append(line)
+        elif cur:
+            out.append(cur)
+            cur = None
+    if cur:
+        out.append(cur)
+    result = []
+    for lines in out:
+        raw = "\n".join(lines)
+        body = " ".join(l.strip() for l in lines)
+        body = re.sub(r"^[-*]\s+", "", body)
+        m = re.match(r"^([A-Za-z][A-Za-z ]{0,40}?):\s*(.*)$", body)
+        label, value = (m.group(1).strip(), m.group(2).strip()) if m else (None, body)
+        result.append((label, value, raw))
+    return result
+
+
+def pack_for_language(text, packs):
+    """Return the pack code a free-text language names (`Türkçe (tr)`, `tr`, `Turkish`), or None."""
+    t = (text or "").strip()
+    m = re.search(r"\(([a-z]{2,3})\)", t)
+    if m and m.group(1) in packs:
+        return m.group(1)
+    word = re.split(r"[;.,(]", t)[0].strip().lower()
+    for code, info in packs.items():
+        if word in (code, info["native"].lower(), info["english"].lower()):
+            return code
+    return None
+
+
+def map_preferences(block, packs):
+    """Return (values, own bullets) from an installed preferences block of any kit version.
+
+    values maps answer labels to what the block says, in the current form; own bullets are the
+    user's other lines, kept word for word. Old labels map as the kit renamed them: Address to
+    the preferred name, Records to Records language, Trail HTML to Kit hub."""
+    vals, own = {}, []
+    for label, value, raw in bullets(block):
+        low = (label or "").lower()
+        m1 = re.match(r'Address the user as "([^"]+)"', value) if label is None else None
+        if m1:
+            vals["Name"] = m1.group(1)
+        elif low in ("preferred name or nickname", "address"):
+            vals["Name"] = re.split(r"\.\s", value + " ")[0].strip().rstrip(".")
+        elif low in ("role", "tone"):
+            vals[label.title()] = value
+        elif low == "language":
+            code = pack_for_language(value, packs)
+            if code:
+                vals["Language"] = "%s (%s)" % (packs[code]["native"], code)
+            else:
+                vals["Language"] = re.split(r"[;.]", value)[0].strip()
+        elif low == "records language":
+            code = pack_for_language(value, packs)
+            vals["Records language"] = "%s (%s)" % (packs[code]["native"], code) if code else value
+        elif low == "records":
+            found = None
+            for code, info in sorted(packs.items()):
+                status = dict(re.findall(r"(?m)^-\s+(\S.*?)\s+=\s+(\S.*?)\s*$", read_text(info["path"]) or "")).get("STATUS.md")
+                if code != "en" and status and status in value:
+                    found = code
+            if found:
+                vals["Records language"] = "%s (%s)" % (packs[found]["native"], found)
+        elif low == "helpers":
+            vals["Helpers"] = "work solo" if value.lower().startswith("work solo") else "orchestrator with helpers"
+        elif low == "plans":
+            vals["Plans"] = value
+        elif low == "role models":
+            vals["Role models"] = value
+        elif low == "decision review":
+            vals["Decision review"] = value if value.startswith("every 10") else "auto"
+        elif low in ("kit hub", "trail html"):
+            vals["Kit hub"] = "on" if value.lower().startswith("on") else "off"
+        elif low == "projects list":
+            vals["Projects list"] = "no" if value.lower().startswith("none") else "yes"
+            vals["_projects_list_path"] = value.rstrip(".")
+        else:
+            own.append(raw)
+    return vals, own
+
+
+# ---------------------------------------------------------------- the answers file
+
+FIELDS = [
+    ("Assistants", "", "Which assistants to set up: Claude Code, Codex, Antigravity CLI, or several separated by commas. They keep their instructions in different folders."),
+    ("Name", "", "What the assistant calls you, so it never has to ask again."),
+    ("Role", "not given", "What you do, so the assistant pitches its answers at the right level."),
+    ("Tone", "direct, sincere, professional; an experienced partner.", "How the assistant talks to you."),
+    ("Language", "English (en)", "The language the assistant speaks and the kit hub shows. One of the language packs: the pack's own name and code, for example Türkçe (tr)."),
+    ("Records language", "same as Language", "The language of new projects' notes: their file names, headings and entries. `same as Language`, or another pack."),
+    ("Helpers", "orchestrator with helpers", "`orchestrator with helpers` lets the assistant hand routine work to helper assistants; `work solo` turns that off."),
+    ("Plans", "skip", "The plans or tiers you use, for example `Claude Code=Max; Codex=Plus`, or `skip`. Used only to suggest models; no billing details."),
+    ("Role models Claude Code", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The model family for each role in Claude Code: `<family> latest`, `auto` or `host default`."),
+    ("Role models Codex", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Codex. A model id here goes into the role files; a family name stays a preference."),
+    ("Role models Antigravity CLI", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Antigravity CLI, where a role file takes a tier: flash or pro."),
+    ("Decision review", "auto", "Every ten decisions the assistant reviews them. `auto` saves `every 10, with a blind reviewer`, or `every 10, no blind reviewer` when you work solo."),
+    ("Kit hub", "off", "`on` installs the kit hub: one page on your computer that shows all your projects. It needs Python, which the kit's release package brings on Windows and macOS."),
+    ("Role files", "no", "`yes` adds the files that start a helper or reviewer with only its task and its rules. `yes`, `no`, or per assistant like `Claude Code=yes; Codex=no`."),
+    ("Hooks", "no", "`yes` adds small checks the assistant runs by itself, for example a warning when a task is closed without a review. They need Python. Per assistant allowed, as above."),
+    ("Hooks mode", "warn", "`warn` only warns; `stop` also refuses a helper start that breaks the rules and keeps a turn going once while a rule is broken."),
+    ("Optional skills", "none", "`none`, or any of full-audit and job-search-research, separated by commas. Per assistant allowed."),
+    ("Keep Claude Code chats for a year", "no", "Claude Code deletes chats after 30 days. `yes` sets cleanupPeriodDays to 365, so a project you come back to still has its chats and their token counts."),
+    ("Projects list", "no", "`yes` keeps a list of your projects in ~/.builder/projects.md, so from any project you can ask what else is going on, with one edit permission for that folder only."),
+    ("Project folders", "none", "Folders that hold your existing Builder projects, separated by `;`. The plan lists the projects it finds there and which need moving to the current format. It changes none of them."),
+    ("Set up a project", "none", "The folder of a project to set up now, or `none`. The installer never guesses a folder."),
+]
+FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
+REQUIRED = ("Assistants", "Name")
+
+
+def host_from_word(word):
+    w = word.strip().lower()
+    for h in HOSTS:
+        if w in (h, HOST_LABEL[h].lower()) or (h == "antigravity" and w in ("agy", "antigravity cli", "gemini")):
+            return h
+    return None
+
+
+def parse_answers(text):
+    """Return {label: value} for every `- <label>: <value>` line of the answers file."""
+    out = {}
+    for line in (text or "").replace("\r\n", "\n").split("\n"):
+        m = re.match(r"^-\s+([A-Z][^:]*?):[ \t]*(.*?)\s*$", line)
+        if m:
+            out[m.group(1).strip()] = m.group(2)
+    return out
+
+
+def per_host(value, hosts, label):
+    """Return {host: value} for an answer that is one value for all, or `Host=value; Host=value`."""
+    if "=" not in value:
+        return {h: value.strip() for h in hosts}
+    out = {h: "" for h in hosts}
+    for part in value.split(";"):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        h = host_from_word(k)
+        if h is None:
+            raise Refused("The answer to `%s` names an assistant I do not know: %s." % (label, k.strip()))
+        out[h] = v.strip()
+    return out
+
+
+def yes(value):
+    return (value or "").strip().lower() in ("yes", "on", "true", "y")
+
+
+class Answers:
+    """The answers, checked. Every refusal names the line to fix."""
+
+    def __init__(self, raw, kit, path=None):
+        self.raw, self.path = raw, path
+        problems = []
+        unknown = sorted(set(raw) - set(FIELD_DEFAULTS))
+        if unknown:
+            problems.append("lines I do not know: %s" % ", ".join(unknown))
+        missing = [k for k in FIELD_DEFAULTS if k not in raw]
+        if missing:
+            problems.append("missing lines: %s" % ", ".join(missing))
+        empty = [k for k in REQUIRED if k in raw and not raw[k].strip()]
+        if empty:
+            problems.append("no answer yet: %s" % ", ".join(empty))
+        if problems:
+            raise Refused("The answers file is incomplete (%s). Fill it in and run plan again." % "; ".join(problems))
+        hosts = []
+        for word in re.split(r"[,;]| and ", raw["Assistants"]):
+            if not word.strip():
+                continue
+            h = host_from_word(word)
+            if h is None:
+                raise Refused("`Assistants` names something I do not know: %s. Use Claude Code, Codex or Antigravity CLI." % word.strip())
+            if h not in hosts:
+                hosts.append(h)
+        self.hosts = [h for h in HOSTS if h in hosts]
+        self.name = raw["Name"].strip()
+        self.role = raw["Role"].strip() or "not given"
+        self.tone = raw["Tone"].strip() or FIELD_DEFAULTS["Tone"]
+        lang = pack_for_language(raw["Language"], kit.packs)
+        if not lang:
+            raise Refused("`Language` must be one of the language packs (%s); it says %s." % (", ".join(sorted(kit.packs)), raw["Language"]))
+        self.language = lang
+        rec = raw["Records language"].strip()
+        rcode = lang if rec.lower() in ("", "same", "same as language") else pack_for_language(rec, kit.packs)
+        if not rcode:
+            raise Refused("`Records language` must be `same as Language` or a language pack; it says %s." % rec)
+        self.records_language = rcode
+        helpers = raw["Helpers"].strip().lower()
+        if helpers not in ("orchestrator with helpers", "work solo"):
+            raise Refused("`Helpers` must be `orchestrator with helpers` or `work solo`; it says %s." % raw["Helpers"])
+        self.solo = helpers == "work solo"
+        self.plans = raw["Plans"].strip()
+        self.role_models = {}
+        for h in HOSTS:
+            v = raw["Role models %s" % HOST_LABEL[h]].strip()
+            roles = dict(re.findall(r"(Orchestrator|Helper|Reviewer|Decision audit)\s*=\s*([^,]+)", v))
+            if set(roles) != {"Orchestrator", "Helper", "Reviewer", "Decision audit"}:
+                raise Refused("`Role models %s` must give all four roles, like `Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto`." % HOST_LABEL[h])
+            self.role_models[h] = {k: x.strip() for k, x in roles.items()}
+        review = raw["Decision review"].strip().lower()
+        if review == "auto":
+            review = "every 10, no blind reviewer" if self.solo else "every 10, with a blind reviewer"
+        if review not in ("every 10, with a blind reviewer", "every 10, no blind reviewer"):
+            raise Refused("`Decision review` must be `auto`, `every 10, with a blind reviewer` or `every 10, no blind reviewer`.")
+        self.review = review
+        self.hub = self._onoff("Kit hub")
+        self.roles = {h: yes(v) for h, v in per_host(raw["Role files"], self.hosts, "Role files").items()}
+        self.hooks = {h: yes(v) for h, v in per_host(raw["Hooks"], self.hosts, "Hooks").items()}
+        mode = raw["Hooks mode"].strip().lower()
+        if mode not in ("warn", "stop"):
+            raise Refused("`Hooks mode` must be `warn` or `stop`.")
+        self.block = mode == "stop"
+        self.optional = {}
+        for h, v in per_host(raw["Optional skills"], self.hosts, "Optional skills").items():
+            names = [] if v.strip().lower() in ("", "none", "no") else [x.strip() for x in re.split(r"[,\s]+", v) if x.strip()]
+            bad = [x for x in names if x not in OPTIONAL_SKILLS]
+            if bad:
+                raise Refused("`Optional skills` names skills the kit does not have: %s." % ", ".join(bad))
+            self.optional[h] = names
+        self.keep_chats = yes(raw["Keep Claude Code chats for a year"])
+        self.projects_list = yes(raw["Projects list"])
+        self.project_folders = [] if raw["Project folders"].strip().lower() in ("", "none") else \
+            [x.strip() for x in raw["Project folders"].split(";") if x.strip()]
+        setup = raw["Set up a project"].strip()
+        self.setup_project = None if setup.lower() in ("", "none", "no") else setup
+
+    def _onoff(self, label):
+        v = self.raw[label].strip().lower()
+        if v not in ("on", "off", "yes", "no"):
+            raise Refused("`%s` must be `on` or `off`." % label)
+        return v in ("on", "yes")
+
+    def plan_of(self, host):
+        if self.plans.lower() in ("", "skip", "unknown"):
+            return "%s=unknown" % HOST_LABEL[host]
+        for part in self.plans.split(";"):
+            if "=" in part and host_from_word(part.split("=", 1)[0]) == host:
+                return "%s=%s" % (HOST_LABEL[host], part.split("=", 1)[1].strip())
+        return "%s=unknown" % HOST_LABEL[host]
+
+    def needs_python(self, host):
+        return self.hub or self.hooks.get(host, False)
+
+
+def answers_template(values, kit, notes=()):
+    """Return the text of an answers file holding these values, each with its reason."""
+    out = ["# Builder Kit answers", "",
+           "Your assistant fills this file in from your conversation, and you may edit it by hand.",
+           "Each answer is one line, `- <question>: <answer>`; change only the text after the colon.",
+           "The line under each answer says why it is asked. Then run `install.py plan`, which reads",
+           "this file and writes the plan. Nothing is installed until the plan is applied.", ""]
+    for n in notes:
+        out.append(n)
+    if notes:
+        out.append("")
+    for label, default, why in FIELDS:
+        out.append("- %s: %s" % (label, values.get(label, default)))
+        out.append("  Why: %s" % why)
+    return "\n".join(out) + "\n"
+
+
+def installed_answers(profile, kit):
+    """Return (values, notes) from what an earlier install holds, for the answers file's defaults."""
+    values, notes, found = {}, [], []
+    for h in HOSTS:
+        entry = profile.entry(h)
+        side = profile.entry_dir(h) / ENTRY_SIDE
+        text = read_text(side) if side.is_file() else read_text(entry)
+        proto = read_text(profile.entry_dir(h) / "builder-protocol.md")
+        block = None
+        for t in (text, proto):
+            m = PERSONALIZE_RE.search(t or "")
+            if m:
+                block = m.group(2)
+                break
+        if block is None:
+            continue
+        found.append(h)
+        vals, _own = map_preferences(block, kit.packs)
+        for k, v in vals.items():
+            if k == "Role models":
+                m = re.search(r"%s\s*\(([^)]*)\)" % re.escape(HOST_LABEL[h]), v)
+                if m:
+                    values["Role models %s" % HOST_LABEL[h]] = m.group(1)
+            elif k == "Plans":
+                part = [p.strip() for p in v.split(";") if p.strip() and not p.strip().endswith("=unknown")]
+                if part:
+                    values["Plans"] = "; ".join(sorted(set(part + [x.strip() for x in values.get("Plans", "").split(";") if "=" in x])))
+            elif not k.startswith("_") and k not in values:
+                values[k] = v
+        hooks = read_text(profile.hooks_file(h)) or ""
+        if KIT_HOOK_RE.search(hooks):
+            values.setdefault("Hooks", "yes")
+            if " --block" in hooks:
+                values["Hooks mode"] = "stop"
+        if any((profile.agents_dir(h) / f).is_file() for f in ROLE_FILES[h]):
+            values.setdefault("Role files", "yes")
+    if found:
+        values["Assistants"] = ", ".join(HOST_LABEL[h] for h in found)
+        notes.append("Filled in from your current setup: %s." % ", ".join(HOST_LABEL[h] for h in found))
+    settings = read_text(profile.hooks_file("claude")) or ""
+    m = re.search(r'"cleanupPeriodDays"\s*:\s*(\d+)', settings)
+    if m and int(m.group(1)) >= 365:
+        values["Keep Claude Code chats for a year"] = "yes"
+    return values, notes
+
+
+# ---------------------------------------------------------------- the plan
+
+KIND_ORDER = {"core": 0, "protocol": 1, "": 2, "language": 3, "skills": 4, "roles": 5, "hooks": 6}
+
+
+class Action:
+    """One planned change to one target. outcomes maps each possible choice to {path: new bytes, None to remove}."""
+
+    def __init__(self, action, target, host, kind, reason, diff, outcomes, choices=(), recommend="", extra=None,
+                 tree=None):
+        self.action, self.target, self.host, self.kind = action, fwd(target), host, kind
+        self.reason, self.diff, self.outcomes = reason, diff, outcomes
+        self.choices = list(choices)
+        self.recommend = recommend
+        self.extra = extra or {}
+        self.tree = tree
+        self.id = ""
+
+    @property
+    def conflict(self):
+        return bool(self.choices)
+
+    def to_json(self, choice=""):
+        out = {"id": self.id, "action": self.action, "target": self.target, "host": self.host, "kind": self.kind,
+               "reason": self.reason, "diff": self.diff, "conflict": self.conflict, "choices": self.choices,
+               "choice": choice if choice in self.choices else ""}
+        if self.recommend:
+            out["recommend"] = self.recommend
+        out["outcomes"] = {c: {fwd(p): (None if b is None else sha(b)) for p, b in sorted(w.items())}
+                           for c, w in sorted(self.outcomes.items())}
+        if self.extra:
+            out["record"] = self.extra
+        return out
+
+
+def copy_note(rel, data):
+    n = len(data.decode("utf-8", "replace").splitlines())
+    return "New file, the same as the kit's %s (%d lines)." % (rel, n)
+
+
+class Planner:
+    """Looks at this computer and turns the answers into actions. It reads; it never writes."""
+
+    def __init__(self, kit, profile, answers, today, manifest=None):
+        self.kit, self.p, self.a, self.today = kit, profile, answers, today
+        self.manifest = manifest or {}
+        self.actions, self.unchanged, self.notes, self.projects = [], [], [], []
+        self.from_version = ""
+        self.adapted = set()
+
+    # -- kept choices: a conflict the owner settled with "mine" stays settled until either side changes
+    def kept(self, path, current, kit_text):
+        rec = (self.manifest.get("kept") or {}).get(fwd(path))
+        return bool(rec) and rec.get("current") == sha(current or b"") and rec.get("kit") == sha(kit_text or b"")
+
+    def add(self, act):
+        self.actions.append(act)
+
+    def same(self, path):
+        self.unchanged.append(fwd(path))
+
+    # -- kit-owned files: copy, update the kit's earlier text freely, ask when the user changed it
+    def kit_file(self, target, data, host, kind, rel, label=None):
+        target = Path(target)
+        cur = read_bytes(target)
+        if cur == data:
+            return self.same(target)
+        if cur is None:
+            return self.add(Action("create", target, host, kind, "The kit's %s is not installed yet." % (label or rel),
+                                   copy_note(rel, data), {"kit": {target: data}}))
+        cur_t, new_t = decode(cur), decode(data)
+        if cur_t is not None and new_t is not None and norm(cur_t) == norm(new_t):
+            return self.same(target)
+        ver = known_file_version(cur_t) if cur_t is not None else None
+        if ver and host not in self.adapted:
+            return self.add(Action("update", target, host, kind,
+                                   "Replaces the kit's %s text of version %s, which you had not changed." % (label or rel, ver),
+                                   udiff(cur_t, new_t, Path(rel).name), {"kit": {target: data}}))
+        if self.kept(target, cur, data):
+            return self.same(target)
+        why = ("Your setup is adapted, so your version stays unless you choose the kit's." if host in self.adapted
+               else "You changed this file, so the kit asks before replacing it.")
+        diff = udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text."
+        return self.add(Action("update", target, host, kind, why, diff, {"mine": {}, "kit": {target: data}},
+                               choices=["mine", "kit"], recommend="mine" if host in self.adapted else "kit",
+                               extra={"kept": {"current": sha(cur), "kit": sha(data)}}))
+
+    def tree(self, target, sources, host, kind, reason_new):
+        """One action for a folder the kit owns as a whole: the tracker copy or the private Python."""
+        target = Path(target)
+        changed, files = [], {}
+        for rel_in_tree, src in sources:
+            dst = target / rel_in_tree
+            data = read_bytes(src)
+            if read_bytes(dst) != data:
+                changed.append(rel_in_tree)
+                files[dst] = data
+        if not changed:
+            return self.same(target)
+        new = not target.exists()
+        lines = ["%s %s" % ("New" if read_bytes(target / r) is None else "Changed", r) for r in changed[:60]]
+        if len(changed) > 60:
+            lines.append("and %d more files" % (len(changed) - 60))
+        reason = reason_new if new else "Some of the kit's files in this folder differ from the kit; they are copied again."
+        self.add(Action("create" if new else "update", target, host, kind, reason,
+                        "%d files:\n%s" % (len(changed), "\n".join(lines)), {"kit": files}))
+
+    # -- the instruction entry
+    def personal_block(self, host, own):
+        a = self.a
+        rec = self.kit.packs[a.records_language]
+        lang = self.kit.packs[a.language]
+        rm = a.role_models[host]
+        lines = ["- Preferred name or nickname: %s. Call me %s." % (a.name, a.name),
+                 "- Role: %s" % _sentence(a.role),
+                 "- Tone: %s" % _sentence(a.tone),
+                 "- Language: %s (%s). Replies and the kit hub use it." % (lang["native"], a.language),
+                 "- Records language: %s (%s). New projects use its folder and file names, headings and entries." % (rec["native"], a.records_language),
+                 "- Helpers: work solo" if a.solo else HELPERS_ON,
+                 "- Plans: %s" % a.plan_of(host),
+                 "- Role models: %s (Orchestrator=%s, Helper=%s, Reviewer=%s, Decision audit=%s)" % (
+                     HOST_LABEL[host], rm["Orchestrator"], rm["Helper"], rm["Reviewer"], rm["Decision audit"]),
+                 "- Decision review: %s" % a.review,
+                 "- Kit hub: %s" % ("on" if a.hub else "off"),
+                 "- Projects list: %s" % (fwd(self.p.builder / "projects.md") if a.projects_list else "none.")]
+        return lines + list(own)
+
+    def entry_text(self, host, old_block=None):
+        """Return the kit's entry for this host with the user's preferences, and the user's own bullets kept."""
+        kit_t = self.kit.read("global/" + ENTRY_NAME[host]).decode("utf-8")
+        own = []
+        if old_block is not None:
+            _v, own = map_preferences(old_block, self.kit.packs)
+        new_lines = self.personal_block(host, own)
+        m = PERSONALIZE_RE.search(kit_t)
+        if old_block is not None and _block_lines(old_block) == new_lines:
+            body = old_block
+        else:
+            body = "\n" + "\n".join(new_lines) + "\n"
+        return kit_t[:m.start(2)] + body + kit_t[m.end(2):]
+
+    def own_paragraphs(self, text):
+        """Return the paragraphs of an installed entry that no kit release wrote: the user's own text."""
+        current = {para_sha12(p) for h in HOSTS for p in paragraphs(self.kit.read("global/" + ENTRY_NAME[h]).decode("utf-8"))}
+        body = PERSONALIZE_RE.sub("", text)
+        out = []
+        for p in paragraphs(body):
+            if p.strip() == KEPT_MARK or VERSION_RE.match(p.strip()) or p.strip().startswith("# Builder"):
+                continue
+            if para_sha12(p) in current or known_paragraph(p):
+                continue
+            out.append(p)
+        return out
+
+    def plan_entry(self, host):
+        p, entry = self.p, self.p.entry(host)
+        side = p.entry_dir(host) / ENTRY_SIDE
+        cur = read_text(entry)
+        proto = read_text(p.entry_dir(host) / "builder-protocol.md")
+        if side.is_file():
+            target, text = side, read_text(side) or ""
+            if cur is not None and ENTRY_SIDE not in cur:
+                self.add(Action("merge", entry, host, "core",
+                                "Your own instruction file does not read the kit's entry yet. Merge adds one line at its end.",
+                                udiff(cur, cur.rstrip("\n") + "\n\n" + READ_LINE + "\n", entry.name),
+                                {"merge": {entry: (cur.rstrip("\n") + "\n\n" + READ_LINE + "\n").encode("utf-8")}, "mine": {}},
+                                choices=["merge", "mine"], recommend="merge"))
+        elif cur is not None and not VERSION_RE.search(cur) and IMPORT_RE.search(cur) and proto and PERSONALIZE_RE.search(proto):
+            return self.plan_import_case(host, entry, cur, proto)
+        else:
+            target, text = entry, cur
+        if text is None:
+            new = self.entry_text(host)
+            return self.add(Action("create", target, host, "core", "The kit's instructions for %s with your preferences." % HOST_LABEL[host],
+                                   udiff(None, new, target.name), {"kit": {target: new.encode("utf-8")}}))
+        m = PERSONALIZE_RE.search(text)
+        ver = VERSION_RE.search(text)
+        if not (m and ver):
+            new = self.entry_text(host)
+            merged = text.rstrip("\n") + "\n\n" + READ_LINE + "\n"
+            return self.add(Action(
+                "merge", target, host, "core",
+                "This is your own instruction file, not the kit's. Merge keeps it and adds one line that reads the kit's entry, "
+                "builder-kit-entry.md, beside it; kit replaces it with the kit's file; mine leaves it, and %s gets no kit." % HOST_LABEL[host],
+                udiff(text, merged, target.name) + "\n" + udiff(None, new, ENTRY_SIDE),
+                {"merge": {target: merged.encode("utf-8"), side: new.encode("utf-8")}, "kit": {target: new.encode("utf-8")}, "mine": {}},
+                choices=["merge", "kit", "mine"], recommend="merge"))
+        self.note_version(ver.group(1))
+        new = self.entry_text(host, m.group(2))
+        own = self.own_paragraphs(text)
+        if host in self.adapted:
+            if norm(text) == norm(new) or self.kept(target, text.encode("utf-8"), new.encode("utf-8")):
+                return self.same(target)
+            return self.add(Action("update", target, host, "core",
+                                   "Your setup is adapted, so your version stays unless you choose the kit's.",
+                                   udiff(text, new, target.name), {"mine": {}, "kit": {target: new.encode("utf-8")}},
+                                   choices=["mine", "kit"], recommend="mine",
+                                   extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(new.encode("utf-8"))}}))
+        if not own:
+            if text == new:
+                return self.same(target)
+            why = ("Moves your preferences into the kit's %s instructions; your own preference lines stay as they are." % self.kit.version
+                   if version_tuple(ver.group(1)) < version_tuple(self.kit.version) else
+                   "Your preferences block changes to match your answers.")
+            return self.add(Action("update", target, host, "core", why, udiff(text, new, target.name),
+                                   {"kit": {target: new.encode("utf-8")}}))
+        merged = new.rstrip("\n") + "\n\n" + KEPT_MARK + "\n\n" + "\n\n".join(own) + "\n"
+        if text == merged:
+            return self.same(target)
+        if self.kept(target, text.encode("utf-8"), merged.encode("utf-8")):
+            return self.same(target)
+        self.add(Action("merge", target, host, "core",
+                        "You added text of your own to the kit's instructions (%d paragraph%s). Merge keeps it below the kit's "
+                        "new text; kit leaves it out (your file goes to the backup); mine keeps your file as it is." % (
+                            len(own), "" if len(own) == 1 else "s"),
+                        udiff(text, merged, target.name),
+                        {"merge": {target: merged.encode("utf-8")}, "kit": {target: new.encode("utf-8")}, "mine": {}},
+                        choices=["merge", "kit", "mine"], recommend="merge",
+                        extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(merged.encode("utf-8"))}}))
+
+    def plan_import_case(self, host, entry, cur, proto):
+        """A 1.x install where the user's own instruction file imported a personalised builder-protocol.md."""
+        side = self.p.entry_dir(host) / ENTRY_SIDE
+        m = PERSONALIZE_RE.search(proto)
+        ver = VERSION_RE.search(proto)
+        if ver:
+            self.note_version(ver.group(1))
+        new = self.entry_text(host, m.group(2))
+        replaced = IMPORT_RE.sub(READ_LINE, cur, count=1)
+        self.add(Action("merge", entry, host, "core",
+                        "Your instruction file imports the kit's old personalised protocol. Merge replaces only that import line "
+                        "with the line that reads builder-kit-entry.md, and creates that file with your preferences.",
+                        udiff(cur, replaced, entry.name) + "\n" + udiff(None, new, ENTRY_SIDE),
+                        {"merge": {entry: replaced.encode("utf-8"), side: new.encode("utf-8")}, "mine": {}},
+                        choices=["merge", "mine"], recommend="merge"))
+
+    def note_version(self, v):
+        if not self.from_version or version_tuple(v) < version_tuple(self.from_version):
+            self.from_version = v
+
+    def detect_adapted(self, host):
+        """An adapted setup is one whose instructions are the kit's in shape but mostly in the user's own words."""
+        for path in (self.p.entry(host), self.p.entry_dir(host) / "builder-protocol.md"):
+            text = read_text(path)
+            if not text or not (VERSION_RE.search(text) or PERSONALIZE_RE.search(text)):
+                continue
+            paras = [q for q in paragraphs(PERSONALIZE_RE.sub("", text)) if len(q.split()) >= 6]
+            if len(paras) < 4:
+                continue
+            kit_paras = {para_sha12(q) for q in paragraphs(self.kit.read("PROTOCOL.md").decode("utf-8"))}
+            for h in HOSTS:
+                kit_paras |= {para_sha12(q) for q in paragraphs(self.kit.read("global/" + ENTRY_NAME[h]).decode("utf-8"))}
+            known = sum(1 for q in paras if para_sha12(q) in kit_paras or known_paragraph(q))
+            if known * 10 < len(paras) * 3:
+                self.adapted.add(host)
+                return
+
+    # -- one assistant
+    def plan_host(self, host):
+        p, kit, a = self.p, self.kit, self.a
+        d = p.entry_dir(host)
+        self.detect_adapted(host)
+        self.plan_entry(host)
+        self.kit_file(d / "builder-protocol.md", kit.read("PROTOCOL.md"), host, "protocol", "PROTOCOL.md", "protocol")
+        for rel in kit.files("project-template"):
+            self.kit_file(d / "builder-template" / rel[len("project-template/"):], kit.read(rel), host, "", rel)
+        for code in sorted(kit.packs):
+            rel = "languages/%s.md" % code
+            self.kit_file(d / "builder-languages" / ("%s.md" % code), kit.read(rel), host, "language", rel)
+        for name in kit.skills():
+            if name in OPTIONAL_SKILLS and name not in a.optional.get(host, []):
+                continue
+            for rel in kit.files("skills/" + name):
+                self.kit_file(p.skills_dir(host) / rel[len("skills/"):], kit.read(rel), host, "skills", rel)
+        if a.roles.get(host):
+            for f in ROLE_FILES[host]:
+                rel = "roles/%s/%s" % ({"claude": "claude", "codex": "codex", "antigravity": "antigravity"}[host], f)
+                text = set_role_model(kit.read(rel).decode("utf-8"), host,
+                                      a.role_models[host]["Helper" if "helper" in f else "Reviewer"])
+                self.kit_file(p.agents_dir(host) / f, text.encode("utf-8"), host, "roles", rel)
+        self.kit_file(p.kit_dir(host) / "install.py", kit.read("install.py"), host, "", "install.py", "installer")
+        if a.needs_python(host) and kit.tracker:
+            self.tree(self.tracker_dir(host), self.tracker_sources(), host, "",
+                      "The kit hub's program and the kit's own copies of its texts, which the hub and the hooks use.")
+        self.plan_settings(host)
+
+    def tracker_dir(self, host):
+        return self.p.kit_dir(host) / ("tracker-%s" % self.kit.version)
+
+    def tracker_sources(self):
+        kit, out = self.kit, []
+        for p in sorted(kit.tracker.rglob("*")):
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc" and "tests" not in p.relative_to(kit.tracker).parts:
+                rel = p.relative_to(kit.tracker).as_posix()
+                if kit.tracker == kit.root and rel.split("/")[0] in ("global", "languages", "skills", "roles", "hooks", "project-template", "PROTOCOL.md", "install.py"):
+                    continue
+                out.append((rel, p))
+        if kit.tracker != kit.root:
+            for top in ("global", "languages", "skills", "roles", "hooks", "project-template"):
+                for rel in kit.files(top):
+                    out.append((rel, kit.path(rel)))
+            for rel in ("PROTOCOL.md", "install.py"):
+                out.append((rel, kit.path(rel)))
+        return sorted(out)
+
+    def python_for_hooks(self):
+        if (self.kit.root / "python" / "SOURCE.txt").is_file():
+            return fwd(self.p.private_python())
+        priv = self.p.private_python()
+        return fwd(priv) if priv.is_file() else fwd(Path(sys.executable).resolve())
+
+    def plan_python(self):
+        src = self.kit.root / "python"
+        if not (src / "SOURCE.txt").is_file() or not any(self.a.needs_python(h) for h in self.a.hosts):
+            return
+        dst = self.p.builder / "python"
+        first = (read_text(src / "SOURCE.txt") or "").split("\n")[0]
+        have = (read_text(dst / "SOURCE.txt") or "").split("\n")[0]
+        if have == first:
+            return self.same(dst)
+        sources = [(q.relative_to(src).as_posix(), q) for q in sorted(src.rglob("*")) if q.is_file()]
+        self.tree(dst, sources, "", "", "The kit's own Python (%s), which runs the kit hub and the hooks; nothing else uses it." % first)
+
+    def plan_settings(self, host):
+        """Hooks, the chat history setting and the projects list permission: one action per settings file."""
+        a, p = self.a, self.p
+        target = p.hooks_file(host)
+        changes = []
+        cur = read_text(target)
+        try:
+            data = json.loads(cur) if cur and cur.strip() else {}
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            wanted = a.hooks.get(host) or (host == "claude" and (a.keep_chats or a.projects_list))
+            if wanted:
+                self.notes.append("%s is not valid JSON, so the installer leaves it alone. Fix it and run plan again to add "
+                                  "the kit's settings." % fwd(target))
+            return
+        new = json.loads(json.dumps(data))
+        if a.hooks.get(host):
+            tmpl = json.loads(self.kit.read("hooks/" + HOOK_TEMPLATE[host]).decode("utf-8"))
+            trail = fwd(self.tracker_dir(host) / "trail.py")
+            filled = fill_hooks(tmpl, host, self.python_for_hooks(), trail, a.block)
+            events = filled.get("hooks", filled) if "hooks" in tmpl else filled
+            box = new.setdefault("hooks", {}) if "hooks" in tmpl else new
+            for event, entries in events.items():
+                kept = [e for e in box.get(event, []) if not is_kit_hook(e)]
+                box[event] = kept + entries
+            changes.append("the kit's hooks (%s)" % ("warn and stop" if a.block else "warn only"))
+        if host == "claude" and a.keep_chats:
+            if not isinstance(new.get("cleanupPeriodDays"), int) or new["cleanupPeriodDays"] < 365:
+                new["cleanupPeriodDays"] = 365
+                changes.append("cleanupPeriodDays 365")
+        if host == "claude" and a.projects_list:
+            perms = new.setdefault("permissions", {})
+            allow = perms.setdefault("allow", [])
+            if "Edit(~/.builder/**)" not in allow:
+                allow.append("Edit(~/.builder/**)")
+                changes.append("the edit permission for ~/.builder")
+        out = json.dumps(new, indent=2, ensure_ascii=False) + "\n"
+        if new == data:
+            return self.same(target) if cur is not None else None
+        self.add(Action("merge" if cur else "create", target, host, "hooks" if a.hooks.get(host) else "",
+                        "Adds %s; every other setting stays as it is." % ", ".join(changes),
+                        udiff(cur, out, target.name), {"kit": {target: out.encode("utf-8")}},
+                        extra={"settings": changes}))
+
+    def plan_codex_permission(self):
+        if not (self.a.projects_list and "codex" in self.a.hosts):
+            return
+        target = self.p.dirs["codex"] / "config.toml"
+        cur = read_text(target) or ""
+        root = fwd(self.p.builder)
+        if root in cur:
+            return
+        if "[sandbox_workspace_write]" in cur:
+            m = re.search(r"(?ms)^\[sandbox_workspace_write\]\s*$(.*?)(?=^\[|\Z)", cur)
+            wr = re.search(r"(?m)^writable_roots\s*=\s*\[(.*)\]\s*$", m.group(1)) if m else None
+            if m and wr is None and "writable_roots" not in m.group(1):
+                new = cur[:m.end(0) - len(m.group(1))] + "\nwritable_roots = [\"%s\"]\n" % root + m.group(1).lstrip("\n")
+            elif wr:
+                inner = wr.group(1).strip()
+                line = "writable_roots = [%s\"%s\"]" % (inner + ", " if inner else "", root)
+                new = cur.replace(wr.group(0), line, 1)
+            else:
+                self.notes.append("Codex's config.toml spreads writable_roots over several lines, so the installer leaves it. "
+                                  "Add \"%s\" to it by hand for the projects list." % root)
+                return
+        else:
+            new = cur.rstrip("\n") + ("\n\n" if cur.strip() else "") + "[sandbox_workspace_write]\nwritable_roots = [\"%s\"]\n" % root
+        self.add(Action("merge" if cur else "create", target, "codex", "",
+                        "Lets Codex edit the projects list folder, %s, and nothing else beyond its usual folders." % root,
+                        udiff(cur or None, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
+
+    # -- shared, once per computer
+    def plan_projects(self):
+        a = self.a
+        found = []
+        for folder in a.project_folders:
+            base = Path(folder).expanduser()
+            if not base.is_dir():
+                self.notes.append("Project folder not found, so not searched: %s." % fwd(base))
+                continue
+            found.extend(find_projects(base, self.kit))
+        seen = set()
+        for pr in found:
+            if pr["root"] in seen:
+                continue
+            seen.add(pr["root"])
+            self.projects.append(pr)
+        groups = {}
+        for pr in self.projects:
+            if pr["state"] == "no identity" and pr["tasks"]:
+                groups.setdefault(pr["tasks"], []).append(pr["root"])
+        for roots in groups.values():
+            if len(roots) > 1:
+                for pr in self.projects:
+                    if pr["root"] in roots:
+                        pr["copy_group"] = sorted(r for r in roots if r != pr["root"])
+        if a.setup_project:
+            self.plan_setup_project(Path(a.setup_project).expanduser())
+        if a.projects_list:
+            self.plan_projects_list()
+
+    def plan_setup_project(self, folder):
+        folder = folder.resolve()
+        words = self.kit.pack_words(self.a.records_language) if self.a.records_language != "en" else {}
+        for rel in self.kit.files("project-template"):
+            sub = rel[len("project-template/"):]
+            if sub == "CLAUDE.md" and "claude" not in self.a.hosts:
+                continue
+            data = self.kit.read(rel)
+            dest_rel = sub
+            if sub.startswith("docs/"):
+                name = sub[5:]
+                dest_rel = "%s/%s" % (words.get("docs", "docs"), words.get(name, name))
+                if name == "STATUS.md":
+                    data = fill_project_block(data.decode("utf-8"), folder, self.today, self.a.records_language, words).encode("utf-8")
+            elif sub.startswith("artifacts/"):
+                dest_rel = "%s/%s" % (words.get("artifacts", "artifacts"), sub[len("artifacts/"):])
+            target = folder / dest_rel
+            if target.exists():
+                self.same(target)
+                continue
+            self.add(Action("create", target, "", "", "The project you asked to set up gets the kit's records and instructions.",
+                            udiff(None, data.decode("utf-8"), Path(dest_rel).name) if sub == "docs/STATUS.md" else copy_note(rel, data),
+                            {"kit": {target: data}}))
+
+    def plan_projects_list(self):
+        target = self.p.builder / "projects.md"
+        cur = read_text(target)
+        text = cur if cur is not None else "# Builder projects\n"
+        add = []
+        roots = [pr for pr in self.projects if pr["state"] in ("registered", "earlier format")]
+        if self.a.setup_project:
+            roots.append({"root": fwd(Path(self.a.setup_project).expanduser().resolve()), "id": "", "about": "", "status": ""})
+        for pr in roots:
+            if ("- Folder: %s" % pr["root"]) in text:
+                continue
+            pid = pr["id"] or "%s-%s" % (Path(pr["root"]).name, self.today)
+            add.append("## %s\n- Folder: %s\n- About: %s\n- Works with: none\n- Status: %s (%s)\n" % (
+                pid, pr["root"], pr.get("about") or "not described yet", pr.get("status") or "not described yet", self.today))
+        if cur is not None and not add:
+            return self.same(target)
+        new = text.rstrip("\n") + "\n\n" + "\n".join(add) if add else text
+        self.add(Action("create" if cur is None else "merge", target, "", "",
+                        "The list of your projects that every assistant reads and keeps up to date.",
+                        udiff(cur, new, "projects.md"), {"kit": {target: new.encode("utf-8")}}))
+
+    def plan_retired(self):
+        """Pages and copies earlier versions wrote that this version no longer uses: removed only on the owner's choice."""
+        cands = []
+        for h in self.a.hosts:
+            kd = self.p.kit_dir(h)
+            cands.append(kd / "dashboard.html")
+            summ = kd / "state" / "summaries"
+            if summ.is_dir():
+                cands.extend(sorted(q for q in summ.rglob("*") if q.is_file()))
+        cands.append(self.p.home / "Documents" / "Builder dashboard.html")
+        for pr in self.projects:
+            cands.append(Path(pr["root"]) / "artifacts" / "trail-map.html")
+        if "codex" in self.a.hosts:
+            old = self.p.dirs["codex"] / "skills"
+            for name in self.kit.skills():
+                f = old / name / "SKILL.md"
+                if f.is_file() and known_file_version(read_text(f) or "") and (self.p.skills_dir("codex") / name / "SKILL.md").exists():
+                    cands.append(f)
+        for f in cands:
+            if not f.is_file():
+                continue
+            cur = read_bytes(f)
+            if self.kept(f, cur, b""):
+                continue
+            self.add(Action("remove", f, "", "", "An earlier version of the kit wrote this; this version no longer uses it. "
+                            "kit removes it (a backup is kept); mine keeps it.", "Removes %s (%d bytes)." % (f.name, len(cur)),
+                            {"mine": {}, "kit": {f: None}}, choices=["mine", "kit"], recommend="kit",
+                            extra={"kept": {"current": sha(cur), "kit": sha(b"")}}))
+
+    def run(self):
+        for h in self.a.hosts:
+            self.plan_host(h)
+        self.plan_codex_permission()
+        self.plan_python()
+        self.plan_projects()
+        self.plan_retired()
+        if self.adapted:
+            self.notes.append("Your setup has been adapted: it is in your own words, and an update would replace your version "
+                              "with the English one. Every file of it is a choice below, and keeping yours is recommended. "
+                              "What changed since your version is listed under Changes since your version.")
+        for h in self.a.hosts:
+            entry = self.p.entry(h)
+            if h == "codex":
+                for over in sorted(self.p.dirs["codex"].glob("AGENTS.override.md")):
+                    self.notes.append("Codex reads %s before AGENTS.md, so it may take precedence over the kit." % fwd(over))
+        if not _git_ok():
+            self.notes.append("Git is not installed. Each checkpoint saves a local Git commit so any change can be undone. "
+                              "To install it: `winget install --id Git.Git -e` on Windows, `xcode-select --install` on macOS, "
+                              "or the distribution's package manager on Linux. The installer does not install it.")
+        order = {h: i for i, h in enumerate(("",) + HOSTS)}
+        self.actions.sort(key=lambda x: (order.get(x.host, 9), KIND_ORDER.get(x.kind, 9), x.target))
+        for i, act in enumerate(self.actions, 1):
+            act.id = "a%d" % i
+        return self
+
+
+def _git_ok():
+    try:
+        return subprocess.run(["git", "--version"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _sentence(s):
+    s = " ".join(s.split())
+    return s if s.endswith((".", "!", "?")) else s + "."
+
+
+def _block_lines(block):
+    out = []
+    for _l, _v, raw in bullets(block):
+        out.append(raw)
+    return out
+
+
+def set_role_model(text, host, choice):
+    """Return a role file with its model line set from the Role models answer; auto and host default leave it unset."""
+    c = (choice or "").strip()
+    low = c.lower()
+    if low in ("auto", "host default", ""):
+        return text
+    family = re.sub(r"\s+latest$", "", low).strip()
+    if host == "claude":
+        return re.sub(r"(?m)^# model:.*$", "model: %s" % family.split()[-1], text, count=1)
+    if host == "codex":
+        # Codex takes an exact model id; a family preference such as "Sol latest" stays a preference.
+        if " " in family or low.endswith("latest"):
+            return text
+        return re.sub(r'(?m)^# model = ""$', 'model = "%s"' % family, text, count=1)
+    tier = "flash_lite" if "lite" in family else "flash" if "flash" in family else "pro" if ("pro" in family or "neon" in family) else "inherit"
+    return re.sub(r"(?m)^model: inherit$", "model: %s" % tier, text, count=1)
+
+
+def is_kit_hook(entry):
+    """True for a hook entry that runs the kit's `trail.py hook` command, at any depth."""
+    if isinstance(entry, dict):
+        return any(is_kit_hook(v) for v in entry.values())
+    if isinstance(entry, list):
+        return any(is_kit_hook(v) for v in entry)
+    return isinstance(entry, str) and bool(KIT_HOOK_RE.search(entry))
+
+
+def fill_hooks(tmpl, host, python, trail, block):
+    def fill(v):
+        if isinstance(v, dict):
+            return {k: fill(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fill(x) for x in v]
+        if isinstance(v, str):
+            v = v.replace("{PYTHON}", python).replace("{TRAIL}", trail)
+            if block:
+                v = re.sub(r"(hook %s (?:PreToolUse|Stop))\b" % host, r"\1 --block", v)
+            return v
+        return v
+    return fill(tmpl)
+
+
+def fill_project_block(text, folder, today, code, words):
+    w = lambda k: words.get(k, k)
+    text = text.replace("<short-name>-<YYYY-MM-DD>", "%s-%s" % (folder.name, today))
+    text = text.replace("<absolute path of the folder that contains this docs/ folder>", fwd(folder))
+    text = re.sub(r"(?m)^- Records language: en$", "- %s: %s" % (w("Records language"), code), text)
+    if words:
+        for k in ("Project id", "Project root", "Name", "About", "Works with", "Focus", "Next action", "Blocked on"):
+            text = text.replace("**%s:**" % k, "**%s:**" % w(k))
+        for k in ("Status", "Project", "Now", "Plans", "Tasks"):
+            text = re.sub(r"(?m)^(#{1,2}) %s$" % k, lambda m: "%s %s" % (m.group(1), w(k)), text)
+        for k in ("Goal", "Definition", "Tags", "State", "Owner", "Started", "Target", "Accept", "Review"):
+            text = re.sub(r"(?m)^(\s*)- %s:" % k, lambda m: "%s- %s:" % (m.group(1), w(k)), text)
+    return text
+
+
+# ---------------------------------------------------------------- projects
+
+def status_files(root, kit):
+    """Return the status record of a project folder under any pack's names, or None."""
+    names = [("docs", "STATUS.md")]
+    for code in kit.packs:
+        words = kit.pack_words(code)
+        names.append((words.get("docs", "docs"), words.get("STATUS.md", "STATUS.md")))
+    for d, s in names:
+        if (root / d / s).is_file():
+            return root / d / s, d
+    return None, None
+
+
+def find_projects(base, kit):
+    out = []
+    for dirpath, dirnames, _files in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
+        root = Path(dirpath)
+        st, _d = status_files(root, kit)
+        if st is None:
+            continue
+        text = read_text(st) or ""
+        info = describe_project(root, text, kit)
+        out.append(info)
+    return out
+
+
+def describe_project(root, text, kit):
+    tasks = section(text, "Tasks")
+    pid = re.search(r"\*\*[^*\n]*?(?:id|kimliği|ID)[^*\n]*:\*\*\s*(.+)", text)
+    proot = re.search(r"\*\*Project root:\*\*\s*(.+)", text)
+    about = re.search(r"\*\*About:\*\*\s*(.+)", text)
+    focus = re.search(r"\*\*Focus:\*\*\s*(.+)", text)
+    nxt = re.search(r"\*\*Next action:\*\*\s*(.+)", text)
+    kit_shape = bool(re.search(r"(?m)^## ", text)) and ("## Tasks" in text or "## Now" in text or "## Project" in text)
+    if not kit_shape:
+        state = "not a kit project"
+    elif "## Project" not in text and not proot:
+        state = "no identity"
+    elif proot and not _same_path(proot.group(1).strip(), root) and "any clone" not in proot.group(1):
+        state = "root elsewhere"
+    else:
+        state = "earlier format" if migration_needed(root, kit) else "registered"
+    return {"root": fwd(root.resolve()), "state": state, "tasks": norm(tasks), "id": pid.group(1).strip() if pid else "",
+            "about": about.group(1).strip() if about and "<" not in about.group(1) else "",
+            "status": "; ".join(x.group(1).strip() for x in (focus, nxt) if x and "<" not in x.group(1))}
+
+
+def _same_path(a, b):
+    na = os.path.normcase(os.path.normpath(str(a).replace("/", os.sep)))
+    nb = os.path.normcase(os.path.normpath(str(Path(b).resolve())))
+    return na == nb
+
+
+def section(text, name):
+    m = re.search(r"(?ms)^## %s[ \t]*$(.*?)(?=^## |\Z)" % re.escape(name), (text or "").replace("\r\n", "\n"))
+    return m.group(1) if m else ""
+
+
+def migration_needed(root, kit):
+    try:
+        mp = MigrationPlanner(kit, root, "2000-01-01", probe=True).run()
+    except Refused:
+        return False
+    return bool(mp.actions)
+
+
+# ---------------------------------------------------------------- moving a project's records to the current format
+
+TASK_RE = re.compile(r"^(\s*-\s+\[[ xX]\]\s+)(.*)$")
+STATUS_WORDS = {"in progress": "doing", "in-progress": "doing", "wip": "doing", "started": "doing", "ongoing": "doing",
+                "open": "todo", "pending": "todo", "not started": "todo", "to do": "todo",
+                "finished": "done", "complete": "done", "completed": "done"}
+
+
+class MigrationPlanner:
+    """Plans the move of one project's records to the current format. Every changed file is first copied word for
+    word into its archive; nothing is invented, and what cannot be converted mechanically is listed for a person."""
+
+    def __init__(self, kit, root, today, copy_of=None, default_plan=None, probe=False):
+        self.kit, self.root, self.today = kit, Path(root).resolve(), today
+        self.copy_of = Path(copy_of).resolve() if copy_of else None
+        self.default_plan = default_plan
+        self.probe = probe
+        self.actions, self.notes, self.unchanged = [], [], []
+        self.reasons = {}
+        st, docs = status_files(self.root, kit)
+        if st is None:
+            raise Refused("No Builder records in %s: there is no docs/STATUS.md. Name the project's own folder." % fwd(self.root))
+        self.docs = self.root / docs
+        self.code = "en"
+        if (st.name, docs) != ("STATUS.md", "docs"):
+            # English first: a pack that keeps some English names must not claim an English project.
+            for code in sorted(kit.packs):
+                words = kit.pack_words(code)
+                if words.get("STATUS.md") == st.name and words.get("docs") == docs:
+                    self.code = code
+                    break
+        self.words = kit.pack_words(self.code) if self.code != "en" else {}
+        self.status_path = st
+
+    def w(self, k):
+        return self.words.get(k, k)
+
+    def name(self, rec):
+        return self.words.get(rec, rec)
+
+    def template_header(self, rec):
+        text = (read_text(self.kit.template / "docs" / rec) or "")
+        m = re.match(r"(?s)(.*?<!--.*?-->\n)", text)
+        return m.group(1) if m else None
+
+    def replace_header(self, rec, text):
+        """Return text with its HOW TO comment replaced by the current template's, for English records only."""
+        if self.code != "en":
+            return text
+        new_head = self.template_header(rec)
+        m = re.match(r"(?s)(\s*#[^\n]*\n.*?<!--.*?-->\n)", text)
+        if not new_head or not m or "HOW TO USE THIS FILE" not in m.group(1):
+            return text
+        return new_head + text[m.end(1):]
+
+    def run(self):
+        texts, raws, eols = {}, {}, {}
+        for rec in RECORDS:
+            p = self.docs / self.name(rec)
+            raws[rec] = read_text(p) if p.is_file() else None
+            # Converted with plain line ends; each file is written back with its own.
+            eols[rec] = "\r\n" if raws[rec] and "\r\n" in raws[rec] else "\n"
+            texts[rec] = raws[rec].replace("\r\n", "\n") if raws[rec] is not None else None
+        new = dict(texts)
+        decisions_add, needs_lines = [], []
+        if texts["STATUS.md"] is not None:
+            new["STATUS.md"], decisions_add, needs_lines = self.convert_status(texts["STATUS.md"], texts["DECISIONS.md"] or "")
+        if texts["DECISIONS.md"] is not None:
+            new["DECISIONS.md"] = self.convert_decisions(texts["DECISIONS.md"], decisions_add)
+        elif decisions_add:
+            self.notes.append("The status record asks the user %d question(s), but there is no decisions record to hold them. "
+                              "They stay in the status record as they are." % len(decisions_add))
+        for rec in ("JOURNAL.md", "LESSONS.md", "RESEARCH.md"):
+            if texts[rec] is not None:
+                new[rec] = self.replace_header(rec, texts[rec])
+        archives = {}
+        for rec in RECORDS:
+            if texts[rec] is None or new[rec] == texts[rec]:
+                continue
+            arc = self.docs / self.name(ARCHIVE_OF[rec])
+            archives.setdefault(arc, read_text(arc) if arc.is_file() else None)
+            stamp = "%s: %s before the move to Builder Kit %s" % (self.today, self.name(rec), self.kit.version)
+            block = "### %s\n\nWord for word, copied by the installer before it changed the file.\n\n%s\n" % (
+                stamp, fence(raws[rec], "text"))
+            base = archives[arc]
+            if base is None:
+                base = "# %s\n" % self.name(ARCHIVE_OF[rec])[:-3]
+            archives[arc] = base.rstrip("\n") + "\n\n" + block
+        for arc, text in sorted(archives.items()):
+            cur = read_text(arc)
+            self.actions.append(Action("create" if cur is None else "update", arc, "", "",
+                                       "Each record the move changes is first copied here word for word, so nothing is lost.",
+                                       udiff(cur, text, arc.name), {"kit": {arc: text.encode("utf-8")}}))
+        for rec in RECORDS:
+            if texts[rec] is None or new[rec] == texts[rec]:
+                continue
+            p = self.docs / self.name(rec)
+            self.actions.append(Action("update", p, "", "", self.reasons.get(rec, "Brings the record's guidance to the current format."),
+                                       udiff(texts[rec], new[rec], p.name), {"kit": {p: new[rec].replace("\n", eols[rec]).encode("utf-8")}},
+                                       extra={"original_sha": sha(fenced_form(raws[rec])), "archive": fwd(self.docs / self.name(ARCHIVE_OF[rec]))}))
+        # The archives come first so apply writes them before it changes any record.
+        for i, act in enumerate(self.actions, 1):
+            act.id = "a%d" % i
+        return self
+
+    def convert_status(self, text, decisions):
+        reasons = []
+        out = text
+        w = self.w
+        if "## %s" % w("Project") not in out:
+            if self.copy_of:
+                pid, proot = self.identity_of(self.copy_of)
+                reasons.append("adds the Project block of the original folder, as this folder is its copy")
+            else:
+                pid, proot = "%s-%s" % (self.root.name, self.today), fwd(self.root)
+                reasons.append("adds the Project block, the folder's identity")
+            # A blank line before the Records language line: readers join a line that follows a bold field into it.
+            block = "## %s\n\n**%s:** %s\n**%s:** %s\n\n- %s: %s\n\n" % (w("Project"), w("Project id"), pid, w("Project root"), proot,
+                                                                       w("Records language"), self.code)
+            m = re.search(r"(?m)^## ", out)
+            out = out[:m.start()] + block + out[m.start():] if m else out.rstrip("\n") + "\n\n" + block
+        elif not re.search(r"(?m)^\s*-?\s*\**%s:?\**:?" % re.escape(w("Records language")), section(out, w("Project"))):
+            m = re.search(r"(?ms)^## %s[ \t]*$(.*?)(?=^## |\Z)" % re.escape(w("Project")), out)
+            body = m.group(1).rstrip("\n")
+            out = out[:m.start(1)] + body + "\n\n- %s: %s\n\n" % (w("Records language"), self.code) + out[m.end(1):].lstrip("\n")
+            reasons.append("adds the Records language line")
+        tasks_sec = re.search(r"(?ms)^## %s[ \t]*$(.*?)(?=^## |\Z)" % re.escape(w("Tasks")), out)
+        plans = []
+        if tasks_sec:
+            lines = tasks_sec.group(1).split("\n")
+            new_lines = []
+            for line in lines:
+                m = TASK_RE.match(line)
+                if not m:
+                    new_lines.append(line)
+                    continue
+                body = m.group(2)
+                ep = re.search(r"\[(?:epic|plan):\s*([^\]]+)\]", body)
+                if ep:
+                    plan = ep.group(1).strip()
+                    body = body.replace(ep.group(0), "[plan: %s]" % plan, 1)
+                elif self.default_plan:
+                    plan = self.default_plan
+                    body = re.sub(r"^(\[P\d\]\s*)", r"\1[plan: %s] " % plan, body) if re.match(r"^\[P\d\]", body) else "[plan: %s] %s" % (plan, body)
+                else:
+                    plan = None
+                if plan and plan not in [x[0] for x in plans]:
+                    plans.append((plan, []))
+                if plan:
+                    dict(plans)[plan].append(m.group(1).strip().startswith("- [x]") or m.group(1).strip().startswith("- [X]"))
+                body = self.map_task_state(body)
+                new_lines.append(m.group(1) + body)
+            out = out[:tasks_sec.start(1)] + "\n".join(new_lines) + out[tasks_sec.end(1):]
+            if any(re.search(r"\[epic:", l) for l in lines):
+                reasons.append("turns epic tags into plans")
+            unplanned = [l for l in new_lines if TASK_RE.match(l) and "[plan:" not in l]
+            if unplanned:
+                self.notes.append("%d task(s) name no plan. They show under Needs a plan until the assistant files each one "
+                                  "under a plan, or run migrate again with --default-plan \"<name>\"." % len(unplanned))
+        if "## %s" % w("Plans") not in out:
+            blocks = []
+            for plan, dones in plans:
+                state = w("done") if dones and all(dones) else w("active")
+                blocks.append("### %s\n- %s: %s\n- %s: %s\n- %s:\n- %s: %s\n- %s:\n- %s:\n- %s:\n" % (
+                    plan, w("Goal"), TO_FILL, w("Definition"), TO_FILL, w("Tags"), w("State"), state, w("Owner"),
+                    w("Started"), w("Target")))
+            plans_sec = "## %s\n\n%s\n" % (w("Plans"), "\n".join(blocks) if blocks else "")
+            if tasks_sec:
+                m = re.search(r"(?m)^## %s[ \t]*$" % re.escape(w("Tasks")), out)
+                out = out[:m.start()] + plans_sec + out[m.start():]
+            else:
+                out = out.rstrip("\n") + "\n\n" + plans_sec
+            reasons.append("adds the Plans list%s, with each plan's goal and definition left to fill in" % (
+                " (%d plan%s)" % (len(plans), "" if len(plans) == 1 else "s") if plans else ""))
+        decisions_add, needs = [], []
+        needs_sec = re.search(r"(?ms)^## %s[ \t]*$(.*?)(?=^## |\Z)" % re.escape(w("Needs from you")), out)
+        if needs_sec:
+            items = [l for l in needs_sec.group(1).split("\n") if re.match(r"^\s*(?:[-*]|\d+[.)])\s+", l)]
+            convertible = [l for l in items if not re.search(r"\b%s-\d+\b" % re.escape(w("Q")), l)]
+            if convertible:
+                nxt = next_q(decisions + "\n" + (read_text(self.docs / self.name("decisions-archive.md")) or ""), w("Q"))
+                kept_lines = [l for l in items if l not in convertible]
+                for l in convertible:
+                    body = re.sub(r"^\s*(?:[-*]|\d+[.)])\s+", "", l).strip()
+                    m = re.match(r"^\*\*(?:Ask\s*\d+\s*[^\w\s]?\s*)?(.+?):?\*\*:?\s*(.*)$", body)
+                    title, rest = (m.group(1).strip().rstrip(":"), m.group(2).strip()) if m else (body, "")
+                    q = "%s-%d" % (w("Q"), nxt)
+                    nxt += 1
+                    decisions_add.append("%s | %s | %s: %s | %s: quoted from the status record's \"%s\" list: \"%s\"" % (
+                        self.today, w("OPEN"), q, title, w("WHY ASKED"), w("Needs from you"), body))
+                    needs.append("- %s: %s" % (q, title))
+                rest = out[needs_sec.end(1):].lstrip("\n")
+                new_sec = "\n\n" + "\n".join(kept_lines + needs) + ("\n\n" if rest else "\n")
+                out = out[:needs_sec.start(1)] + new_sec + rest
+                reasons.append("moves %d question(s) from \"%s\" into the decisions record as numbered open questions" % (
+                    len(convertible), w("Needs from you")))
+        out = self.replace_header("STATUS.md", out)
+        if out != text and not reasons:
+            reasons.append("brings the record's guidance to the current format")
+        if reasons:
+            self.reasons["STATUS.md"] = "The status record " + "; ".join(reasons) + "."
+        return out, decisions_add, needs
+
+    def map_task_state(self, body):
+        m = re.search(r"\(([^()]*)\)\s*$", body)
+        if not m:
+            return body
+        inner = m.group(1)
+        parts = re.split(r"[;,]\s*", inner)
+        head = parts[0].strip()
+        mapped = STATUS_WORDS.get(head.lower())
+        changed = False
+        if mapped:
+            parts[0] = mapped
+            changed = True
+        for i, part in enumerate(parts[1:], 1):
+            om = re.match(r"^owner\s+(?!:)(.+)$", part.strip(), re.I)
+            if om:
+                parts[i] = "owner: %s" % om.group(1).strip()
+                changed = True
+        if not changed:
+            return body
+        sep = "; " if ";" in inner or any(p.startswith("owner:") for p in parts) else ", "
+        return body[:m.start(1)] + sep.join(parts) + body[m.end(1):]
+
+    def convert_decisions(self, text, add):
+        reasons = []
+        out = text
+        w = self.w
+        archive = read_text(self.docs / self.name("decisions-archive.md")) or ""
+        nxt = next_q(text + "\n" + archive, w("Q")) + len(add)
+        lines = out.split("\n")
+        open_re = re.compile(r"^(\d{4}-\d{2}-\d{2})\s*\|\s*%s\s*\|(?!\s*%s-\d+)\s*(.*)$" % (re.escape(w("OPEN")), re.escape(w("Q"))))
+        converted = 0
+        answered = []
+        idx = [i for i, l in enumerate(lines) if open_re.match(l)]
+        for i in reversed(idx):
+            m = open_re.match(lines[i])
+            day = m.group(1)
+            refs = [l for l in lines[:i] if (w("DECIDED") in l or w("WITHDRAWN") in l) and day in l]
+            if refs:
+                answered.append(lines[i])
+                continue
+            q = "%s-%d" % (w("Q"), nxt)
+            nxt += 1
+            lines[i] = "%s | %s | %s: %s" % (day, w("OPEN"), q, m.group(2))
+            converted += 1
+        if converted:
+            reasons.append("numbers %d open question(s) in the current Q-n form, their words unchanged" % converted)
+        if answered:
+            self.notes.append("%d earlier open question(s) already have an answer that names them by date; they stay as they "
+                              "are, so the answer still finds its question." % len(answered))
+        out = "\n".join(lines)
+        if add:
+            body_start = _first_entry_index(out)
+            out = out[:body_start] + "\n".join(add) + "\n" + out[body_start:]
+            reasons.append("adds %d open question(s) moved from the status record" % len(add))
+        out = self.replace_header("DECISIONS.md", out)
+        if out != text and not reasons:
+            reasons.append("brings the record's guidance to the current format")
+        if reasons:
+            self.reasons["DECISIONS.md"] = "The decisions record " + "; ".join(reasons) + "."
+        return out
+
+    def identity_of(self, folder):
+        st, _d = status_files(folder, self.kit)
+        text = read_text(st) if st else ""
+        pid = re.search(r"\*\*Project id:\*\*\s*(.+)", text or "")
+        proot = re.search(r"\*\*Project root:\*\*\s*(.+)", text or "")
+        if not (pid and proot):
+            raise Refused("The original folder %s has no Project block yet. Migrate the original first." % fwd(folder))
+        return pid.group(1).strip(), proot.group(1).strip()
+
+
+def next_q(text, letter="Q"):
+    nums = [int(n) for n in re.findall(r"\b%s-(\d+)\b" % re.escape(letter), text or "")]
+    return (max(nums) if nums else 0) + 1
+
+
+def _first_entry_index(text):
+    """Return where the first entry of a newest-first record goes: after its title and HOW TO comment."""
+    pos = 0
+    m = re.match(r"(?s)\s*#[^\n]*\n", text)
+    if m:
+        pos = m.end()
+    m2 = re.match(r"(?s)\s*<!--.*?-->\n", text[pos:])
+    if m2:
+        pos += m2.end()
+    while text[pos:pos + 1] == "\n":
+        pos += 1
+    return pos
+
+
+# ---------------------------------------------------------------- the plan files
+
+def plan_data(planner, kind, profile, answers_path, answers_bytes, project=""):
+    acts = [a.to_json() for a in planner.actions]
+    data = {"kind": kind, "kit_version": planner.kit.version, "from_version": getattr(planner, "from_version", ""),
+            "created": planner.today, "project": project, "file": fwd(profile.builder / PLAN_MD),
+            "kit": fwd(planner.kit.root), "profile": profile.record(),
+            "answers": fwd(answers_path) if answers_path else "", "answers_sha256": sha(answers_bytes) if answers_bytes else "",
+            "options": getattr(planner, "options", {}),
+            "actions": acts, "unchanged": sorted(planner.unchanged), "notes": planner.notes,
+            "projects": getattr(planner, "projects", [])}
+    if getattr(planner, "adapted", None):
+        data["changes_since"] = changes_since(planner.kit.history(), planner.from_version)
+    return data
+
+
+def changes_since(history, version):
+    out = []
+    for m in re.finditer(r"(?ms)^## (\d+\.\d+(?:\.\d+)?)[^\n]*\n(.*?)(?=^## |\Z)", history or ""):
+        if version_tuple(m.group(1)) > version_tuple(version):
+            first = [l for l in m.group(2).split("\n") if l.startswith("- ")]
+            out.append("%s: %d changes, see HISTORY.md" % (m.group(1), len(first)))
+    return out
+
+
+def render_md(data):
+    """Return install-plan.md: what a person reads before anything is written."""
+    kind_word = {"install": "First install", "update": "Update", "upgrade": "Upgrade from an earlier version",
+                 "migrate": "Move one project's records to the current format"}[data["kind"]]
+    L = ["# Builder Kit plan", "",
+         "- Kind: %s (%s)" % (data["kind"], kind_word),
+         "- Kit version: %s%s" % (data["kit_version"], " (now %s)" % data["from_version"] if data["from_version"] else ""),
+         "- Made: %s" % data["created"]]
+    if data["project"]:
+        L.append("- Project: %s" % data["project"])
+    else:
+        L.append("- Home folder: %s" % data["profile"]["home"])
+        L.append("- Answers: %s" % data["answers"])
+    acts = data["actions"]
+    choices = [a for a in acts if a["conflict"]]
+    L += ["",
+          "Nothing has been written yet. `install.py apply` does exactly what this plan lists, after it copies every file it "
+          "changes to a backup. Each action below names its file, why, and the exact difference.", ""]
+    if not acts:
+        L += ["**Nothing to do.** Every file already matches the kit and your answers.", ""]
+    else:
+        L += ["## Summary", ""] + ["- %s" % s for s in _summary(data)] + [""]
+    if choices:
+        L += ["## Choices to make (%d)" % len(choices), "",
+              "Each of these waits for your decision. Write one of the choices after `Choice:`; apply refuses while one is "
+              "empty. `mine` keeps your version, `kit` uses the kit's, `merge` keeps your text and adds the kit's beside it.", ""]
+        for a in choices:
+            L += _md_block(a, True)
+    rest = [a for a in acts if not a["conflict"]]
+    blocks = [a for a in rest if a["diff"].startswith("--- ")]
+    rows = [a for a in rest if not a["diff"].startswith("--- ")]
+    if blocks:
+        L += ["## Changes (%d)" % len(blocks), ""]
+        for a in blocks:
+            L += _md_block(a, False)
+    if rows:
+        L += ["## New files and copies (%d)" % len(rows), "", "| Id | Action | File | Why | Difference |", "| --- | --- | --- | --- | --- |"]
+        for a in rows:
+            L.append("| %s | %s | %s | %s | %s |" % (a["id"], a["action"], a["target"], _cell(a["reason"]), _cell(a["diff"])))
+        L.append("")
+    if data.get("projects"):
+        L += ["## Projects found", "", "The plan changes no project. A project in an earlier format moves to the current one "
+              "with its own plan: `install.py migrate <folder>`.", ""]
+        for pr in data["projects"]:
+            extra = ""
+            if pr.get("copy_group"):
+                extra = "; same tasks as %s, so one is probably a copy: migrate the original first, then the copy with --copy-of <original>" % ", ".join(pr["copy_group"])
+            L.append("- %s: %s%s" % (pr["root"], pr["state"], extra))
+        L.append("")
+    if data.get("notes"):
+        L += ["## Notes", ""] + ["- %s" % n for n in data["notes"]] + [""]
+    if data.get("changes_since"):
+        L += ["## Changes since your version", ""] + ["- %s" % n for n in data["changes_since"]] + [""]
+    if data.get("unchanged"):
+        L += ["## Already as planned (%d files)" % len(data["unchanged"]), "",
+              "These match the kit and your answers, so nothing is done to them.", ""]
+    return "\n".join(L).rstrip("\n") + "\n"
+
+
+def _summary(data):
+    """Return one line per folder: what the plan does there, in counts, for a person to read first."""
+    base = data["project"] or data["profile"]["home"]
+    groups = {}
+    for a in data["actions"]:
+        rel = a["target"][len(base):].lstrip("/") if a["target"].startswith(base) else a["target"]
+        parts = rel.split("/")
+        folder = "/".join(parts[:2]) if len(parts) > 2 else (parts[0] if len(parts) > 1 else "")
+        key = (base.rstrip("/") + "/" + folder) if folder else base
+        g = groups.setdefault(key, {})
+        g[a["action"]] = g.get(a["action"], 0) + 1
+    words = {"create": "new", "update": "changed", "merge": "merged", "remove": "to remove", "keep": "kept", "skip": "skipped"}
+    out = []
+    for folder, counts in sorted(groups.items()):
+        out.append("%s: %s" % (folder, ", ".join("%d %s" % (n, words[k]) for k, n in sorted(counts.items()))))
+    n_conf = sum(1 for a in data["actions"] if a["conflict"])
+    out.append("%d choice%s wait for you." % (n_conf, "" if n_conf == 1 else "s") if n_conf else "No choice waits for you.")
+    return out
+
+
+def _cell(s):
+    return s.replace("|", "\\|").replace("\n", " ")
+
+
+def _md_block(a, conflict):
+    verb = {"create": "Create", "update": "Update", "merge": "Merge into", "keep": "Keep", "skip": "Skip", "remove": "Remove"}[a["action"]]
+    L = ["### %s. %s %s" % (a["id"], verb, a["target"]), "",
+         "- Action: %s" % a["action"]]
+    if a["host"]:
+        L.append("- Assistant: %s" % HOST_LABEL.get(a["host"], a["host"]))
+    if a["kind"]:
+        L.append("- Group: %s" % a["kind"])
+    L.append("- Why: %s" % a["reason"])
+    if conflict:
+        L.append("- Choices: %s" % ", ".join(a["choices"]))
+        if a.get("recommend"):
+            L.append("- Recommended: %s" % a["recommend"])
+        L.append("- Choice: %s" % a.get("choice", ""))
+    L += ["- Difference:", "", fence(a["diff"] or "(none)", "diff"), ""]
+    return L
+
+
+def read_md_choices(text):
+    """Return {action id: choice} from the `- Choice:` lines of install-plan.md."""
+    out, cur = {}, None
+    for line in (text or "").replace("\r\n", "\n").split("\n"):
+        m = re.match(r"^### (a\d+)\.", line)
+        if m:
+            cur = m.group(1)
+            continue
+        m = re.match(r"^- Choice:[ \t]*`?([A-Za-z]*)`?\s*$", line)
+        if m and cur:
+            out[cur] = m.group(1).lower()
+    return out
+
+
+def write_atomic(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + path.name + ".", suffix=".part")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, str(path))
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def write_plan(builder, data):
+    builder.mkdir(parents=True, exist_ok=True)
+    write_atomic(builder / PLAN_JSON, (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    write_atomic(builder / PLAN_MD, render_md(data).encode("utf-8"))
+
+
+def load_plan(builder):
+    raw = read_text(builder / PLAN_JSON)
+    if raw is None:
+        raise Refused("There is no plan in %s. Run `install.py plan` (or `migrate <folder>`) first." % fwd(builder))
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise Refused("%s is not a plan the installer wrote. Run plan again." % fwd(builder / PLAN_JSON))
+    md = read_text(builder / PLAN_MD)
+    if md is not None:
+        for aid, choice in read_md_choices(md).items():
+            for a in data["actions"]:
+                if a["id"] == aid and a["conflict"]:
+                    if choice and choice not in a["choices"]:
+                        raise Refused("Action %s in install-plan.md has the choice `%s`; it can be %s." % (aid, choice, ", ".join(a["choices"])))
+                    a["choice"] = choice
+    return data
+
+
+# ---------------------------------------------------------------- manifest
+
+def load_manifest(builder):
+    raw = read_text(builder / MANIFEST)
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+# ---------------------------------------------------------------- commands
+
+def make_profile(args):
+    fixed = os.environ.get("BUILDER_KIT_HOME")
+    if fixed and args.home and fwd(Path(args.home).resolve()) != fwd(Path(fixed).resolve()):
+        # A scratch profile set by the environment stays the only home, so a test can never reach a real one.
+        raise Refused("BUILDER_KIT_HOME names %s, so --home cannot name another folder." % fwd(Path(fixed).resolve()))
+    return Profile(home=args.home, claude_dir=args.claude_dir, codex_dir=args.codex_dir, gemini_dir=args.gemini_dir)
+
+
+def today_of(args):
+    return getattr(args, "today", None) or os.environ.get("BUILDER_KIT_TODAY") or date.today().isoformat()
+
+
+def cmd_answers(args, kit, out):
+    profile = make_profile(args)
+    path = Path(args.answers) if args.answers else profile.builder / ANSWERS_MD
+    if path.exists() and not args.force:
+        raise Refused("%s already exists. Edit it, or add --force to start it again from the defaults." % fwd(path))
+    values, notes = installed_answers(profile, kit)
+    write_atomic(path, answers_template(values, kit, notes).encode("utf-8"))
+    out("Wrote %s. Fill in the empty answers, then run `install.py plan`." % fwd(path))
+    return EXIT_OK
+
+
+def build_install_plan(kit, profile, answers_path, today):
+    raw = read_bytes(answers_path)
+    if raw is None:
+        raise Refused("There is no answers file at %s. Run `install.py answers` first, then fill it in." % fwd(answers_path))
+    answers = Answers(parse_answers(raw.decode("utf-8", "replace")), kit, answers_path)
+    planner = Planner(kit, profile, answers, today, load_manifest(profile.builder)).run()
+    installed = any(read_text(profile.entry(h)) and VERSION_RE.search(read_text(profile.entry(h)) or "") for h in answers.hosts)
+    if planner.from_version and version_tuple(planner.from_version) < version_tuple(kit.version):
+        kind = "upgrade"
+    elif installed or planner.from_version:
+        kind = "update"
+    else:
+        kind = "install"
+    return plan_data(planner, kind, profile, answers_path, raw), planner
+
+
+def cmd_plan(args, kit, out):
+    if not kit.full:
+        raise Refused("This copy of the installer can only migrate projects and verify. Fetch the kit to install or update.")
+    profile = make_profile(args)
+    answers_path = Path(args.answers) if args.answers else profile.builder / ANSWERS_MD
+    data, _p = build_install_plan(kit, profile, answers_path, today_of(args))
+    write_plan(profile.builder, data)
+    summarise_plan(data, out)
+    return EXIT_OK
+
+
+def summarise_plan(data, out):
+    acts = data["actions"]
+    n_conf = sum(1 for a in acts if a["conflict"])
+    out("Plan written: %s" % data["file"])
+    if not acts:
+        out("Nothing to do: everything already matches.")
+        return
+    counts = {}
+    for a in acts:
+        counts[a["action"]] = counts.get(a["action"], 0) + 1
+    out("%d actions: %s." % (len(acts), ", ".join("%d %s" % (n, k) for k, n in sorted(counts.items()))))
+    if n_conf:
+        out("%d choice(s) wait for the owner: %s." % (n_conf, ", ".join(a["id"] for a in acts if a["conflict"])))
+
+
+def cmd_choose(args, kit, out):
+    profile = make_profile(args)
+    data = load_plan(profile.builder)
+    act = next((a for a in data["actions"] if a["id"] == args.id), None)
+    if act is None or not act["conflict"]:
+        raise Refused("The plan has no choice called %s." % args.id)
+    if args.choice not in act["choices"]:
+        raise Refused("%s can be %s, not %s." % (args.id, ", ".join(act["choices"]), args.choice))
+    act["choice"] = args.choice
+    write_plan(profile.builder, data)
+    out("%s: %s." % (args.id, args.choice))
+    return EXIT_OK
+
+
+def replan(kit, data, today):
+    """Plan again from the same answers and today's files; apply goes ahead only when this equals the stored plan."""
+    profile = Profile.from_record(data["profile"])
+    if data["kind"] == "migrate":
+        opts = data.get("options") or {}
+        mp = MigrationPlanner(kit, data["project"], data["created"], opts.get("copy_of"), opts.get("default_plan")).run()
+        mp.options = opts
+        return plan_data(mp, "migrate", profile, None, None, project=data["project"]), mp
+    return build_install_plan(kit, profile, Path(data["answers"]), data["created"])
+
+
+def _comparable(data):
+    keep = ("kind", "kit_version", "project", "answers_sha256")
+    acts = [{k: v for k, v in a.items() if k != "choice"} for a in data["actions"]]
+    return json.dumps([{k: data.get(k) for k in keep}, acts], sort_keys=True)
+
+
+def cmd_apply(args, kit, out):
+    profile = make_profile(args)
+    data = load_plan(profile.builder)
+    rec = Profile.from_record(data["profile"])
+    if args.home and fwd(Path(args.home).resolve()) != data["profile"]["home"]:
+        raise Refused("The plan was made for the home folder %s, not %s." % (data["profile"]["home"], fwd(Path(args.home).resolve())))
+    missing = [a["id"] for a in data["actions"] if a["conflict"] and not a.get("choice")]
+    if missing:
+        raise Refused("The plan still waits for choices: %s. Write each one after `Choice:` in %s, then apply again." % (
+            ", ".join(missing), fwd(rec.builder / PLAN_MD)))
+    fresh, planner = replan(kit, data, data["created"])
+    if _comparable(fresh) != _comparable(data):
+        changed = sorted({a["target"] for a in fresh["actions"]} ^ {a["target"] for a in data["actions"]} |
+                         {a["target"] for a in fresh["actions"] for b in data["actions"]
+                          if a["id"] == b["id"] and {k: v for k, v in a.items() if k != "choice"} != {k: v for k, v in b.items() if k != "choice"}})
+        raise Refused("Files changed since the plan was made, so it no longer describes this computer%s. Run plan again." % (
+            ": " + ", ".join(changed[:10]) if changed else ""))
+    choices = {a["id"]: (a.get("choice") or ("kit" if "kit" in a["outcomes"] else next(iter(a["outcomes"])))) for a in data["actions"]}
+    writes = []
+    for act in planner.actions:
+        writes.extend(sorted(act.outcomes.get(choices[act.id], {}).items(), key=lambda kv: fwd(kv[0])))
+    stamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    backup = rec.builder / "backups" / ("%s-%s" % (stamp, data["kind"]))
+    n = 2
+    while backup.exists():
+        backup = rec.builder / "backups" / ("%s-%s-%d" % (stamp, data["kind"], n))
+        n += 1
+    if data["kind"] == "migrate":
+        commit_first(Path(data["project"]), [p for p, _b in writes], out)
+    saved = []
+    done = []
+    try:
+        for path, new in writes:
+            path = Path(path)
+            if path.exists():
+                rel = _backup_rel(path, rec)
+                dst = backup / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(path), str(dst))
+                saved.append((path, dst))
+        for path, new in writes:
+            path = Path(path)
+            if new is None:
+                if path.exists():
+                    path.unlink()
+                done.append("Removed %s" % fwd(path))
+            else:
+                existed = path.exists()
+                write_atomic(path, new)
+                done.append("%s %s" % ("Updated" if existed else "Created", fwd(path)))
+    except OSError as e:
+        for path, dst in saved:
+            shutil.copy2(str(dst), str(path))
+        for path, new in writes:
+            if not any(path == s for s, _d in saved) and Path(path).exists() and new is not None:
+                Path(path).unlink()
+        out("Apply failed at %s (%s). Every file was put back from its backup in %s." % (fwd(path), e, fwd(backup)))
+        return EXIT_ROLLED_BACK
+    if saved:
+        index = "\n".join("%s <- %s" % (fwd(d), fwd(s)) for s, d in saved) + "\n"
+        write_atomic(backup / "backups.txt", index.encode("utf-8"))
+    manifest = load_manifest(rec.builder)
+    update_manifest(manifest, data, planner, choices, kit)
+    write_atomic(rec.builder / MANIFEST, (json.dumps(manifest, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+    applied = backup / "applied-plan"
+    applied.mkdir(parents=True, exist_ok=True)
+    for name in (PLAN_MD, PLAN_JSON):
+        src = rec.builder / name
+        if src.exists():
+            shutil.move(str(src), str(applied / name))
+    for line in done:
+        out(line)
+    out("%d file(s) written. Backups: %s. Manifest: %s." % (len(done), fwd(backup) if saved else "none needed",
+                                                             fwd(rec.builder / MANIFEST)))
+    out("Next: run `install.py verify`%s." % (" " + data["project"] if data["kind"] == "migrate" else ""))
+    return EXIT_OK
+
+
+def _backup_rel(path, profile):
+    try:
+        return path.resolve().relative_to(profile.home)
+    except ValueError:
+        drive, rest = os.path.splitdrive(str(path.resolve()))
+        return Path(drive.replace(":", "")) / rest.lstrip("\\/")
+
+
+def commit_first(project, paths, out):
+    """Commit the records the move will change, as they are now, so the move can be undone with Git."""
+    if not _git_ok():
+        out("Git is not installed, so the records were not committed first; the archive copies keep every word.")
+        return
+    top = subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0:
+        out("This project is not under Git, so nothing was committed first; the archive copies keep every word.")
+        return
+    existing = [str(p) for p in paths if Path(p).exists()]
+    if not existing:
+        return
+    subprocess.run(["git", "-C", str(project), "add", "--"] + existing, capture_output=True, text=True)
+    st = subprocess.run(["git", "-C", str(project), "diff", "--cached", "--quiet", "--"] + existing, capture_output=True)
+    if st.returncode == 0:
+        out("The records were already committed in Git.")
+        return
+    res = subprocess.run(["git", "-C", str(project), "commit", "-m", "Records before the move to the current Builder Kit format",
+                          "--"] + existing, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise Refused("Git could not commit the records first (%s). Fix that, or commit them yourself, then apply again."
+                      % (res.stderr.strip().splitlines() or ["no message"])[-1])
+    out("Committed the records in Git first.")
+
+
+def update_manifest(m, data, planner, choices, kit):
+    m.setdefault("files", {})
+    m.setdefault("kept", {})
+    m.setdefault("projects", {})
+    m.setdefault("history", [])
+    when = datetime.now().replace(microsecond=0).isoformat()
+    m["kit_version"] = kit.version
+    m["last"] = {"action": data["kind"], "version": kit.version, "when": when}
+    m["history"].append({"action": data["kind"], "version": kit.version, "when": when,
+                         "from": data.get("from_version", ""), "project": data.get("project", "")})
+    for act in planner.actions:
+        choice = choices[act.id]
+        if choice == "mine" and "kept" in act.extra:
+            m["kept"][act.target] = act.extra["kept"]
+            continue
+        m["kept"].pop(act.target, None)
+        for path, new in act.outcomes.get(choice, {}).items():
+            key = fwd(path)
+            if new is None:
+                m["files"].pop(key, None)
+                continue
+            entry = {"sha256": sha(new), "host": act.host, "kind": act.kind, "action": act.action, "when": when}
+            if act.extra.get("settings") is not None:
+                entry["form"] = "settings"
+                entry["settings"] = act.extra["settings"]
+            m["files"][key] = entry
+    if data["kind"] == "migrate":
+        m["projects"][data["project"]] = {"version": kit.version, "when": when, "originals": {
+            a.target: {"sha": a.extra["original_sha"], "archive": a.extra["archive"]} for a in planner.actions if "original_sha" in a.extra}}
+
+
+def archived_copies(text):
+    """Return the word-for-word copies an archive holds: the body of each fenced block the migration wrote."""
+    out = []
+    for m in re.finditer(r"(?m)^(`{3,})text\n", text):
+        run = m.group(1)
+        end = text.find("\n" + run + "\n", m.end() - 1)
+        if end == -1 and text.endswith("\n" + run):
+            end = len(text) - len(run) - 1
+        if end != -1:
+            out.append(text[m.end():end + 1])
+    return out
+
+
+def cmd_verify(args, kit, out):
+    profile = make_profile(args)
+    m = load_manifest(profile.builder)
+    if not m:
+        out("No manifest at %s, so there is nothing to check against. Run plan and apply first." % fwd(profile.builder / MANIFEST))
+        return EXIT_REFUSED
+    if args.folder:
+        return verify_project(Path(args.folder).resolve(), m, kit, out)
+    problems, ok = [], 0
+    for path, rec in sorted(m.get("files", {}).items()):
+        data = read_bytes(path)
+        if data is None:
+            problems.append("Missing: %s (the plan installed it, and it is gone)." % path)
+        elif rec.get("form") == "settings":
+            try:
+                json.loads(data.decode("utf-8"))
+                ok += 1
+            except ValueError:
+                problems.append("Not valid JSON any more: %s." % path)
+        elif sha(data) != rec["sha256"]:
+            problems.append("Changed since it was installed: %s." % path)
+        else:
+            ok += 1
+    for h in HOSTS:
+        entry = profile.entry(h)
+        side = profile.entry_dir(h) / ENTRY_SIDE
+        target = side if side.is_file() else entry
+        if fwd(target) not in m.get("files", {}):
+            continue
+        text = read_text(target) or ""
+        if not PERSONALIZE_RE.search(text):
+            problems.append("%s has no preferences block." % fwd(target))
+        ver = VERSION_RE.search(text)
+        if not ver or ver.group(1) != m.get("kit_version"):
+            problems.append("%s does not name Kit version %s." % (fwd(target), m.get("kit_version")))
+        d = profile.entry_dir(h)
+        if not (d / "builder-protocol.md").is_file():
+            problems.append("No builder-protocol.md beside %s." % fwd(target))
+        packs = list((d / "builder-languages").glob("*.md")) if (d / "builder-languages").is_dir() else []
+        if len(packs) < len(kit.packs):
+            problems.append("builder-languages beside %s holds %d packs, not %d." % (fwd(target), len(packs), len(kit.packs)))
+        for sk in sorted(profile.skills_dir(h).glob("*/SKILL.md")) if profile.skills_dir(h).is_dir() else []:
+            if fwd(sk) not in m["files"]:
+                continue
+            head = re.match(r"(?s)^---\n(.*?)\n---", (read_text(sk) or "").replace("\r\n", "\n"))
+            if not head or not re.search(r"(?m)^name: \S", head.group(1)) or not re.search(r"(?m)^description: \S", head.group(1)):
+                problems.append("%s has no name or description in its front matter." % fwd(sk))
+    for p in problems:
+        out(p)
+    if problems:
+        out("%d file(s) match, %d problem(s). A changed file may be your own edit; the plan of the next update offers "
+            "to keep it or use the kit's." % (ok, len(problems)))
+        return EXIT_DIFFERS
+    out("All %d installed files match what you approved (kit %s, last %s on %s)." % (
+        ok, m.get("kit_version"), m.get("last", {}).get("action"), m.get("last", {}).get("when")))
+    return EXIT_OK
+
+
+def verify_project(root, m, kit, out):
+    rec = m.get("projects", {}).get(fwd(root))
+    if not rec:
+        out("The manifest has no move of %s on record." % fwd(root))
+        return EXIT_REFUSED
+    problems = []
+    st, docs = status_files(root, kit)
+    text = read_text(st) if st else ""
+    if not text or not re.search(r"(?m)^## ", text):
+        problems.append("No status record in %s." % fwd(root))
+    lost = []
+    for orig_path, info in sorted((rec.get("originals") or {}).items()):
+        copies = archived_copies(read_text(info.get("archive", "")) or "")
+        if info.get("sha") not in {sha(c) for c in copies}:
+            lost.append("The archive %s has no word-for-word copy of the original %s." % (info.get("archive"), orig_path))
+    for path, frec in sorted(m.get("files", {}).items()):
+        if not path.startswith(fwd(root) + "/"):
+            continue
+        data = read_bytes(path)
+        if data is None:
+            problems.append("Missing: %s." % path)
+        elif sha(data) != frec["sha256"]:
+            problems.append("Changed since the move: %s (it may be newer work, which is fine)." % path)
+    for p in problems + lost:
+        out(p)
+    if problems or lost:
+        return EXIT_DIFFERS
+    out("The move of %s checks out: every record and archive copy is as the plan wrote it." % fwd(root))
+    return EXIT_OK
+
+
+def cmd_migrate(args, kit, out):
+    profile = make_profile(args)
+    root = Path(args.folder).resolve()
+    mp = MigrationPlanner(kit, root, today_of(args), args.copy_of, args.default_plan).run()
+    mp.options = {"copy_of": fwd(Path(args.copy_of).resolve()) if args.copy_of else None, "default_plan": args.default_plan}
+    data = plan_data(mp, "migrate", profile, None, None, project=fwd(root))
+    write_plan(profile.builder, data)
+    summarise_plan(data, out)
+    return EXIT_OK
+
+
+def main(argv=None, out=None):
+    out = out or (lambda s: print(s))
+    ap = argparse.ArgumentParser(prog="install.py", description="Install, update and check the Builder Kit through a plan.")
+    ap.add_argument("--home", help="the home folder to install into (default: yours, or BUILDER_KIT_HOME)")
+    ap.add_argument("--claude-dir", help="Claude Code's folder (default ~/.claude, or CLAUDE_CONFIG_DIR)")
+    ap.add_argument("--codex-dir", help="Codex's folder (default ~/.codex, or CODEX_HOME)")
+    ap.add_argument("--gemini-dir", help="Antigravity CLI's folder (default ~/.gemini)")
+    sub = ap.add_subparsers(dest="cmd")
+    s = sub.add_parser("answers", help="write the answers file with defaults")
+    s.add_argument("--answers", help="where to write it (default ~/.builder/install-answers.md)")
+    s.add_argument("--force", action="store_true", help="start it again from the defaults")
+    s = sub.add_parser("plan", help="write the plan from the answers; writes nothing else")
+    s.add_argument("--answers", help="the answers file (default ~/.builder/install-answers.md)")
+    s = sub.add_parser("choose", help="record a choice for one conflict")
+    s.add_argument("id")
+    s.add_argument("choice", choices=["mine", "kit", "merge"])
+    sub.add_parser("apply", help="back up, then write exactly what the plan lists")
+    s = sub.add_parser("verify", help="check installed files, or one migrated project")
+    s.add_argument("folder", nargs="?")
+    s = sub.add_parser("migrate", help="plan the move of one project's records to the current format")
+    s.add_argument("folder")
+    s.add_argument("--copy-of", help="the original project, when this folder is a copy of it")
+    s.add_argument("--default-plan", help="a plan for the tasks that name none")
+    args = ap.parse_args(argv)
+    if not args.cmd:
+        ap.print_help()
+        return EXIT_USAGE
+    try:
+        kit = Kit(Path(__file__).resolve().parent)
+        return {"answers": cmd_answers, "plan": cmd_plan, "choose": cmd_choose, "apply": cmd_apply,
+                "verify": cmd_verify, "migrate": cmd_migrate}[args.cmd](args, kit, out)
+    except Refused as e:
+        out("Refused: %s" % e)
+        return EXIT_REFUSED
+
+
+# BEGIN EARLIER RELEASES (written by release/earlier_releases.py from the kit's Git history; do not edit by hand)
+EARLIER = json.loads(
+    "{\"files\":{\"01fcdb539cf2\":\"3.0.0\",\"02952d4238b8\":\"1.4\",\"02ceaca20169\":\"3.0.0\",\"02f5415f26f4\":\"2.2.0\",\"041475c92"
+    "1d0\":\"3.0.0\",\"04ec9a6907f6\":\"3.0.0\",\"052f462cbd33\":\"3.0.0\",\"058e950276d1\":\"2.2.0\",\"063656d8b19c\":\"2.2.0\",\"069f"
+    "ccddd36e\":\"3.0.0\",\"06fc2bfef6c9\":\"2.0.1\",\"07019fca5640\":\"3.0.0\",\"07813dbcdfae\":\"3.0.0\",\"07e4a15de403\":\"3.0.0\","
+    "\"07ed2e28a493\":\"3.0.0\",\"09eb89384ff7\":\"3.0.0\",\"0b2bde4c6f47\":\"3.0.0\",\"0bcb923850ee\":\"2.2.0\",\"0d3b1dd0a167\":\"3."
+    "0.0\",\"0dd26f22da05\":\"3.0.0\",\"0e137c106a74\":\"3.0.0\",\"0e6703a6e9c2\":\"3.0.0\",\"0e9c989139d4\":\"3.0.0\",\"0f27e9cbc2aa"
+    "\":\"3.0.0\",\"10a631a304cb\":\"3.0.0\",\"10d7ab8d87a2\":\"3.0.0\",\"116747df5ad6\":\"2.2.0\",\"128b7db49bdd\":\"3.0.0\",\"137ffba"
+    "4a84e\":\"3.0.0\",\"13c98ab48d06\":\"3.0.0\",\"14386a3e73e5\":\"1.4\",\"146093b7e245\":\"2.1.0\",\"14c79dc6a565\":\"2.2.0\",\"14eb"
+    "ac4146c6\":\"3.0.0\",\"14faa3c65d0b\":\"3.0.0\",\"14fe7064e026\":\"3.0.0\",\"154dd500fc08\":\"3.0.0\",\"161a2ae5bc1c\":\"3.0.0\","
+    "\"172eb3c97da7\":\"2.1.0\",\"1820c98fc36f\":\"3.0.0\",\"190ce28b32b6\":\"2.2.0\",\"191ae7a6380c\":\"3.0.0\",\"19f405c093bb\":\"3."
+    "0.0\",\"1a826cb01fc8\":\"3.0.0\",\"1b4bdbb4b1e5\":\"3.0.0\",\"1b71a42d933e\":\"2.1.0\",\"1c58fd4d10e8\":\"3.0.0\",\"1d202c0e8abc"
+    "\":\"3.0.0\",\"1d36452a55c7\":\"3.0.0\",\"1d7af8a5bd2b\":\"3.0.0\",\"1e45afbbd30d\":\"3.0.0\",\"1fdead52b23e\":\"2.0.1\",\"23f13e1"
+    "25658\":\"2.2.0\",\"24799d0bc900\":\"3.0.0\",\"2588359bfaa8\":\"3.0.0\",\"2592007d8b15\":\"3.0.0\",\"272240880d39\":\"3.0.0\",\"27"
+    "638cf5280d\":\"3.0.0\",\"27a09c259860\":\"3.0.0\",\"27c51bd49253\":\"3.0.0\",\"280bb0f682b8\":\"2.3.1\",\"286d3e5507e3\":\"3.0.0"
+    "\",\"28da47840317\":\"3.0.0\",\"2a11d6783c0c\":\"3.0.0\",\"2a507d065b15\":\"3.0.0\",\"2ad951d2e596\":\"3.0.0\",\"2b26d88f390e\":\""
+    "2.2.0\",\"2d89c9e9d8ac\":\"2.1.1\",\"2e3799f6d239\":\"2.1.0\",\"2e94ab667e61\":\"2.2.0\",\"2f9c5e730763\":\"2.1.0\",\"3003f0a14e"
+    "6c\":\"3.0.0\",\"302e466ea684\":\"3.0.0\",\"30a9cc5725f3\":\"2.2.0\",\"30b84e1eeb14\":\"2.2.0\",\"30d3467cccb2\":\"3.0.0\",\"31671"
+    "54009ce\":\"2.2.0\",\"32a62f01ffa4\":\"3.0.0\",\"32eeb8287de1\":\"2.2.0\",\"331670187346\":\"3.0.0\",\"33863814663f\":\"2.2.0\",\""
+    "33ecfaac1b4f\":\"3.0.0\",\"357237d4ebac\":\"2.2.0\",\"359396f0bdf4\":\"3.0.0\",\"36133d785df4\":\"3.0.0\",\"3665dff7fbf6\":\"2.1"
+    ".0\",\"392ae8d4fa52\":\"3.0.0\",\"3a673691629f\":\"3.0.0\",\"3d64a102fc4d\":\"2.2.0\",\"3d9a0f287fc4\":\"2.1.0\",\"3da7d46041ba\""
+    ":\"2.1.0\",\"3dcbba8c60e6\":\"3.0.0\",\"3f1cfedf3490\":\"2.1.0\",\"3f5ce889331b\":\"2.2.0\",\"3f85fd3b5e41\":\"3.0.0\",\"40058637"
+    "3938\":\"2.2.0\",\"400898dccd25\":\"3.0.0\",\"40a54ef02117\":\"2.0.1\",\"40b93e5db8b5\":\"2.1.0\",\"40e541a8b860\":\"3.0.0\",\"418"
+    "143f03349\":\"2.0.1\",\"42ca6f8d87f8\":\"3.0.0\",\"43393aa8e9bd\":\"1.4\",\"443abbcc3683\":\"3.0.0\",\"4457a9ed8b6b\":\"2.0.1\",\""
+    "4473164a8e48\":\"3.0.0\",\"447ada6e4c90\":\"2.2.0\",\"44a02ddc49b9\":\"3.0.0\",\"460c22168139\":\"2.3.1\",\"4690f37ba0f8\":\"3.0"
+    ".0\",\"47013a388418\":\"3.0.0\",\"4743dfc93f9b\":\"3.0.0\",\"47978bbe539e\":\"3.0.0\",\"479fb55d51dd\":\"3.0.0\",\"47ccefe2d243\""
+    ":\"3.0.0\",\"48297a853070\":\"1.4\",\"48aa6ee7a449\":\"3.0.0\",\"491871f48de7\":\"3.0.0\",\"49e78ea07344\":\"3.0.0\",\"4a16261e53"
+    "4b\":\"3.0.0\",\"4a6ec35df425\":\"2.2.0\",\"4b0189abf1fb\":\"2.0.1\",\"4c1821e31791\":\"2.2.0\",\"4dfd5579ce84\":\"2.1.1\",\"4e047"
+    "6f50f09\":\"2.0.1\",\"4e79556ad338\":\"3.0.0\",\"4ea4ca1124da\":\"2.0.1\",\"4ea4e89102e3\":\"2.2.0\",\"4edbf71a90c5\":\"3.0.0\",\""
+    "4fe15a2ed0b4\":\"3.0.0\",\"522ab5ddde1f\":\"2.2.0\",\"52c91462e91b\":\"3.0.0\",\"5305bd88be48\":\"2.2.0\",\"54c224780200\":\"2.0"
+    ".1\",\"5594de8b90fb\":\"2.0.1\",\"56e63aacbaca\":\"3.0.0\",\"56ea73ef51b3\":\"2.2.0\",\"5741226d6c00\":\"2.2.0\",\"5831ea58fb5f\""
+    ":\"2.1.0\",\"587dda5f77e9\":\"3.0.0\",\"58cd5aa39330\":\"3.0.0\",\"58f1155cddb6\":\"3.0.0\",\"5917e831a5bf\":\"3.0.0\",\"5a1d3ad4"
+    "87f6\":\"3.0.0\",\"5a246a0c018b\":\"3.0.0\",\"5a4e0ca9d40f\":\"2.2.0\",\"5ad3ec528c44\":\"3.0.0\",\"5b7e1ac51cee\":\"3.0.0\",\"5ba"
+    "326d89cd5\":\"3.0.0\",\"5be98d7f5f4a\":\"3.0.0\",\"5cbbbfeb811d\":\"3.0.0\",\"5cc3dc3735a1\":\"3.0.0\",\"5cd861ac9bca\":\"3.0.0\""
+    ",\"5dd0030ba955\":\"3.0.0\",\"5df73c01de65\":\"2.1.1\",\"5e01ffcb17a5\":\"2.2.0\",\"5e0acfe2c0b7\":\"2.3.0\",\"5e6d8be21ae5\":\"3"
+    ".0.0\",\"5e831c97d8e3\":\"3.0.0\",\"5f7d091bf551\":\"3.0.0\",\"603a3037e871\":\"3.0.0\",\"60585d8d69b2\":\"1.4\",\"6070bc88c03f\""
+    ":\"2.2.0\",\"618ca4409e94\":\"2.2.0\",\"6249b3bf5e8a\":\"3.0.0\",\"6273cb26bf3d\":\"2.2.0\",\"638834b64010\":\"2.2.0\",\"63e62153"
+    "e0a6\":\"3.0.0\",\"640553b38683\":\"3.0.0\",\"642ecd859bec\":\"3.0.0\",\"6505dfd2438e\":\"2.0.1\",\"66b0ee3fe7f8\":\"1.4\",\"6749a"
+    "2a33991\":\"3.0.0\",\"679b1dcc2bc0\":\"3.0.0\",\"67eb4f529350\":\"3.0.0\",\"68b3dd9d8b85\":\"3.0.0\",\"6a01401d2db6\":\"3.0.0\",\""
+    "6aaa9b7bb765\":\"2.2.0\",\"6b02eb5142a3\":\"2.2.0\",\"6b09133a2964\":\"3.0.0\",\"6ba7d047c03e\":\"3.0.0\",\"6c3db9258bd3\":\"3.0"
+    ".0\",\"6c9d69bbe51d\":\"2.2.0\",\"6fad3ca42e6a\":\"3.0.0\",\"7203db652d59\":\"2.2.0\",\"720dd3334e6e\":\"3.0.0\",\"72a845e66fc6\""
+    ":\"3.0.0\",\"73f24bf08d14\":\"3.0.0\",\"74d5842307a5\":\"1.4\",\"76201ba235a2\":\"2.3.0\",\"7661c2f83ace\":\"2.2.0\",\"7693e3ca5c"
+    "71\":\"3.0.0\",\"787a384f0091\":\"3.0.0\",\"78a691797d2e\":\"3.0.0\",\"7935fb2f0445\":\"2.2.0\",\"7960e099b68e\":\"3.0.0\",\"79633"
+    "f3a0e54\":\"2.2.0\",\"7a131972b01b\":\"3.0.0\",\"7ab452c2d76e\":\"3.0.0\",\"7b561ac752e1\":\"2.0.1\",\"7bb199f3cd61\":\"2.0.1\",\""
+    "7cf27582a5f3\":\"2.3.1\",\"7e0db49d7238\":\"2.0.1\",\"7e55d5aa8415\":\"3.0.0\",\"7eb64cec8fdd\":\"3.0.0\",\"7ee679ad887a\":\"3.0"
+    ".0\",\"7f5251462225\":\"3.0.0\",\"7f59a516559d\":\"3.0.0\",\"7fc78b78241b\":\"3.0.0\",\"80250d5b4afb\":\"1.4\",\"8054c49d26b1\":\""
+    "3.0.0\",\"80e26697f21e\":\"1.4\",\"80e76163a333\":\"3.0.0\",\"80f732098af6\":\"3.0.0\",\"831670069ce9\":\"3.0.0\",\"832788139dc9"
+    "\":\"3.0.0\",\"83a8eed27981\":\"2.2.0\",\"83b6489dfaf5\":\"2.1.0\",\"84511dddcdcc\":\"3.0.0\",\"84ab3d426db6\":\"1.4\",\"84eddc326"
+    "fbd\":\"3.0.0\",\"8533ef447219\":\"2.0.1\",\"86faf488fbb5\":\"2.2.0\",\"873494e34a56\":\"3.0.0\",\"873e482b91ea\":\"3.0.0\",\"8761"
+    "5fc4dec4\":\"3.0.0\",\"88d0a3545aea\":\"3.0.0\",\"8a78602d8178\":\"3.0.0\",\"8b2e38540aa8\":\"3.0.0\",\"8c662f83088f\":\"2.0.1\","
+    "\"8c66bd352973\":\"2.2.0\",\"8c8e3a174edd\":\"3.0.0\",\"8da2f46c285c\":\"3.0.0\",\"8e8da29a4d02\":\"3.0.0\",\"8e9a4caa12c8\":\"3."
+    "0.0\",\"8f7a75d0619d\":\"3.0.0\",\"8fffd25198d8\":\"2.1.0\",\"9009a9f481f8\":\"3.0.0\",\"905f6987472f\":\"3.0.0\",\"90c490ad53d7"
+    "\":\"2.2.0\",\"90e8c0ba00e1\":\"3.0.0\",\"9193e81c9dee\":\"3.0.0\",\"91e3d692489c\":\"2.2.0\",\"933abd2d3267\":\"3.0.0\",\"9384828"
+    "f0961\":\"3.0.0\",\"93cd4cf55121\":\"2.1.0\",\"9421b73781ed\":\"3.0.0\",\"94a26afe0e46\":\"1.4\",\"94b11a395343\":\"3.0.0\",\"94b7"
+    "103b2c37\":\"3.0.0\",\"959d853dd202\":\"3.0.0\",\"95f0a207afd0\":\"2.2.0\",\"96232ebc7b12\":\"3.0.0\",\"968afaf3353e\":\"3.0.0\","
+    "\"974bb0d6fd25\":\"2.2.0\",\"97bbd7cbf9d1\":\"2.2.0\",\"97ecb9fd351d\":\"2.3.0\",\"99fa9978d2b9\":\"2.3.1\",\"9aeb56ab3008\":\"3."
+    "0.0\",\"9b8eccefc838\":\"3.0.0\",\"9ce57d1a88a7\":\"2.3.1\",\"9d635c63997b\":\"3.0.0\",\"9e4505cc2151\":\"2.1.0\",\"9eb6be038d29"
+    "\":\"2.2.0\",\"9f2223d9f594\":\"3.0.0\",\"9f9fea0c0460\":\"3.0.0\",\"9fdf3871875e\":\"3.0.0\",\"a24e439c4f08\":\"3.0.0\",\"a2913c3"
+    "c5876\":\"3.0.0\",\"a393b343d895\":\"3.0.0\",\"a3a486210e88\":\"3.0.0\",\"a3a55622895b\":\"2.2.0\",\"a41e766ccb14\":\"2.2.0\",\"a4"
+    "31fcd37efb\":\"2.2.0\",\"a5293388fc5b\":\"2.1.0\",\"a530708f277c\":\"3.0.0\",\"a58263da536e\":\"3.0.0\",\"a5eddfcbf99f\":\"1.4\","
+    "\"a682c915f7fc\":\"2.3.0\",\"a68743e04307\":\"3.0.0\",\"a6920cef78bc\":\"2.2.0\",\"a6b91cc7f13e\":\"3.0.0\",\"a6c90d2376cd\":\"3."
+    "0.0\",\"a865fa577213\":\"2.2.0\",\"a872ee560b05\":\"2.2.0\",\"a8df2ad6b2ec\":\"3.0.0\",\"a927216f7575\":\"3.0.0\",\"a95465da3dec"
+    "\":\"2.1.0\",\"a9a97e6d0a22\":\"2.3.0\",\"a9b8685dd91a\":\"2.0.1\",\"a9edfe6d4369\":\"3.0.0\",\"aad382db2f89\":\"3.0.0\",\"ab1a903"
+    "98c7c\":\"3.0.0\",\"ac3edbbe6193\":\"3.0.0\",\"acf0e2d2617f\":\"3.0.0\",\"aec5914c26d7\":\"2.3.0\",\"af68a1fe38a2\":\"3.0.0\",\"af"
+    "6b3135994f\":\"2.0.1\",\"afa7eea64a10\":\"3.0.0\",\"b08cd6e87a34\":\"3.0.0\",\"b106f9347836\":\"3.0.0\",\"b224b5af8a42\":\"3.0.0"
+    "\",\"b2e96141b5fe\":\"3.0.0\",\"b3323613858b\":\"3.0.0\",\"b409c53e36f8\":\"2.2.0\",\"b42d1e893ecf\":\"2.3.0\",\"b4adbf8550ad\":\""
+    "2.0.1\",\"b502f88a5881\":\"2.2.0\",\"b51fc9d96911\":\"3.0.0\",\"b561b722025d\":\"3.0.0\",\"b5d9c08a7080\":\"3.0.0\",\"b65deeec9b"
+    "d3\":\"2.1.1\",\"b792bb3f31cd\":\"3.0.0\",\"b858d127f4f8\":\"2.0.1\",\"baf4e69a3161\":\"3.0.0\",\"bb25121fc759\":\"3.0.0\",\"bb882"
+    "364f2ee\":\"2.2.0\",\"bc40469c3bc2\":\"3.0.0\",\"bcbafea112e3\":\"3.0.0\",\"bced0fba8f13\":\"2.0.1\",\"bd62ae8a8702\":\"2.0.1\",\""
+    "bd7d8cc2286e\":\"2.0.1\",\"bda5e725fe00\":\"3.0.0\",\"be422deba473\":\"3.0.0\",\"bed4a468b3dc\":\"3.0.0\",\"c037f6a117ea\":\"2.1"
+    ".0\",\"c176b937506c\":\"2.3.1\",\"c21446f1c234\":\"2.2.0\",\"c2346f800edd\":\"3.0.0\",\"c2492f1928f0\":\"2.2.0\",\"c2678591cd94\""
+    ":\"1.4\",\"c2805d64c4bd\":\"3.0.0\",\"c371762b92d8\":\"3.0.0\",\"c3862b3fb3db\":\"3.0.0\",\"c46dd9fe0436\":\"3.0.0\",\"c537419f47"
+    "dc\":\"3.0.0\",\"c5a0561d0043\":\"2.3.0\",\"c5e3d94cdb5e\":\"3.0.0\",\"c633d295d4c9\":\"1.4\",\"c63feed9604c\":\"2.1.0\",\"c879322"
+    "6d867\":\"3.0.0\",\"c8e7f7fb55cd\":\"3.0.0\",\"c96ddb10c3fa\":\"3.0.0\",\"c979c75bd5ee\":\"3.0.0\",\"c9a219e84c32\":\"2.1.1\",\"ca"
+    "f220e72b33\":\"3.0.0\",\"cbe659159efa\":\"3.0.0\",\"cc1584623d90\":\"3.0.0\",\"cd663dc3831a\":\"3.0.0\",\"cdcf9d2ee97a\":\"2.2.0"
+    "\",\"ce31ee496dc3\":\"3.0.0\",\"ce7c1078090a\":\"2.0.1\",\"ce83c9975cdb\":\"3.0.0\",\"d0017f737421\":\"3.0.0\",\"d085e351d798\":\""
+    "2.2.0\",\"d115f8d9e5ff\":\"2.2.0\",\"d126d45596a4\":\"2.3.0\",\"d1e2bfdb20c6\":\"3.0.0\",\"d1f7a337e5ce\":\"2.1.1\",\"d26d7fc632"
+    "e6\":\"2.2.0\",\"d299a53e8408\":\"3.0.0\",\"d29ca80c68aa\":\"2.2.0\",\"d2eab5695476\":\"3.0.0\",\"d31b6e01470b\":\"2.1.0\",\"d32af"
+    "6ab3d45\":\"2.3.0\",\"d486be799207\":\"2.2.0\",\"d6a69beabd65\":\"3.0.0\",\"d73aee8ee0b1\":\"3.0.0\",\"d773c3d1c077\":\"2.3.1\",\""
+    "d7825648de92\":\"3.0.0\",\"d86ff763b1f9\":\"3.0.0\",\"d8f3050e461a\":\"3.0.0\",\"da8c4661d173\":\"3.0.0\",\"daadb1845088\":\"3.0"
+    ".0\",\"dacdf983e346\":\"2.0.1\",\"dc18ac16ca4a\":\"2.2.0\",\"dc44c243880b\":\"2.2.0\",\"dcb9c8d11cbb\":\"3.0.0\",\"dd1e7fbc4372\""
+    ":\"3.0.0\",\"de89571cb53f\":\"3.0.0\",\"df40e6e139f8\":\"3.0.0\",\"dfb66f674b0b\":\"3.0.0\",\"dfea19ce3340\":\"3.0.0\",\"e00f8496"
+    "5fc3\":\"3.0.0\",\"e12e84275149\":\"3.0.0\",\"e17846b54857\":\"3.0.0\",\"e1c8b0cb1222\":\"3.0.0\",\"e259c25a12d8\":\"2.2.0\",\"e2b"
+    "debe9336d\":\"3.0.0\",\"e44c30700085\":\"3.0.0\",\"e4b31e269325\":\"3.0.0\",\"e5c80bf801d1\":\"3.0.0\",\"e67d9d1a46c6\":\"2.2.0\""
+    ",\"e6a77939895c\":\"3.0.0\",\"e72988ce485e\":\"3.0.0\",\"e81974a91a13\":\"3.0.0\",\"e874c9ddd6ed\":\"3.0.0\",\"e985436e991f\":\"2"
+    ".0.1\",\"e9a04f1d3769\":\"3.0.0\",\"e9ef990f3415\":\"3.0.0\",\"ea0f974ff35e\":\"3.0.0\",\"ea1413244da4\":\"2.2.0\",\"ea1c713b58e"
+    "6\":\"2.1.0\",\"ea47ef654a8e\":\"2.2.0\",\"eafbb75e451f\":\"3.0.0\",\"ec758b8f3978\":\"1.4\",\"ec86f33669fd\":\"2.1.0\",\"ec9006c8"
+    "fb81\":\"3.0.0\",\"edf425ef1555\":\"3.0.0\",\"ee91956c4498\":\"2.1.0\",\"f05f15ad9df1\":\"3.0.0\",\"f08a987e3c52\":\"3.0.0\",\"f0c"
+    "aed2a8a3f\":\"2.3.1\",\"f1263cf9f4d9\":\"2.2.0\",\"f27c66ecb609\":\"3.0.0\",\"f283dcfd3923\":\"3.0.0\",\"f3cb8ac74897\":\"2.2.0\""
+    ",\"f6987d90539a\":\"2.2.0\",\"f7867a084dbe\":\"3.0.0\",\"f7c37703b5cc\":\"2.3.0\",\"f8b93aeaa8bf\":\"3.0.0\",\"f96c3d25ed6d\":\"3"
+    ".0.0\",\"f9accc682b6d\":\"3.0.0\",\"f9e85fa1985e\":\"3.0.0\",\"fa13a8dcde28\":\"2.1.0\",\"fa6a39b62b5e\":\"3.0.0\",\"faae1633442"
+    "8\":\"1.5\",\"fb23cc103b4f\":\"2.2.0\",\"fb3a9b10ddf5\":\"3.0.0\",\"fb527c3e90f9\":\"3.0.0\",\"fb72e2ac1b9a\":\"3.0.0\",\"fc5fa225"
+    "fbe9\":\"2.0.1\",\"fc6b25ed1578\":\"2.1.0\",\"fcd602acb869\":\"3.0.0\",\"fd2a7e7ebd88\":\"3.0.0\",\"fda458318d18\":\"3.0.0\",\"ffe"
+    "4693263ac\":\"2.3.1\"},\"paras\":\"00fea2e26a97 0127601b5e21 02cdd23584b5 038abcf736a7 039c35a6aa9f 041a4cd45978 047"
+    "91e196227 04968df86c4c 04b69cb7312b 04e336041e59 05502276d5cc 05ceb32a41b7 0622fa7e5774 067ce578a2d8 0681e4913"
+    "079 06de3d335654 074fd939e86a 07d9d0002c2e 08d77ab49c25 091dcb59ef70 0a4e49a7bc11 0af44497583b 0bcdfc4a62e6 0b"
+    "e51230a127 0c3c65fea15f 0c920d53367f 0ccd0ef4001e 0dcb51dd7a08 0dcc337ef3d7 0dd9524e6ce2 0fdcac99351e 11423c3d"
+    "20aa 119871961cbe 11ba9fc53998 16f9bf5f81d0 174644c15283 1892b58e65e8 18a4ceec050d 19317a73a25b 19e40785f983 1"
+    "ab8aa53b3c2 1b598b7233cd 1beb209bcf4e 1bf70350e66c 1c64e454831a 1d40ce775fc9 1e07d2be010a 1f4b44599ecf 201c326"
+    "5182f 208f32b750e1 21a35d4855ac 227364bd5031 22e900047562 23a80eb128f7 263b8d2a77b3 266ddb310239 269daf0d7d4f "
+    "2712c095843f 27d4bea10be2 2913b1fc308e 29a01115f91c 29bbe508c087 2a216c9ff9ef 2a53acc5de00 2a748a7fe047 2c9844"
+    "2b9169 2e28c078d196 2f1a60c611f7 2f2cb0825ba6 302d0aa36f10 30805fc641e1 309ac8a39493 3189c12d51f2 31eab9bbd652"
+    " 33a1505b8a83 345278e5448c 346f8857f6b6 34feaee230a2 352d84056328 35ea45a1dd04 35ff901e3bdd 366036149a41 36aee"
+    "3c30b07 36dd085eb676 3715f7b4bbe9 372cb200738d 37a4f3984941 380211a41d35 3834477243cd 387e1dea35db 3bbaeed3049"
+    "a 3cc5f0a6307e 3dcd027770be 3ed03030a396 40ab48d429f7 41f132520a91 423ce67de839 4246e704e749 425eb005d965 4351"
+    "2d2ef445 4357d4b1e9d0 441e4d98fa02 453eb90ea8f4 462ea92f514b 46328e438367 46851102c412 47e9e50a67a0 4814ffe57e"
+    "46 49113e7e933c 49ba5648e659 4b5403ab7085 4bde8c3cfeb2 4dd1c54d61ab 4ddba91509ce 4ee8889a5d00 5066f45f5cc4 51c"
+    "2f08213b7 51dd36f6a6fc 5259afc78c25 52ba04f07525 5341c40de2ed 53ae40a53ce6 53c042a65162 54b3682fe4ff 5520d88a6"
+    "3dd 569149ef41e3 56df7c0bb58a 5734c0504287 573de9439652 576f0fcf656d 57af156627ca 57c6e0e45fe6 57cfe13a16d0 57"
+    "d3190f63ae 583e8dd1e084 5a715219919a 5bb55937145c 5c17968482c4 5c8721d01f0f 5cb6139a581c 5e1ccac42846 5e49c7d3"
+    "ee99 5ea7ee363037 60edeed1f38c 615046feaf2b 61825e1dbf5f 61a29d845a09 6257f31f000f 62a0a1590b79 63622ae3634e 6"
+    "3fb4f33259c 666b4262e6bb 679bc5978a39 67b87b5d1275 68170aa9c635 68d9d684eeb9 697040f3d293 6baf5b17f873 6c6833d"
+    "69fba 6c9060c7baab 6ca66b3e19aa 6d6d29d2b1c3 6d7ba8f85891 6dee0eabbbe2 6e235dbc6450 6f17c2786d32 7076d4388caf "
+    "741bc2f2fb11 74f80a8c30bf 76453e4eb3e3 76728126e1bb 7896232bd3ad 79d5cff41050 7b6262e3ec5b 7b72ced254d6 7b9135"
+    "5229cc 7c7a90832b28 7c981991a058 7e5ec8bf1be5 7e7fcb26eee0 7f67ea4b4596 7f8f99e12b03 8024bf85c9fe 808fb1b35489"
+    " 80e147deda61 80efbca87a97 8165015df24e 8195b8d0cd4f 8207e0d8456c 850a866e7ef3 8513619e947c 85c2ffe9b198 8730d"
+    "2788c58 876fe690f657 88235cf82370 89d4969c4079 8a0827f5facb 8a7f106d23e7 8a8cd49ec179 8c84181e968b 8e69d44c822"
+    "6 8fb50c2fbfd7 904cda51b10e 907edaf3a6a2 9141225d6077 937e304740ef 93bacdc16851 95b338f12cab 966e4151680b 97e5"
+    "803b48f3 98bc6a29ba54 98d2e2e40914 996614df94a0 99b42696726f 9a9562dcbe25 9b865b3447de 9bb963faffa7 9bfed98f80"
+    "67 9c005ac9ea05 9c0d78e9fe6d 9c5bc646d252 9ccf99303b41 9d55a3ff9f01 9dfc140ef3e4 9e29bc62d6ca 9e4fd655aba1 9e9"
+    "76fd57b1b 9f8e58ada184 9fe3c0b356c0 a1052208f636 a2066ccff000 a2ba57a8cfed a2ff6140622e a37febf75fa1 a437a7727"
+    "05e a4fa3429354b a51edc72e709 a6328822e95e a93338c605ba a9952679ef70 aaf1ba382561 ab5d86478a7e abab42451140 ab"
+    "d2c8e4eaaf acde84b656e4 ad2d4141c456 ad5d529c0028 adad4ecbd4d0 ae0adcf7829b ae3c17c12d23 af6e411e417e af9513ed"
+    "449d afa773d01d07 b00794968476 b0421a405065 b05beb462726 b159b23fcd17 b313204b66dc b38f2666658f b3e3dfc4325f b"
+    "4556eaba000 b47d207bcabf b4a68ec7c004 b5f69f278c1f b608b5d30211 b629c8ec35c7 b62f2dea43ff b6933c81a938 b77db7e"
+    "e2160 b88aebed8409 b8d64ffff361 b95d5c61c2f2 ba20d720ab10 ba818db0109b bbcf66b51de0 bc474bd9aa6a bc96baaf1e7a "
+    "bcdd501a832b be643ea42fb3 be803d43a5b0 bf41d132e57d c0ae21fd5cc3 c10761c15040 c143385b757d c1e4c98dc92f c28c65"
+    "3306e8 c457f08a8ed8 c4798f17d904 c4872a60979a c5b704e88693 c65213d382fc c685d351246c c69ea5f7b78a c6cdfed6b3d3"
+    " c6e92e425ea6 c7653307d579 c78fb83ee1da c88da7f6bf8e c8c894242e3f c91349c4f3ca c932c3084188 c9cd994d0e8b c9fc2"
+    "0aed1ce ca39366247e5 ca41f8738762 ccb2a08c8a45 cea2a0dd87f7 cecf31c5fe69 ced9384b1962 cef06829695e cf2de40b7e2"
+    "f cf5282307706 cf5e0c833e84 cf80a034b9e5 cf8a054500ce cf8c18d13c72 d12e74142583 d159556b4842 d19c06355068 d210"
+    "3f0c0795 d2d1fcae87d0 d2e03cfcb5b8 d3803212809e d46d0a3f4256 d50feb66b817 d5b3733a5048 d5f9cf66230d d629dd759e"
+    "51 d6da9bbc5272 d80d2a55b31e da5292c8727b da92ccd4a805 dab5b0152383 dc6952a2b34b dd691839bffe ded4874fe01e df5"
+    "4ccadb61f dfeee3e9e718 e0033f49822d e08dd5ad1586 e08e7102d431 e1217eab2fa0 e1fd59030811 e31ffe1d891a e34c0ef27"
+    "079 e3f5d022201f e461658b42e0 e4b5f293bd7c e53d083d838e e6628f803657 e6b1175485c9 e83e7a982a1d e8874948fcac e9"
+    "f4184787bd eb8696f7bbd8 eba39264d90d eca81950aac0 ecbef71a86a4 eef2e5c29a9c f1493350d198 f26216514964 f368b9dd"
+    "7504 f37c827d1980 f3c6ce44b6be f45fe130697c f4e3001149e9 f5059eb44149 f57106e0caf9 f5c4cafa08ad f6966d4538e4 f"
+    "736ca4d8999 f82aca5d29ac f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa1d5f3cb3bf fa2e6c038031 fa5a26938c14 faed432"
+    "45357 fb5d1da9f312 fc8c681af93d fe72ea01c199 fecef393d4e9 fed92b77487e ff254f84e195 ff6ca7c848dd\"}")
+# END EARLIER RELEASES
+EARLIER_PARAS = frozenset(EARLIER["paras"].split())
+
+if __name__ == "__main__":
+    sys.exit(main())

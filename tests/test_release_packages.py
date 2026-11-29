@@ -189,6 +189,17 @@ class TestReleasePackages(unittest.TestCase):
         self.assertIn("tracker/trail.py", files)
         self.assertFalse(any(rel.startswith("tests/") for rel in files))
 
+    def test_each_package_carries_the_installer_at_its_top(self):
+        kit = self.sandbox / "kit"
+        self.copy_kit(kit)
+        shutil.copy2(ROOT / "install.py", kit / "install.py")
+        bp.build_packages(self.out, self.cache, offline=True, builds=self.builds, source=kit)
+        with zipfile.ZipFile(self.out / ("%s-windows-x64.zip" % TOP)) as z:
+            self.assertEqual(z.read("%s/install.py" % TOP), (ROOT / "install.py").read_bytes())
+            self.assertNotIn("%s/release/earlier_releases.py" % TOP, z.namelist())
+        with tarfile.open(self.out / ("%s-macos-arm64.tar.gz" % TOP)) as t:
+            self.assertIn("%s/install.py" % TOP, t.getnames())
+
     def test_a_kit_without_its_tracker_is_refused(self):
         kit = self.sandbox / "kit"
         self.copy_kit(kit, leave_out={"tracker/hub_service.py"})
