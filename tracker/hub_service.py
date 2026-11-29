@@ -3,9 +3,10 @@
 """Settings for the kit hub, and `trail.py serve`.
 
 The service changes these files and nothing else: ~/.builder/hub-settings.md, ~/.builder/projects.md,
-~/.builder/hub-answers.md, the global instruction file of each enabled assistant, the cleanupPeriodDays key of Claude
-Code's settings.json, and in a registered project only its decisions record (an answer is added) and its status record
-(a task is added). Every change names the version of each file the page read (a hash); a file that changed since then
+~/.builder/hub-answers.md, the global instruction file of each enabled assistant, the other texts the kit installed for
+it (hub_kit.file_specs: protocol, skills, role files, the kit's hook entries and the language packs in use), the
+cleanupPeriodDays key of Claude Code's settings.json, and in a registered project only its decisions record (an answer
+is added) and its status record (a task is added). Every change names the version of each file the page read (a hash); a file that changed since then
 is refused.
 """
 import hashlib
@@ -24,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import hub_kit
 import hub_theme
 
 HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"))
@@ -424,6 +426,7 @@ class Paths:
         out = {"hub": self.hub_settings, "projects": self.projects, "claude-settings": self.claude_settings, "answers": self.answers}
         for k, _lab, path in self.enabled_hosts():
             out["global:" + k] = path
+        out.update(hub_kit.file_map(self, personalize_values))
         for key, proj in self.project_list().items():
             for rec in PROJECT_RECORDS:
                 if proj.get(rec):
@@ -1003,16 +1006,25 @@ def state(paths, version=""):
         ver = re.search(r"^Kit version\s+(\S+)", text, re.M)
         hosts.append({"key": k, "label": lab, "file": path, "id": "global:" + k, "you": you_values(p),
                       "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
-                      "items": instruction_items(text, default_text), "has_defaults": bool(default_text),
+                      "items": instruction_items(text, default_text), "has_defaults": bool(default_text), "kit": hub_kit.items(paths, k, p),
                       "language": p.get("Language") or "", "records_language": p.get("Records language") or ""})
     settings = parse_hub_settings(hub_text or "")
     try:
         listed = hub_theme.list_themes(paths.home, settings.get("themes"))
     except (OSError, hub_theme.ThemeError):
         listed = {}
+    # A long kit text is often the same for every assistant (a skill, the protocol, a pack), so it travels once.
+    texts = {}
+    for h in hosts:
+        for it in h["kit"]:
+            if len(it["text"]) > 1000:
+                ref = text_hash(it["text"])
+                texts[ref] = it["text"]
+                it.update(text="", tref=ref)
     return {
         "version": version,
         "home": paths.home,
+        "texts": texts,
         "hashes": {fid: file_hash(path) for fid, path in files.items()},
         "paths": files,
         "settings": settings,
@@ -1028,6 +1040,8 @@ def state(paths, version=""):
         "languages": {"interface": interface_code(paths, parse_hub_settings(hub_text or "")),
                       "records": personal_language(paths, "Records language") or "en"},
         "live": project_live(paths),
+        "integrity": hub_kit.integrity(paths),
+        "setup": hub_kit.setup(paths),
     }
 
 
@@ -1204,6 +1218,17 @@ def plan_change(paths, change, info=None):
             raise Refused("This instruction is %s. Confirm the change first." % RAIL_TEXT[item["rail"]], 428, rail=item["rail"],
                           key="confirm rail first", args={"rail": item["rail"]})
         return {fid: lambda old: set_paragraph(old or "", key, new, default_text)}
+    if kind == "kit":
+        try:
+            fid, fn = hub_kit.plan_change(paths, change, personalize_values)
+        except hub_kit.Refusal as exc:
+            raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
+        return {fid: fn}
+    # The integrity step and the installer add these; until then the page says they are not available yet.
+    if kind == "repair":
+        raise Refused("Repairs are saved once change tracking is installed.", 501, key="repair not ready")
+    if kind in ("setup", "plan-choice"):
+        raise Refused("Planning and applying an install, update or project upgrade arrive with the installer.", 501, key="installer not ready")
     if kind in ("language", "records-language", "project-language"):
         code = str(change.get("value") or "").lower()
         if code not in paths.languages:
@@ -1275,6 +1300,8 @@ class Writer:
                     news[fid] = (path, fn(old), old)
                 except Stale as exc:
                     raise Refused(str(exc), 409)
+                except hub_kit.Refusal as exc:
+                    raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
                 except ValueError as exc:
                     raise Refused(str(exc), 400)
             out = {}

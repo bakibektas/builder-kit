@@ -1422,7 +1422,7 @@ LOG_ASSISTANTS = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity",
 # The colour mark class of each assistant (base.css); the theme sets its colour.
 LOG_COLORS = {"claude": "sw-assistant-claude", "codex": "sw-assistant-codex", "antigravity": "sw-assistant-antigravity"}
 LOG_CACHE_FILE = "log-tokens.json"
-LOG_CACHE_V = 1
+LOG_CACHE_V = 2  # 2: usage kept in segments between checkpoints, for the work ledger
 LOG_HOOK_BUDGET_S = 8.0  # a hook has 30 seconds in all; logs not reached in time are read at the next render
 LOG_HEAD_BYTES = 1 << 20  # how far into a log its working folder is looked for
 LOG_TAIL_IDS = 20  # message ids kept per Claude transcript, so a message cut by the last read is not counted twice
@@ -1522,15 +1522,219 @@ def _claude_files(root):
     return out
 
 
+CODENAME_OPENING = re.compile(r"^\s*([A-Z][a-z]+ [A-Z][a-z]+) \[O\]")
+# Keys of a tool call that hold the text being replaced: a Task line there is an old entry, not a new checkpoint.
+OLD_TEXT_KEYS = ("old_string", "old_str", "old_text", "oldText", "TargetContent")
+_TASK_MARK = []
+
+
+def task_mark_re():
+    """Return the pattern of a journal entry's Task line, `- **Task:** <plan> / <task>, <codename> (<role>)`, in English
+    and in every installed pack's word for Task. A leading + is a line a patch adds; a context line starts with a space."""
+    if not _TASK_MARK:
+        words = {"Task"} | {p.get("Task") for p in all_packs().values() if p.get("Task")}
+        alt = "|".join(sorted((re.escape(w) for w in words), key=len, reverse=True))
+        _TASK_MARK.append(re.compile(r"(?m)^\+?[-*]\s+\*\*(?:%s)\s*%s?\s*\*\*\s*%s?\s*(\S.*?)\s*$" % (alt, CO, CO), re.I))
+    return _TASK_MARK[0]
+
+
+def marks_in(obj, ts=""):
+    """Return the checkpoints a tool call writes: each journal Task line in its input, as {"task", "who", "role", "t"}.
+
+    Text the call replaces is skipped, and so is a line it keeps from that text (an edit that prepends an entry often
+    repeats the entry below it), and a template line with placeholders, which only describes the format. A patch's
+    removed lines (-) and context lines (a leading space) do not match; its added lines (+) do."""
+    wl = hub_module_ledger()
+    out = []
+
+    def walk(x, key="", kept=frozenset()):
+        if key in OLD_TEXT_KEYS:
+            return
+        if isinstance(x, dict):
+            old = frozenset(m.group(1).strip() for k, v in x.items() if k in OLD_TEXT_KEYS and isinstance(v, str)
+                            for m in task_mark_re().finditer(v))
+            for k, v in x.items():
+                walk(v, k, kept | old)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, key, kept)
+        elif isinstance(x, str) and "**" in x:
+            if x.lstrip().startswith(("{", "[")):
+                try:
+                    walk(json.loads(x), key, kept)
+                    return
+                except ValueError:
+                    pass
+            for m in task_mark_re().finditer(x):
+                if has_placeholder(m.group(1)) or m.group(1).strip() in kept:
+                    continue
+                p = wl.parse_task_line(m.group(1))
+                ref = (p["plan"] + " / " + p["title"]) if p["plan"] else p["title"]
+                out.append({"task": ref, "who": p["who"], "role": p["role"], "t": ts})
+    walk(obj)
+    return out
+
+
+def hub_module_ledger():
+    """Return the work_ledger module that sits beside this file."""
+    if str(SOURCE_DIR) not in sys.path:
+        sys.path.insert(0, str(SOURCE_DIR))
+    import work_ledger
+    return work_ledger
+
+
+def _seg_new():
+    return {"k": {}, "d": {}, "tl": {}, "t0": "", "t1": ""}
+
+
+def _seg_add(seg, model, inp, out, cw, cr, ts, calls=1):
+    """Add one reply's usage to a segment, on the local day of its time."""
+    _usage_add(seg["k"], model, inp, out, cw, cr, calls)
+    t = parse_ts(ts or "")
+    if t:
+        k = _day_key(t)
+        seg["d"][k] = seg["d"].get(k, 0) + inp + out + cw + cr
+        if not seg["t0"] or t < (parse_ts(seg["t0"]) or t):
+            seg["t0"] = ts
+        if t >= (parse_ts(seg["t1"]) or 0):
+            seg["t1"] = ts
+
+
+def _seg_close(e, mark):
+    """End a log's open segment at a checkpoint: its usage belongs to the task the checkpoint names."""
+    e["sg"][-1]["m"] = mark
+    e["sg"].append(_seg_new())
+
+
+def _seg_totals(e, segs):
+    """Set a cache entry's usage per model and per day from its segments."""
+    models, days = {}, {}
+    for s in segs:
+        for model, v in s["k"].items():
+            _usage_add(models, model, v["input"], v["output"], v["cache_write"], v["cache_read"], v["calls"])
+        for k, n in s["d"].items():
+            days[k] = days.get(k, 0) + n
+    e["k"], e["d"] = models, days
+
+
+def _brief_head(text):
+    """Return {"task", "role"} from the Task: and Role: lines among the first lines of a helper's brief, or None."""
+    head = "\n".join((text or "").splitlines()[:12])
+    tm, rm = BRIEF_TASK.search(head), BRIEF_ROLE.search(head)
+    if not tm and not rm:
+        return None
+    return {"task": tm.group(1) if tm else "", "role": rm.group(1).lower() if rm else ""}
+
+
+def _echo_tail(text):
+    """Return {"task", "role"} from the Task: and Role: lines at the end of a helper's report, or None."""
+    tail = "\n".join((text or "").rstrip().splitlines()[-6:])
+    tm, rm = BRIEF_TASK.search(tail), BRIEF_ROLE.search(tail)
+    return {"task": tm.group(1), "role": rm.group(1).lower() if rm else ""} if tm else None
+
+
+def _claude_finish(e, p):
+    """Count a Claude reply once, at its largest output, into the open segment; a checkpoint it wrote ends the segment."""
+    mid, out, model, u, t0, _t1, chars, tools, marks = p[:9]
+    seg = e["sg"][-1]
+    # Helper transcripts keep the output count from the start of each message, so fall back to an estimate from the
+    # written length (about 4 characters a token).
+    _seg_add(seg, model, int(u.get("input_tokens") or 0), max(out, chars // 4), int(u.get("cache_creation_input_tokens") or 0),
+             int(u.get("cache_read_input_tokens") or 0), t0)
+    if _t1 and (parse_ts(_t1) or 0) >= (parse_ts(seg["t1"]) or 0):
+        seg["t1"] = _t1
+    for _tid, name in tools:
+        seg["tl"][name] = seg["tl"].get(name, 0) + 1
+    e["tail"] = (e.get("tail") or [])[-(LOG_TAIL_IDS - 1):] + [mid]
+    if marks:
+        _seg_close(e, marks[-1])
+
+
+def _claude_segs(e):
+    """Return a Claude log's segments with the reply still being read counted in, without changing the cache entry."""
+    segs = [dict(s) for s in e.get("sg") or [_seg_new()]]
+    p = e.get("pend")
+    if p:
+        probe = {"sg": [json.loads(json.dumps(segs[-1]))], "tail": []}
+        _claude_finish(probe, p)
+        segs = segs[:-1] + probe["sg"]
+    return segs
+
+
 def _read_claude(path, e):
-    """Count a Claude transcript from its cached offset onward into its cache entry e."""
-    models, days = e.setdefault("k", {}), e.setdefault("d", {})
-    agg, off, _t0, t1, _n, ids, _tools = parse_transcript(path, e.get("o", 0), seen=e.get("tail"), days=days)
-    for model, v in agg.items():
-        _usage_add(models, model, v["input"], v["output"], v["cache_write"], v["cache_read"], v["calls"])
-    e["o"] = off
-    if ids:
-        e["tail"] = ids[-LOG_TAIL_IDS:]
+    """Count a Claude transcript from its cached offset onward into its cache entry e.
+
+    One reply is written as several lines with the same message id; it counts once, at its largest output. Usage
+    goes into segments that each checkpoint (a journal Task line the session writes) closes. A helper's brief, its
+    kit role and description, and a session's codename from its reply opening are kept too, never any other text."""
+    import zlib
+    e.setdefault("sg", [_seg_new()])
+    p = e.get("pend")
+    done = set(e.get("tail") or [])
+    if not e.get("ss") and "at" not in e:
+        meta = read_json(path[:-6] + ".meta.json") if path.endswith(".jsonl") else {}
+        e["at"], e["ds"] = str(meta.get("agentType") or ""), str(meta.get("description") or "")[:120]
+    with open(path, "rb") as f:
+        f.seek(e.get("o", 0))
+        for raw, pos in _complete_lines(f, e.get("o", 0)):
+            e["o"] = pos
+            if b'"assistant"' not in raw and not (b'"user"' in raw and not e.get("ss") and "b" not in e):
+                continue
+            try:
+                o = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(o, dict):
+                continue
+            m = o.get("message") or {}
+            if o.get("type") == "user":
+                if isinstance(m, dict) and m.get("role") == "user":
+                    c = m.get("content")
+                    text = c if isinstance(c, str) else "\n".join(b.get("text") or "" for b in c if isinstance(b, dict)) if isinstance(c, list) else ""
+                    e["b"] = _brief_head(text) or {"task": "", "role": ""}
+                continue
+            if o.get("type") != "assistant" or not isinstance(m, dict):
+                continue
+            mid, model = m.get("id"), m.get("model")
+            if not mid or not model or model == "<synthetic>" or mid in done:
+                continue
+            u = m.get("usage") or {}
+            out, ts = int(u.get("output_tokens") or 0), o.get("timestamp") or ""
+            if p and p[0] != mid:
+                _claude_finish(e, p)
+                done.add(p[0])
+                p = None
+            if p is None:
+                p = [mid, out, model, u, ts, ts, 0, [], [], []]
+            else:
+                p[5] = ts or p[5]
+                if out >= p[1]:
+                    p[1], p[2], p[3] = out, model, u
+            c = m.get("content")
+            for b in c if isinstance(c, list) else ():
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_use" and b.get("id") and b["id"] not in [t_[0] for t_ in p[7]]:
+                    p[7].append([b["id"], str(b.get("name") or "unknown")])
+                    p[8] += marks_in(b.get("input"), ts)
+                if b.get("type") == "text" and "cn" not in e:
+                    cm = CODENAME_OPENING.match(b.get("text") or "")
+                    if cm:
+                        e["cn"] = cm.group(1)
+                if b.get("type") == "text" and not e.get("ss"):
+                    echo = _echo_tail(b.get("text") or "")
+                    if echo:
+                        e["echo"] = echo
+                # Size of what was written, for an estimate only; no content is kept.
+                n = len(json.dumps(b.get("input") or {})) if b.get("type") == "tool_use" else len(b.get("text") or b.get("thinking") or "")
+                key = "%s:%s" % (b.get("type"), b.get("id") or zlib.crc32((b.get("text") or b.get("thinking") or "").encode("utf-8", "replace")))
+                if n and key not in p[9]:
+                    p[9].append(key)
+                    p[6] += n
+    e["pend"] = p
+    segs = _claude_segs(e)
+    _seg_totals(e, segs)
+    t1 = max((s["t1"] for s in segs if s["t1"]), key=lambda s: parse_ts(s) or 0, default="")
     if t1:
         e["t"] = t1
 
@@ -1568,40 +1772,93 @@ def _read_codex(path, e):
     zst = path.endswith(".zst")
     start = 0 if zst else e.get("o", 0)
     if start == 0:
-        e.update(k={}, d={}, tt=0)
-    days = e.setdefault("d", {})
+        e.update(k={}, d={}, tt=0, sg=[_seg_new()], pt=[0, 0, 0, 0], pm=None)
+        for k in ("b", "echo", "cn", "h", "par", "tn", "ar"):
+            e.pop(k, None)
+    e.setdefault("sg", [_seg_new()])
     with _open_log(path) as f:
         f.seek(start)
         for raw, pos in _complete_lines(f, start):
             e["o"] = pos
-            if b'"turn_context"' in raw:
-                try:
-                    o = json.loads(raw)
-                except Exception:
-                    continue
-                if o.get("type") == "turn_context" and isinstance(o.get("payload"), dict) and o["payload"].get("model"):
-                    e["model"] = str(o["payload"]["model"])
-            elif b'"token_count"' in raw:
-                try:
-                    o = json.loads(raw)
-                except Exception:
-                    continue
-                p = o.get("payload") or {}
-                u = (p.get("info") or {}).get("total_token_usage") if isinstance(p, dict) and p.get("type") == "token_count" else None
-                if not isinstance(u, dict):
-                    continue
-                inp, cached, out = int(u.get("input_tokens") or 0), int(u.get("cached_input_tokens") or 0), int(u.get("output_tokens") or 0)
-                # Codex counts cached input inside input_tokens and reasoning inside output_tokens.
-                total = int(u.get("total_tokens") or inp + out)
-                t = parse_ts(o.get("timestamp") or "")
-                if t and total > e.get("tt", 0):
-                    k = _day_key(t)
-                    days[k] = days.get(k, 0) + total - e.get("tt", 0)
-                e["tt"] = total
-                e["k"] = {e.get("model") or "codex": {"calls": 1, "input": max(0, inp - cached), "output": out,
-                                                      "cache_write": int(u.get("cache_write_input_tokens") or 0), "cache_read": cached}}
-                if o.get("timestamp"):
-                    e["t"] = o["timestamp"]
+            kind = next((k for k in (b'"session_meta"', b'"turn_context"', b'"token_count"', b'"response_item"', b'"event_msg"') if k in raw[:200]), None)
+            if kind is None or (kind == b'"event_msg"' and b'"token_count"' not in raw and b'"user_message"' not in raw and b'"agent_message"' not in raw):
+                continue
+            try:
+                o = json.loads(raw)
+            except ValueError:
+                continue
+            p = o.get("payload") if isinstance(o, dict) else None
+            if not isinstance(p, dict):
+                continue
+            ts = o.get("timestamp") or ""
+            typ = o.get("type")
+            if typ == "session_meta":
+                spawn = ((p.get("source") or {}).get("subagent") or {}).get("thread_spawn") if isinstance(p.get("source"), dict) else None
+                if isinstance(spawn, dict) or p.get("parent_thread_id"):
+                    spawn = spawn if isinstance(spawn, dict) else {}
+                    e["h"] = 1
+                    e["par"] = str(spawn.get("parent_thread_id") or p.get("parent_thread_id") or "")
+                    path_ = str(spawn.get("agent_path") or p.get("agent_path") or "")
+                    e["tn"] = re.split(r"[/\\]", path_.rstrip("/\\"))[-1] if path_ else ""
+                    e["ar"] = str(spawn.get("agent_role") or p.get("agent_role") or "")
+            elif typ == "turn_context":
+                if p.get("model"):
+                    e["model"] = str(p["model"])
+            elif typ == "response_item" and p.get("type") in ("function_call", "custom_tool_call", "local_shell_call", "web_search_call"):
+                seg = e["sg"][-1]
+                name = str(p.get("name") or p.get("type"))
+                seg["tl"][name] = seg["tl"].get(name, 0) + 1
+                marks = marks_in(p.get("arguments") if "arguments" in p else p.get("input"), ts)
+                if marks:
+                    # The request that wrote the checkpoint is counted at the next running total, then the segment ends.
+                    e["pm"] = marks[-1]
+            elif typ in ("response_item", "event_msg"):
+                if typ == "response_item" and p.get("type") == "message":
+                    role = p.get("role")
+                    text = "\n".join(str(c.get("text") or "") for c in p.get("content") or [] if isinstance(c, dict))
+                elif p.get("type") in ("user_message", "agent_message"):
+                    role = "user" if p["type"] == "user_message" else "assistant"
+                    text = str(p.get("message") or "")
+                else:
+                    role, text = None, ""
+                if p.get("type") == "token_count":
+                    _codex_count(e, p, ts)
+                elif role == "user" and e.get("h") and not (e.get("b") or {}).get("task") and not text.lstrip().startswith(("<", "# AGENTS")):
+                    e["b"] = _brief_head(text) or e.get("b") or {"task": "", "role": ""}
+                elif role == "assistant":
+                    cm = CODENAME_OPENING.match(text)
+                    if cm and "cn" not in e:
+                        e["cn"] = cm.group(1)
+                    echo = _echo_tail(text) if e.get("h") else None
+                    if echo:
+                        e["echo"] = echo
+    _seg_totals(e, e["sg"])
+
+
+def _codex_count(e, p, ts):
+    """Count the growth of a Codex running total into the open segment, and keep the latest plan limits it reports."""
+    rl = p.get("rate_limits")
+    if isinstance(rl, dict) and (rl.get("primary") or rl.get("secondary")):
+        e["rl"] = {"t": ts, "primary": rl.get("primary"), "secondary": rl.get("secondary")}
+    u = (p.get("info") or {}).get("total_token_usage") if isinstance(p.get("info"), dict) else None
+    if not isinstance(u, dict):
+        return
+    inp, cached, out = int(u.get("input_tokens") or 0), int(u.get("cached_input_tokens") or 0), int(u.get("output_tokens") or 0)
+    cw = int(u.get("cache_write_input_tokens") or 0)
+    # Codex counts cached input inside input_tokens and reasoning inside output_tokens.
+    total = int(u.get("total_tokens") or inp + out)
+    now = [max(0, inp - cached), out, cw, cached]
+    prev = e.get("pt") or [0, 0, 0, 0]
+    grow = [max(0, a - b) for a, b in zip(now, prev)]
+    if total > e.get("tt", 0) and any(grow):
+        _seg_add(e["sg"][-1], e.get("model") or "codex", grow[0], grow[1], grow[2], grow[3], ts)
+        e["pt"] = [max(a, b) for a, b in zip(now, prev)]
+    e["tt"] = max(total, e.get("tt", 0))
+    if e.get("pm"):
+        _seg_close(e, e["pm"])
+        e["pm"] = None
+    if ts:
+        e["t"] = ts
 
 
 def _file_uri_path(uri):
@@ -1643,29 +1900,73 @@ def _ag_workspaces():
 
 
 def _read_antigravity(path, e):
-    """Count an Antigravity transcript chunk from its cached offset onward into its cache entry e."""
-    models, days = e.setdefault("k", {}), e.setdefault("d", {})
+    """Count an Antigravity transcript chunk from its cached offset onward into its cache entry e.
+
+    A step may hold raw line breaks inside its text, so the lines up to the next step belong to it. Usage goes into
+    segments that each checkpoint the conversation writes closes; a helper conversation, whose first step is the
+    system message carrying its parent and its brief, keeps the brief's Task and Role lines."""
+    e.setdefault("sg", [_seg_new()])
+    step = []
     with open(path, "rb") as f:
         f.seek(e.get("o", 0))
         for raw, pos in _complete_lines(f, e.get("o", 0)):
             e["o"] = pos
-            if not raw.startswith(b'{"step_index"'):
-                continue
-            body = AG_BODY.search(raw)
-            d = {k: quoted or bare for k, quoted, bare in AG_FIELD.findall(raw[:body.start()] if body else raw)}
-            try:
-                inp, out, cr = (int(d.get(k) or 0) for k in (b"input_tokens", b"output_tokens", b"cache_read_tokens"))
-            except ValueError:
-                continue
-            if not (inp or out or cr):
-                continue
-            model = d.get(b"model", b"").decode("utf-8", "replace") or "antigravity"
-            _usage_add(models, model, inp, out, 0, cr)
-            ts = d.get(b"created_at", b"").decode("ascii", "replace")
-            t = parse_ts(ts)
-            if t:
-                days[_day_key(t)] = days.get(_day_key(t), 0) + inp + out + cr
-                e["t"] = max(e.get("t") or "", ts)
+            if raw.startswith(b'{"step_index"') and step:
+                _ag_step(e, b"".join(step))
+                step = []
+            if raw.startswith(b'{"step_index"') or step:
+                step.append(raw)
+    if step:
+        _ag_step(e, b"".join(step))
+    _seg_totals(e, e["sg"])
+
+
+AG_TOOLS = re.compile(rb'"tool_calls"\s*:\s*\[(.*)', re.S)
+AG_TOOL_NAME = re.compile(rb'"name"\s*:\s*"([A-Za-z_][\w.-]{0,80})"')
+AG_SENDER = re.compile(r"sender=([\w.-]+)")
+
+
+def _ag_text(raw):
+    """Return a step's raw bytes as text with its JSON escapes for line breaks, tabs and quotes undone."""
+    return raw.decode("utf-8", "replace").replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+
+
+def _ag_step(e, raw):
+    """Count one Antigravity step into its log's cache entry e."""
+    body = AG_BODY.search(raw)
+    d = {k: quoted or bare for k, quoted, bare in AG_FIELD.findall(raw[:body.start()] if body else raw)}
+    ts = d.get(b"created_at", b"").decode("ascii", "replace")
+    head = raw[:body.start()] if body else raw[:400]
+    if raw.startswith(b'{"step_index":0,') and b"SYSTEM_MESSAGE" in head and "b" not in e:
+        text = _ag_text(raw)
+        sm = AG_SENDER.search(text)
+        if sm:
+            e["h"], e["par"] = 1, sm.group(1)
+            e["b"] = _brief_head(text) or {"task": "", "role": ""}
+    tools = AG_TOOLS.search(raw)
+    seg = e["sg"][-1]
+    if tools:
+        for name in AG_TOOL_NAME.findall(tools.group(1)):
+            seg["tl"][name.decode("ascii", "replace")] = seg["tl"].get(name.decode("ascii", "replace"), 0) + 1
+    if b'"content"' in raw and "cn" not in e:
+        cm = re.search(r'"content"\s*:\s*"([A-Z][a-z]+ [A-Z][a-z]+) \[O\]', raw.decode("utf-8", "replace"))
+        if cm:
+            e["cn"] = cm.group(1)
+    if e.get("h") and b"Task:" in raw and b'"source":"MODEL"' in head:
+        echo = _echo_tail(_ag_text(raw).rstrip('"} \n'))
+        if echo:
+            e["echo"] = echo
+    marks = marks_in(_ag_text(tools.group(1)), ts) if tools and b"**" in tools.group(1) else []
+    try:
+        inp, out, cr = (int(d.get(k) or 0) for k in (b"input_tokens", b"output_tokens", b"cache_read_tokens"))
+    except ValueError:
+        inp = out = cr = 0
+    if inp or out or cr:
+        _seg_add(seg, d.get(b"model", b"").decode("utf-8", "replace") or "antigravity", inp, out, 0, cr, ts)
+        if parse_ts(ts):
+            e["t"] = max(e.get("t") or "", ts)
+    if marks:
+        _seg_close(e, marks[-1])
 
 
 def _log_sources(root, reading=("claude", "codex", "antigravity")):
@@ -1707,7 +2008,8 @@ def assistant_tokens(root, budget=None):
     Counts are cached per file in the tracker state with the file's size and time, so an unchanged log is not read
     again, a growing one is read from where the last read stopped, and counts outlive logs the assistant deletes.
     budget, in seconds, stops reading new logs once spent; those are read at the next render and 'partial' is set.
-    Returns {assistant: {input, output, cache_write, cache_read, tokens, sessions, last, days}, 'partial', 'unread'}."""
+    Returns {assistant: {input, output, cache_write, cache_read, tokens, sessions, last, days}, 'partial', 'unread',
+    'files'}, where files lists (path, cache entry) of every counted log, for the work ledger."""
     cache_path = os.path.join(STATE, LOG_CACHE_FILE)
     cache = read_json(cache_path)
     files = cache.get("files") if isinstance(cache, dict) and cache.get("v") == LOG_CACHE_V else None
@@ -1766,16 +2068,17 @@ def assistant_tokens(root, budget=None):
         write_json(cache_path, {"v": LOG_CACHE_V, "files": files, "cleared": reset})
     except OSError:
         log_error()
-    picked = [e for e in files.values() if "k" in e and e.get("a") in reading and owns(e.get("w"))]
+    picked = [(p, e) for p, e in files.items() if "k" in e and e.get("a") in reading and owns(e.get("w"))]
     # Codex writes one session to a second file when it is resumed or compressed; the larger total counts once.
     best_codex = {}
-    for e in picked:
+    for _p, e in picked:
         if e["a"] == "codex" and e.get("tt", 0) > best_codex.get(e.get("sk"), {}).get("tt", -1):
             best_codex[e.get("sk")] = e
-    out = {"partial": partial, "unread": unread}
-    for e in picked:
+    out = {"partial": partial, "unread": unread, "files": []}
+    for path, e in picked:
         if e["a"] == "codex" and best_codex.get(e.get("sk")) is not e:
             continue
+        out["files"].append((path, e))
         a = out.setdefault(e["a"], {"input": 0, "output": 0, "cache_write": 0, "cache_read": 0, "tokens": 0, "sessions": set(), "last": "", "days": {}})
         for v in e["k"].values():
             for f_ in ("input", "output", "cache_write", "cache_read"):
@@ -1858,6 +2161,313 @@ def merge_assistant_summary(sm, rows, alog):
     last = max([parse_ts(sm.get("last_active") or "") or 0] + [parse_ts(r.get("last") or "") or 0 for r in rows])
     if last:
         sm["last_active"] = datetime.fromtimestamp(last, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ---------------------------------------------------------------- work ledger: usage and record events per task
+LEDGER_ROWS = 2000  # log lines the Ledger tab lists, newest first; the sums above it always count every line
+KIT_ROLE_TYPES = {"builder-helper": "helper", "builder-reviewer": "reviewer", "builder_helper": "helper", "builder_reviewer": "reviewer"}
+
+
+def _file_segs(e):
+    return _claude_segs(e) if e.get("a") == "claude" else [dict(s) for s in e.get("sg") or []]
+
+
+def _sum_segs(segs):
+    """Return (models, tools, days, first, last) over a list of segments."""
+    models, tools, days, first, last = {}, {}, {}, 0.0, 0.0
+    for s in segs:
+        for model, v in (s.get("k") or {}).items():
+            _usage_add(models, model, v["input"], v["output"], v["cache_write"], v["cache_read"], v["calls"])
+        for name, n in (s.get("tl") or {}).items():
+            tools[name] = tools.get(name, 0) + n
+        for k, n in (s.get("d") or {}).items():
+            days[k] = days.get(k, 0) + n
+        for ts in (s.get("t0"), s.get("t1")):
+            t = parse_ts(ts or "")
+            if t:
+                first, last = min(first, t) if first else t, max(last, t)
+    return models, tools, days, first, last
+
+
+def _ref(text, plan=""):
+    """A task reference from "<plan> / <task title>" text, or None for an empty or placeholder one."""
+    if not (text or "").strip() or has_placeholder(text) or is_pseudo(text) or text.strip().lower() == "unassigned":
+        return None
+    p, t = hub_module_ledger().split_ref(text)
+    return {"plan": p or plan or "", "title": t}
+
+
+def _helper_role(e):
+    """A helper's role: from its brief or report, else from its kit role type or Codex task name."""
+    for src in (e.get("b"), e.get("echo")):
+        if src and src.get("role"):
+            return src["role"]
+    for key in (e.get("at"), e.get("ar")):
+        if key in KIT_ROLE_TYPES:
+            return KIT_ROLE_TYPES[key]
+    tn = e.get("tn") or ""
+    return "reviewer" if tn.endswith("_reviewer") else "helper"
+
+
+def _spread(total, weights):
+    """Split a whole number over days in proportion to weights, so the parts add up to it exactly."""
+    w = {k: v for k, v in weights.items() if v > 0}
+    if total <= 0 or not w:
+        return {}
+    s = float(sum(w.values()))
+    parts = {k: int(total * v / s) for k, v in w.items()}
+    rest = total - sum(parts.values())
+    for k in sorted(w, key=lambda k: -(total * w[k] / s - parts[k]))[:rest]:
+        parts[k] += 1
+    return {k: v for k, v in parts.items() if v}
+
+
+def _entry_unit(items, session, kind):
+    """One usage unit from tracker hook entries of one session: their models, tools, days and times."""
+    models, tools, days, first, last = {}, {}, {}, 0.0, 0.0
+    for x in items:
+        for m, v in (x.get("models") or {}).items():
+            _usage_add(models, m, int(v.get("input") or 0), int(v.get("output") or 0), int(v.get("cache_write") or 0), int(v.get("cache_read") or 0),
+                       int(v.get("calls") or 0))
+        for name, v in (x.get("tools") or {}).items():
+            tools[name] = tools.get(name, 0) + int((v or {}).get("count") or 0)
+        t = parse_ts(x.get("last_ts") or x.get("ts") or "")
+        if t:
+            k = _day_key(t)
+            days[k] = days.get(k, 0) + total_tokens(x.get("models") or {})
+        for ts in (x.get("first_ts"), x.get("last_ts") or x.get("ts")):
+            tt = parse_ts(ts or "")
+            if tt:
+                first, last = min(first, tt) if first else tt, max(last, tt)
+    return {"assistant": "claude", "kind": kind, "session": session, "models": models, "tools": tools, "days": days, "t0": first, "t1": last}
+
+
+def ledger_units(alog, entries, journal_marks):
+    """Return the project's usage as units for the work ledger, each tied to a task reference or carrying why not.
+
+    - A helper session (a Claude Code helper transcript, a Codex sub-session, an Antigravity helper conversation) is one
+      unit, tied to the task its brief's Task: line names, with the role from its Role: line. Without a readable
+      brief (Codex hides it), the Task: line its report ends with, then the Codex task name, are used.
+    - An orchestrator session is cut at each checkpoint it writes: the usage up to a checkpoint belongs to the task
+      that checkpoint names, and what follows its last checkpoint stays not tied. A session whose log shows no
+      checkpoint is tied by the journal when its codename's orchestrator entries of its last day name one task. When the tracker's Claude Code hooks recorded the session, their
+      task per reply wins, and log usage beyond what they recorded stays not tied.
+    - Hook records of sessions whose logs are gone count as recorded.
+    journal_marks: [(day, codename, task text, role)] from the journal's Task lines."""
+    turns, helpers = {}, {}
+    for x in entries:
+        if x.get("kind") == "turn" and x.get("session_id"):
+            turns.setdefault(x["session_id"], []).append(x)
+        elif x.get("kind") == "helper" and x.get("agent_id"):
+            helpers[x["agent_id"]] = x
+    jm = {}
+    for day, who, text, role in journal_marks:
+        if who and role in ("", "orchestrator"):
+            jm.setdefault((day, who.lower()), []).append(text)
+    groups = {}
+    for path, e in alog.get("files") or []:
+        key = (e.get("a"), e.get("sk") if e.get("a") == "antigravity" else path)
+        groups.setdefault(key, []).append((path, e))
+    units, seen_turns, seen_agents = [], set(), set()
+    for (asst, _k), fl in sorted(groups.items(), key=lambda kv: kv[0][1] or ""):
+        fl.sort(key=lambda pe: pe[0])
+        e0 = fl[0][1]
+        segs = []
+        for _p, e in fl:
+            for s in _file_segs(e):
+                # An open segment at the end of one chunk continues in the next chunk of the same conversation.
+                if segs and "m" not in segs[-1]:
+                    prev = segs.pop()
+                    merged = _seg_new()
+                    for part in (prev, s):
+                        for model, v in part["k"].items():
+                            _usage_add(merged["k"], model, v["input"], v["output"], v["cache_write"], v["cache_read"], v["calls"])
+                        for name, n in part["tl"].items():
+                            merged["tl"][name] = merged["tl"].get(name, 0) + n
+                        for d, n in part["d"].items():
+                            merged["d"][d] = merged["d"].get(d, 0) + n
+                    merged["t0"] = prev["t0"] or s["t0"]
+                    merged["t1"] = s["t1"] or prev["t1"]
+                    if "m" in s:
+                        merged["m"] = s["m"]
+                    s = merged
+                segs.append(s)
+        path0 = fl[0][0]
+        helper = bool(e0.get("h")) or (asst == "claude" and not e0.get("ss"))
+        if asst == "claude":
+            sid = os.path.basename(os.path.dirname(os.path.dirname(path0))) if helper else os.path.basename(path0)[:-6]
+            agent = os.path.basename(path0)[len("agent-"):-6] if helper else sid
+        else:
+            sid = (e0.get("par") if helper else "") or e0.get("sk") or path0
+            agent = e0.get("sk") or path0
+        sid = "%s:%s" % (asst, sid)
+        who = e0.get("cn") or ""
+        if helper:
+            seen_agents.add(agent)
+            models, tools, days, first, last = _sum_segs(segs)
+            marks = [s["m"] for s in segs if "m" in s]
+            ref, how = None, ""
+            for src, h in ((e0.get("b"), "brief"), (e0.get("echo"), "report")):
+                if src and _ref(src.get("task")):
+                    ref, how = _ref(src["task"]), h
+                    break
+            if ref is None and e0.get("tn"):
+                tn = re.sub(r"_(helper|reviewer)$", "", e0["tn"])
+                ref, how = ({"plan": "", "title": tn}, "task name") if tn else (None, "")
+            if ref is None and marks:
+                ref, how = _ref(marks[-1]["task"]), "checkpoint"
+            hook = helpers.get(agent) if asst == "claude" else None
+            if ref is None and hook and _ref(hook.get("task"), hook.get("epic") or ""):
+                ref, how = _ref(hook["task"], hook.get("epic") or ""), "hooks"
+            units.append({"assistant": asst, "kind": "helper", "session": sid, "agent": "%s:%s" % (asst, agent), "ref": ref, "how": how,
+                          "why": "" if ref else "brief no task", "who": (marks[-1]["who"] if marks else "") or who, "role": _helper_role(e0),
+                          "models": models, "tools": tools, "days": days, "t0": first, "t1": last,
+                          "label": e0.get("ds") or e0.get("at") or e0.get("tn") or ""})
+            continue
+        if asst == "claude" and sid.split(":", 1)[1] in turns:
+            plain = sid.split(":", 1)[1]
+            seen_turns.add(plain)
+            units += _hook_units(turns[plain], sid, segs, who)
+            continue
+        marks_seen = []
+        for s in segs:
+            models, tools, days, first, last = _sum_segs([s])
+            if not models and not tools:
+                continue
+            m = s.get("m")
+            ref, how, why, sw, role = None, "", "", who, "orchestrator"
+            if m:
+                ref, how = _ref(m["task"]), "checkpoint"
+                sw, role = m.get("who") or who, m.get("role") or "orchestrator"
+                marks_seen.append(m["task"])
+            # Only a session whose log shows no checkpoint at all is tied by the journal: after a checkpoint the log
+            # shows, an entry of the same day may come before or after the work, which cannot be told apart.
+            if ref is None and who and last and not any("m" in s_ for s_ in segs):
+                day = _day_key(last)
+                cands = {t for t in jm.get((day, who.lower()), []) if _ref(t)}
+                if len(cands) == 1:
+                    ref, how = _ref(cands.pop()), "journal"
+            if ref is None:
+                why = "after checkpoint" if marks_seen else "no checkpoint"
+            units.append({"assistant": asst, "kind": "orchestrator", "session": sid, "agent": sid, "ref": ref, "how": how, "why": why,
+                          "who": sw, "role": role, "models": models, "tools": tools, "days": days, "t0": first, "t1": last})
+    for plain, items in turns.items():
+        if plain not in seen_turns:
+            units += _hook_units(items, "claude:" + plain, [], "")
+    for aid, x in helpers.items():
+        if aid in seen_agents:
+            continue
+        u = _entry_unit([x], "claude:%s" % x.get("session_id"), "helper")
+        b = x.get("brief") or {}
+        ref = _ref(b.get("task")) or _ref(x.get("task"), x.get("epic") or "")
+        u.update(agent="claude:%s" % aid, ref=ref, how="brief" if _ref(b.get("task")) else ("hooks" if ref else ""), why="" if ref else "brief no task",
+                 who=x.get("codename") or "", role=b.get("role") or KIT_ROLE_TYPES.get(x.get("agent_type") or "", "helper"),
+                 label=x.get("description") or x.get("agent_type") or "")
+        units.append(u)
+    return units
+
+
+def _hook_units(items, sid, segs, who):
+    """Units of a Claude Code session the tracker's hooks recorded: one per task the hooks named, and the log usage
+    beyond what they recorded, which stays not tied."""
+    by = {}
+    for x in items:
+        by.setdefault((x.get("task") or "", x.get("epic") or ""), []).append(x)
+    out = []
+    for (task, epic), its in by.items():
+        u = _entry_unit(its, sid, "orchestrator")
+        ref = _ref(task, epic)
+        u.update(agent=sid, ref=ref, how="hooks" if ref else "", why="" if ref else "hooks no task",
+                 who=next((x.get("codename") for x in its if x.get("codename")), "") or who, role="orchestrator")
+        out.append(u)
+    if segs:
+        lm, ltools, ldays, first, last = _sum_segs(segs)
+        rec = {}
+        for u in out:
+            for m, v in u["models"].items():
+                _usage_add(rec, m, v["input"], v["output"], v["cache_write"], v["cache_read"], v["calls"])
+        extra = {}
+        for m, v in lm.items():
+            r = rec.get(m) or {}
+            d = {f: max(0, int(v[f]) - int(r.get(f) or 0)) for f in ("input", "output", "cache_write", "cache_read")}
+            if any(d.values()):
+                extra[m] = dict(d, calls=max(0, int(v["calls"]) - int(r.get("calls") or 0)))
+        if extra:
+            hdays = {}
+            for u in out:
+                for k, n in u["days"].items():
+                    hdays[k] = hdays.get(k, 0) + n
+            weights = {k: n - hdays.get(k, 0) for k, n in ldays.items()}
+            if not any(w > 0 for w in weights.values()):
+                weights = dict(ldays)
+            out.append({"assistant": "claude", "kind": "orchestrator", "session": sid, "agent": sid, "ref": None, "how": "",
+                        "why": "not recorded by hooks", "who": who or next((x.get("codename") for x in items if x.get("codename")), ""),
+                        "role": "orchestrator", "models": extra, "tools": {},
+                        "days": _spread(total_tokens(extra), weights), "t0": first, "t1": last})
+    return out
+
+
+WORKED_LINE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})\b\s*(.*?)\s*(?:[(（]\s*([^()（）]+?)\s*[)）])?\s*[.。]?$")
+
+
+def record_events(tasks, jents, decs, jpack=None):
+    """Return the record events of the work ledger: Worked lines under tasks, journal entries with a Task line, review
+    entries and decisions with a TASK field, each with a task reference, who, role, time and a short text."""
+    wl = hub_module_ledger()
+    out = []
+    for t in tasks:
+        ref = {"title": t["title"], "plan": t.get("epic") or ""}
+        for w in t.get("worked") or []:
+            m = WORKED_LINE.match(w)
+            if not m:
+                continue
+            role = (m.group(3) or "").strip().lower()
+            who = m.group(2).strip().strip('"')
+            # A helper without a codename is written as "helper" (or its role); that names no agent of its own.
+            if who.lower() in wl.ROLES:
+                who = ""
+            out.append({"kind": "worked", "ref": ref, "who": who, "role": role, "t": wl.epoch(m.group(1)),
+                        "day": m.group(1), "text": ""})
+    review_word = pack_word(jpack, "Review").lower()
+    results = {k: k for k in PACK_REVIEW_RESULTS}
+    results.update({pack_word(jpack, k).lower(): k for k in PACK_REVIEW_RESULTS})
+    for en in jents:
+        f_ = en.get("fields") or {}
+        head = (en.get("title") or "").strip()
+        hm = re.match(r"^(?:review|%s)\s*%s\s*(.+?)(?:\s*[,，、،]\s*([^,，、،]+))?$" % (re.escape(review_word), CO), head, re.I)
+        line = wl.parse_task_line(f_.get("task") or "") if f_.get("task") else None
+        res = (f_.get("result") or "").strip().lower()
+        result = next((k for w, k in results.items() if res.startswith(w)), "")
+        if line and not line["title"]:
+            line = None
+        if not line and not hm:
+            continue
+        ref = {"title": line["title"], "plan": line["plan"]} if line else {"title": hm.group(1), "plan": ""}
+        who = (line or {}).get("who") or (hm.group(2).strip() if hm and hm.group(2) else "")
+        role = (line or {}).get("role") or ("reviewer" if hm else "")
+        kind = "review" if hm or result else "journal"
+        text = f_.get("summary") or head
+        out.append({"kind": kind, "ref": ref, "who": who, "role": role, "t": wl.epoch(en.get("date") or ""), "day": en.get("date") or "",
+                    "text": cut_words(_plain(text), 160), "result": result, "anchor": en.get("_a") or ""})
+    for d in decs:
+        if (d.get("task") or "").strip():
+            out.append({"kind": "decision", "ref": _ref(d["task"], d.get("epic_tag") or "") or {"title": d["task"], "plan": ""}, "who": "", "role": "",
+                        "t": wl.epoch(d.get("date") or ""), "day": d.get("date") or "", "text": cut_words(_plain(entry_id(d["text"])[1] or d["text"]), 160),
+                        "anchor": d.get("_a") or ""})
+    return out
+
+
+def journal_marks(jents):
+    """Return [(day, codename, task text, role)] for each journal entry's Task line, for tying sessions by day."""
+    wl = hub_module_ledger()
+    out = []
+    for en in jents:
+        v = (en.get("fields") or {}).get("task")
+        if v:
+            p = wl.parse_task_line(v)
+            if p["title"]:
+                out.append(((en.get("date") or "")[:10], p["who"], (p["plan"] + " / " + p["title"]) if p["plan"] else p["title"], p["role"]))
+    return out
 
 
 # ---------------------------------------------------------------- task
@@ -2498,7 +3108,7 @@ def _dec_file(path, src, used, text=None):
         used[base] = dup + 1
         if dup:
             base += "|#%d" % dup  # identical date and text twice: keep the keys apart
-        d = {"date": ddate, "who": who_raw, "text": segs[0].strip(), "why": "", "options": [], "chose": "", "revises": "", "rec": "", "comment": "", "tags": "",
+        d = {"date": ddate, "who": who_raw, "text": segs[0].strip(), "why": "", "options": [], "chose": "", "revises": "", "rec": "", "comment": "", "tags": "", "task": "",
              "asked": asked, "via": via, "decided_line": bool(dm_), "line": line.strip(), "picked": "", "from": "",
              "key": hashlib.sha1(base.encode("utf-8", "replace")).hexdigest(), "src": src,
              "okey": hashlib.sha1(line.strip().encode("utf-8", "replace")).hexdigest(), "idx": len(out)}
@@ -2514,6 +3124,8 @@ def _dec_file(path, src, used, text=None):
                 d["revises"] = f("REVISES")
             elif f("TAGS") is not None:
                 d["tags"] = f("TAGS")
+            elif f("TASK") is not None:
+                d["task"] = f("TASK")
             elif f("RECOMMEND") is not None:
                 rm = OPTION_LETTER.match(f("RECOMMEND"))
                 d["rec"] = rm.group(1) if rm else ""
@@ -3299,6 +3911,8 @@ def mode_statusline(d):
     rl = d.get("rate_limits") or {}
     wk = (rl.get("seven_day") or {}).get("used_percentage")
     fh = (rl.get("five_hour") or {}).get("used_percentage")
+    wk_reset = (rl.get("seven_day") or {}).get("resets_at")
+    fh_reset = (rl.get("five_hour") or {}).get("resets_at")
     sid = d.get("session_id")
     cost = (d.get("cost") or {}).get("total_cost_usd")
     ctx = (d.get("context_window") or {}).get("used_percentage")
@@ -3307,9 +3921,9 @@ def mode_statusline(d):
             p = os.path.join(STATE, "limits.json")
             lim = read_json(p)
             if wk is not None:
-                lim["week_pct"] = wk
+                lim["week_pct"], lim["week_reset"] = wk, wk_reset
             if fh is not None:
-                lim["five_hour_pct"] = fh
+                lim["five_hour_pct"], lim["five_hour_reset"] = fh, fh_reset
             lim["ts"] = now
             write_json(p, lim)
         if sid and cost is not None:
@@ -7038,6 +7652,108 @@ def window_control(scope):
         TA("time window"), e(scope, True), T("time window"), quick, T("all time button"), hs.WINDOW_MAX, TA("number of days"), T("days unit"))
 
 
+QUOTA_TAIL_BYTES = 1 << 20  # how far back from its end a Codex session is searched for its latest plan limits
+QUOTA_FILES = 5  # newest Codex sessions looked at for the latest plan limits
+
+
+def _quota_window(minutes, pct, reset, read_at, now):
+    """One plan window as {"minutes", "pct", "reset"}, or None when its reading can no longer be true: its reset time has
+    passed, or, without a reset time, the reading is older than the window itself."""
+    try:
+        pct = float(pct)
+    except (TypeError, ValueError):
+        return None
+    reset = float(reset) if isinstance(reset, (int, float)) and reset > 0 else None
+    if reset is not None and reset <= now:
+        return None
+    if reset is None and minutes and read_at and now - read_at > minutes * 60:
+        return None
+    return {"minutes": int(minutes or 0), "pct": max(0.0, min(100.0, pct)), "reset": reset}
+
+
+def provider_quota(now=None):
+    """Return the latest plan usage each assistant exposes on this computer, as [{"key", "label", "read", "windows"}].
+
+    Claude Code gives its plan's five-hour and weekly use only to its status line command, which the tracker's
+    statusline records when it is installed. Codex writes its plan limits into its session logs. Antigravity CLI keeps
+    no such figure in its files, so it is never listed; nothing is guessed for an assistant that exposes nothing."""
+    now = now or time.time()
+    out = []
+    lim = read_json(os.path.join(host_home("claude"), "builder-kit", "state", "limits.json"))
+    if isinstance(lim, dict) and lim.get("ts"):
+        read_at = float(lim.get("ts") or 0)
+        ws = [w for w in (_quota_window(300, lim.get("five_hour_pct"), lim.get("five_hour_reset"), read_at, now),
+                          _quota_window(10080, lim.get("week_pct"), lim.get("week_reset"), read_at, now)) if w]
+        if ws:
+            out.append({"key": "claude", "label": "Claude Code", "read": read_at, "windows": ws})
+    if hub_settings()["Data and privacy"].get("Read tokens from Codex", "on") == "on":
+        files = []
+        for path in _codex_files():
+            if path.endswith(".jsonl"):
+                try:
+                    files.append((os.path.getmtime(path), path))
+                except OSError:
+                    pass
+        best = None
+        for _m, path in sorted(files, reverse=True)[:QUOTA_FILES]:
+            try:
+                with open(path, "rb") as f:
+                    f.seek(max(0, os.path.getsize(path) - QUOTA_TAIL_BYTES))
+                    tail = f.read().splitlines()
+            except OSError:
+                continue
+            for raw in reversed(tail):
+                if b'"rate_limits"' not in raw:
+                    continue
+                try:
+                    o = json.loads(raw)
+                except ValueError:
+                    continue
+                rl = (o.get("payload") or {}).get("rate_limits") if isinstance(o, dict) else None
+                t = parse_ts(o.get("timestamp") or "") if isinstance(o, dict) else None
+                if isinstance(rl, dict) and t and (rl.get("primary") or rl.get("secondary")):
+                    if best is None or t > best[0]:
+                        best = (t, rl)
+                    break
+        if best:
+            t, rl = best
+            ws = []
+            for w in (rl.get("primary"), rl.get("secondary")):
+                if isinstance(w, dict):
+                    reset = w.get("resets_at")
+                    if not isinstance(reset, (int, float)) and isinstance(w.get("resets_in_seconds"), (int, float)):
+                        reset = t + w["resets_in_seconds"]
+                    win = _quota_window(w.get("window_minutes"), w.get("used_percent"), reset, t, now)
+                    if win:
+                        ws.append(win)
+            if ws:
+                out.append({"key": "codex", "label": "Codex", "read": t, "windows": sorted(ws, key=lambda w: w["minutes"])})
+    return out
+
+
+def quota_fig(quota):
+    """The home strip's figure of each assistant's plan usage: the share of each window used, when it resets, and how
+    old the reading is; '' when no assistant exposes one."""
+    from html import escape as e
+    if not quota:
+        return ""
+    lines = []
+    for q in quota:
+        parts = []
+        for w in q["windows"]:
+            name = T("quota session") if w["minutes"] == 300 else T("quota week") if w["minutes"] == 10080 else (
+                T("quota hours", n=w["minutes"] // 60) if w["minutes"] < 1440 else T("quota days", n=w["minutes"] // 1440))
+            reset = ""
+            if w["reset"]:
+                lt = datetime.fromtimestamp(w["reset"])
+                reset = T("quota resets", when="<time datetime=\"%s\" title=\"%s\">%d %s, %02d:%02d</time>" % (
+                    datetime.fromtimestamp(w["reset"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), full_date(lt), lt.day, MONTH_ABBR[lt.month - 1], lt.hour, lt.minute))
+            parts.append(T("quota window", window=name, pct="%d" % round(w["pct"])) + (" (%s)" % reset if reset else ""))
+        lines.append("<span class=\"qrow\"><i class=\"dot %s\"></i><b>%s</b> %s <span class=\"muted\">%s</span></span>" % (
+            LOG_COLORS[q["key"]], e(q["label"]), "; ".join(parts), T("quota read", when=dtag(q["read"]))))
+    return "<div class=\"fig fquota\" data-fig=\"quota\"><span class=\"fl\">%s</span><span class=\"fv qlist\">%s</span></div>" % (T("plan usage"), "".join(lines))
+
+
 def build_hub():
     """Rebuild ~/.builder/kit-hub.html from the stored project files (no logs are read).
 
@@ -7126,6 +7842,12 @@ def build_hub():
     A(fig("tokens", T("tokens window", window=wlabel()),
           "<span class=\"fnum\" data-wsum=\"t\" title=\"%s\">%s</span>" % (TA("n tokens", n=e(fmt(tot["tok"]), True)), tile_n(tot["tok"]))))
     A(fig("active", T("active projects"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s</span>" % (len(active), T("of n", n=len(sums)))))
+    try:
+        quota = provider_quota(now)
+    except Exception:
+        log_error()
+        quota = []
+    A(quota_fig(quota))
     # The strip's second row: the tokens per day behind the figures above it, over the same window.
     A("<div class=\"schart\" role=\"group\" aria-labelledby=\"chart-h\"><div class=\"shead\"><h2 id=\"chart-h\">%s</h2>"
       "<button type=\"button\" class=\"quiet\" data-chart-table aria-pressed=\"false\">%s</button></div>"
@@ -7287,7 +8009,7 @@ def build_hub():
                            DENSITY=ap["Density"], MOTION=ap["Reduced motion"], MODE=ap["Mode"], **hub_look(settings),
                            UPDATED="<time data-abs datetime=\"%s\">%s</time>" % (datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), upd_text))
     write_dashboard(hub_path(), localize(html, code))
-    build_hub.last = {"active": [s["name"] for s in active], "inactive": [s["name"] for s in sums if s not in active],
+    build_hub.last = {"active": [s["name"] for s in active], "inactive": [s["name"] for s in sums if s not in active], "quota": quota,
                       "open_decisions": tot_wait, "tokens": tot["tok"], "links": ["#project/" + s["key"] for s in sums]}
 
 def xdg_desktop():
@@ -7908,6 +8630,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
     dinfo, dctx_n = [], 0
     for d in sorted(dsorted, key=lambda d: d["date"], reverse=True):
         task, ep = context_of(d)
+        if (d.get("task") or "").strip():
+            task = d["task"].strip()
+            ep = status_epic.get(tkey(task), "")
         if d.get("epic_tag"):
             ep = d["epic_tag"]
         if task:
@@ -8177,6 +8902,50 @@ def build_html(root, maintain=False, collect=True, hook=False):
     journal_body = split_group(jrows, (), "the journal", len(jents), (T("date"), T("assistant"), T("s:Summary")))
     pstats["journal"], pstats["lessons_cur"], pstats["lessons_arc"] = len(jents), len(les_cur), len(les_arc)
 
+    # ---------------- work ledger: every task's agents, usage, tools, decisions and reviews, summed into plans
+    wl = hub_module_ledger()
+    lkey, ltasks = {}, []
+    for i_, t in enumerate(st["tasks"]):
+        lkey[id(t)] = "t%d" % i_
+        ltasks.append({"key": "t%d" % i_, "title": t["title"], "plan": t["epic"] or ""})
+    lunits, levents = [], []
+    try:
+        lunits = ledger_units(alog, entries, journal_marks(jents))
+    except Exception:
+        log_error()
+    try:
+        levents = record_events(st["tasks"], jents, decs, jpack)
+    except Exception:
+        log_error()
+    LG = wl.build(ltasks, lunits, levents)
+    lproj = wl.totals(LG["project"], models_cost)
+    # Every figure of the project strip and the home view comes from the ledger, so they equal its sums.
+    arows = []
+    for key_, label_ in LOG_ASSISTANTS:
+        ms_ = LG["project"]["by_assistant"].get(key_)
+        at_ = agg_totals(ms_)
+        if not ms_ or not at_["total"]:
+            continue
+        mine = [u for u in lunits if u["assistant"] == key_]
+        last_ = max((u.get("t1") or 0 for u in mine), default=0)
+        arows.append({"key": key_, "label": label_, "tokens": at_["total"], "input": at_["input"], "output": at_["output"],
+                      "cache_write": at_["cache_write"], "cache_read": at_["cache_read"],
+                      "sessions": len({u["session"] for u in mine if u.get("session")}),
+                      "last": datetime.fromtimestamp(last_, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if last_ else ""})
+    head = {"total": lproj["tokens"], "output": lproj["output"]}
+
+    def plain_totals(m_):
+        t_ = wl.totals(m_, models_cost)
+        t_["cost"] = round(t_["cost"], 6)
+        t_["tools"] = dict(m_["tools"])
+        return {k_: v_ for k_, v_ in t_.items() if k_ not in ("first", "last")}
+    pstats["work"] = {"project": plain_totals(LG["project"]), "untied": plain_totals(LG["untied"]),
+                      "plans": {LG["plan_names"].get(k_) or k_: plain_totals(m_) for k_, m_ in LG["plans"].items()},
+                      "tasks": {LG["task_info"][k_]["title"]: dict(plain_totals(m_), plan=LG["task_info"][k_].get("plan") or "",
+                                                                  agents_list=wl.agents_view(m_)[1])
+                                for k_, m_ in LG["tasks"].items()},
+                      "untied_why": sorted({r_.get("why") or "" for r_ in LG["untied"]["log"]})}
+
     # ---------------- decisions and lessons in force, by area tag
     active = {"decisions": [], "lessons": []}
     try:
@@ -8208,8 +8977,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
         + "<div id=\"mm-pops\" hidden>%s</div></div>" % mm["pops"]
 
     # ---------------- the project strip's figures over all time, and what the project is, under its name
-    nsess_all = max(len(sessions), sum(int(r.get("sessions") or 0) for r in arows))
-    cost_all = items_cost(entries) if entries else 0
+    nsess_all = lproj["sessions"]
+    cost_all = lproj.get("cost") or 0
     strip_figs = "".join(x for x in (
         "<div class=\"fig\" data-fig=\"sessions\"><span class=\"fl\">%s</span><span class=\"fv\"><span class=\"fnum\">%d</span></span></div>" % (
             T("sessions all time"), nsess_all) if nsess_all else "",
@@ -8233,6 +9002,128 @@ def build_html(root, maintain=False, collect=True, hook=False):
     n_no_task = len(helpers_without_task(entries))
     review_words = {"requested": T("review requested"), "passed": T("review passed"), "failed": T("review failed")}
 
+    role_words = {"orchestrator": T("role orchestrator"), "helper": T("role helper"), "reviewer": T("role reviewer")}
+    why_words = {"no checkpoint": T("why no checkpoint"), "after checkpoint": T("why after checkpoint"), "brief no task": T("why brief no task"),
+                 "hooks no task": T("why hooks no task"), "not recorded by hooks": T("why not recorded by hooks")}
+    lkind_words = {"session": T("ledger kind session"), "helper": T("ledger kind helper"), "worked": T("ledger kind worked"),
+                   "journal": T("ledger kind journal"), "decision": T("ledger kind decision"), "review": T("ledger kind review")}
+    how_words = {"checkpoint": T("tied by checkpoint"), "journal": T("tied by journal"), "brief": T("tied by brief"), "report": T("tied by report"),
+                 "task name": T("tied by task name"), "hooks": T("tied by hooks")}
+
+    def task_lkey(t):
+        """The ledger's key of a task row: a status task's own, or for a task kept only in the logs its title's."""
+        return lkey.get(id(t)) or LG["index"].find(t["title"], t.get("epic") or "")["key"]
+
+    def role_word(r_):
+        return role_words.get(r_) or e(r_)
+
+    def agents_line(m_):
+        """The agents of a task, plan or project with their roles, such as 'Quiet Anvil (orchestrator)'; an agent known
+        only from its log, without a codename, is named by its role."""
+        ags = wl.agents_view(m_)[1]
+        parts, unnamed = [], {}
+        for a_ in ags:
+            roles_ = ", ".join(role_word(r_) for r_ in a_["roles"])
+            if a_["who"]:
+                parts.append("<span translate=\"no\">%s</span>%s" % (e(a_["who"]), " (%s)" % roles_ if roles_ else ""))
+            else:
+                key_ = a_["roles"][0] if a_["roles"] else ""
+                unnamed[key_] = unnamed.get(key_, 0) + 1
+        # Agents without a codename are counted per role, so a long run of unnamed sessions stays one line.
+        counts_ = {"orchestrator": "n role orchestrator", "helper": "n role helper", "reviewer": "n role reviewer"}
+        for r_, n_ in sorted(unnamed.items(), key=lambda kv: wl.ROLES.index(kv[0]) if kv[0] in wl.ROLES else 9):
+            parts.append(T("unnamed agent", role=TN(counts_[r_], n_) if r_ in counts_ else TN("n role other", n_)))
+        return parts
+
+    def roles_summary(m_):
+        """How many agents had each role, such as '1 orchestrator, 2 helpers'."""
+        rc = wl.roles_count(m_)
+        keys_ = (("orchestrator", "n role orchestrator"), ("helper", "n role helper"), ("reviewer", "n role reviewer"))
+        bits = [TN(k_, rc[r_]) for r_, k_ in keys_ if rc.get(r_)]
+        if rc.get("unknown"):
+            bits.append(TN("n role other", rc["unknown"]))
+        return ", ".join(bits)
+
+    def tools_line(tools_, top=8):
+        """Tool uses by tool, most used first, such as 'Read 30, Edit 12'."""
+        rows_ = sorted(((k_, v_) for k_, v_ in tools_.items() if v_), key=lambda kv: (-kv[1], kv[0]))
+        shown_ = ", ".join("<span translate=\"no\">%s</span> %d" % (e(k_), v_) for k_, v_ in rows_[:top])
+        return shown_ + (", " + T("n more tools", n=len(rows_) - top) if len(rows_) > top else "")
+
+    def tokens_line(t_):
+        """Tokens of a set of figures by kind: input, output, cache read and cache writes, each only when it has a value."""
+        return ", ".join(T(k_, n=fmt(t_[f_])) for k_, f_ in (("tok input", "input"), ("tok output", "output"), ("tok cache read", "cache_read"),
+                                                            ("tok cache write", "cache_write")) if t_.get(f_))
+
+    def reviews_line(m_):
+        p_ = sum(1 for r_ in m_["reviews"] if r_["result"] == "passed")
+        f_ = sum(1 for r_ in m_["reviews"] if r_["result"] == "failed")
+        bits = [x_ for x_ in (T("n passed", n=p_) if p_ else "", "<span class=\"warn\">%s</span>" % T("n failed", n=f_) if f_ else "") if x_]
+        return "%d%s" % (len(m_["reviews"]), " (%s)" % ", ".join(bits) if bits else "")
+
+    def span_line(m_):
+        if not m_["first"]:
+            return ""
+        if m_["last"] - m_["first"] < 60:
+            return dtag(m_["first"])
+        gap = m_["last"] - m_["first"]
+        return T("from to span", first=dtag(m_["first"]), last=dtag(m_["last"]), span=TN("n days", int(round(gap / 86400))) if gap >= 2 * 86400 else dur_ui(gap))
+
+    def ledger_facts(m_):
+        """The figures of a task, plan or project as (label, html) pairs, each only when it has a value."""
+        t_ = wl.totals(m_, models_cost)
+        ag = agents_line(m_)
+        return [x_ for x_ in (
+            (T("agents"), "%d: %s" % (t_["agents"], ", ".join(ag))) if ag else None,
+            (T("sessions"), "%d%s" % (t_["sessions"], ", " + TN("n helper sessions", t_["helpers"]) if t_["helpers"] else "")) if t_["sessions"] else None,
+            (T("tokens"), "%s (%s)" % (fmt(t_["tokens"]), tokens_line(t_))) if t_["tokens"] else None,
+            (T("est cost"), money(t_["cost"])) if t_.get("cost") else None,
+            (T("tool uses"), "%d: %s" % (t_["tool_uses"], tools_line(m_["tools"]))) if t_["tool_uses"] else None,
+            (T("decisions"), str(t_["decisions"])) if t_["decisions"] else None,
+            (T("reviews"), reviews_line(m_)) if m_["reviews"] else None,
+            (T("activity"), span_line(m_)) if m_["first"] else None) if x_]
+
+    def facts_dl(pairs, cls="tfacts"):
+        return "<dl class=\"%s\">%s</dl>" % (cls, "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f_ for f_ in pairs)) if pairs else ""
+
+    def when_cell(r_):
+        if r_["kind"] in ("worked", "journal", "decision", "review") and r_.get("day"):
+            return day_tag(r_["day"])
+        return dtag(r_["t"]) if r_["t"] else ""
+
+    def log_what(r_):
+        """What one ledger line says: the kind of entry, its text, and for usage how it was tied to its task or why not."""
+        head_ = T("review " + r_["result"]) if r_["kind"] == "review" and r_.get("result") else (lkind_words.get(r_["kind"]) or e(r_["kind"]))
+        if r_.get("anchor"):
+            head_ = "<a href=\"%sfind/%s\">%s</a>" % (hp, e(r_["anchor"], True), head_)
+        txt = head_ + (": <span%s>%s</span>" % (ra, e(r_["text"])) if r_.get("text") else "")
+        if r_.get("how"):
+            txt += " <span class=\"muted\">%s</span>" % how_words.get(r_["how"], e(r_["how"]))
+        if r_.get("why"):
+            txt += " <span class=\"muted\">%s</span>" % why_words.get(r_["why"], e(r_["why"]))
+        return txt
+
+    def who_cell(r_):
+        if r_.get("who"):
+            return "<span translate=\"no\">%s</span>" % e(r_["who"])
+        a_ = dict(LOG_ASSISTANTS).get(r_.get("assistant") or "")
+        return "<span class=\"muted\">%s</span>" % e(a_) if a_ else ""
+
+    def use_note(r_):
+        bits = [x_ for x_ in (T("n tokens", n=fmt(r_["tokens"])) if r_["tokens"] else "", TN("n tool uses", r_["tools"]) if r_["tools"] else "") if x_]
+        return " <span class=\"muted\">%s</span>" % ", ".join(bits) if bits else ""
+
+    def task_log(m_, limit=40):
+        """A task's chronological log: who did what when, oldest first; a long log shows its latest lines."""
+        rows_ = m_["log"]
+        if not rows_:
+            return ""
+        cut = rows_[-limit:]
+        items_ = "".join("<li><span class=\"lgw\">%s</span> %s%s %s%s</li>" % (
+            when_cell(r_), who_cell(r_), " (%s)" % role_word(r_["role"]) if r_.get("role") else "", log_what(r_), use_note(r_)) for r_ in cut)
+        more = "<p class=\"muted\">%s</p>" % T("earlier log lines", n=len(rows_) - len(cut)) if len(rows_) > len(cut) else ""
+        return "<div class=\"tacc tlog\"><b>%s</b>%s<ol class=\"wlog\">%s</ol></div>" % (T("work log"), more, items_)
+
     def review_short(rv):
         """The word for a task's review state in its row; '' when it has no review line or the line says none."""
         if not rv or rv["state"] == "none":
@@ -8255,7 +9146,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
         items = by_task.get(tkey(t["title"]), [])
         done = (t.get("done") or t.get("_d") or "") if (logged or task_state(t) == "done") else ""
         last = last_of(items) if items else ""
-        return max(parse_ts(last) or 0 if last else 0, parse_ts(done[:10]) or 0 if done else 0)
+        lm_ = LG["tasks"].get(task_lkey(t))
+        return max(parse_ts(last) or 0 if last else 0, parse_ts(done[:10]) or 0 if done else 0, lm_["last"] if lm_ else 0)
 
     def task_tr(t, review_col, logged_note="", last_col=True, owner_col=True):
         """One task as a row of its plan's table, with a details row under it that opens when the row is selected:
@@ -8266,20 +9158,22 @@ def build_html(root, maintain=False, collect=True, hook=False):
         done = (t.get("done") or t.get("_d") or "") if k_ == "done" else ""
         last = last_of(items) if items else ""
         last_v = max(parse_ts(last) or 0 if last else 0, parse_ts(done[:10]) or 0 if done else 0)
+        lm_last = (LG["tasks"].get(task_lkey(t)) or {}).get("last") or 0
+        if lm_last > last_v:
+            last_v, last = lm_last, datetime.fromtimestamp(lm_last, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         first = start_of(items) if items else 0
         rv = t.get("review")
         tags = ["done"] if k_ == "done" else ["open", k_]
         unrev = id(t) in unrev_ids and not logged_note
         reason = blocked_reason(t) if k_ == "blocked" else ""
         revs = [] if logged_note else review_entries(jents, t["title"], jpack)[:2]
-        tok = agg_totals(merge_models(items))["total"] if items else 0
         acc = t.get("accept") or []
+        lm = LG["tasks"].get(task_lkey(t))
         facts = [(T("priority"), e(t["prio"])) if t.get("prio") else None,
                  (T("owner"), "<span translate=\"no\">%s</span>" % e(owner_of(t))) if owner_of(t) else None,
-                 (T("tokens"), fmt(tok)) if tok else None,
-                 (T("first worked on"), dtag(first)) if first else None,
-                 (T("last worked on"), time_tag(last)) if last else None,
-                 (T("state done"), day_tag(done)) if done else None]
+                 (T("first worked on"), dtag(first)) if first and not lm else None,
+                 (T("last worked on"), time_tag(last)) if last and not lm else None,
+                 (T("state done"), day_tag(done)) if done else None] + (ledger_facts(lm) if lm else [])
         body = "".join(x for x in (
             "<p class=\"breason\">%s</p>" % T("blocked reason", reason=e(reason)) if reason else "",
             "<p%s>%s</p>" % (ra, e(t["why"])) if t.get("why") else "",
@@ -8289,7 +9183,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
             "<p><b>%s:</b> %s</p>" % (T("s:Review"), review_long(rv)) if rv else "",
             "".join(review_html(r_) for r_ in revs),
             "<div class=\"tacc tworked\"><b>%s</b><ul%s>%s</ul></div>" % (T("worked on by"), ra, "".join("<li>%s</li>" % e(w_) for w_ in t["worked"])) if t.get("worked") else "",
-            "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "") if x)
+            "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "",
+            task_log(lm) if lm else "") if x)
         cells = ["<td class=\"ts\" data-v=\"%d\"><span class=\"st st-%s\">%s</span></td>" % (state_rank[k_], k_, state_words[k_]),
                  "<td class=\"tp\" data-v=\"%s\">%s</td>" % (e(t.get("prio") or "P9", True), e(t.get("prio") or "")),
                  "<td class=\"x tt\"%s><button type=\"button\" class=\"xt\" aria-expanded=\"false\">%s</button></td>" % (ra, e(t["title"])),
@@ -8322,7 +9217,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         rows = sorted(tasks_, key=lambda t: (state_rank[task_state(t)], t.get("prio") or "P9", -(parse_ts((t.get("done") or t.get("_d") or "")[:10]) or 0)))
         review_col = any(t.get("review") for t in tasks_)
         logged_rows = [{"title": r["title"], "why": r.get("why") or "", "prio": r.get("prio") or "", "owner": r.get("owner") or "", "closed": True,
-                        "status": "", "_d": last_of(r["items"])[:10] if r["items"] else ""} for r in logged]
+                        "status": "", "_d": last_of(r["items"])[:10] if r["items"] else "", "epic": r.get("epic") or ""} for r in logged]
         last_col = any(task_last(t) for t in tasks_) or any(task_last(t, True) for t in logged_rows)
         # A column that would stay empty for every task of the plan is left out.
         owner_col = any(owner_of(t) for t in tasks_ + logged_rows)
@@ -8404,10 +9299,22 @@ def build_html(root, maintain=False, collect=True, hook=False):
         for i_ in dinfo:
             decs_of.setdefault((i_["epic"] or "").strip().lower(), []).append(i_)
         keys = list(listed) + [k_ for k_ in by_plan if k_ not in listed]
+        # Tasks the ledger found named in logs or records but no longer in the status record join their plan's table.
+        for g_ in LG["task_info"].values():
+            if not g_.get("ghost") or g_["key"] not in LG["tasks"]:
+                continue
+            gk_ = g_["plan"].strip().lower()
+            if any(wl.norm(r_["title"]) == wl.norm(g_["title"]) for r_ in logged_of.get(gk_, [])):
+                continue
+            logged_of.setdefault(gk_, []).append({"title": g_["title"], "why": "", "prio": "", "owner": "", "status": "archived", "items": [],
+                                                  "epic": g_["plan"]})
+            if gk_ and gk_ not in keys:
+                keys.append(gk_)
+                shown.setdefault(gk_, g_["plan"])
         rank = {"active": 0, "proposed": 1, "parked": 2, "done": 3}
         rows_ = []
         for k_ in keys:
-            p = listed.get(k_) or plan_fields(next((t["epic"] for t in by_plan[k_]), k_))
+            p = listed.get(k_) or plan_fields(next((t["epic"] for t in by_plan.get(k_, [])), shown.get(k_) or k_))
             tasks_, logged, dl = by_plan.get(k_, []), logged_of.get(k_, []), decs_of.get(k_, [])
             items = usage.get(k_, [])
             n = {s_: 0 for s_ in state_rank}
@@ -8430,7 +9337,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
         for r in rows_:
             p, n, items, tasks_ = r["p"], r["n"], r["items"], r["tasks"]
             total = len(tasks_)
-            tt = agg_totals(merge_models(items)) if items else {"total": 0, "output": 0}
+            pm = LG["plans"].get(wl.norm(p["name"])) or LG["plans"].get(wl.norm(shown.get(r["k"]) or r["k"]))
+            pt = wl.totals(pm, models_cost) if pm else None
             bar = "".join("<i class=\"%s\" style=\"flex-grow:%d\"></i>" % (c, n[s_]) for c, s_ in (
                 ("tdone", "done"), ("tdoing", "doing"), ("treview", "review"), ("tblocked", "blocked"), ("ttodo", "todo")) if n[s_])
             n_unrev = sum(1 for t in tasks_ if id(t) in unrev_ids)
@@ -8442,8 +9350,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
                 "<span class=\"warn\">%s</span>" % T("n blocked", n=n["blocked"]) if n["blocked"] else "",
                 "<span class=\"warn\">%s</span>" % T("n done without review", n=n_unrev) if n_unrev else "",
                 TN("n decisions", len(r["dl"])) if r["dl"] else "",
-                T("n tokens", n=fmt(tt["total"])) if tt["total"] else "",
-                T("last active when", when=time_tag(last_of(items))) if items else "") if x]
+                TN("n agents", pt["agents"]) if pt and pt["agents"] else "",
+                T("n tokens", n=fmt(pt["tokens"])) if pt and pt["tokens"] else "",
+                T("last active when", when=dtag(pt["last"])) if pt and pt["last"] else "") if x]
             label = T("maintenance") if r["standing"] else "<span%s>%s</span>" % (ra, e(shown.get(r["k"]) if not r["listed"] and shown.get(r["k"]) else p["name"]))
             goal = "<span class=\"pgoal\"%s>%s</span>" % (ra, md_inline(p["goal"], mdctx)) if p.get("goal") else ""
             info = [(T("s:Definition"), "<span%s>%s</span>" % (ra, md_inline(p["definition"], mdctx))) if p.get("definition") else None,
@@ -8452,15 +9361,13 @@ def build_html(root, maintain=False, collect=True, hook=False):
                     (T("s:Owner"), "<span translate=\"no\">%s</span>" % e(p["owner"])) if p.get("owner") else None,
                     (T("s:Started"), day_tag(p["started"])) if p.get("started") else None,
                     (T("s:Target"), day_tag(p["target"])) if p.get("target") else None]
-            more = [x for x in (
-                T("n written", n=fmt(tt["output"])) if tt["output"] else "",
-                "%s %s" % (T("est cost"), money(items_cost(items))) if items and items_cost(items) else "",
-                TN("n sessions", len({x.get("session_id") for x in items if x.get("session_id")})) if items else "") if x]
             body = []
             if any(info):
                 body.append("<dl class=\"pinfo\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in info if f))
-            if more:
-                body.append("<p class=\"pfacts\">%s</p>" % ", ".join(more))
+            if pm and (pm["log"] or pm["agents"]):
+                rs_ = roles_summary(pm)
+                body.append("<div class=\"pwork\"><h4>%s</h4>%s%s</div>" % (
+                    T("work on this plan"), "<p class=\"pfacts\">%s</p>" % T("agents by role", roles=rs_) if rs_ else "", facts_dl(ledger_facts(pm), "pinfo ptotals")))
             if listed and not r["listed"]:
                 body.append("<p class=\"note\">%s</p>" % T("plan not listed", file=rec_name("STATUS.md")))
             body.append(task_table(tasks_, r["logged"]) if tasks_ or r["logged"] else "<p class=\"empty\">%s</p>" % T("no tasks in plan"))
@@ -8470,9 +9377,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
                         "<span class=\"pmeta\">%s</span></summary><div class=\"planbody\">%s</div></details>" % (
                             "ep-standing" if r["standing"] else ecol.get(p["name"], "ep-neutral"), e(r["k"], True), label, goal,
                             "".join("<span>%s</span>" % f for f in facts), "".join(body)))
-        if needs:
+        if needs or logged_of.get(""):
             n_open = len([t for t in needs if not t["closed"]])
-            nl = [r for r in (unnamed["closed"] + unnamed.get("dropped", []) if unnamed else []) if tkey(r["title"]) not in status_keys]
+            nl = [r for r in (unnamed["closed"] + unnamed.get("dropped", []) if unnamed else []) if tkey(r["title"]) not in status_keys] + logged_of.get("", [])
             out_.append("<details class=\"plan pneeds\" data-plan=\"\"><summary><i class=\"edot\"></i><span class=\"pname\"><b>%s</b>"
                         "<span class=\"pgoal\">%s</span></span><span class=\"pmeta\"><span class=\"warn\">%s</span></span></summary>"
                         "<div class=\"planbody\"><p class=\"note\">%s</p>%s</div></details>" % (
@@ -8590,6 +9497,91 @@ def build_html(root, maintain=False, collect=True, hook=False):
                              "entries", "journal-tab", TA("journal views"), False, None, {"sessions": T("info sessions")})
     art_rel = os.path.relpath(art_dir, root).replace(os.sep, "/") + "/"
     plans_html = plans_body()
+
+    def ledger_tab():
+        """The project's work ledger: its totals, the sums per plan that add up to them with the work not tied to a
+        task, and the complete log of who did what when, filterable by plan, task, agent and role."""
+        P, U = LG["project"], LG["untied"]
+        if not P["log"]:
+            return "<p class=\"empty\">%s</p>" % T("ledger empty")
+        out_ = []
+        rs_ = roles_summary(P)
+        if rs_:
+            out_.append("<p class=\"pfacts\">%s</p>" % T("agents by role", roles=rs_))
+        out_.append(facts_dl(ledger_facts(P), "pinfo ptotals"))
+        # The sums: each plan's figures are its tasks' sums, and with the work not tied to a task they make the project.
+        rows_, names_ = [], LG["plan_names"]
+        for pk_, pm_ in sorted(LG["plans"].items(), key=lambda kv: -wl.totals(kv[1])["tokens"]):
+            if pm_["log"]:
+                rows_.append((("<span%s>%s</span>" % (ra, e(names_.get(pk_) or ""))) if pk_ else T("needs a plan"), pm_, "", pk_))
+        if U["log"]:
+            rows_.append((T("not tied to a task"), U, " warn", "__untied__"))
+        cols_ = [("agents", T("agents")), ("tokens", T("tokens")), ("cost", T("est cost")), ("tool_uses", T("tool uses")),
+                 ("decisions", T("decisions")), ("reviews", T("reviews"))]
+        tots = [(lab_, m_, cls_, wl.totals(m_, models_cost)) for lab_, m_, cls_, _k in rows_]
+        ptot = wl.totals(P, models_cost)
+        used = [c_ for c_ in cols_ if ptot.get(c_[0])]
+        cell = lambda c_, v_: (money(v_) if c_ == "cost" else fmt(v_) if c_ == "tokens" else str(v_)) if v_ else ""
+        sums_ = ["<div class=\"scroll\"><table class=\"compact lsums\"><thead><tr><th>%s</th>%s</tr></thead><tbody>" % (
+            T("work plan"), "".join("<th class=\"n\">%s</th>" % l_ for _c, l_ in used))]
+        for lab_, m_, cls_, t_ in tots:
+            sums_.append("<tr class=\"%s\"><td>%s</td>%s</tr>" % (cls_.strip(), lab_, "".join("<td class=\"n\">%s</td>" % cell(c_, t_.get(c_)) for c_, _l in used)))
+        sums_.append("</tbody><tfoot><tr><th scope=\"row\">%s</th>%s</tr></tfoot></table></div>" % (
+            T("project total"), "".join("<td class=\"n\">%s</td>" % cell(c_, ptot.get(c_)) for c_, _l in used)))
+        out_.append("<h3 class=\"lhead\">%s</h3>" % T("sums by plan") + "".join(sums_))
+        if U["log"]:
+            why_n = {}
+            for r_ in U["log"]:
+                why_n[r_.get("why") or ""] = why_n.get(r_.get("why") or "", 0) + r_["tokens"]
+            out_.append("<p class=\"note\">%s</p><ul class=\"lwhy\">%s</ul>" % (T("untied note"), "".join(
+                "<li>%s %s</li>" % (T("n tokens", n=fmt(v_)), why_words.get(k_, e(k_)) if k_ else T("why unknown"))
+                for k_, v_ in sorted(why_n.items(), key=lambda kv: -kv[1]) if v_)))
+        info_ = LG["task_info"]
+        log_ = sorted(P["log"], key=lambda r_: (r_["t"] or 0), reverse=True)
+        shown_ = log_[:LEDGER_ROWS]
+        plans_o, tasks_o, who_o, role_o = {}, {}, {}, {}
+        for r_ in log_:
+            tk_ = r_.get("task")
+            pk_ = r_.get("plan") if tk_ else "__untied__"
+            plans_o[pk_] = (names_.get(pk_) or T("needs a plan")) if pk_ != "__untied__" else T("not tied to a task")
+            if tk_:
+                tasks_o[tk_] = (info_.get(tk_, {}).get("title") or "", pk_)
+            if r_.get("who"):
+                who_o[r_["who"]] = r_["who"]
+            if r_.get("role"):
+                role_o[r_["role"]] = role_word(r_["role"])
+
+        def select_(key_, label_, opts, plan_of=None):
+            o2 = "".join("<option value=\"%s\"%s>%s</option>" % (e(k_, True), " data-plan=\"%s\"" % e(plan_of[k_], True) if plan_of else "", v_)
+                         for k_, v_ in sorted(opts.items(), key=lambda kv: re.sub(r"<[^>]+>", "", str(kv[1])).lower()))
+            return "<label class=\"lfl\">%s <select data-lf=\"%s\"><option value=\"\">%s</option>%s</select></label>" % (label_, key_, T("all"), o2)
+        bar_ = "".join((select_("plan", T("work plan"), {k_: e(v_) if k_ != "__untied__" and v_ else v_ for k_, v_ in plans_o.items()}),
+                        select_("task", T("task"), {k_: e(v_[0]) for k_, v_ in tasks_o.items()}, {k_: v_[1] for k_, v_ in tasks_o.items()}),
+                        select_("who", T("agent"), {k_: e(v_) for k_, v_ in who_o.items()}),
+                        select_("role", T("role"), role_o)))
+        trs = []
+        for r_ in shown_:
+            tk_ = r_.get("task")
+            pk_ = r_.get("plan") if tk_ else "__untied__"
+            ti_ = info_.get(tk_, {}) if tk_ else {}
+            trs.append("<tr data-lrow data-lplan=\"%s\" data-ltask=\"%s\" data-lwho=\"%s\" data-lrole=\"%s\"><td class=\"lw\">%s</td><td%s>%s</td><td%s>%s</td>"
+                       "<td>%s</td><td>%s</td><td%s>%s</td><td class=\"n\">%s</td></tr>" % (
+                           e(pk_ or "", True), e(tk_ or "", True), e(r_.get("who") or "", True), e(r_.get("role") or "", True), when_cell(r_),
+                           ra, e(names_.get(pk_) or "") if tk_ and pk_ else ("" if tk_ else T("not tied to a task")), ra, e(ti_.get("title") or ""),
+                           who_cell(r_), role_word(r_["role"]) if r_.get("role") else "", ra, log_what(r_),
+                           ", ".join(x_ for x_ in (fmt(r_["tokens"]) if r_["tokens"] else "", TN("n tool uses", r_["tools"]) if r_["tools"] else "") if x_)))
+        note_ = "<p class=\"muted\">%s</p>" % T("ledger rows cut", n=len(shown_), m=len(log_)) if len(log_) > len(shown_) else ""
+        out_.append("<h3 class=\"lhead\">%s</h3>%s<div data-lfilter><div class=\"fbar lbar\">%s<span class=\"muted fcount\" aria-live=\"polite\"></span></div>"
+                    "<div class=\"scroll\"><table class=\"compact ltable\"><thead><tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th>"
+                    "<th class=\"n\">%s</th></tr></thead><tbody>%s</tbody></table></div><p class=\"empty fnone\" hidden>%s</p></div>" % (
+                        T("complete log"), note_, bar_, T("when"), T("work plan"), T("task"), T("agent"), T("role"), T("what happened"), T("use"),
+                        "".join(trs), T("no matches")))
+        return "".join(out_)
+    try:
+        ledger_html = ledger_tab()
+    except Exception:
+        log_error()
+        ledger_html = "<p class=\"empty\">%s</p>" % T("ledger empty")
     n_plans = plans_html.count("<details class=\"plan ") - plans_html.count("<details class=\"plan pneeds\"")
     A(tab_group("proj", [("plans", T("plans"), n_plans or None, 2, plans_html),
                          ("questions", T("questions"), n_asks, 2, ask_cards()),
@@ -8597,6 +9589,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
                          ("lessons", T("lessons"), len(les_cur) + len(les_arc), 2, lessons_body),
                          ("research", T("research"), len(res_cur) + len(res_arc), 2, research_body),
                          ("journal", T("journal"), len(jents), 2, journal_tabs),
+                         ("ledger", T("work ledger"), None, 2, ledger_html),
                          ("files", T("files"), len(art_files), 2, art_body)], "plans", "", TA("project sections"), True, {"questions": n_asks}, {
         "plans": T("info plans", file=rec_name("STATUS.md")),
         "questions": T("info questions", file=rec_name("DECISIONS.md"), status=rec_name("STATUS.md")),
@@ -8604,6 +9597,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         "lessons": T("info lessons", file=rec_name("LESSONS.md")),
         "research": T("info research", file=rec_name("RESEARCH.md")),
         "journal": T("info journal", file=rec_name("JOURNAL.md")),
+        "ledger": T("info work ledger"),
         "files": T("info files", folder="<code translate=\"no\">%s</code>" % e(art_rel))}))
     section = "".join(o)
     build_html.last_events = new_ev
@@ -8629,6 +9623,10 @@ def build_html(root, maintain=False, collect=True, hook=False):
                 sm_["journal"] = {"date": j0["date"], "text": cut_words(_plain(j0["fields"].get("summary") or plain_snip(j0["body"], 200)), 200)}
             merge_assistant_summary(sm_, arows, alog)
             sm_.update(home_figures(entries, alog, decs, les_cur + les_arc, st["tasks"]))
+            sm_["adays"] = {a_: dict(d_) for a_, d_ in LG["project"]["adays"].items() if d_}
+            sm_["daily"] = {k_: n_ for k_, n_ in LG["project"]["days"].items() if k_ in days14 and n_}
+            sm_["totals"].update(tokens=lproj["tokens"], written=lproj["output"], sessions=lproj["sessions"], cost=round(lproj.get("cost") or 0, 4))
+            sm_["work"] = {"tokens": lproj["tokens"], "untied": wl.totals(LG["untied"])["tokens"], "agents": lproj["agents"]}
             sm_["daily_cost"] = {k_: round(v_, 4) for k_, v_ in dcost.items()}
             sm_["guard"] = {"day": today_k, "today": round(t_cost, 4), "alert": g_cost, "opus_share": round(100.0 * t_opus / t_tok, 1) if t_tok else 0, "opus_alert": g_opus}
             sm_["ledger"] = {"in_use": bool(ledger.get("in_use")), "next": ledger.get("next", 1), "since": ledger.get("since", 0),

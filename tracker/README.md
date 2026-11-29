@@ -14,7 +14,7 @@ Dates read as "today", "yesterday" or "3 days ago" for the last seven days, and 
 
 Select a project's row to open its view. Its header gives the project's name, its folder and when it was last rendered, with what the project is about under the name and a **Project settings** button at the top right. Below it, a line of figures shows the project's decisions, lessons and tokens in the time window, with a time window control of its own, so you can look at another period there without changing the hub's default. The same line shows the sessions, the assistants that worked on the project, what a session reads at its start and the estimated cost, all counted over all time. Rest the pointer on the assistants, or on the start figure, to see the details. A figure without a value is left out.
 
-The project's tabs are Plans, Questions, Decisions, Lessons, Research, Journal and Files, and Plans opens first. Every task belongs to a plan. A plan is a block in the `## Plans` list of the status record, with its goal, what done looks like, its area tags, its state, its owner and its dates, and a task names its plan with `[plan: <name>]`. A record without that list, whose tasks only name a plan with `[plan: <name>]` or the older `[epic: <name>]`, still shows each plan they name. The status record's next action stays on top of the Plans tab as one line. Each plan is a row with its goal under its name and its progress, such as 2 of 5 done, and its tasks in progress, in review or blocked. Select it to see its facts and its tasks in one table. The chips above the table show all open tasks, which is where the table starts, or only those in progress, blocked, to do or done; when a task of the plan is in review or has a review line, a Needs review chip and a Review column join them. A task is in review when its status is `review` or its Review line reads `requested`: the work is finished and waits for its review. Type in the filter box to find a task by any word, select a column heading to sort by it, and select a task to see why it matters, what it waits for when it is blocked, what it is accepted on, its review, the findings of each review the journal holds for it, with a link to that journal entry, who worked on it and when, its owner and its dates. Tasks that name no plan wait in the last row, **Needs a plan**, drawn as a warning, until the assistant files each one under a plan. On a phone each task folds into two lines. Decisions, Lessons, Research and Journal are compact tables with a filter; select a row to see the rest of the entry, such as a decision's reasons and options. The Journal tab also lists each session, with the work of the orchestrator and its helpers. An answer given in the hub reads as "Q-7 answered: Free above 50 euros". A [search box](#search) at the top of the page finds entries in every project, and the gear beside it opens the [settings](#settings).
+The project's tabs are Plans, Questions, Decisions, Lessons, Research, Journal, Ledger and Files, and Plans opens first. Every task belongs to a plan. A plan is a block in the `## Plans` list of the status record, with its goal, what done looks like, its area tags, its state, its owner and its dates, and a task names its plan with `[plan: <name>]`. A record without that list, whose tasks only name a plan with `[plan: <name>]` or the older `[epic: <name>]`, still shows each plan they name. The status record's next action stays on top of the Plans tab as one line. Each plan is a row with its goal under its name and its progress, such as 2 of 5 done, and its tasks in progress, in review or blocked. Select it to see its facts, the [work](#work-ledger) on it so far and its tasks in one table. The chips above the table show all open tasks, which is where the table starts, or only those in progress, blocked, to do or done; when a task of the plan is in review or has a review line, a Needs review chip and a Review column join them. A task is in review when its status is `review` or its Review line reads `requested`: the work is finished and waits for its review. Type in the filter box to find a task by any word, select a column heading to sort by it, and select a task to see why it matters, what it waits for when it is blocked, what it is accepted on, its review, the findings of each review the journal holds for it, with a link to that journal entry, who worked on it and when, its owner and its dates, and its figures and work log from the [work ledger](#work-ledger). Tasks that name no plan wait in the last row, **Needs a plan**, drawn as a warning, until the assistant files each one under a plan. On a phone each task folds into two lines. Decisions, Lessons, Research and Journal are compact tables with a filter; select a row to see the rest of the entry, such as a decision's reasons and options. The Journal tab also lists each session, with the work of the orchestrator and its helpers. An answer given in the hub reads as "Q-7 answered: Free above 50 euros". A [search box](#search) at the top of the page finds entries in every project, and the gear beside it opens the [settings](#settings).
 
 The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
 
@@ -98,7 +98,7 @@ The private Windows Python ignores the `PYTHONPATH` and `PYTHONHOME` settings, s
 
 ## Copy the tracker
 
-Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py`, `hub_theme.py`, `templates/` and `themes/` together. The commands also copy the kit's `global/` folder into the tracker folder, so the settings can tell which of your instructions still match the kit's own text, and its `languages/` folder, so the hub can read records and show its interface in every [language](#languages). The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
+Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py`, `hub_kit.py`, `hub_theme.py`, `templates/` and `themes/` together. The commands also copy the kit's `global/`, `skills/`, `roles/` and `hooks/` folders and its `PROTOCOL.md` into the tracker folder, so the settings can tell which of your instructions still match the kit's own text, and its `languages/` folder, so the hub can read records and show its interface in every [language](#languages). The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
 
 **macOS and Linux**
 
@@ -114,7 +114,7 @@ if [ -e "$builder_tracker" ] || [ -L "$builder_tracker" ]; then
   printf 'Already exists: %s\n' "$builder_tracker"
 else
   mkdir -p "${builder_tracker%/*}" && cp -R ./tracker "$builder_tracker" && cp -R ./global "$builder_tracker/global" &&
-    cp -R ./languages "$builder_tracker/languages"
+    cp -R ./languages "$builder_tracker/languages" && cp -R ./skills ./roles ./hooks ./PROTOCOL.md "$builder_tracker/"
 fi
 "$builder_python" "$builder_tracker/trail.py" version
 ```
@@ -136,6 +136,9 @@ if (Test-Path -LiteralPath $BuilderTracker) {
     Copy-Item -LiteralPath '.\tracker' -Destination $BuilderTracker -Recurse -ErrorAction Stop
     Copy-Item -LiteralPath '.\global' -Destination (Join-Path $BuilderTracker 'global') -Recurse -ErrorAction Stop
     Copy-Item -LiteralPath '.\languages' -Destination (Join-Path $BuilderTracker 'languages') -Recurse -ErrorAction Stop
+    foreach ($BuilderPart in 'skills', 'roles', 'hooks', 'PROTOCOL.md') {
+        Copy-Item -LiteralPath ".\$BuilderPart" -Destination (Join-Path $BuilderTracker $BuilderPart) -Recurse -ErrorAction Stop
+    }
 }
 & $BuilderPython (Join-Path $BuilderTracker 'trail.py') version
 ```
@@ -241,7 +244,34 @@ Every render counts the tokens Claude Code, Codex and Antigravity CLI used on th
 
 The tracker keeps what it counted in `log-tokens.json` in its `state` folder, with each log's size and time. A render reads only new or grown logs, and counts stay after an assistant deletes its logs. Claude Code deletes chats after 30 days unless its `cleanupPeriodDays` setting keeps them longer. For Claude Code the hub shows the larger of its logs and the usage the hooks recorded, because both count the same sessions. A hook render stops reading new logs after a few seconds and the next render reads the rest.
 
-Codex stores its older sessions compressed. Python 3.14 or later reads them, and the private Python of the release packages is 3.14 or later. With the system's Python on Linux or as the fallback, an older Python cannot read them, and the project view says how many it could not read. The tracker keeps only token counts, model names, times, session names, log paths and working folders, never conversation text.
+Codex stores its older sessions compressed. Python 3.14 or later reads them, and the private Python of the release packages is 3.14 or later. With the system's Python on Linux or as the fallback, an older Python cannot read them, and the project view says how many it could not read. The tracker keeps only token counts, tool names and counts, model names, times, session names, log paths, working folders, and the few lines named below that tie work to a task (a helper's `Task:` and `Role:` lines, a checkpoint's Task line, a reply's codename), never other conversation text.
+
+### Work ledger
+
+The work ledger counts, for every task, the agents that worked on it and their roles, its sessions, its tokens (input, output, read from the cache and written to the cache) and estimated cost, its tool uses by tool, the decisions made on it, its reviews, its first and last activity, and a log of who did what when. A plan's figures add up its tasks, and the project's figures add up its plans and the work not tied to any task. The project's line of figures and its row on the home page show the same totals. Counts of agents and sessions count each one once, so a session that worked on two tasks of a plan counts once in that plan.
+
+The tracker reads it from the logs each assistant already keeps and from the project's records, so it needs no hooks and no command from you. It works with the helpers each assistant starts by itself: Claude Code's subagents, Codex's subagents and Antigravity CLI's agents.
+
+| Work | How it is tied to a task |
+| --- | --- |
+| A helper's session (a Claude Code helper transcript beside its session, a Codex sub-session, an Antigravity CLI helper conversation) | The `Task:` line at the start of its brief, with its role from the `Role:` line. Codex hides a helper's brief in its log, so there the `Task:` line its report ends with counts, and then its task name (the task title in lowercase words joined by `_`, as the start-helper skill names it) |
+| An orchestrator's session | Each checkpoint it writes: the journal entry's `- **Task:**` line in the file edit, with its time from the log. The work up to a checkpoint belongs to the task that checkpoint names. A session whose log shows no checkpoint is tied by the journal, when that codename's orchestrator entries of that day name one task |
+| A Claude Code session the optional hooks recorded | The task the hooks recorded for each reply. Log usage beyond what the hooks recorded stays not tied |
+| Worked lines, journal entries with a Task line, review entries, and decisions with a `TASK:` field | The task they name |
+
+A reference that names a task the status record no longer holds keeps its work under that task, shown in its plan as no longer in the status record. Work that cannot be tied to a task is never dropped or guessed: the project's **Ledger** tab shows it as **Not tied to a task**, with why, such as work after a session's last checkpoint or a helper whose brief named no task. The Ledger tab shows the project's totals, the sums by plan that add up to them, and the complete log, newest first, which you can filter by plan, task, agent and role; it lists the newest 2,000 lines, and its sums count every line. Records from before the kit asked for these lines have no Task lines to read, so their work shows as not tied to a task.
+
+### Plan usage
+
+The home page shows, for each assistant that exposes it on this computer, how much of its plan's usage windows is used, when each window resets and how old the reading is:
+
+| Assistant | Where the reading comes from |
+| --- | --- |
+| Claude Code | Claude Code gives its plan's five-hour and weekly use only to a status line command. The tracker's optional `statusline` (see [Optional Claude Code automation](#optional-claude-code-automation)) saves the latest reading, so it shows only where that status line is installed and has run |
+| Codex | The latest plan limits Codex writes into its own session logs, read from its newest sessions |
+| Antigravity CLI | Not shown: it keeps no such figure in its files on this computer |
+
+A window whose reset time has passed is left out, because its reading is no longer true.
 
 ## Settings
 
@@ -254,17 +284,89 @@ The gear at the top right of the hub opens its settings. The categories are on t
 | Dashboard | what the hub opens on, the default time window (7, 30 or 90 days, any number of days, or all time), visible columns, sort order, whether inactive projects are listed | `~/.builder/hub-settings.md` |
 | You | your name, role and the tone of replies | the PERSONALIZE block of each enabled assistant's global file |
 | Assistants | for each enabled assistant: its plan, the model for each role, helpers or work solo | that assistant's global file |
-| Instructions | each paragraph of each enabled assistant's global instructions, grouped by what it does (start-up, folder check, records, safety, language), with a title, a one-line summary and an Edit button; only changed paragraphs are marked, with a reset to the kit's text | that assistant's global file |
+| Instructions | every text the kit installed for each enabled assistant, in six groups: core and safety rails, roles, skills, protocol, hooks and language. Each has a title, a one-line summary and an Edit button; only changed texts are marked, with their difference and a reset to the kit's text. [Kit texts](#kit-texts-change-notices-and-kit-setup) | that assistant's global file, protocol, skills, role files, hook settings and language packs |
 | Decisions | the decision reviewer: a blind reviewer or self review | the PERSONALIZE block of each enabled assistant's global file |
 | Projects | the entries of your projects list, and whether the hub shows each project | `~/.builder/projects.md` |
 | Data and privacy | how long Claude Code keeps chats (`cleanupPeriodDays`), whether each assistant's logs are read for token counts, clearing the token cache | Claude Code's `settings.json`, `~/.builder/hub-settings.md` |
+| Kit setup | what the kit installed for each enabled assistant, the last install or update, and the installer's plan with a choice for each conflict, Apply and Verify. [Kit setup](#kit-texts-change-notices-and-kit-setup) | nothing yet: the installer writes the plan |
 | About | the kit version, how many language packs are installed, and the files the settings use | nothing; it only shows |
 
-An enabled assistant is one whose global instruction file holds the Builder entry: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.gemini/GEMINI.md`, or `builder-kit-entry.md` beside it. The Instructions category compares each paragraph with the same file in the kit's `global/` folder that you copied beside the tracker. Three safety rails ask you to confirm before a change is saved: the folder check, which stops work in the wrong project; the write rules, which keep the records up to date; and the reply opening, which shows that the instructions loaded.
+An enabled assistant is one whose global instruction file holds the Builder entry: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.gemini/GEMINI.md`, or `builder-kit-entry.md` beside it. The Instructions category compares each paragraph with the same file in the kit's `global/` folder that you copied beside the tracker. Four safety rails ask you to confirm before a change is saved: the folder check, which stops work in the wrong project; the write rules, which keep the records up to date; the reply opening, which shows that the instructions loaded; and the task rules, which tie each piece of work to a task and its review.
 
 Each project's own settings are behind the **Project settings** button on its page: its records language and whether the hub shows it. They are saved in `~/.builder/hub-settings.md` and `~/.builder/projects.md`.
 
 A hidden project, a new theme or a changed token override shows from the next render.
+
+### Kit texts, change notices and Kit setup
+
+**Kit texts.** The Instructions category lists every text the kit installed for one enabled assistant, in six groups:
+
+| Group | What it holds |
+| --- | --- |
+| Core and safety rails | The paragraphs of the assistant's global file |
+| Roles | The `role-orchestrator`, `role-helper` and `role-reviewer` skills, and the role files when they are installed |
+| Skills | Every other skill of the kit |
+| Protocol | `builder-protocol.md`, one item for each `##` section |
+| Hooks | The kit's entries in the assistant's hook settings, when they are installed |
+| Language | The language packs the assistant uses: its Language and its Records language |
+
+The files are where the install put them, as the target table of [INSTALL.md](../INSTALL.md#1-establish-the-target) lists. Each item has a title, a one-line summary and an Edit button. Each text is compared with the kit's own copy, which the copy commands above put beside the tracker. "Matches the kit" is said once at the top; an item that differs is marked, and its editor offers Show the difference and Reset to the kit's text. A missing default skill, or a missing protocol, shows as removed, with Put back. Role files, hooks and the optional skills `full-audit` and `job-search-research` are listed only when they are installed. A role file's model lines and the `--block` of the hooks are choices made at install, so they never count as a change, and a reset keeps them. The hooks item edits only the kit's own entries, written as JSON: your own entries and every other setting keep their values, and the file is written again with two-space indentation.
+
+Some of these texts carry a safety rail too, and ask for a confirmation before a change is saved: the `role-orchestrator` and `session-start` skills and the protocol sections that start "Check where you woke up" and "Write only in a registered project" carry the folder check; the "Identity and communication" section carries the reply opening; the `checkpoint` skill carries the write rules; and the `role-helper`, `role-reviewer`, `start-helper` and `review-task` skills, the role files, the hooks and the "Task and session lifecycle" section carry the task rules.
+
+**Change notices.** When a kit text was changed outside the hub and the kit's routines, a notice at the top of the home view and of the settings names each change: the text, its file, the assistant, what happened and when it was noticed. Review opens the difference, compared with the last approved version or with the kit's text, and three choices: **Accept this change** (the text as it is becomes the approved version), **Restore the last approved version** and **Restore the kit's text**. Nothing is repaired until you choose one. The notice reads two files that the kit's change tracking writes, and shows nothing until both exist: `~/.builder/kit-manifest.json`, the record of approved texts that the installer starts, and `~/.builder/kit-integrity.json`, the report of the latest check. Until then the notice area is empty and the Kit setup category says that change tracking starts with the installer.
+
+`kit-integrity.json` is a JSON object:
+
+```
+{"checked": "2026-11-29T08:12:00Z",
+ "items": [{"id": "claude:skill:checkpoint", "host": "claude", "kind": "skills", "title": "Checkpoint skill",
+            "file": "/Users/sam/.claude/skills/checkpoint/SKILL.md", "change": "edited", "when": "2026-11-28T21:05:00Z",
+            "approved": "the text approved last", "current": "the text now", "kit": "the kit's own text"}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `checked` | When the check ran, as an ISO 8601 date and time |
+| `id` | A name for the change that stays the same until it is repaired; the hub sends it back with the owner's choice |
+| `host` | `claude`, `codex` or `antigravity` |
+| `kind` | The group of the text: `core`, `roles`, `skills`, `protocol`, `hooks` or `language` |
+| `title` | A plain name for the text; without it the hub shows the file name |
+| `file` | The file's absolute path |
+| `change` | `edited`, `missing`, `added`, `hook removed` or `broken` (the file cannot be read) |
+| `when` | When the change was first noticed |
+| `approved`, `current`, `kit` | The last approved text, the text now and the kit's text; `null` where there is none, for example `current` of a missing file |
+
+The hub leaves out an item without an `id` or a `file`, or with another `change`; it shows at most 500 items and cuts a text after 400,000 characters. From the manifest it reads only `last`: `{"action": "install", "version": "3.0.0", "when": "2026-11-27T18:40:00Z"}`, where `action` is `install`, `update`, `upgrade` or `migrate`.
+
+Through the settings service, a choice in the review sends `{"kind": "repair", "item": "<id>", "action": "accept"}` to the service, with `approved` or `kit` as the other actions. Opened as a file, the hub makes it a line of text to paste into the assistant's chat instead. Until the change tracking adds its side of these requests, the service answers that repairs can be saved once change tracking is installed. That side backs up the file before a restore, writes the chosen text with the same safe-write rules, and records the new approved text in the manifest.
+
+**Kit setup.** The Kit setup category shows, for each enabled assistant, the kit version its global file names, the global file, how many of the kit's default skills are installed, the role files, whether the hooks are installed and whether they only warn or also stop work, and the language packs in use. Below that comes the last install or update, from the manifest. Then comes the plan of the next install, update or project upgrade, which `install.py plan` writes. The hub reads the plan only when `install.py` sits in the folder that holds the kit's copies beside the tracker; until then the page says that planning and applying arrive with the installer.
+
+The plan is `~/.builder/install-plan.json`, written beside `install-plan.md` by `install.py`, its only writer:
+
+```
+{"kind": "update", "kit_version": "3.0.0", "from_version": "2.3.1", "created": "2026-11-29T08:20:00Z", "project": "",
+ "actions": [{"id": "a1", "action": "merge", "target": "~/.claude/CLAUDE.md", "host": "claude", "kind": "core",
+              "reason": "You added a paragraph of your own. Merge keeps it below the kit's new core.",
+              "diff": "--- now/CLAUDE.md\n+++ after/CLAUDE.md\n@@ -1,3 +1,4 @@\n...", "conflict": true,
+              "choices": ["mine", "kit", "merge"], "choice": "merge"}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `install`, `update`, `upgrade` (from an earlier version) or `migrate` (one project's records) |
+| `kit_version`, `from_version` | The version the plan installs, and the one installed now (empty for a first install) |
+| `created` | When the plan was made |
+| `project` | The project's folder, for `migrate` only |
+| `id` | A name for the action, unique in the plan |
+| `action` | `create`, `update`, `merge` (your text kept, the kit's added beside it), `keep` (your version stays), `skip` or `remove` |
+| `target`, `host`, `kind` | The file, its assistant and its group, as in the integrity report |
+| `reason` | One plain sentence: why this action |
+| `diff` | The exact difference, as a unified difference from the file now to the file after the plan |
+| `conflict`, `choices`, `choice` | `true` when the owner decides; the choices offered, out of `mine`, `kit` and `merge`; the choice made so far, or empty |
+
+The hub leaves out an action with another `action` or without a `target`, and shows at most 2,000. Choices to make come first, each with Keep mine, Use the kit's and Merge as the plan offers them; then every other action, each with its target, reason and Show the difference. **Apply the plan** stays off while a choice is missing. Through the service, a choice sends `{"kind": "plan-choice", "id": "a1", "choice": "kit"}`, Apply sends `{"kind": "setup", "action": "apply"}` and Verify sends `{"kind": "setup", "action": "verify"}`; opened as a file, each becomes a line to paste. Until the installer adds its side of these requests, the service answers that planning and applying arrive with the installer.
 
 ### Themes
 
@@ -295,7 +397,7 @@ Run the `serve` command in the same terminal as the install:
 
 The command starts a small service on your own computer and opens the hub in your browser. The service listens only on `127.0.0.1`, on a free port. To connect, the browser opens a launcher page in `~/.builder` that only you can read; it hands the service a one-time key, and the browser gets a cookie that the page's scripts cannot read and no other website can send. The service refuses any request without that cookie, and any change that does not come from the hub page itself. It stops after 30 minutes without use, when you choose **Stop the service** under Settings, About, or when you press Ctrl+C in the terminal. Use `--idle` with a number of minutes to change the wait, and `--no-open` to print the launcher page's location without opening a browser; open that file in your browser yourself, and run `serve` again if it has been used.
 
-The service writes only these files: the enabled assistants' global instruction files, `~/.builder/hub-settings.md`, `~/.builder/projects.md`, `~/.builder/hub-answers.md`, the `cleanupPeriodDays` key in Claude Code's `settings.json`, leaving every other key in that file as it was, and in a rendered, registered project only these things: an answer added to its decisions record, or taken out again or withdrawn there when you undo it, and a task added to its status record. It never follows a link, so a record reached through one is left alone. Before its first change to a file, it copies the file into `~/.builder/backups/<date and time>/`. Just before writing, it reads the file again and refuses the change when the file changed since the page read it, for example because an assistant edited it meanwhile; reload the settings and make the change again. Each file is written whole through a temporary file, so a reader never sees half of it.
+The service writes only these files: the enabled assistants' global instruction files, the other texts the kit installed for them (the protocol, the kit's skills, the role files, the kit's entries in their hook settings and the language packs they use), `~/.builder/hub-settings.md`, `~/.builder/projects.md`, `~/.builder/hub-answers.md`, the `cleanupPeriodDays` key in Claude Code's `settings.json`, leaving every other key in that file as it was, and in a rendered, registered project only these things: an answer added to its decisions record, or taken out again or withdrawn there when you undo it, and a task added to its status record. It never follows a link, so a record reached through one is left alone. Before its first change to a file, it copies the file into `~/.builder/backups/<date and time>/`. Just before writing, it reads the file again and refuses the change when the file changed since the page read it, for example because an assistant edited it meanwhile; reload the settings and make the change again. Each file is written whole through a temporary file, so a reader never sees half of it.
 
 ## Desktop shortcut
 

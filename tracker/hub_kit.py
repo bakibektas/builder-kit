@@ -1,0 +1,635 @@
+# ABOUTME: Every kit-managed text the hub's Instructions settings can edit beyond the global files' paragraphs.
+# ABOUTME: Also reads what the integrity notice and the Kit setup page show: change reports, the install plan, the last install.
+"""The kit's texts per assistant, and the data of the integrity notice and the Kit setup page.
+
+A kit text is one file the kit installs for an assistant: the protocol (one item per section), each skill, each role
+file, the kit's entries in the hook settings and the language packs in use. Each item says whether it still matches the
+kit's own copy, which lives beside the tracker (the same folders as in the kit: PROTOCOL.md, skills/, roles/, hooks/,
+languages/). hub_service writes these files with its safe-write rules; this module only plans the new text.
+"""
+import difflib
+import json
+import os
+import re
+
+# The groups of the Instructions settings, in the order the page shows them. "core" is the global file's paragraphs,
+# which hub_service reads itself.
+KINDS = ("core", "roles", "skills", "protocol", "hooks", "language")
+# Skills the user installs only on request. Every other skill in the kit's skills/ folder is a default skill, so a
+# missing one is listed as removed, with Put back.
+OPTIONAL_SKILLS = ("full-audit", "job-search-research")
+ROLE_SKILLS = ("role-orchestrator", "role-helper", "role-reviewer")
+# The safety rail each text carries, named as in hub_service.RAILS, so a change to it asks for a confirmation.
+SKILL_RAILS = {"role-orchestrator": "folder check", "session-start": "folder check", "checkpoint": "write rules",
+               "role-helper": "task rules", "role-reviewer": "task rules", "start-helper": "task rules", "review-task": "task rules"}
+PROTOCOL_RAILS = (("identity and communication", "reply opening"), ("check where you woke up", "folder check"),
+                  ("write only in a registered project", "folder check"), ("task and session lifecycle", "task rules"))
+HOOK_FILES = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json"}
+# A text longer than this is not offered for editing in the page; the file is still compared and listed.
+MAX_TEXT = 400000
+
+# The files the integrity checks and the installer write, and the hub only reads (tracker/README.md has their contract).
+MANIFEST_NAME = "kit-manifest.json"
+INTEGRITY_NAME = "kit-integrity.json"
+PLAN_NAME = "install-plan.json"
+INSTALLER_NAME = "install.py"
+CHANGES = ("edited", "missing", "added", "hook removed", "broken")
+PLAN_KINDS = ("install", "update", "upgrade", "migrate")
+PLAN_ACTIONS = ("create", "update", "merge", "keep", "skip", "remove")
+PLAN_CHOICES = ("mine", "kit", "merge")
+
+
+class Refusal(ValueError):
+    """A kit change the service will not make; hub_service turns it into its own Refused."""
+
+    def __init__(self, message, status=400, key=None, args=None, **extra):
+        super().__init__(message)
+        self.status, self.key, self.args, self.extra = status, key, args or {}, extra
+
+
+def read_text(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError, TypeError):
+        return None
+
+
+def _norm(s):
+    return " ".join((s or "").split())
+
+
+def _eol(text):
+    return "\r\n" if "\r\n" in (text or "") else "\n"
+
+
+def _block(s):
+    """Return s with Windows line ends made plain, trailing spaces cut and blank lines at both ends dropped."""
+    return "\n".join(l.rstrip() for l in (s or "").replace("\r\n", "\n").split("\n")).strip("\n")
+
+
+def _with_eol(text, eol):
+    return text.replace("\n", eol) if eol != "\n" else text
+
+
+# ---------------------------------------------------------------- where the files are
+def kit_root(paths):
+    """Return the folder that holds the kit's own copies: the parent of the kit's global/ folder, or None."""
+    return os.path.dirname(os.path.abspath(paths.defaults_dir)) if paths.defaults_dir else None
+
+
+def entry_dir(paths, host):
+    """Return the folder of the assistant's global entry, where the protocol and builder-languages/ sit."""
+    g = paths.global_file(host)
+    return os.path.dirname(g) if g else paths.host_home(host)
+
+
+def skills_dir(paths, host):
+    if host == "claude":
+        return os.path.join(paths.host_home("claude"), "skills")
+    if host == "codex":
+        return os.path.join(paths.home, ".agents", "skills")
+    return os.path.join(paths.home, ".gemini", "config", "skills")
+
+
+def agents_dir(paths, host):
+    if host == "antigravity":
+        return os.path.join(paths.home, ".gemini", "config", "agents")
+    return os.path.join(paths.host_home(host), "agents")
+
+
+def hooks_path(paths, host):
+    if host == "claude":
+        return os.path.join(paths.host_home("claude"), "settings.json")
+    if host == "codex":
+        return os.path.join(paths.host_home("codex"), "hooks.json")
+    return os.path.join(paths.home, ".gemini", "config", "hooks.json")
+
+
+def _listdir(folder):
+    try:
+        return sorted(os.listdir(folder))
+    except OSError:
+        return []
+
+
+def language_codes(personalize, languages):
+    """Return the pack codes in use by one assistant: its Language, then its Records language when that differs."""
+    from_line = re.compile(r"\(\s*([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\s*\)")
+    out = []
+    for label in ("Language", "Records language"):
+        m = from_line.search((personalize.get(label) or "").split(".")[0])
+        code = m.group(1).lower() if m else ""
+        if code and code in languages and code not in out:
+            out.append(code)
+    return out or ["en"]
+
+
+def file_specs(paths, host, personalize=None):
+    """Return the kit files of one enabled assistant: [{id, kind, name, path, kit, form, optional, rail}].
+
+    form says how the file splits into items: "sections" (the protocol), "whole", "role" (whole, its model lines are the
+    user's install choice) or "hooks" (only the kit's entries of a settings file). An optional file is listed only
+    when installed; a default one is listed as removed when missing."""
+    root = kit_root(paths)
+    if not root:
+        return []
+    out = []
+
+    def add(fid, kind, name, path, kit, form, optional=False, rail=""):
+        if read_text(kit) is None:
+            return
+        if optional and not os.path.isfile(path):
+            return
+        out.append({"id": fid, "kind": kind, "name": name, "path": path, "kit": kit, "form": form, "optional": optional, "rail": rail})
+
+    add("kit:%s:protocol" % host, "protocol", "builder-protocol.md", os.path.join(entry_dir(paths, host), "builder-protocol.md"),
+        os.path.join(root, "PROTOCOL.md"), "sections")
+    for name in _listdir(os.path.join(root, "skills")):
+        kit = os.path.join(root, "skills", name, "SKILL.md")
+        add("kit:%s:skill:%s" % (host, name), "roles" if name in ROLE_SKILLS else "skills", name,
+            os.path.join(skills_dir(paths, host), name, "SKILL.md"), kit, "whole", name in OPTIONAL_SKILLS, SKILL_RAILS.get(name, ""))
+    for name in _listdir(os.path.join(root, "roles", host)):
+        add("kit:%s:role:%s" % (host, name), "roles", name, os.path.join(agents_dir(paths, host), name),
+            os.path.join(root, "roles", host, name), "role", True, "task rules")
+    hp = hooks_path(paths, host)
+    kit_hooks = os.path.join(root, "hooks", HOOK_FILES[host])
+    if read_text(kit_hooks) is not None and kit_entries(read_text(hp), host):
+        out.append({"id": "kit:%s:hooks" % host, "kind": "hooks", "name": os.path.basename(hp), "path": hp, "kit": kit_hooks,
+                    "form": "hooks", "optional": True, "rail": "task rules"})
+    for code in language_codes(personalize or {}, paths.languages):
+        add("kit:%s:language:%s" % (host, code), "language", code + ".md", os.path.join(entry_dir(paths, host), "builder-languages", code + ".md"),
+            os.path.join(root, "languages", code + ".md"), "whole")
+    return out
+
+
+def file_map(paths, personalize):
+    """Return {file id: path} of every kit file of every enabled assistant: the service's allow-list for kit texts.
+
+    personalize is a function that reads the PERSONALIZE values of a global file's text."""
+    out = {}
+    for host, _label, path in paths.enabled_hosts():
+        for spec in file_specs(paths, host, personalize(read_text(path) or "")):
+            out[spec["id"]] = spec["path"]
+    return out
+
+
+# ---------------------------------------------------------------- the protocol, one item per section
+def _title_key(title):
+    return re.sub(r"[^\w ]+", "", _norm(title).lower().replace("`", "")).strip() or "section"
+
+
+def sections(text):
+    """Return [(key, title, first line, end line, text)] for a Markdown file split at its '## ' headings.
+
+    The part before the first heading is "_intro". A heading inside a fenced code block is not a section."""
+    lines = (text or "").splitlines(True)
+    heads, fence = [], False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        elif not fence and re.match(r"^##\s+\S", line):
+            heads.append(i)
+    out, seen = [], {}
+    first = heads[0] if heads else len(lines)
+    if "".join(lines[:first]).strip():
+        out.append(("_intro", "", 0, first, "".join(lines[:first])))
+    for n, h in enumerate(heads):
+        end = heads[n + 1] if n + 1 < len(heads) else len(lines)
+        title = lines[h].strip()[2:].strip()
+        key = _title_key(title)
+        seen[key] = seen.get(key, 0) + 1
+        out.append((key if seen[key] == 1 else "%s #%d" % (key, seen[key]), title, h, end, "".join(lines[h:end])))
+    return out
+
+
+def first_sentence(text):
+    """Return the first sentence of the first paragraph that is not a heading, without Markdown marks."""
+    for para in re.split(r"\n\s*\n", (text or "").replace("\r\n", "\n")):
+        p = para.strip()
+        if not p or p.startswith(("#", "---", "```", "|", "<!--")):
+            continue
+        p = re.sub(r"[*`_]", "", " ".join(p.split()))
+        m = re.match(r"^.*?[.!?:](?=\s|$)", p)
+        s = m.group(0) if m else p
+        return s if len(s) <= 160 else s[:159] + "…"
+    return ""
+
+
+def _protocol_rail(title):
+    low = title.lower()
+    return next((rail for start, rail in PROTOCOL_RAILS if low.startswith(start)), "")
+
+
+def section_items(text, kit_text):
+    """Return one item per protocol section: key, title, text, status, default and rail, as hub_service's paragraphs.
+
+    A section whose heading the user renamed is matched to the kit section it mostly resembles."""
+    mine = sections(text)
+    kit = sections(kit_text)
+    kit_map = {k: (t, body) for k, t, _a, _b, body in kit}
+    items, have = [], set()
+    for k, title, _a, _b, body in mine:
+        have.add(k)
+        d = kit_map.get(k)
+        status = "default" if d and _norm(d[1]) == _norm(body) else "changed" if d else "added"
+        items.append({"key": k, "title": title, "text": _block(body), "status": status, "default": _block(d[1]) if d else ""})
+    missing = [(i, k, t, body) for i, (k, t, _a, _b, body) in enumerate(kit) if k not in have]
+    for it in items:
+        if it["status"] != "added" or not missing:
+            continue
+        best = max(missing, key=lambda m: difflib.SequenceMatcher(None, _norm(m[3]), _norm(it["text"])).ratio())
+        if difflib.SequenceMatcher(None, _norm(best[3]), _norm(it["text"])).ratio() >= 0.6:
+            it.update(status="changed", default=_block(best[3]), kit_key=best[1])
+            missing.remove(best)
+    for i, k, t, body in missing:
+        items.append({"key": k, "title": t, "text": "", "status": "removed", "default": _block(body), "after": kit[i - 1][0] if i else ""})
+    for it in items:
+        it["rail"] = _protocol_rail(it["title"] or "")
+        it["summary"] = first_sentence(it["text"] or it["default"])
+    return items
+
+
+def set_section(text, key, new_text, kit_text):
+    """Return text with the section named key replaced by new_text; empty new_text removes it.
+
+    A section the file lacks is put back after the kit section that comes before it in the kit's own file."""
+    eol = _eol(text)
+    lines = (text or "").splitlines(True)
+    body = _block(new_text)
+    secs = sections(text)
+    for n, (k, _t, a, b, _body) in enumerate(secs):
+        if k == key:
+            if not body:
+                return "".join(lines[:a] + lines[b:])
+            tail = eol if n + 1 < len(secs) else ""
+            return "".join(lines[:a]) + _with_eol(body, eol) + eol + tail + "".join(lines[b:])
+    if not body:
+        return text or ""
+    order = [k for k, _t, _a, _b, _x in sections(kit_text)]
+    mine = {k: (a, b) for k, _t, a, b, _x in secs}
+    at = 0 if key == "_intro" else len(lines)
+    if key in order:
+        for prev in reversed(order[:order.index(key)]):
+            if prev in mine:
+                at = mine[prev][1]
+                break
+    head = "".join(lines[:at])
+    if head and not head.endswith(("\n", "\r")):
+        head += eol
+    if head and not head.endswith(eol + eol):
+        head += eol
+    rest = "".join(lines[at:])
+    return head + _with_eol(body, eol) + eol + (eol if rest else "") + rest
+
+
+# ---------------------------------------------------------------- whole files, role files and hook entries
+MODEL_LINE = re.compile(r"^\s*#?\s*model(?:_reasoning_effort)?\s*[:=]")
+
+
+def _without_models(text):
+    return "\n".join(l for l in _block(text).split("\n") if not MODEL_LINE.match(l))
+
+
+def role_reset(current, kit_text):
+    """Return the kit's role file text with the user's model lines kept, since the install sets them from Role models."""
+    mine = [l for l in _block(current).split("\n") if MODEL_LINE.match(l)]
+    out = []
+    for line in _block(kit_text).split("\n"):
+        if MODEL_LINE.match(line) and mine:
+            out.append(mine.pop(0))
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _events(data, kit_data):
+    """Return the object that maps hook events to entry lists: the "hooks" object when the kit's file has one."""
+    if isinstance(kit_data, dict) and "hooks" in kit_data:
+        return data.get("hooks") if isinstance(data, dict) and isinstance(data.get("hooks"), dict) else {}
+    return data if isinstance(data, dict) else {}
+
+
+def _commands(entry):
+    if not isinstance(entry, dict):
+        return []
+    found = [entry.get(k) for k in ("command", "commandWindows")]
+    for h in entry.get("hooks") or []:
+        if isinstance(h, dict):
+            found += [h.get(k) for k in ("command", "commandWindows")]
+    return [c for c in found if isinstance(c, str)]
+
+
+def is_kit_entry(entry, host):
+    """True for a hook entry that runs the kit's trail.py hook command for this assistant."""
+    return any(re.search(r"trail\.py\"?\s+hook\s+%s\b" % re.escape(host), c) for c in _commands(entry))
+
+
+def kit_entries(text, host):
+    """Return {event: [the kit's entries]} found in a hook settings file, or {} for none or a file that is not JSON."""
+    try:
+        data = json.loads(text) if text else None
+    except ValueError:
+        return {}
+    shape = {"hooks": {}} if host != "antigravity" else {}
+    out = {}
+    for event, entries in _events(data, shape).items():
+        mine = [e for e in entries if is_kit_entry(e, host)] if isinstance(entries, list) else []
+        if mine:
+            out[event] = mine
+    return out
+
+
+PATHS_IN_COMMAND = re.compile(r'"([^"]*)" "([^"]*trail\.py)"')
+
+
+def _placeholders(value):
+    """Return a hook value with the Python and tracker paths written as the kit's {PYTHON} and {TRAIL}, and without
+    --block, so an installed entry compares equal to the kit's own entry."""
+    if isinstance(value, dict):
+        return {k: _placeholders(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_placeholders(v) for v in value]
+    if isinstance(value, str):
+        return PATHS_IN_COMMAND.sub('"{PYTHON}" "{TRAIL}"', value).replace(" --block", "")
+    return value
+
+
+def hook_paths(entries):
+    """Return (python, trail, block) as the installed entries name them, or (None, None, False)."""
+    block = False
+    found = None
+    for groups in entries.values():
+        for g in groups:
+            for c in _commands(g):
+                block = block or " --block" in c
+                m = PATHS_IN_COMMAND.search(c)
+                if m and not found:
+                    found = (m.group(1), m.group(2))
+    return (found[0], found[1], block) if found else (None, None, block)
+
+
+def kit_hook_text(kit_text, host, python, trail, block):
+    """Return the kit's entries as JSON text, with real paths and --block where the installed entries use them."""
+    data = json.loads(kit_text)
+    events = _events(data, data)
+
+    def fill(v):
+        if isinstance(v, dict):
+            return {k: fill(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fill(x) for x in v]
+        if isinstance(v, str):
+            v = v.replace("{PYTHON}", python or "{PYTHON}").replace("{TRAIL}", trail or "{TRAIL}")
+            if block:
+                v = re.sub(r"(hook %s (?:PreToolUse|Stop))\b" % re.escape(host), r"\1 --block", v)
+            return v
+        return v
+    return json.dumps(fill(events), indent=2, ensure_ascii=False)
+
+
+def set_hook_entries(text, host, new_entries):
+    """Return the settings file text with the kit's entries replaced by new_entries ({event: [entry]}).
+
+    Every other key and entry keeps its value; the file is written again with two-space indentation."""
+    try:
+        data = json.loads(text) if text and text.strip() else {}
+    except ValueError:
+        raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
+    if not isinstance(data, dict):
+        raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
+    before = json.loads(json.dumps(data))
+    if host != "antigravity":
+        if not isinstance(data.get("hooks", {}), dict):
+            raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
+        events = data.setdefault("hooks", {})
+    else:
+        events = data
+    for event in list(events):
+        if isinstance(events[event], list):
+            events[event] = [e for e in events[event] if not is_kit_entry(e, host)]
+            if not events[event] and event not in new_entries and event in kit_entries(text, host):
+                del events[event]
+    for event, entries in new_entries.items():
+        if not isinstance(events.get(event, []), list):
+            raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
+        events[event] = list(events.get(event, [])) + entries
+    out = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    # Everything that is not the kit's must come out exactly as it went in.
+    if _non_kit(before, host) != _non_kit(json.loads(out), host):
+        raise Refusal("Saving would change settings that are not the kit's, so the file was left unchanged.", key="hooks other changed")
+    return _with_eol(out, _eol(text))
+
+
+def _non_kit(data, host):
+    """Return a parsed hook settings file without the kit's entries, empty event lists and an emptied hooks object."""
+    data = json.loads(json.dumps(data))
+    events = data.get("hooks") if host != "antigravity" else data
+    if isinstance(events, dict):
+        for event in list(events):
+            if isinstance(events[event], list):
+                events[event] = [e for e in events[event] if not is_kit_entry(e, host)]
+                if not events[event]:
+                    del events[event]
+        if host != "antigravity" and not events:
+            del data["hooks"]
+    return data
+
+
+def parse_hook_text(text, host):
+    """Return {event: [entry]} from the JSON the page sends, each entry one of the kit's own; else raise Refusal."""
+    try:
+        data = json.loads(text) if (text or "").strip() else {}
+    except ValueError:
+        raise Refusal("The hook entries must be JSON: an object of events, each a list of entries.", key="hooks not json")
+    if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
+        raise Refusal("The hook entries must be JSON: an object of events, each a list of entries.", key="hooks not json")
+    for entries in data.values():
+        for e in entries:
+            if not is_kit_entry(e, host):
+                raise Refusal("Each entry must run trail.py hook, so only the kit's own entries change here.", key="hooks not kit")
+    return {k: v for k, v in data.items() if v}
+
+
+def front_description(text):
+    """Return the description line of a skill's front matter, or ''."""
+    m = re.match(r"^---\s*\n(.*?)\n---", (text or "").replace("\r\n", "\n"), re.S)
+    d = re.search(r"^description:\s*(.+)$", m.group(1), re.M) if m else None
+    return first_sentence(d.group(1).strip().strip("'\"")) if d else ""
+
+
+def spec_items(spec, languages=None):
+    """Return the items of one kit file, each with the file id, kind, path, rail and a title or title key."""
+    cur, kit = read_text(spec["path"]), read_text(spec["kit"]) or ""
+    base = {"file": spec["id"], "kind": spec["kind"], "path": spec["path"], "name": spec["name"], "title": ""}
+    if spec["form"] == "sections":
+        if cur is None:
+            items = [{"key": "", "title": "", "tkey": "kit protocol file", "text": "", "status": "removed", "default": kit,
+                      "rail": "", "summary": first_sentence(sections(kit)[0][4] if sections(kit) else kit)}]
+        else:
+            items = section_items(cur, kit)
+            for it in items:
+                if it["key"] == "_intro":
+                    it["tkey"] = "kit protocol intro"
+        return [dict(base, **it) for it in items]
+    host = spec["id"].split(":")[1]
+    if spec["form"] == "hooks":
+        entries = kit_entries(cur, host)
+        python, trail, block = hook_paths(entries)
+        mine = json.dumps(entries, indent=2, ensure_ascii=False)
+        same = json.dumps(_placeholders(entries), sort_keys=True) == json.dumps(_events(json.loads(kit), json.loads(kit)), sort_keys=True)
+        default = kit_hook_text(kit, host, python, trail, block)
+        return [dict(base, key="", tkey="kit hooks", summary_key="kit hooks summary", text=mine, status="default" if same else "changed",
+                     default="" if same else default, rail=spec["rail"], block=block)]
+    if cur is None:
+        status, text = "removed", ""
+    elif spec["form"] == "role":
+        status, text = ("default" if _norm(_without_models(cur)) == _norm(_without_models(kit)) else "changed"), cur
+    else:
+        status, text = ("default" if _norm(cur) == _norm(kit) else "changed"), cur
+    item = dict(base, key="", text=_block(text), status=status, rail=spec["rail"], default=_block(kit) if status != "default" else "")
+    if spec["kind"] in ("skills", "roles") and spec["form"] == "whole":
+        item.update(title=spec["name"].replace("-", " ").capitalize(), summary=front_description(cur if cur is not None else kit), skill=spec["name"])
+    elif spec["form"] == "role":
+        role = "reviewer" if "reviewer" in spec["name"] else "helper"
+        item.update(tkey="kit role file " + role, summary_key="kit role file %s summary" % role)
+    elif spec["kind"] == "language":
+        code = spec["name"][:-3]
+        item.update(tkey="kit language pack", targs={"name": (languages or {}).get(code, code)}, summary_key="kit language pack summary", code=code)
+    if len(item["text"]) > MAX_TEXT or len(item["default"]) > MAX_TEXT:
+        item.update(text="", default="", too_long=True)
+    return [item]
+
+
+def items(paths, host, personalize=None):
+    """Return every kit text of one enabled assistant except its global file's paragraphs, in the page's order."""
+    out = []
+    for spec in file_specs(paths, host, personalize):
+        for it in spec_items(spec, paths.languages):
+            # The kit's own text travels only where it differs, to keep the page small.
+            if it["status"] == "default":
+                it["default"] = ""
+            out.append(it)
+    order = {k: i for i, k in enumerate(KINDS)}
+    return sorted(out, key=lambda it: order.get(it["kind"], 99))
+
+
+# ---------------------------------------------------------------- one change from the page
+def plan_change(paths, change, personalize):
+    """Return (file id, function(old text) -> new text) for a "kit" change, or raise Refusal.
+
+    change: {"file": file id, "key": the section's key or "" for a whole file, "text", "reset", "confirm"}.
+    personalize reads the PERSONALIZE values of a global file's text."""
+    fid = str(change.get("file") or "")
+    parts = fid.split(":")
+    host = parts[1] if len(parts) > 2 else ""
+    spec = None
+    for h, _label, path in paths.enabled_hosts():
+        if h == host:
+            spec = next((s for s in file_specs(paths, h, personalize(read_text(path) or "")) if s["id"] == fid), None)
+    if spec is None:
+        raise Refusal("The service does not write %s." % fid, 403)
+    key = str(change.get("key") or "")
+    item = next((it for it in spec_items(spec, paths.languages) if it["key"] == key), None)
+    if item is None:
+        raise Refusal("No text named '%s' in %s." % (key, spec["path"]), 404)
+    if item["rail"] and not change.get("confirm"):
+        raise Refusal("This text carries a safety rail. Confirm the change first.", 428, key="confirm rail first", args={"rail": item["rail"]},
+                      rail=item["rail"])
+    reset = bool(change.get("reset"))
+    text = str(change.get("text") or "")
+    kit = read_text(spec["kit"]) or ""
+    if spec["form"] == "sections":
+        if not key:
+            return fid, lambda old: kit if reset or old is None else _with_eol(_block(text), _eol(old)) + _eol(old)
+        new = item["default"] if reset else text
+        if reset and not new:
+            raise Refusal("The kit has no text for this section.", key="no kit text")
+        return fid, lambda old: set_section(old or "", key, new, kit)
+    if spec["form"] == "hooks":
+        if reset:
+            def fn(old):
+                entries = kit_entries(old, host)
+                python, trail, block = hook_paths(entries)
+                return set_hook_entries(old, host, json.loads(kit_hook_text(kit, host, python, trail, block)))
+            return fid, fn
+        new_entries = parse_hook_text(text, host)
+        return fid, lambda old: set_hook_entries(old, host, new_entries)
+    if reset:
+        if spec["form"] == "role":
+            return fid, lambda old: _with_eol(role_reset(old or "", kit), _eol(old or kit)) + _eol(old or kit)
+        return fid, lambda old: kit
+    if not _block(text):
+        raise Refusal("A kit file cannot be saved empty. Use Reset to the kit's text instead.", key="kit text empty")
+    return fid, lambda old: _with_eol(_block(text), _eol(old or kit)) + _eol(old or kit)
+
+
+# ---------------------------------------------------------------- integrity notice and Kit setup page
+def _load_json(path, limit=8 << 20):
+    try:
+        if os.path.getsize(path) > limit:
+            return None
+    except OSError:
+        return None
+    try:
+        return json.loads(read_text(path) or "")
+    except ValueError:
+        return None
+
+
+def _s(v, n=2000):
+    return v[:n] if isinstance(v, str) else ""
+
+
+def _t(v):
+    return v[:MAX_TEXT] if isinstance(v, str) else None
+
+
+def integrity(paths):
+    """Return what the integrity notice shows: {"tracking": manifest present, "checked": when, "items": [...]}.
+
+    Until ~/.builder/kit-manifest.json exists no change is tracked, so the list stays empty whatever else is there."""
+    builder = paths.builder
+    if not os.path.isfile(os.path.join(builder, MANIFEST_NAME)):
+        return {"tracking": False, "checked": "", "items": []}
+    data = _load_json(os.path.join(builder, INTEGRITY_NAME))
+    out = []
+    for it in (data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), list) else [])[:500]:
+        if not isinstance(it, dict) or not _s(it.get("id")) or not _s(it.get("file")) or it.get("change") not in CHANGES:
+            continue
+        out.append({"id": _s(it["id"], 200), "file": _s(it["file"]), "host": _s(it.get("host"), 40), "title": _s(it.get("title"), 200),
+                    "kind": it.get("kind") if it.get("kind") in KINDS else "", "change": it["change"], "when": _s(it.get("when"), 40),
+                    "approved": _t(it.get("approved")), "current": _t(it.get("current")), "kit": _t(it.get("kit"))})
+    return {"tracking": True, "checked": _s((data or {}).get("checked"), 40) if isinstance(data, dict) else "", "items": out}
+
+
+def _plan(data):
+    """Return the install plan in the shape the page reads, or None for a file that is not one."""
+    if not isinstance(data, dict) or data.get("kind") not in PLAN_KINDS or not isinstance(data.get("actions"), list):
+        return None
+    acts = []
+    for a in data["actions"][:2000]:
+        if not isinstance(a, dict) or a.get("action") not in PLAN_ACTIONS or not _s(a.get("target")):
+            continue
+        choices = [c for c in (a.get("choices") or []) if c in PLAN_CHOICES] if isinstance(a.get("choices"), list) else []
+        conflict = bool(a.get("conflict")) and bool(choices)
+        acts.append({"id": _s(a.get("id"), 200) or _s(a["target"]), "action": a["action"], "target": _s(a["target"]), "host": _s(a.get("host"), 40),
+                     "kind": a.get("kind") if a.get("kind") in KINDS else "", "reason": _s(a.get("reason")), "diff": _t(a.get("diff")) or "",
+                     "conflict": conflict, "choices": choices, "choice": a.get("choice") if a.get("choice") in choices else ""})
+    return {"kind": data["kind"], "kit_version": _s(data.get("kit_version"), 40), "from_version": _s(data.get("from_version"), 40),
+            "created": _s(data.get("created"), 40), "project": _s(data.get("project")), "file": _s(data.get("file")), "actions": acts}
+
+
+def setup(paths):
+    """Return what the Kit setup page shows besides the installed files: whether the installer is there, the last
+    install or update from the manifest, and the plan waiting to be applied."""
+    root = kit_root(paths)
+    installer = bool(root) and os.path.isfile(os.path.join(root, INSTALLER_NAME))
+    manifest = _load_json(os.path.join(paths.builder, MANIFEST_NAME))
+    last = manifest.get("last") if isinstance(manifest, dict) and isinstance(manifest.get("last"), dict) else None
+    if last is not None:
+        last = {"action": last.get("action") if last.get("action") in PLAN_KINDS else "", "version": _s(last.get("version"), 40),
+                "when": _s(last.get("when"), 40)}
+    plan_path = os.path.join(paths.builder, PLAN_NAME)
+    plan = _plan(_load_json(plan_path)) if installer else None
+    return {"installer": installer, "tracking": manifest is not None, "last": last, "plan": plan, "plan_file": plan_path}

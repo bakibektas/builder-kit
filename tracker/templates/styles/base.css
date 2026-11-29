@@ -830,6 +830,58 @@ line-height:var(--kh-settings-row-leading);letter-spacing:var(--kh-settings-row-
 .sp-isum{font-size:var(--kh-help-size);color:var(--kh-help-text);margin:var(--kh-space-1) 0 0;max-width:72ch}
 .sp-edit{margin-inline-start:auto}
 .sp-inst textarea{margin-top:var(--kh-space-4)}
+/* Kit texts by kind: each kind folds open, with its count and how many differ from the kit. */
+.sp-kind{border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
+.sp-kind:last-of-type{border-bottom:var(--kh-border-width) solid var(--kh-settings-row-border)}
+.sp-kind>summary,.knotice>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-4);padding:var(--kh-space-4) 0;cursor:pointer;list-style:none}
+.sp-kind>summary::-webkit-details-marker,.knotice>summary::-webkit-details-marker{display:none}
+.sp-kind>summary::before,.knotice>summary::before{content:"";flex:none;width:.45em;height:.45em;border-inline-end:2px solid var(--kh-meta-text);border-bottom:2px solid var(--kh-meta-text);transform:translateY(-.15em) rotate(-45deg)}
+[dir=rtl] .sp-kind>summary::before,[dir=rtl] .knotice>summary::before{transform:translateY(-.15em) rotate(45deg)}
+.sp-kind[open]>summary::before,.knotice[open]>summary::before{transform:translateY(-.3em) rotate(45deg)}
+.knotice>summary{padding:var(--kh-space-1) 0;flex-wrap:nowrap}details.knotice[open]>summary{margin-bottom:var(--kh-space-1)}
+.sp-kname{color:var(--kh-section-title-text);font-weight:var(--kh-section-title-weight)}
+.sp-kcount{color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
+.sp-kind>.sp-help{margin-top:0}.sp-kind .sp-ilist{margin:0 0 var(--kh-space-5)}.sp-kind .sp-ilist .sp-inst:last-child{border-bottom:0}
+.sp-ipath{margin:var(--kh-space-1) 0 0;color:var(--kh-meta-text);font-size:var(--kh-meta-size);overflow-wrap:anywhere}
+.sp-inst textarea.kcode{font-family:var(--kh-code-family);font-size:var(--kh-code-size)}
+/* A difference between two texts: removed lines on the bad surface, added lines on the good one, unchanged runs folded. */
+.kd-wrap{margin:var(--kh-space-3) 0 0}
+.kdiff{margin:var(--kh-space-3) 0 0;border:var(--kh-border-width) solid var(--kh-code-border);border-radius:var(--kh-code-radius);background:var(--kh-code-bg);overflow:hidden}
+.kdiff-leg{display:flex;flex-wrap:wrap;gap:var(--kh-space-2) var(--kh-space-5);margin:0;padding:var(--kh-space-2) var(--kh-space-4);font-size:var(--kh-meta-size);color:var(--kh-meta-text);border-bottom:var(--kh-border-width) solid var(--kh-code-border)}
+.kd-key b{display:inline-block;min-width:1.4em;text-align:center;border-radius:var(--kh-code-radius)}
+.kd-key.kd-del b,.kd.kd-del{background:var(--kh-state-bad-surface)}.kd-key.kd-add b,.kd.kd-add{background:var(--kh-state-good-surface)}
+.kdiff>.sp-help{margin:var(--kh-space-3) var(--kh-space-4)}
+.kd-lines{max-height:24rem;overflow:auto;font-family:var(--kh-code-family);font-size:var(--kh-code-size);line-height:var(--kh-code-leading);color:var(--kh-code-text)}
+.kd{display:grid;grid-template-columns:2ch minmax(0,1fr);gap:0 var(--kh-space-2);padding:0 var(--kh-space-4) 0 var(--kh-space-2)}
+.kd-sign{text-align:center;user-select:none}.kd.kd-del .kd-sign{color:var(--kh-state-bad)}.kd.kd-add .kd-sign{color:var(--kh-state-good)}
+.kd-text{white-space:pre-wrap;overflow-wrap:anywhere}.kd.kd-hunk{color:var(--kh-meta-text)}
+.kd-gap{padding:var(--kh-space-1) var(--kh-space-4);color:var(--kh-meta-text);font-size:var(--kh-meta-size);border-block:var(--kh-border-width) dashed var(--kh-code-border)}
+/* The integrity notice, on home and in the settings: one note, one row per changed text. */
+.knotice{margin:var(--kh-space-5) 0}.sp-notice{padding:0 var(--kh-space-6)}.sp-notice .knotice{margin:var(--kh-space-4) 0}
+.knotice-title{margin:0;color:var(--kh-body-text);font-weight:var(--kh-section-title-weight)}
+.knotice-help{margin:var(--kh-space-1) 0 var(--kh-space-3)}
+.knotice-list{list-style:none;margin:0;padding:0}
+.knotice-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--kh-space-1) var(--kh-space-5);align-items:center;padding:var(--kh-space-3) 0;border-top:var(--kh-border-width) solid var(--kh-note-border)}
+.knotice-list li>button{grid-column:2;grid-row:1/3}
+.kn-what{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-4)}.kn-title{color:var(--kh-body-text)}
+.kn-meta{display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-5);color:var(--kh-meta-text);font-size:var(--kh-meta-size)}.kn-file{overflow-wrap:anywhere}
+.krepair{width:min(var(--kh-dialog-width),100%)}
+.kr-choice button{width:100%}
+.kr-choice{display:grid;grid-template-columns:17rem minmax(0,1fr);gap:var(--kh-space-2) var(--kh-space-5);align-items:baseline;padding:var(--kh-space-4) 0;border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
+.kr-choice .sp-help{margin:0}
+/* Kit setup: facts per assistant, then the plan as a list of actions. */
+.sp-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--kh-space-1) var(--kh-space-5);margin:0}
+.sp-facts dt{color:var(--kh-meta-text)}.sp-facts dd{margin:0;overflow-wrap:anywhere}
+.kplan-head{margin:0 0 var(--kh-space-1);color:var(--kh-body-text)}
+.kplan-sub{margin:var(--kh-space-6) 0 var(--kh-space-2);color:var(--kh-section-title-text)}
+.kplan{list-style:none;margin:0;padding:0}
+.kplan-row{padding:var(--kh-space-4) 0;border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}.kplan-row:last-child{border-bottom:var(--kh-border-width) solid var(--kh-settings-row-border)}
+.kplan-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-4)}
+.kplan-target{font-family:var(--kh-code-family);font-size:var(--kh-code-size);overflow-wrap:anywhere}
+.kplan-reason{margin:var(--kh-space-1) 0 0;color:var(--kh-help-text);font-size:var(--kh-help-size);max-width:72ch}
+.kplan-choice{margin:var(--kh-space-3) 0 0}
+.sp-badge.kact.create{background:var(--kh-state-good-surface);color:var(--kh-state-good);border-color:var(--kh-state-good)}
+.sp-badge.kact.remove,.sp-badge.kact.merge{background:var(--kh-badge-warning-bg);color:var(--kh-badge-warning-text);border-color:var(--kh-badge-warning-border)}
 .sp-logo{display:inline-flex;align-items:center;justify-content:center;min-width:var(--kh-control-height);height:var(--kh-control-height);padding:0 var(--kh-space-3);
 background:var(--kh-header-bg);color:var(--kh-logo-text);border:var(--kh-border-width) solid var(--kh-border-subtle);border-radius:var(--kh-radius-medium)}
 .sp-logo .kh-logo svg,.sp-logo .kh-logo img{height:calc(var(--kh-control-height) - 10px)}
@@ -868,6 +920,17 @@ background:var(--kh-header-bg);color:var(--kh-logo-text);border:var(--kh-border-
 .wtable .wq{grid-column:1/3;grid-row:2}.wtable .wq span{white-space:normal}.wtable .wans{grid-column:3;grid-row:2;justify-self:end}
 .tablist.main{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tablist.main button{flex:none}
 .sp-ov{padding:0}.sp{height:100%;border:0;border-radius:0}.sp-body{grid-template-columns:minmax(0,1fr)}
+.kr-choice{grid-template-columns:minmax(0,1fr)}.sp-notice{padding:0 var(--kh-space-5)}
 .sp-nav{border-inline-end:0;display:block}.sp.paged .sp-nav{display:none}.sp:not(.paged) .sp-page{display:none}.sp.paged .sp-back{display:inline-flex}
+/* A dialog without categories has no list to page back to, so its page always shows. */
+.sp.psp .sp-page{display:block}
 .sp-row{grid-template-columns:minmax(0,1fr)}
 }
+/* The work ledger: a task's log in its details, a plan's work totals, and the project's Ledger tab. */
+.wlog{margin:var(--kh-space-1) 0 0;padding-inline-start:var(--kh-space-6);font-size:var(--kh-meta-size)}.wlog li{margin:0 0 var(--kh-space-1)}
+.lgw,.ltable td.lw{color:var(--kh-meta-text);white-space:nowrap}
+.pwork{margin:var(--kh-space-4) 0 0}.pwork h4{margin:0}.ptotals{margin-top:var(--kh-space-2)}
+.lfl{display:inline-flex;gap:var(--kh-space-2);align-items:center;color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
+.lsums tr.warn td:first-child{color:var(--kh-state-warning)}.lsums tfoot th,.lsums tfoot td{font-weight:var(--kh-type-label-weight)}
+.fquota .qlist{display:flex;flex-direction:column;gap:var(--kh-space-1);font-size:var(--kh-meta-size)}.qrow .dot{margin-inline-end:var(--kh-space-2)}
+.lhead{margin:var(--kh-space-6) 0 var(--kh-space-2)}.lwhy{margin:0 0 var(--kh-space-2);padding-inline-start:var(--kh-space-6);font-size:var(--kh-meta-size)}

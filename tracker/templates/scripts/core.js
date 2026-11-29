@@ -252,6 +252,19 @@ else{var rq=v.requestFullscreen||v.webkitRequestFullscreen;if(rq){try{var p=rq.c
 listen(document,"fullscreenchange",flab,sig);listen(document,"webkitfullscreenchange",flab,sig);
 listen(document,"keydown",function(ev){if(ev.key==="Escape"&&!v.hidden&&!nat())closeV()},sig)}
 
+/* The work ledger's log: a row shows when it matches every chosen plan, task, agent and role. The task list narrows to
+   the tasks of the chosen plan, and a chosen task outside that plan is let go. */
+function initLedger(f){var sel=f.querySelectorAll("select[data-lf]"),rows=f.querySelectorAll("tr[data-lrow]"),cnt=f.querySelector(".fcount"),none=f.querySelector(".fnone");
+function pick(k){var s=f.querySelector('select[data-lf="'+k+'"]');return s?s.value:""}
+function run(){var p=pick("plan"),ts=f.querySelector('select[data-lf="task"]'),i;
+if(ts){for(i=1;i<ts.options.length;i++)ts.options[i].hidden=!!p&&ts.options[i].getAttribute("data-plan")!==p;
+if(ts.selectedIndex>0&&ts.options[ts.selectedIndex].hidden)ts.value=""}
+var t=pick("task"),w=pick("who"),r=pick("role"),n=0;
+for(i=0;i<rows.length;i++){var x=rows[i],ok=(!p||x.getAttribute("data-lplan")===p)&&(!t||x.getAttribute("data-ltask")===t)&&(!w||x.getAttribute("data-lwho")===w)&&(!r||x.getAttribute("data-lrole")===r);
+x.hidden=!ok;if(ok)n++}
+if(cnt)cnt.textContent=(p||t||w||r)?kitT("n of m shown",{n:kitNum(n),m:kitNum(rows.length)}):"";if(none)none.hidden=n>0}
+for(var i=0;i<sel.length;i++)sel[i].addEventListener("change",run)}
+
 /* Make one view live: the hub's home view, or a project view just copied out of its template. */
 window.kitInit=function(scope,sig,hk){
 var i,els=scope.querySelectorAll("time[data-ts]");
@@ -272,6 +285,7 @@ for(i=0;i<dgb.length;i++)(function(b){b.addEventListener("click",function(){setG
 setG(lsGet("dec-group")||"epic",false)}
 var box=scope.querySelector("#trailbox");if(box)initTrail(box,sig,hk);
 var fl=scope.querySelectorAll("[data-filter]");for(i=0;i<fl.length;i++)initFilter(fl[i]);
+var lfs=scope.querySelectorAll("[data-lfilter]");for(i=0;i<lfs.length;i++)initLedger(lfs[i]);
 var sts=scope.querySelectorAll("table[data-sortable]");for(i=0;i<sts.length;i++)initSort(sts[i]);
 var rvs=scope.querySelectorAll(".rview"),rl=scope.querySelector("#research-list");
 for(i=0;i<rvs.length;i++)rvs[i].hidden=true;
