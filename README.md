@@ -284,9 +284,7 @@ The core includes fifteen shared skills. These are added only if you choose them
 ## Cost and savings
 
 The kit is free. Reading and keeping notes is not: your assistant uses more of its
-allowance at the start of every chat and while it works. In our test of version 2.3 over
-three chats, a run with the kit used about three times the tokens of a run without it on
-Sonnet, and about twice on Haiku. The bet is that you get more than that back.
+allowance at the start of every chat and while it works.
 
 | | Without the kit | With the kit |
 |---|---|---|
@@ -297,8 +295,7 @@ Sonnet, and about twice on Haiku. The bet is that you get more than that back.
 | Routine legwork | Done in the working session | Can be handed to the helper model you choose where your host supports it |
 | A chat that closes or crashes | The thread is lost | The last save is already in your project |
 
-We have not measured the net effect, and it will differ from project to project. A short
-one-off chat costs more with the kit. A project that runs over many sessions is
+A short one-off chat costs more with the kit. A project that runs over many sessions is
 where it can pay back.
 
 ---

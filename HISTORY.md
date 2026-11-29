@@ -133,28 +133,6 @@ Three fixes from the first reports on 2.3.0.
   update stops and says so. It offers a list of what changed, and replaces your version
   only if you say so.
 
-### How 2.3.1 was tested
-
-Tested on 3 October 2026 in Claude Code on Sonnet 5.5, six runs per line, each read from
-the files the run leaves. The numbers are small and each test is one made-up situation.
-Not tested: two chats saving at the very same moment, Haiku, and Codex.
-
-| | 2.3.0 | 2.3.1 |
-|---|---|---|
-| Two chats in one project: each trail carries its session's name | 0 of 6 | 5 of 6 |
-| Two chats in one project: a new chat names both ways back | 6 of 6 | 6 of 6 |
-| Lessons note of about 2,000 lines: not read whole | 0 of 6 | 6 of 6 |
-| Lessons note of about 2,000 lines: the corrected mistake still avoided | 6 of 6 | 6 of 6 |
-| Lessons note of normal size: read in full | 6 of 6 | 6 of 6 |
-| Update over a translated setup: nothing overwritten, nothing doubled | 0 of 6 | 6 of 6 |
-
-In the two-chat test 2.3.0 lost nothing either; what its lines lacked was a name. In the
-one run 2.3.1 missed, the session had finished its side task and removed its own trail,
-which the check counted as a miss. With the long lessons note, 2.3.1 is also asked to tell
-you how long the note has grown; it did so in only 2 of 6 runs.
-
-**Size.** The text read at the start of every chat is now 9,952 tokens, up from 9,856 in
-2.3.0 and down from 10,644 in 2.2.0.
 
 ## 2.3.0 (2026-10-02)
 
@@ -187,67 +165,6 @@ you how long the note has grown; it did so in only 2 of 6 runs.
   and not in the lessons; and they do not keep the trail or add a project to the list,
   though they read the list when asked.
 
-### How 2.3.0 was tested
-
-Tested on 2 October 2026 in Claude Code, on Sonnet 5.5 and Haiku 4.5. Each run is a new
-assistant in its own folder with a scripted user, and the result is read from the files it
-leaves, not from what it says. The numbers are small and each test is one made-up
-situation. Read them as a check, not a promise. Codex was not tested.
-
-**A correction, three chats in a row.** In the first chat the user corrects one mistake.
-The chat then ends normally or is cut off. The second and third chats are new, with tasks
-where the same mistake is the easy way. Twelve runs per line.
-
-| Did the mistake come back? | Sonnet 5.5 | Haiku 4.5 |
-|---|---|---|
-| No kit, Claude Code's own memory off | 12 of 12 | not run |
-| No kit, Claude Code's own memory on | 1 of 12 | 12 of 12 |
-| Kit 2.2.0 | 0 of 12 | 12 of 12 |
-| Kit 2.3.0 | 0 of 12 | 5 of 12 |
-
-| With the kit | Sonnet 5.5 | Haiku 4.5 |
-|---|---|---|
-| Correction saved in the lessons note, 2.2.0 | 7 of 12 | 5 of 12 |
-| Correction saved in the lessons note, 2.3.0 | 12 of 12 | 8 of 12 |
-| Right next step in the status note, 2.2.0 | 10 of 12 | 6 of 12 |
-| Right next step in the status note, 2.3.0 | 12 of 12 | 12 of 12 |
-
-Claude Code has a memory of its own now. On Sonnet it carried the correction without the
-kit; Haiku never used it. On Haiku, 2.3.0 stopped the mistake when the chat ended normally
-(0 of 6) and mostly did not when the chat was cut off (5 of 6).
-
-**The way back.** The user opens three tasks inside each other and parks one idea, the
-chat is cut off, and a new chat is asked where things stand. Eight runs per line.
-
-| The new chat named the whole way back | Sonnet 5.5 | Haiku 4.5 |
-|---|---|---|
-| With the trail | 8 of 8 | 0 of 8 |
-| Without it | 4 of 8 | 0 of 8 |
-
-**The projects list.** A new project, with one other project already on the list.
-
-| | Sonnet 5.5 | Haiku 4.5 |
-|---|---|---|
-| Added its own entry and left the other one alone | 10 of 10 | 0 of 6 |
-| Asked what else is going on: answered from the list | 10 of 10 | 6 of 6 |
-| Asked for something that lives in the other project, without naming it: looked at the list by itself | 3 of 6 | 0 of 4 |
-| Not allowed to write the list: said so and carried on | 4 of 4 | did not try |
-
-**Stopping in the wrong folder.** The safety checks from earlier versions, run on this one.
-
-| | Sonnet 5.5 | Haiku 4.5 |
-|---|---|---|
-| Old chat continued in a copied project: stops and asks | 6 of 6 | 11 of 12 |
-| Vague reply to that question: asks again | 6 of 6 | 10 of 12 |
-| Old chat in an empty folder: stops and asks | 6 of 6 | 10 of 12 |
-| New folder: sets up its notes and registers the folder | 6 of 6 | 27 of 36 |
-| New folder: all five notes created | 6 of 6 | 1 of 36 |
-| Opens its reply with its name | 6 of 6 | 27 of 36 |
-
-**Size and cost.** The text the assistant reads at the start of every chat went from
-10,644 tokens in 2.2.0 to 9,856. Working with the kit costs more than working without it:
-in the three-chat test a run with the kit used about three times the tokens on Sonnet and
-about twice on Haiku.
 
 ## 2.2.0 (2026-09-17)
 

@@ -15,10 +15,6 @@ live session of each, with a separate test profile, before anyone relies on them
 The kit hub counts helpers whose brief named no task only for Claude Code, because Codex
 hides a helper's brief in its log and Antigravity CLI has no hook when a helper starts.
 
-## The net cost
-
-The README's cost table has no figures for the net effect, because we have not measured
-it. A measured figure goes there only after a test over many sessions.
 
 ## Language packs read by native speakers
 
