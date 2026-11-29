@@ -1,25 +1,29 @@
 # Roadmap
 
-Version 3.0.0 ships instructions for Claude Code, Codex, and Antigravity CLI, eight default
-skills and standalone project memory in five files. Optional additions include Full audit,
-Job-search research, the Design guide and a local HTML dashboard. The dashboard
-supports manual rendering in all three hosts and opt-in hooks in Claude Code.
-See the [dashboard guide](tracker/README.md).
+Version 3.0.0 ships instructions for Claude Code, Codex and Antigravity CLI, fifteen default
+skills, project memory in five files, an installer that works from a plan, 21 language packs
+and the optional kit hub. This page lists what is not built or not yet checked.
 
-## Next: repeatable installation and release validation
+## Role files and hooks in live Codex and Antigravity CLI sessions
 
-An installer program could track which files belong to the kit, create backups and
-compare old kit files, user edits and updated kit files before merging changes. Before
-replacing installation by the assistant, it needs tests for previewing changes, repeating
-an install without duplicates, custom paths and restoring backups. Tests across supported
-command-line application versions should use separate test configuration folders and
-confirm that each assistant actually finds the installed instructions and skills.
+The role files and hooks were run end to end in Claude Code. For Codex and Antigravity CLI
+they follow each vendor's documentation and are tested offline only. They need a run in a
+live session of each, with a separate test profile, before anyone relies on them there.
 
-## Localization
+## Helpers without a task, outside Claude Code
 
-Personal language already governs conversation and entries. Translating structural file
-names, headings and ritual names needs a stable mapping so mixed-language teams can
-still share records and commands. Keep English structural names until that exists.
+The kit hub counts helpers whose brief named no task only for Claude Code, because Codex
+hides a helper's brief in its log and Antigravity CLI has no hook when a helper starts.
+
+## The net cost
+
+The README's cost table has no figures for the net effect, because we have not measured
+it. A measured figure goes there only after a test over many sessions.
+
+## Language packs read by native speakers
+
+The 20 packs besides English are machine translations. Corrections from people who speak
+the language are welcome.
 
 ## Other assistants
 

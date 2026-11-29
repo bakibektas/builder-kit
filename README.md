@@ -1,10 +1,10 @@
 # The Builder Kit
 
-The Builder Kit gives the AI coding assistant on your computer instructions and routines
-to remember your project between chats, follow the same steps each time and treat you as
-a partner. The core uses plain-text files. An optional kit hub shows all your projects'
-records and deliverables on one page in your browser. The kit is free and
-yours to change.
+The Builder Kit is a set of written instructions and routines that make the AI coding
+assistant on your computer work better: it remembers your project between chats, follows the
+same steps each time, checks its work before calling it done and treats you as a partner.
+The core is plain-text files. An optional kit hub shows all your projects on one page in
+your browser. The kit is free and yours to change.
 
 **Key features**
 
@@ -12,20 +12,28 @@ yours to change.
   before it starts, so a new chat picks up where the last one stopped.
 - **[A fixed way of working](#a-fixed-way-of-working):** the same routines every session,
   run by the assistant itself, with no commands for you to remember.
-- **[Orchestrator mode](#orchestrator-mode):** set models for planning, implementation
-  and review in each host, or work solo.
+- **[No task, no work](#no-task-no-work):** every piece of work gets a task with written
+  checks before it starts, and is done only after a review.
+- **[Orchestrator mode](#orchestrator-mode):** one assistant talks with you and hands
+  bounded tasks to helpers, and each helper starts with only its own role's rules.
 - **[A partner](#a-partner):** it pushes back when it thinks you are wrong, and logs every
   decision.
 - **[Decision reviews](#decision-reviews):** every ten decisions your assistant reviews
   them, with an independent reviewer where your assistant can start one.
 - **[Your language](#your-language):** your assistant talks, names its notes and writes
   them in the language you choose.
-- **[You stay in charge](#you-stay-in-charge):** it shows you what it will do and waits for
-  your yes.
+- **[You stay in charge](#you-stay-in-charge):** it agrees each step with you and asks
+  when something does not add up.
+- **[Installed from a plan](#installed-from-a-plan):** a small program installs and
+  updates the kit from a plan you read first, and tells you when something changes the
+  kit's texts.
+- **[Kit hub](#kit-hub):** an optional page in your browser shows every project: plans,
+  tasks, questions, decisions and the work done on each task.
+- **[Optional skills](#optional-skills):** a full project audit, job-search research and a
+  design guide, added only if you choose them.
 
 Jump to: [Cost and savings](#cost-and-savings) · [Requirements](#requirements) ·
-[How to install](#how-to-install) · [Optional tools and guidance](#optional) · [Where it comes from](#where-it-comes-from) ·
-[FAQ](#faq)
+[How to install](#how-to-install) · [FAQ](#faq)
 
 ---
 
@@ -50,7 +58,7 @@ open in any text editor.
 Your assistant saves into them as it works, when a piece of work is finished and partway
 through a long one, without being asked. If a chat closes or crashes, the last save is
 already there. Where Git is installed, every save is also a local commit, so any change
-can be undone; the install offers to set Git up if it is missing.
+can be undone; the install suggests Git if it is missing.
 
 **Notes that stay tidy.** Long projects pile up decisions and lessons. Your assistant tags
 each one by area, such as design or code, and every so often tidies them by itself: it checks
@@ -59,12 +67,9 @@ and keeps every original word for word in an archive. Nothing is lost, and the n
 short enough to read.
 
 **The way back.** Real work wanders: one task opens inside another, and a third inside
-that. Your assistant keeps the chain in STATUS and shows it at the end of its replies
-while a side task is open:
-
-> **Trail:** launch > SEO > cover images > **members page** | back to: lane plan, go live
-
-An idea that is not for now is parked on its own line instead of being started.
+that. Your assistant keeps the chain in STATUS and, while a side task is open, ends its
+replies with a `Trail:` line that shows the chain and what to go back to. An idea that is
+not for now is parked on its own line instead of being started.
 
 **All your projects in one list.** If you say yes at install, your assistant keeps one
 list of your projects: where each one lives, what it is about, which other projects it
@@ -87,6 +92,29 @@ The kit directs the order of the work, the same way every session:
 
 Your assistant runs these routines by itself. You never type a command for them. Your first
 message can simply be *"keep going"*.
+
+---
+
+## No task, no work
+
+Every piece of work goes through the same five steps, and each one is written down in
+STATUS:
+
+1. **A plan.** Every task belongs to a plan, which has a goal and says what done looks
+   like.
+2. **A task.** Before the first change, the work has a task with an owner and at least one
+   `Accept:` line: something that must be true when the work is finished, worded so that
+   someone else can check it.
+3. **The work.** Each turn of work adds a line under the task saying who worked on it, and
+   in which role.
+4. **A review.** Finished work waits in review. A reviewer checks every Accept line and
+   writes its findings in JOURNAL. The reviewer is a separate helper where your assistant
+   can start one; otherwise your assistant reviews its own work and says so.
+5. **Done.** Only a passed review closes a task. A failed one sends it back, with the
+   findings as the next step.
+
+The kit hub marks a task that was closed without a passed review, and the optional hooks
+warn about it at the end of a turn.
 
 ---
 
@@ -114,12 +142,20 @@ prefer to work solo, say so during setup. [Model preferences](INSTALL.md#persona
 
 Helpers never talk to you. They report to the orchestrator, and it answers for their work.
 
-**Each role gets only its own rules.** A chat you start is the orchestrator, and it loads the
-orchestrator's rules. A helper it starts gets a brief that names its task and its role, and
-the short rules of a helper or a reviewer, not the orchestrator's long instructions. Where
-your assistant supports it, the kit adds role files for the helper and the reviewer. With
-your yes it also adds hooks: small checks your assistant runs by itself, which warn when a
-task is closed without a review or a helper is started without a task.
+**Each role gets only its own rules.** A chat you start is the orchestrator, and it loads
+the orchestrator's rules. A helper gets a brief that opens with its task and its role, and
+the short rules of a helper or a reviewer instead of the orchestrator's instructions. A
+helper works only on the task its brief names, and a reviewer changes nothing but its
+findings and the task's review line.
+
+**Role files and hooks, if you want them.** Role files tell your assistant to start a
+helper with only its role's rules and, where the assistant allows, on the model you chose
+for that role. Hooks are small
+checks your assistant runs by itself: they load the right role's rules at the start, check
+that a helper's brief names a task, and warn when a task is closed without a review. They
+only warn, unless you ask them to stop the work. The three assistants support this to
+different degrees: Codex cannot keep your main instructions away from a helper, and
+Antigravity CLI has no hook for the moment a helper starts.
 [Roles and hooks](INSTALL.md#roles-and-hooks)
 
 ---
@@ -162,9 +198,6 @@ nothing is guessed. The packs are machine translations, and corrections are welc
 
 The kit keeps you in the loop, so your decisions are what steer the work.
 
-- Before installing or updating, it lists what it would write and waits for your yes.
-- If something other than you changes one of the kit's instructions, it tells you which at
-  the start of the next session and in the kit hub, and puts nothing back until you choose.
 - Before a piece of work, it agrees the next step with you.
 - If something does not add up, for example you carry on an old chat inside a copied
   project folder, it stops and asks instead of guessing.
@@ -174,12 +207,86 @@ The kit keeps you in the loop, so your decisions are what steer the work.
 
 ---
 
+## Installed from a plan
+
+The kit's own installer, `install.py`, does the installing and updating. Your assistant
+runs it and passes its questions on to you.
+
+- **A plan first.** The installer lists every file it would create or change, with the
+  reason and the exact difference. Nothing is written before your yes.
+- **Your text stays yours.** Where you have instructions, skills or settings of your own,
+  the plan asks you: keep yours, use the kit's, or merge the two. Your assistant never
+  answers for you.
+- **Backups and a record.** Every file it changes is copied first, and a record keeps the
+  version of each kit text that you approved.
+- **Upgrades from any earlier version.** It recognises every release from 1.4 on and keeps
+  your preferences and your own paragraphs. It moves each project's notes to the current
+  format with a plan of its own, after copying each note it changes word for word into an
+  archive.
+- **Changes are noticed.** At the start of every session, and each time the kit hub is
+  refreshed, it compares each kit text with the version you approved. If something else
+  changed one, your assistant tells you which and puts nothing back until you choose: keep
+  the change, restore your approved version, or restore the kit's own text.
+
+[What the installer does](INSTALL.md#2-run-the-installer)
+
+---
+
+## Kit hub
+
+The kit hub is one page on your computer, `~/.builder/kit-hub.html`, that shows every
+Builder project. It is off by default; you can turn it on at install.
+
+- **Home:** the questions waiting for you, open tasks, decisions, lessons, tokens per day
+  for each assistant, and one row per project.
+- **Each project:** its plans with their tasks and reviews, its questions, decisions,
+  lessons, research, journal and files, and a search across all of them.
+- **Work ledger:** for every task, who worked on it and in which role, its sessions,
+  tokens, estimated cost and tool uses. A plan adds up its tasks and the project adds up
+  its plans. Work that cannot be tied to a task is shown as not tied, never guessed. All
+  of it is read from each assistant's own logs on your computer.
+- **Plan usage:** how much of your subscription's usage limits is used, and when they
+  reset, for Codex, and for Claude Code where the kit's optional status line runs.
+  Antigravity CLI keeps no such figure on your computer.
+- **Answers and settings:** opened from its desktop shortcut, the hub saves. You can
+  answer a question, and requests for your assistant become tasks in the project. In its
+  settings you can edit every kit text, see how it differs from the kit's own and reset
+  it. Its Kit setup page shows the installer's plan, with Apply and Verify.
+- **Your look and language:** pick a theme, or ask your assistant to make one from your
+  brand, and show your own name and logo in the header. The hub shows its buttons in your
+  language, reads notes in all 21 languages, and runs right to left for Arabic, Urdu and
+  Persian.
+
+Your assistant adds a project to the hub when it renders it, in Claude Code, Codex or
+Antigravity CLI. In Claude Code you can also turn on hooks that refresh the hub by
+themselves. The install offers a shortcut on your desktop that opens the hub in one
+click. Memory and decision reviews work with the hub off.
+[Installation choice](INSTALL.md#kit-hub) · [Kit hub guide](tracker/README.md)
+
+---
+
+## Optional skills
+
+The core includes fifteen shared skills. These are added only if you choose them at install:
+
+- [Full audit](skills/full-audit/SKILL.md) plans and runs a broad, evidence-based review
+  of a project.
+- [Job-search research](skills/job-search-research/SKILL.md) researches live vacancies,
+  pay, role requirements and work authorisation for a candidate in a target market, and
+  can produce an audited shortlist or a self-contained HTML plan.
+- The [Design guide](editions/design/README.md) describes design practices that your
+  assistant adds to one project's own instructions, after showing you the change.
+
+[Installation](INSTALL.md#full-audit-and-design-guide)
+
+---
+
 ## Cost and savings
 
 The kit is free. Reading and keeping notes is not: your assistant uses more of its
-allowance at the start of every chat and while it works. In our test over three chats, a
-run with the kit used about three times the tokens of a run without it on Sonnet, and
-about twice on Haiku. The bet is that you get more than that back.
+allowance at the start of every chat and while it works. In our test of version 2.3 over
+three chats, a run with the kit used about three times the tokens of a run without it on
+Sonnet, and about twice on Haiku. The bet is that you get more than that back.
 
 | | Without the kit | With the kit |
 |---|---|---|
@@ -208,9 +315,13 @@ where it can pay back.
   itself does not establish a model's availability or API access.
 - **Local models.** Check whether the model can reliably follow the instructions and
   use the file and shell tools your workflow needs.
-- **For the optional kit hub.** You need a browser. On Windows and macOS the kit brings its own
-  Python; on Linux it uses Python 3. The core needs no Python or hooks. See the
-  [kit hub guide](tracker/README.md#python).
+- **Python for the installer.** The installer is a small Python program, and any Python
+  3.8 or later runs it. On Windows and macOS, when the computer has no Python or you want
+  the kit hub or the hooks, your assistant downloads the kit's release package, which
+  brings its own Python. On Linux the kit uses Python 3. Once installed, the instructions
+  work without Python; the kit hub, the hooks and the check at the start of a session use
+  it. [Python for the kit hub](tracker/README.md#python)
+- **For the optional kit hub,** a browser.
 
 ---
 
@@ -231,14 +342,12 @@ When you are satisfied, say so:
 
 > **Go ahead and install it.**
 
-It asks for your personal preferences, models and optional plan names in your language,
-and sets the kit up for all your projects. It also asks whether to turn on the kit hub,
-which is off by default. The kit's own installer then writes a plan of every file it would
-change, your assistant shows it to you, and nothing is written before your yes. At the end it
-offers to write a short version of these habits for the assistant you use in a browser or
-on your phone, ready to copy and paste if you want it. After that, open
-the project you want to work on and just say what you want. Your assistant finds its notes
-by itself, or sets them up if there are none, and tells you so.
+It asks for your preferences in your language, each question with the reason it asks,
+then shows you the installer's plan and waits for your yes. The kit is set up for all your
+projects. At the end it offers to write a short version of these habits for the assistant
+you use in a browser or on your phone, ready to copy and paste if you want it. After that,
+open the project you want to work on and just say what you want. Your assistant finds its
+notes by itself, or sets them up if there are none, and tells you so.
 
 ---
 
@@ -262,43 +371,8 @@ when you're done. Nothing else on your computer changes.
 
 The Builder Kit is updated regularly, as the assistants change and as we learn what works.
 Staying current takes one sentence. Ask your assistant: **Update the Builder protocol.** It
-tells you what would change before it changes anything. On the first upgrade to v3 it can
-offer to add missing model and review preferences. Your existing preferences and project
-notes are preserved. A change to your preferences needs your approval.
-
-## Optional
-
-The core includes fifteen shared skills. The following additions are available separately.
-
-### Full audit and Design guide
-
-- [Full audit](skills/full-audit/SKILL.md) plans and runs a broad, evidence-based review
-  of a project.
-- [Design](editions/design/README.md) describes project-level design practices.
-
-See [installation](INSTALL.md#full-audit-and-design-guide) for skill locations and how
-to apply the Design guide.
-
-### Job-search research
-
-The optional skill researches live vacancies, pay, role requirements and work
-authorisation for a candidate in a target market. It can produce an audited shortlist
-or a self-contained HTML plan. Install the whole skill folder to keep its references
-and report template. [Job-search research](skills/job-search-research/SKILL.md) ·
-[Installation](INSTALL.md#job-search-research)
-
-### Kit hub
-
-The kit hub is one page on your computer, `~/.builder/kit-hub.html`, that shows every
-Builder project. Select a project to see its tasks, sessions, lessons, decisions,
-research and files. It is off by default. Render a project with Claude Code, Codex, or
-Antigravity CLI to add it. Each render counts the tokens every assistant used on the
-project, read from that assistant's own logs on your computer. Claude Code users can also
-opt in to hooks to collect usage per task and refresh the hub. A decision card can prepare a reply for you to copy into your assistant
-chat. The install can put a shortcut on your desktop, so one click opens every project.
-Builder's project memory and decision review also work with the hub off.
-[Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md) ·
-[Upgrade and removal](tracker/README.md#upgrade-or-remove)
+runs the same installer, so you see the plan before anything changes, and a project whose
+notes are in an earlier format is offered the move at its next session.
 
 ---
 
@@ -352,11 +426,18 @@ Every version, with what changed and why, is in [HISTORY.md](HISTORY.md).
 
 ## FAQ
 
-**What does it put on my computer?** The core copies instructions and skills to
-the location you choose and keeps project notes in your project folder. The optional
-projects list has its own file and can have a dedicated edit permission. If you turn on
-the kit hub, it copies a Python tracker and HTML templates, on Windows and macOS also a
-private Python in `~/.builder/python`, and writes the hub page when you render a project. [Installation](INSTALL.md) · [Kit hub files](tracker/README.md#render-a-project)
+**What does it put on my computer?** The installer copies the instructions, skills,
+language packs, the project template and a copy of itself into each assistant's settings
+folder, and keeps your
+answers, its plan, its record and its backups in `~/.builder`. Role files, hooks and the
+projects list, in `~/.builder/projects/`, are added only if you say yes. Project notes go
+in your project folder. If you turn on the kit hub, it also copies a Python tracker and
+HTML templates, on Windows and macOS a private Python in `~/.builder/python`, and writes
+the hub page when you render a project. [Installation](INSTALL.md#1-establish-the-target)
+
+**Can I undo it?** Yes. Every file the installer changed is copied into
+`~/.builder/backups/` first, with a list of what it copied, so your assistant can put back
+each file it changed. [Installation](INSTALL.md#2-run-the-installer)
 
 **What does it cost?** The kit is free. It uses more of your assistant's allowance for
 reading and writing notes: see [Cost and savings](#cost-and-savings).
@@ -369,9 +450,10 @@ loop. The ordinary care you take with any AI assistant still applies: keep your 
 backed up.
 
 **Can I change it?** Yes, and you are encouraged to. An assistant works best when it is
-shaped to your needs and preferences, so change the rules as you see fit, or ask your
-assistant to. An update does not overwrite your changes: it shows you where the new
-version differs from yours, and you decide.
+shaped to your needs and preferences, so change the rules as you see fit, in the kit hub's
+settings or by asking your assistant. A change you make another way is reported at the
+next session start, and one answer keeps it. An update does not overwrite your changes: it
+shows you where the new version differs from yours, and you decide.
 
 **What if I copy a project folder?** If you carry on an old chat inside the copy, your
 assistant stops and asks which one you mean, and changes nothing until you answer.
@@ -404,15 +486,20 @@ Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**
 
 | File | What's inside |
 |---|---|
-| [INSTALL.md](INSTALL.md) | Exactly what gets installed where, and how existing files are kept |
+| [INSTALL.md](INSTALL.md) | What the installer asks, where it writes, and how it keeps your files |
+| [install.py](install.py) | The installer: answers, plan, apply, verify, project moves and the checks of the kit's texts |
 | [ETHOS.md](ETHOS.md) | Why this discipline exists, and the kind of collaborator it's aiming to be |
 | [PROTOCOL.md](PROTOCOL.md) | The shared working rules all three hosts follow |
+| [global/](global/CLAUDE.md) | The short instruction file each assistant loads first |
 | [skills/](skills/session-start/SKILL.md) | Fifteen default routines, plus optional Full audit and Job-search research |
 | [roles/](roles/claude/builder-helper.md) and [hooks/](hooks/claude-settings.json) | Helper and reviewer role files and optional hooks for each assistant |
+| [languages/](languages/README.md) | The 21 language packs |
+| [project-template/](project-template/AGENTS.md) | The starter notes a new project begins with |
 | [editions/](editions/README.md) | Optional guidance for design projects |
-| [tracker/](tracker/README.md) | Optional kit hub: Python tracker and HTML templates |
+| [tracker/](tracker/README.md) | Optional kit hub: Python tracker, HTML templates and themes |
+| [PREFERENCES.txt](PREFERENCES.txt) | The longer reference for the short browser and phone version |
 | [HISTORY.md](HISTORY.md) | Every version: what changed, and why |
 | [ROADMAP.md](ROADMAP.md) | What isn't built yet |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where to ask a question, share an idea or report a problem |
 | [TRADEMARKS.md](TRADEMARKS.md) | The kit hub's default logo is a mark, not part of the licence |
-| [project-template/](project-template/AGENTS.md) | The starter notes a new project begins with |
+| [tests/](tests/test_setup.py) and [release/](release/build_packages.py) | The kit's tests, and the build of the release packages |

@@ -11,12 +11,40 @@ What changed in each release, and why. Newest first.
 - **Installed for all your projects.** The kit is always installed user-wide, so every
   project gets it. The install first checks that it runs in Claude Code, Codex or
   Antigravity CLI on your computer, because a chat window in a browser cannot install it.
-  The kit's own installer, `install.py`, does the writing, from a plan you read first,
-  and then checks each kit text against the version you approved, so a change made
-  outside the kit is reported and repaired only on your choice.
+- **An installer that works from a plan.** The kit's own program, `install.py`, installs
+  and updates it: it writes an answers file, then a plan of every file with the reason and
+  the exact difference, asks keep mine, use the kit's or merge where you have text of your
+  own, backs up every file it changes and keeps a record of what you approved. The
+  assistant only runs it and passes its questions on, so an install is the same every
+  time and nothing is written that you have not seen. [Run the installer](INSTALL.md#2-run-the-installer)
+- **Upgrades from every earlier version.** The installer recognises every release from 1.4
+  on, carries the old preferences into the current lines, and moves each project's notes to
+  the current format with a plan of its own, after copying each changed note word for word
+  into its archive, so no earlier project is left behind.
+- **Kit texts are checked.** At the start of every session and each time the kit hub is
+  refreshed, the installer compares each kit text with the version you approved. A change
+  made outside the kit hub and the kit's routines is reported, and put right only on your
+  choice: keep it, restore the approved version or restore the kit's text, with a backup
+  first. Without this, a text changed by another program would change how the assistant
+  works without anyone noticing.
+- **No task, no work.** Every piece of work has a task under a plan, with an owner and
+  `Accept:` lines written before the first change. Finished work goes to review, a reviewer
+  checks every Accept line and writes its findings in the journal, and only a passed review
+  closes the task. This lets someone other than the one who did the work check it.
+  [No task, no work](README.md#no-task-no-work)
+- **Roles with their own rules.** Each assistant's instruction file is now a short core
+  that starts by asking who started the session. The orchestrator, helper and reviewer
+  rules are skills of their own, with two routines, start-helper and review-task. A helper
+  no longer loads the orchestrator's long instructions, because with them it acted like an
+  orchestrator and edited the project's notes.
+- **Role files and hooks for each assistant.** Optional role files start a helper or a
+  reviewer with only its role's rules and the model you chose. Optional hooks load the
+  right role's rules, check that a helper's brief names a task, and warn when a task is
+  closed without a review; they only warn unless you choose to stop the work. `trail.py
+  check` reports the same problems for one project. [Roles and hooks](INSTALL.md#roles-and-hooks)
 - **New folders set up by any model.** The project template is installed beside the
-  protocol, and the assistant copies the notes from there. Small models set up a new
-  folder far more often (10 of 12 test runs, against 4 of 12 before).
+  protocol, and the assistant copies the notes from there, because small models often
+  failed to set up a new folder without it.
 - **Your language.** Replies, the names of the notes, what is written in them and the
   closing phrases follow the language you choose, and the notes can have a language of
   their own. Twenty languages come pre-translated as language packs, all installed, so
@@ -44,6 +72,17 @@ What changed in each release, and why. Newest first.
   Its look comes from themes, folders of design tokens that you or your assistant can
   make, with your own name and logo in the header if you like.
   [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
+- **Work ledger and plan usage.** The kit hub counts, for every task, who worked on it and
+  in which role, its sessions, tokens, estimated cost, tool uses, decisions and reviews,
+  read from each assistant's own logs. Plans add up their tasks and the project adds up its
+  plans and the work not tied to a task, so the figures always match. The home page shows
+  how much of the plan's usage limits is used, for Codex and, with the optional status
+  line, for Claude Code. [Work ledger](tracker/README.md#work-ledger)
+- **The kit's own texts in the kit hub.** Its settings list every text the kit installed,
+  in six groups, each with its difference from the kit's text and a reset. A notice names
+  the texts changed outside the kit, with the three repairs, and the Kit setup page shows
+  the installer's plan with Apply and Verify, so the kit can be looked after without
+  opening its files. [Kit texts](tracker/README.md#kit-texts-change-notices-and-kit-setup)
 - **No Python to install on Windows and macOS.** Each release has one package per system
   (Windows, Mac with Apple chip, Mac with Intel) that carries its own Python, because
   installing Python fails for many people who do not program. The assistant downloads the
@@ -65,6 +104,10 @@ What changed in each release, and why. Newest first.
 - **Model preferences.** Set models for the Orchestrator, Helper, Reviewer and Decision
   audit separately for each host. Plans or tiers are optional. Updates keep the existing
   block unless you approve a change. [Personal preferences](INSTALL.md#personal-preferences)
+- **The projects list has a folder of its own.** It is `~/.builder/projects/projects.md`,
+  and the assistant's edit permission covers only that folder, because the rest of
+  `~/.builder` holds the record of approved texts and the backups. An update moves an
+  earlier list and narrows its permission.
 - **Project handoffs.** Authorized moves between projects can include a `MOVED.md`
   note in the previous location.
 - **Evidence and verification.** Research records support local source paths and source
