@@ -170,7 +170,7 @@ class TestFreshInstall(Scratch):
         self.assertIn("Created", out)
         entry = (self.claude / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("Kit version 3.0.0", entry)
-        self.assertIn("- Projects list: %s" % install.fwd(self.builder / "projects.md"), entry)
+        self.assertIn("- Projects list: %s" % install.fwd(self.builder / "projects" / "projects.md"), entry)
         self.assertIn("Helper=Sonnet latest", entry)
         helper = (self.claude / "agents" / "builder-helper.md").read_text(encoding="utf-8")
         self.assertIn("\nmodel: sonnet\n", helper)
@@ -178,7 +178,7 @@ class TestFreshInstall(Scratch):
         self.assertIn("# model:", reviewer)
         settings = json.loads((self.claude / "settings.json").read_text(encoding="utf-8"))
         self.assertEqual(settings["cleanupPeriodDays"], 365)
-        self.assertIn("Edit(~/.builder/**)", settings["permissions"]["allow"])
+        self.assertEqual(settings["permissions"]["allow"], ["Edit(~/.builder/projects/**)"])
         stop = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
         self.assertIn("hook claude Stop --block", stop)
         self.assertIn("tracker-3.0.0/trail.py", stop)
@@ -186,7 +186,7 @@ class TestFreshInstall(Scratch):
         self.assertTrue((self.claude / "builder-kit" / "tracker-3.0.0" / "install.py").is_file())
         self.assertTrue((self.claude / "builder-kit" / "install.py").is_file())
         self.assertTrue((self.claude / "skills" / "full-audit" / "SKILL.md").is_file())
-        self.assertEqual((self.builder / "projects.md").read_text(encoding="utf-8"), "# Builder projects\n")
+        self.assertEqual((self.builder / "projects" / "projects.md").read_text(encoding="utf-8"), "# Builder projects\n")
         manifest = json.loads((self.builder / install.MANIFEST).read_text(encoding="utf-8"))
         self.assertEqual(manifest["last"]["action"], "install")
         self.assertEqual(manifest["last"]["version"], "3.0.0")
@@ -207,7 +207,7 @@ class TestFreshInstall(Scratch):
         (self.claude / "builder-protocol.md").unlink()
         code, out = self.run_cmd("verify")
         self.assertEqual(code, install.EXIT_DIFFERS)
-        self.assertIn("Changed since it was installed: %s" % install.fwd(skill), out)
+        self.assertIn("Edited: %s" % install.fwd(skill), out)
         self.assertIn("Missing: %s" % install.fwd(self.claude / "builder-protocol.md"), out)
 
     def test_verify_without_a_manifest_says_so(self):

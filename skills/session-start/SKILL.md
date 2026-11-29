@@ -21,6 +21,11 @@ location check at step 2 decides what happens, and it happens before you create 
    are about to read or check. Drop the `[O]` if the user's preferences say to work solo. Use neither
    if another assistant started you with a bounded task: you are a helper then, and this
    skill is not yours to run.
+   Right after the opening, give the kit's integrity line when there is one. Take the
+   "Builder Kit integrity" line your session start brought, if it brought one. If it brought
+   none, run `<python> <installer> check --line` once, as the protocol's "The kit's own
+   texts" says. Say the line only when it names changed kit texts or says the check was
+   skipped, and repair nothing until the user chooses.
 2. **Location check. Do this before reading any other project file.**
    a. HERE = the absolute path of the nearest folder, at or above the current working
       directory, that contains `docs/STATUS.md`; if none, the working directory itself.

@@ -951,6 +951,11 @@ Builder Kit dil paketi, makine çevirisi. Düzeltmelere açığız.
 - paste repair approved = {file} dosyasının son onaylanan sürümünü geri yükle.
 - paste repair kit = {file} dosyasında kitin kendi metnini geri yükle.
 - repair not ready = Değişiklik takibi kurulunca onarımlar kaydedilebilir.
+- integrity heading = Kit metinleri
+- integrity clean = Her kit metni onayladığınız haliyle aynı. Denetlendi: {when}.
+- integrity see notice = Bazı kit metinleri hub dışında değişti. Üstteki uyarı onları listeliyor.
+- integrity error = Kit metinleri denetlenemedi: {reason}
+- repair gone = {id} adlı bir değişiklik artık seçim beklemiyor. Ayarları yeniden yükleyin.
 - installer not ready = Bir kurulumu, güncellemeyi ya da proje yükseltmesini planlamak ve uygulamak kurucuyla gelir.
 - cat setup = Kit kurulumu
 - setup help = Kitin her asistan için kurdukları, son kurulum ya da güncelleme ve bir sonrakinin planı.

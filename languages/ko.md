@@ -951,6 +951,11 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - paste repair approved = {file}을(를) 마지막으로 승인된 버전으로 복원해 줘.
 - paste repair kit = {file}을(를) 키트의 원래 텍스트로 복원해 줘.
 - repair not ready = 변경 추적이 설치되면 복구를 저장할 수 있습니다.
+- integrity heading = 키트 텍스트
+- integrity clean = 모든 키트 텍스트가 승인한 내용과 같습니다. 확인 {when}.
+- integrity see notice = 일부 키트 텍스트가 허브 밖에서 바뀌었습니다. 위의 알림에 목록이 있습니다.
+- integrity error = 키트 텍스트를 확인할 수 없었습니다: {reason}
+- repair gone = {id}(이)라는 변경은 더 이상 선택을 기다리지 않습니다. 설정을 다시 불러오세요.
 - installer not ready = 설치, 업데이트, 프로젝트 업그레이드의 계획과 적용은 설치 프로그램과 함께 제공됩니다.
 - cat setup = 키트 설정
 - setup help = 키트가 각 어시스턴트에 설치한 것, 마지막 설치 또는 업데이트, 그리고 다음 계획입니다.

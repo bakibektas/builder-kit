@@ -2,7 +2,7 @@
 # ABOUTME: Reads and edits hub-settings.md, the assistants' global files, the projects list and Claude's chat retention.
 """Settings for the kit hub, and `trail.py serve`.
 
-The service changes these files and nothing else: ~/.builder/hub-settings.md, ~/.builder/projects.md,
+The service changes these files and nothing else: ~/.builder/hub-settings.md, ~/.builder/projects/projects.md,
 ~/.builder/hub-answers.md, the global instruction file of each enabled assistant, the other texts the kit installed for
 it (hub_kit.file_specs: protocol, skills, role files, the kit's hook entries and the language packs in use), the
 cleanupPeriodDays key of Claude Code's settings.json, and in a registered project only its decisions record (an answer
@@ -401,7 +401,12 @@ class Paths:
 
     @property
     def projects(self):
-        return self.env.get("BUILDER_PROJECTS_LIST") or os.path.join(self.builder, "projects.md")
+        """Return the projects list: ~/.builder/projects/projects.md, or the earlier ~/.builder/projects.md until the
+        installer moves it."""
+        if self.env.get("BUILDER_PROJECTS_LIST"):
+            return self.env["BUILDER_PROJECTS_LIST"]
+        new, old = os.path.join(self.builder, "projects", "projects.md"), os.path.join(self.builder, "projects.md")
+        return old if not os.path.isfile(new) and os.path.isfile(old) else new
 
     @property
     def claude_settings(self):
@@ -429,6 +434,8 @@ class Paths:
         for k, _lab, path in self.enabled_hosts():
             out["global:" + k] = path
         out.update(hub_kit.file_map(self, personalize_values))
+        # A reported change may be repaired only at a place the kit installs a text (hub_kit.repair_map).
+        out.update(hub_kit.repair_map(self))
         for key, proj in self.project_list().items():
             for rec in PROJECT_RECORDS:
                 if proj.get(rec):
@@ -996,6 +1003,8 @@ def interface_code(paths, settings=None):
 
 def state(paths, version=""):
     """Return everything the settings panel shows, with the hash of each file it was read from."""
+    # The integrity check runs first: the files a repair may write come from the report it writes.
+    integrity = hub_kit.integrity(paths)
     files = paths.files()
     hub_text = read_text(paths.hub_settings)
     proj_text = read_text(paths.projects) or ""
@@ -1042,7 +1051,7 @@ def state(paths, version=""):
         "languages": {"interface": interface_code(paths, parse_hub_settings(hub_text or "")),
                       "records": personal_language(paths, "Records language") or "en"},
         "live": project_live(paths),
-        "integrity": hub_kit.integrity(paths),
+        "integrity": integrity,
         "setup": hub_kit.setup(paths),
     }
 
@@ -1258,9 +1267,11 @@ def plan_change(paths, change, info=None):
         except hub_kit.Refusal as exc:
             raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
         return {fid: fn}
-    # The integrity step adds this; until then the page says it is not available yet.
+    # Writer.apply carries out a repair itself, because the installer writes the file and its approval together.
     if kind == "repair":
-        raise Refused("Repairs are saved once change tracking is installed.", 501, key="repair not ready")
+        if hub_kit.installer(paths) is None:
+            raise Refused("Repairs are saved once change tracking is installed.", 501, key="repair not ready")
+        return {}
     if kind in ("setup", "plan-choice"):
         installer_request(paths, change, info)
         return {}
@@ -1311,6 +1322,8 @@ class Writer:
 
         info, when given, receives what the page shows about an answer or a utility task (see plan_change)."""
         with self.lock:
+            if change.get("kind") == "repair":
+                return self.repair(change, base, {} if info is None else info)
             plan = plan_change(self.paths, change, info)
             files = self.paths.files()
             allowed = {os.path.normcase(os.path.realpath(p)) for p in files.values()}
@@ -1349,8 +1362,36 @@ class Writer:
                                   key="file changed", args={"file": path})
                 self.backup(fid, path)
                 atomic_write_text(path, text)
+                hub_kit.record_write(self.paths, path, old, text, plan[fid])
                 out[fid] = file_hash(path)
             return out
+
+    def repair(self, change, base, info):
+        """Carry out the owner's choice on a change the integrity notice reported: accept, approved or kit.
+
+        The file must still be as the page read it. The installer backs it up, writes the chosen text through a
+        temporary file and records the approval."""
+        if hub_kit.installer(self.paths) is None:
+            raise Refused("Repairs are saved once change tracking is installed.", 501, key="repair not ready")
+        item, action = str(change.get("item") or ""), str(change.get("action") or "")
+        if action not in ("accept", "approved", "kit"):
+            raise Refused("A repair is accept, approved or kit.")
+        fid = "repair:" + item
+        path = self.paths.files().get(fid)
+        if path is None:
+            raise Refused("No change named %s waits for a choice. Reload the settings." % item, 404, key="repair gone", args={"id": item})
+        seen = (base or {}).get(fid)
+        if seen is None:
+            raise Refused("The page did not say which version of %s it read." % path, 400)
+        if file_hash(path) != seen:
+            raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid,
+                          key="file changed", args={"file": path})
+        try:
+            line = hub_kit.repair(self.paths, item, action)
+        except hub_kit.Refusal as exc:
+            raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
+        info["repair"] = {"item": item, "action": action, "message": line}
+        return {fid: file_hash(path)}
 
 
 # ---------------------------------------------------------------- the local service

@@ -951,6 +951,11 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - paste repair approved = Pulihkan versi terakhir yang disetujui dari {file}.
 - paste repair kit = Pulihkan teks kit sendiri di {file}.
 - repair not ready = Perbaikan bisa disimpan setelah pelacakan perubahan terpasang.
+- integrity heading = Teks kit
+- integrity clean = Setiap teks kit cocok dengan yang Anda setujui. Diperiksa {when}.
+- integrity see notice = Beberapa teks kit berubah di luar hub. Pemberitahuan di atas mencantumkannya.
+- integrity error = Teks kit tidak dapat diperiksa: {reason}
+- repair gone = Tidak ada lagi perubahan bernama {id} yang menunggu pilihan. Muat ulang pengaturan.
 - installer not ready = Merencanakan dan menerapkan pemasangan, pembaruan atau peningkatan proyek datang bersama penginstal.
 - cat setup = Pemasangan kit
 - setup help = Apa yang dipasang kit untuk setiap asisten, pemasangan atau pembaruan terakhir, dan rencana untuk yang berikutnya.

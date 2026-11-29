@@ -951,6 +951,11 @@ Pacchetto lingua del Builder Kit, tradotto automaticamente. Le correzioni sono b
 - paste repair approved = Ripristina l'ultima versione approvata di {file}.
 - paste repair kit = Ripristina il testo del kit in {file}.
 - repair not ready = Le riparazioni si potranno salvare quando il tracciamento delle modifiche sarà installato.
+- integrity heading = Testi del kit
+- integrity clean = Ogni testo del kit corrisponde a ciò che hai approvato. Controllato {when}.
+- integrity see notice = Alcuni testi del kit sono cambiati fuori dall'hub. L'avviso in alto li elenca.
+- integrity error = Non è stato possibile controllare i testi del kit: {reason}
+- repair gone = Nessuna modifica di nome {id} attende più una scelta. Ricarica le impostazioni.
 - installer not ready = Pianificare e applicare un'installazione, un aggiornamento o un avanzamento di progetto arrivano con il programma di installazione.
 - cat setup = Installazione del kit
 - setup help = Cosa ha installato il kit per ogni assistente, l'ultima installazione o aggiornamento, e il piano del prossimo.

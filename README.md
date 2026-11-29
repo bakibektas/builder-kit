@@ -163,6 +163,8 @@ nothing is guessed. The packs are machine translations, and corrections are welc
 The kit keeps you in the loop, so your decisions are what steer the work.
 
 - Before installing or updating, it lists what it would write and waits for your yes.
+- If something other than you changes one of the kit's instructions, it tells you which at
+  the start of the next session and in the kit hub, and puts nothing back until you choose.
 - Before a piece of work, it agrees the next step with you.
 - If something does not add up, for example you carry on an old chat inside a copied
   project folder, it stops and asks instead of guessing.

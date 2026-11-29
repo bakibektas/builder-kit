@@ -25,7 +25,9 @@ the assistant's own judgement. Four things worth knowing before you say yes:
   passes the question on and never answers it for you.
 - **Everything is backed up and recorded.** Every file the program changes is copied to
   `~/.builder/backups/` first. A record of what you approved, `~/.builder/kit-manifest.json`,
-  lets the program check the install later.
+  lets the program check the install later: at the start of each session, and each time
+  the kit hub opens, it compares every kit text with the version you approved. When
+  something else changed one, you are told which, and nothing is put back until you choose.
 - **You can read and edit both files.** Your answers are in `~/.builder/install-answers.md`
   and the plan in `~/.builder/install-plan.md`. You or your assistant may change them by
   hand before the plan is applied.
@@ -135,7 +137,8 @@ The installer writes to these places, and nowhere else:
 | Role files, `roles/<host>/` (optional) | `~/.claude/agents/` | `$CODEX_HOME/agents/`, default `~/.codex/agents/` | `~/.gemini/config/agents/` |
 | Hooks, `hooks/` (optional) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` |
 | Kit hub and hooks program (optional) | `builder-kit/tracker-<version>/` beside the global entry | the same | the same |
-| Answers, plan, manifest, backups, projects list | `~/.builder/` | `~/.builder/` | `~/.builder/` |
+| Answers, plan, manifest, approved texts, integrity report, backups | `~/.builder/` | `~/.builder/` | `~/.builder/` |
+| Projects list (optional) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
 
 The fifteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
 log-lesson, next-task, premortem, research-method, review-task, role-helper,
@@ -195,6 +198,50 @@ Do these steps in order. Each command prints what it did; read it before the nex
 Exit codes: 0 done; 1 refused, nothing written; 2 a command-line mistake; 3 verify found
 differences; 4 apply failed and put every file back. To undo an install, restore the files
 listed in the `backups.txt` of its folder under `~/.builder/backups/`.
+
+### What the plan does with the user's existing setup
+
+Before it plans anything, the installer looks at what each assistant already has: its
+instruction file, its skills, its role files and its hook settings. Each file falls into
+one of these cases:
+
+| What is there | What the plan does |
+|---|---|
+| Nothing | Creates the kit's file. |
+| The kit's file, as any earlier release wrote it | Updates it without a question. |
+| The kit's file as the user changed it | A choice: `mine` keeps it, `kit` uses the kit's. |
+| The user's own instruction file, without the kit | A choice: `merge` keeps it and adds one line that reads the kit's entry, `kit` replaces it, `mine` leaves it and installs no kit for that assistant. |
+| The kit's entry with paragraphs the user added | A choice: `merge` puts the kit's new text first and keeps the user's paragraphs below it. |
+| Hook settings with the user's own hooks | Adds the kit's entries and keeps every other entry and setting, with no question. |
+| A file an earlier version wrote that this version no longer uses | A choice: `mine` keeps it, `kit` removes it (a backup is kept). |
+
+A choice the user settles with `mine` is remembered, so the next plan does not ask again
+until either side changes. Whatever the user chooses becomes the approved version of that
+file in the manifest.
+
+### After the install: the checks and the user's changes
+
+The manifest records the approved version of every kit text: the instruction file, the
+protocol, each skill, the role files, the kit's hooks and the language packs. A copy of
+each approved text is kept in `~/.builder/kit-texts/`, so it can be put back. Below,
+`<installer>` is the installed copy, `builder-kit/install.py` beside the instruction file,
+and `<python>` the Python of step 1. Three things keep the manifest current: the installer, the kit hub's settings (each save there is
+approved), and the assistant, which runs `<python> <installer> approve <file>` after it
+changed a kit text at the user's request.
+
+`<python> <installer> check` compares each kit text with its approved version and writes
+`~/.builder/kit-integrity.json`, which the kit hub's notice reads. It runs at the start of
+every session, through the session-start hook where the kit's hooks are installed and as a
+step of the session-start skill everywhere, and each time the kit hub is rendered or its
+settings open. A deleted skill, a hook removed from the settings and a file that cannot be
+read count as changes too. `verify` uses the same check, so the two always agree. When the
+check cannot run, it says so in one line and the session carries on.
+
+For each change, the user chooses one of three repairs, in the kit hub or by asking the
+assistant: `<python> <installer> repair <id> accept` makes the text as it is the approved
+version, `approved` puts back the last approved version, and `kit` puts back the kit's own
+text. Nothing is repaired without that choice. A restore copies the text it replaces into
+`~/.builder/backups/` first.
 
 ### Personal preferences
 
@@ -317,12 +364,17 @@ the named folders are offered the move by the assistant at their first session.
 
 `Keep Claude Code chats for a year: yes` sets `cleanupPeriodDays` to 365 in Claude Code's
 `settings.json` and keeps every other setting. `Projects list: yes` creates
-`~/.builder/projects.md`, names it in each instruction file, adds the projects found, and
-adds one edit permission for that folder only: `Edit(~/.builder/**)` for Claude Code, the
-folder in `writable_roots` of Codex's `config.toml`. Antigravity CLI uses its normal
-permission prompts. To undo: set the answer to `no` and run the installer again, which
-sets the instruction files' line back to `none`; then remove the permission line by hand
-and delete `~/.builder/projects.md`.
+`~/.builder/projects/projects.md`, names it in each instruction file, adds the projects
+found, and adds one edit permission for that folder only: `Edit(~/.builder/projects/**)`
+for Claude Code, the folder in `writable_roots` of Codex's `config.toml`. Antigravity CLI
+uses its normal permission prompts. The rest of `~/.builder` stays outside every
+permission, because it holds the manifest, the answers given in the kit hub and the
+backups, which no assistant should change by itself. An earlier install kept the list in
+`~/.builder/projects.md` and granted all of `~/.builder`: the plan moves the list, changes
+the line in each instruction file, and narrows that permission to the projects folder. To
+undo: set the answer to `no` and run the installer again, which sets the instruction
+files' line back to `none`; then remove the permission line by hand and delete
+`~/.builder/projects/`.
 
 ## 7. No Python at all
 

@@ -951,6 +951,11 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - paste repair approved = آخرین نسخهٔ تأییدشدهٔ {file} را بازگردان.
 - paste repair kit = متن خود کیت را در {file} بازگردان.
 - repair not ready = پس از نصب پیگیری تغییرها، ترمیم‌ها را می‌توان ذخیره کرد.
+- integrity heading = متن‌های کیت
+- integrity clean = همهٔ متن‌های کیت با آنچه تأیید کرده‌اید یکی است. بررسی شده {when}.
+- integrity see notice = برخی متن‌های کیت بیرون از هاب تغییر کرده‌اند. اعلان بالا آن‌ها را فهرست می‌کند.
+- integrity error = متن‌های کیت بررسی نشدند: {reason}
+- repair gone = دیگر تغییری به نام {id} منتظر انتخاب نیست. تنظیمات را دوباره بارگذاری کنید.
 - installer not ready = برنامه‌ریزی و اجرای نصب، به‌روزرسانی یا ارتقای پروژه همراه با نصب‌کننده می‌آید.
 - cat setup = راه‌اندازی کیت
 - setup help = آنچه کیت برای هر دستیار نصب کرده، آخرین نصب یا به‌روزرسانی، و برنامهٔ بعدی.

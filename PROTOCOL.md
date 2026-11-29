@@ -700,3 +700,25 @@ and committing. Name paths explicitly; never stage the whole tree blindly.
 
 These are working instructions, not technical enforcement. Never claim a safeguard is
 installed merely because this protocol describes it.
+
+### The kit's own texts
+
+The kit's texts are your instruction file, this protocol, the kit's skills, the role files,
+the kit's hooks and the language packs. The installer keeps a record of the version of
+each one that the user approved, in `~/.builder/kit-manifest.json`. The installer and the
+Python are the ones "Records in an earlier format" names. Every check compares each text
+with its approved version and changes nothing.
+
+**At the start of a session.** A session-start hook may give you a "Builder Kit integrity"
+line. Without one, run `<python> <installer> check --line` once. When the line names kit
+texts that changed outside the kit hub and the kit's routines, put it right after your
+first reply's opening. Repair nothing until the user chooses, for each text, one of three
+answers: keep the change (`<python> <installer> repair <id> accept`), restore the last
+approved version (`approved`) or restore the kit's text (`kit`). A restore keeps a backup
+of the text it replaces. When the check cannot run, it prints one line saying why: say it
+once and carry on. When everything matches, say nothing about it.
+
+**When the user asks you to change a kit text.** Make the change, then run `<python>
+<installer> approve <file>`. That records the change as made at the user's request, so
+the next check does not report it. Without the installer or Python, tell the user that the
+kit hub will list the change and that they can accept it there.

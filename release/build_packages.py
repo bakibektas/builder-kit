@@ -63,8 +63,8 @@ PYTHON_BUILDS = {
 EXCLUDED_TOP = {".git", ".github", ".tmp", ".artifacts", "tests", "release"}
 EXCLUDED_NAMES = {".gitignore", ".DS_Store", "__pycache__"}
 # A package without these cannot install the kit or run the hub.
-REQUIRED_FILES = {"README.md", "INSTALL.md", "PROTOCOL.md", "HISTORY.md", "tracker/trail.py",
-                  "tracker/hub_service.py", "tracker/templates/hub.html"}
+REQUIRED_FILES = {"README.md", "INSTALL.md", "PROTOCOL.md", "HISTORY.md", "install.py", "tracker/trail.py",
+                  "tracker/hub_service.py", "tracker/hub_kit.py", "tracker/templates/hub.html"}
 
 SUMS_NAME = "SHA256SUMS.txt"
 CHUNK = 1 << 20

@@ -585,13 +585,122 @@ def _t(v):
     return v[:MAX_TEXT] if isinstance(v, str) else None
 
 
+_INSTALLERS = {}
+
+
+def load_installer(path):
+    """Return the kit's installer module loaded from path, or None when it is not one (an older or partial copy).
+
+    The installer owns the manifest and the integrity check, so the hub and the hooks use its code rather than a copy
+    of it. Loading leaves no compiled file beside it."""
+    try:
+        stamp = os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+    got = _INSTALLERS.get(path)
+    if got and got[0] == stamp:
+        return got[1]
+    import importlib.util
+    import sys
+    keep = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location("builder_kit_installer_%d" % len(_INSTALLERS), path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception:  # noqa: BLE001
+        mod = None
+    finally:
+        sys.dont_write_bytecode = keep
+    if mod is not None and not all(hasattr(mod, n) for n in ("run_check", "repair", "approve_write", "Profile", "Kit")):
+        mod = None
+    _INSTALLERS[path] = (stamp, mod)
+    return mod
+
+
+def installer(paths):
+    """Return the installer beside the kit's copies, or None."""
+    root = kit_root(paths)
+    return load_installer(os.path.join(root, INSTALLER_NAME)) if root else None
+
+
+def installer_profile(paths, mod):
+    """Return the installer's view of this hub's home and assistant folders."""
+    return mod.Profile(home=paths.home, claude_dir=paths.host_home("claude"), codex_dir=paths.host_home("codex"),
+                       gemini_dir=paths.host_home("antigravity"), env={})
+
+
+def installer_kit(paths, mod):
+    try:
+        return mod.Kit(kit_root(paths))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def check(paths):
+    """Run the integrity check when the manifest and the installer are both there; return an error line or ""."""
+    mod = installer(paths)
+    if mod is None or not os.path.isfile(os.path.join(paths.builder, MANIFEST_NAME)):
+        return ""
+    try:
+        mod.run_check(installer_profile(paths, mod), installer_kit(paths, mod))
+    except Exception as exc:  # noqa: BLE001
+        # The notice then shows the last report it has; the page must open whatever the check met.
+        return "The integrity check could not run: %s" % (str(exc) or exc.__class__.__name__)
+    return ""
+
+
+def repair_map(paths):
+    """Return {"repair:<id>": file} for each change the integrity report lists at a place the kit installs a text."""
+    mod = installer(paths)
+    data = _load_json(os.path.join(paths.builder, INTEGRITY_NAME)) if mod else None
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return {}
+    profile = installer_profile(paths, mod)
+    out = {}
+    for it in data["items"][:500]:
+        if isinstance(it, dict) and _s(it.get("id"), 300) and it.get("host") in mod.HOSTS and isinstance(it.get("file"), str):
+            if mod.managed_path(profile, it["host"], it["file"]):
+                out["repair:" + it["id"]] = it["file"]
+    return out
+
+
+def record_write(paths, path, before, after, change):
+    """Record a change the hub saved to a kit text as approved, so the next check does not report it as outside.
+
+    A failure here never undoes the saved change: the next check then lists it, and the owner can accept it."""
+    mod = installer(paths)
+    if mod is None or not os.path.isfile(os.path.join(paths.builder, MANIFEST_NAME)):
+        return
+    enc = lambda t: None if t is None else t.encode("utf-8")
+    try:
+        mod.approve_write(installer_profile(paths, mod), installer_kit(paths, mod), path, enc(before), enc(after), change)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def repair(paths, item, action):
+    """Carry out the owner's choice on one reported change and return the installer's line, or raise Refusal."""
+    mod = installer(paths)
+    if mod is None:
+        raise Refusal("Repairs can be saved once change tracking is installed.", 501, key="repair not ready")
+    if action not in mod.REPAIRS:
+        raise Refusal("A repair is accept, approved or kit.")
+    try:
+        return mod.repair(installer_profile(paths, mod), installer_kit(paths, mod), item, action)
+    except mod.Refused as exc:
+        raise Refusal(str(exc), 409)
+
+
 def integrity(paths):
     """Return what the integrity notice shows: {"tracking": manifest present, "checked": when, "items": [...]}.
 
-    Until ~/.builder/kit-manifest.json exists no change is tracked, so the list stays empty whatever else is there."""
+    The check runs first, so the notice is never older than this call. Until ~/.builder/kit-manifest.json exists no
+    change is tracked, so the list stays empty whatever else is there."""
     builder = paths.builder
     if not os.path.isfile(os.path.join(builder, MANIFEST_NAME)):
         return {"tracking": False, "checked": "", "items": []}
+    error = check(paths)
     data = _load_json(os.path.join(builder, INTEGRITY_NAME))
     out = []
     for it in (data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), list) else [])[:500]:
@@ -600,7 +709,8 @@ def integrity(paths):
         out.append({"id": _s(it["id"], 200), "file": _s(it["file"]), "host": _s(it.get("host"), 40), "title": _s(it.get("title"), 200),
                     "kind": it.get("kind") if it.get("kind") in KINDS else "", "change": it["change"], "when": _s(it.get("when"), 40),
                     "approved": _t(it.get("approved")), "current": _t(it.get("current")), "kit": _t(it.get("kit"))})
-    return {"tracking": True, "checked": _s((data or {}).get("checked"), 40) if isinstance(data, dict) else "", "items": out}
+    return {"tracking": True, "checked": _s((data or {}).get("checked"), 40) if isinstance(data, dict) else "", "items": out,
+            "error": error}
 
 
 def _plan(data):

@@ -377,7 +377,7 @@ if(noHosts(p))return;
 p.appendChild(lit("p","sp-files",hostFiles()));
 p.appendChild(row(kitT("reviewer"),seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v},kitT("paste review",{files:hostFiles(),value:v==="self"?"every 10, no blind reviewer":"every 10, with a blind reviewer"}))},kitT("reviewer"))))},
 projects:function(p){p.appendChild(el("h3",null,kitT("cat projects")));var ps=st.projects||[];
-p.appendChild(el("p","sp-help",kitT("projects help",{file:tilde((st.paths||{}).projects||"~/.builder/projects.md")})));
+p.appendChild(el("p","sp-help",kitT("projects help",{file:tilde((st.paths||{}).projects||"~/.builder/projects/projects.md")})));
 if(!ps.length){p.appendChild(el("p","empty",kitT("no project entries")));return}
 ps.forEach(function(x){var r=el("div","sp-proj"),info=el("div");info.appendChild(lit("div",null,x.id));var fd=el("div","sp-files");fd.appendChild(lit("span",null,tilde(x.folder)));if(x.about){var ab=el("span",null,". "+x.about);ab.dir="auto";fd.appendChild(ab)}info.appendChild(fd);r.appendChild(info);
 var l=el("label","kh-switch-label"),cb=el("input","kh-switch");cb.type="checkbox";cb.checked=!x.hidden;cb.disabled=!x.folder;cb.addEventListener("change",function(){x.hidden=!cb.checked;
@@ -412,6 +412,9 @@ var w=el("div");w.appendChild(dl);r.appendChild(w);p.appendChild(r)});
 p.appendChild(el("h4",null,kitT("last change heading")));
 if(!S.tracking||!S.last)p.appendChild(el("p","sp-help",kitT(S.tracking?"last unknown":"tracking starts")));
 else p.appendChild(el("p",null,kitT("last change",{action:kitT("plan kind "+(S.last.action||"install")),version:S.last.version||kitT("unknown"),when:S.last.when?kitDay(S.last.when,true):kitT("unknown")})));
+/* What the latest integrity check found; the notice at the top holds the changes themselves. */
+var I=st.integrity||{};if(I.tracking){p.appendChild(el("h4",null,kitT("integrity heading")));
+p.appendChild(el("p","sp-help",I.error?kitT("integrity error",{reason:I.error}):(I.items||[]).length?kitT("integrity see notice"):kitT("integrity clean",{when:I.checked?kitDay(I.checked,true):kitT("unknown")})))}
 p.appendChild(el("h4",null,kitT("plan heading")));
 if(!S.installer){p.appendChild(el("p","sp-help",kitT("installer not ready")));return}
 if(!S.plan){p.appendChild(el("p","sp-help",kitT("no plan")));return}
@@ -449,7 +452,7 @@ var langRow=row(kitT("records language"),select(packList(),want,function(v){curR
 send({kind:"project-language",project:pid,value:v},kitT("paste project language",{file:hubFile(),id:pid,code:v,name:packName(v)}),function(ok){if(ok){want=v;d.setAttribute("data-want",v);pending()}},langRow)}));
 langRow.lastChild.appendChild(note);pg.appendChild(langRow);
 var cb=el("input","kh-switch");cb.type="checkbox";cb.id=nid();cb.checked=true;cb.disabled=!listed;
-var showRow=row(kitT("show in hub"),cb,listed?kitT("hide project help"):kitT("hide needs list",{file:tilde((st.paths||{}).projects||"~/.builder/projects.md")}));
+var showRow=row(kitT("show in hub"),cb,listed?kitT("hide project help"):kitT("hide needs list",{file:tilde((st.paths||{}).projects||"~/.builder/projects/projects.md")}));
 cb.addEventListener("change",function(){send({kind:"project",folder:folder,hidden:!cb.checked},kitT("paste hidden",{file:tilde((st.paths||{}).projects),id:pid,value:cb.checked?"no":"yes"}),null,showRow)});
 pg.appendChild(showRow);
 var idRow=el("div","sp-row");idRow.appendChild(el("span","sp-lab",kitT("project id")));idRow.appendChild(lit("span",null,pid));pg.appendChild(idRow);

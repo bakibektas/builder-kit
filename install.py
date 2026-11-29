@@ -9,13 +9,17 @@
     python install.py apply              back up, then write exactly what the plan lists
     python install.py verify [folder]    check the installed files, or one migrated project
     python install.py migrate <folder>   plan the move of one project's records to the current format
+    python install.py check [--line]     compare the kit texts with their approved versions
+    python install.py approve <file>     record a kit text changed at the owner's request as approved
+    python install.py repair <id> accept|approved|kit   carry out the owner's choice on a change
 
 Each command writes only the files its line names. `plan` and `migrate` write the plan files
-and nothing else. The same answers and the same files on this computer give the same plan,
-byte for byte.
+and nothing else. `check` writes only ~/.builder/kit-integrity.json. The same answers and the
+same files on this computer give the same plan, byte for byte.
 
 Exit codes: 0 done; 1 refused, with the reason printed and nothing written; 2 a command-line
-mistake; 3 verify found differences; 4 apply failed and put every file back from its backup.
+mistake; 3 verify or check found differences; 4 apply failed and put every file back from its
+backup. `check` never fails a session: when it cannot run, it prints one line and exits 0.
 
 The home folder is the user's own. For a test or a scratch profile, give --home, or set
 BUILDER_KIT_HOME (and BUILDER_KIT_CLAUDE_DIR, BUILDER_KIT_CODEX_DIR, BUILDER_KIT_GEMINI_DIR
@@ -64,6 +68,10 @@ VERSION_RE = re.compile(r"(?m)^Kit version (\d+(?:\.\d+)*)")
 PERSONALIZE_RE = re.compile(r"(<!--\s*PERSONALIZE\b.*?-->)(.*?)(<!--\s*/PERSONALIZE\s*-->)", re.S)
 IMPORT_RE = re.compile(r"(?m)^@(?:\./)?builder-protocol\.md[ \t\r]*$")
 KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity)\b")
+# The projects list is the one kit file the assistants edit by themselves, so it is the only one they get a standing
+# permission for. Earlier versions granted the whole ~/.builder folder, which holds the integrity records too.
+NARROW_GRANT = "Edit(~/.builder/projects/**)"
+BROAD_GRANTS = ("Edit(~/.builder/**)", "Edit(~/.builder/*)", "Edit(~/.builder)", "Write(~/.builder/**)")
 
 
 class Refused(Exception):
@@ -172,6 +180,16 @@ class Profile:
     @property
     def builder(self):
         return self.home / ".builder"
+
+    @property
+    def projects_dir(self):
+        """The only folder of ~/.builder the assistants may edit: the manifest, the answers the owner gave in the
+        hub and the backups sit beside it, out of their reach."""
+        return self.builder / "projects"
+
+    @property
+    def projects_list(self):
+        return self.projects_dir / "projects.md"
 
     def entry_dir(self, host):
         return self.dirs[host]
@@ -423,7 +441,7 @@ FIELDS = [
     ("Hooks mode", "warn", "`warn` only warns; `stop` also refuses a helper start that breaks the rules and keeps a turn going once while a rule is broken."),
     ("Optional skills", "none", "`none`, or any of full-audit and job-search-research, separated by commas. Per assistant allowed."),
     ("Keep Claude Code chats for a year", "no", "Claude Code deletes chats after 30 days. `yes` sets cleanupPeriodDays to 365, so a project you come back to still has its chats and their token counts."),
-    ("Projects list", "no", "`yes` keeps a list of your projects in ~/.builder/projects.md, so from any project you can ask what else is going on, with one edit permission for that folder only."),
+    ("Projects list", "no", "`yes` keeps a list of your projects in ~/.builder/projects/projects.md, so from any project you can ask what else is going on, with one edit permission for that folder only."),
     ("Project folders", "none", "Folders that hold your existing Builder projects, separated by `;`. The plan lists the projects it finds there and which need moving to the current format. It changes none of them."),
     ("Set up a project", "none", "The folder of a project to set up now, or `none`. The installer never guesses a folder."),
 ]
@@ -752,7 +770,7 @@ class Planner:
                      HOST_LABEL[host], rm["Orchestrator"], rm["Helper"], rm["Reviewer"], rm["Decision audit"]),
                  "- Decision review: %s" % a.review,
                  "- Kit hub: %s" % ("on" if a.hub else "off"),
-                 "- Projects list: %s" % (fwd(self.p.builder / "projects.md") if a.projects_list else "none.")]
+                 "- Projects list: %s" % (fwd(self.p.projects_list) if a.projects_list else "none.")]
         return lines + list(own)
 
     def entry_text(self, host, old_block=None):
@@ -982,27 +1000,51 @@ class Planner:
             if not isinstance(new.get("cleanupPeriodDays"), int) or new["cleanupPeriodDays"] < 365:
                 new["cleanupPeriodDays"] = 365
                 changes.append("cleanupPeriodDays 365")
-        if host == "claude" and a.projects_list:
-            perms = new.setdefault("permissions", {})
-            allow = perms.setdefault("allow", [])
-            if "Edit(~/.builder/**)" not in allow:
-                allow.append("Edit(~/.builder/**)")
-                changes.append("the edit permission for ~/.builder")
+        if host == "claude":
+            perms = new.get("permissions")
+            allow = perms.get("allow") if isinstance(perms, dict) and isinstance(perms.get("allow"), list) else []
+            broad = [r for r in allow if r in BROAD_GRANTS]
+            if broad:
+                # An earlier version granted all of ~/.builder; that folder also holds the records the integrity
+                # check and the hub's answers rely on, so the grant shrinks to the projects folder.
+                allow[:] = [r for r in allow if r not in BROAD_GRANTS]
+                changes.append("narrows the edit permission for all of ~/.builder to ~/.builder/projects")
+            if a.projects_list:
+                allow = new.setdefault("permissions", {}).setdefault("allow", [])
+                if NARROW_GRANT not in allow:
+                    allow.append(NARROW_GRANT)
+                    if not broad:
+                        changes.append("the edit permission for ~/.builder/projects")
         out = json.dumps(new, indent=2, ensure_ascii=False) + "\n"
         if new == data:
             return self.same(target) if cur is not None else None
         self.add(Action("merge" if cur else "create", target, host, "hooks" if a.hooks.get(host) else "",
-                        "Adds %s; every other setting stays as it is." % ", ".join(changes),
+                        "Changes %s; every other setting stays as it is." % ", ".join(changes),
                         udiff(cur, out, target.name), {"kit": {target: out.encode("utf-8")}},
                         extra={"settings": changes}))
 
     def plan_codex_permission(self):
-        if not (self.a.projects_list and "codex" in self.a.hosts):
+        if "codex" not in self.a.hosts:
             return
         target = self.p.dirs["codex"] / "config.toml"
         cur = read_text(target) or ""
-        root = fwd(self.p.builder)
-        if root in cur:
+        root = fwd(self.p.projects_dir)
+        broad = '"%s"' % fwd(self.p.builder)
+        if broad in cur:
+            # An earlier version let Codex write all of ~/.builder, where the integrity records live too.
+            lines = cur.split("\n")
+            i = next(n for n, line in enumerate(lines) if broad in line)
+            line = lines[i].replace(broad, '"%s"' % root if self.a.projects_list and ('"%s"' % root) not in cur else "", 1)
+            lines[i] = re.sub(r"\[\s*,\s*", "[", re.sub(r",\s*\]", "]", re.sub(r",\s*,", ",", line)))
+            if lines[i].strip() in ("", ","):
+                # In a list written one root per line, the old root's line goes away whole.
+                del lines[i]
+            new = "\n".join(lines)
+            return self.add(Action("merge", target, "codex", "",
+                                   "Narrows Codex's write access from all of %s to %s, the projects list's own folder." % (
+                                       fwd(self.p.builder), root),
+                                   udiff(cur, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
+        if not self.a.projects_list or ('"%s"' % root) in cur:
             return
         if "[sandbox_workspace_write]" in cur:
             m = re.search(r"(?ms)^\[sandbox_workspace_write\]\s*$(.*?)(?=^\[|\Z)", cur)
@@ -1078,9 +1120,11 @@ class Planner:
                             {"kit": {target: data}}))
 
     def plan_projects_list(self):
-        target = self.p.builder / "projects.md"
+        target = self.p.projects_list
+        old = self.p.builder / "projects.md"
         cur = read_text(target)
-        text = cur if cur is not None else "# Builder projects\n"
+        old_text = read_text(old) if cur is None else None
+        text = cur if cur is not None else old_text if old_text is not None else "# Builder projects\n"
         add = []
         roots = [pr for pr in self.projects if pr["state"] in ("registered", "earlier format")]
         if self.a.setup_project:
@@ -1094,6 +1138,14 @@ class Planner:
         if cur is not None and not add:
             return self.same(target)
         new = text.rstrip("\n") + "\n\n" + "\n".join(add) if add else text
+        if old_text is not None:
+            # An earlier version kept the list in ~/.builder itself, which the assistants may no longer edit.
+            return self.add(Action("create", target, "", "",
+                                   "Moves your projects list into its own folder, so the assistants may edit it and nothing "
+                                   "else of ~/.builder, where the kit keeps its record of approved texts and your answers "
+                                   "from the hub.",
+                                   "Moves %s to %s.\n%s" % (fwd(old), fwd(target), udiff(old_text, new, "projects.md") if add else ""),
+                                   {"kit": {target: new.encode("utf-8"), old: None}}))
         self.add(Action("create" if cur is None else "merge", target, "", "",
                         "The list of your projects that every assistant reads and keeps up to date.",
                         udiff(cur, new, "projects.md"), {"kit": {target: new.encode("utf-8")}}))
@@ -1782,6 +1834,643 @@ def load_manifest(builder):
     return data if isinstance(data, dict) else {}
 
 
+def save_manifest(builder, m):
+    """Write the manifest, then drop every kept text no record names any more."""
+    write_atomic(Path(builder) / MANIFEST, (json.dumps(m, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+    used = set()
+    for rec in (m.get("files") or {}).values():
+        if isinstance(rec, dict):
+            used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole") and isinstance(v, str))
+    folder = Path(builder) / TEXTS
+    for p in folder.iterdir() if folder.is_dir() else []:
+        if re.fullmatch(r"[0-9a-f]{64}", p.name) and p.name not in used:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
+# ---------------------------------------------------------------- integrity: approved texts, checks and repairs
+#
+# The manifest records, for every kit text, the fingerprint of the version the owner approved and where that approval
+# came from. The approved texts themselves are kept in ~/.builder/kit-texts/, one file per fingerprint, so a repair can
+# put one back. A check compares each file with its record and writes ~/.builder/kit-integrity.json, which the hub's
+# notice reads; nothing is repaired without the owner's choice.
+
+INTEGRITY = "kit-integrity.json"
+TEXTS = "kit-texts"
+# The groups of kit texts whose changes are reported. The tracker copy, the private Python and the project template
+# are the kit's too, but no assistant follows them as instructions, so verify alone checks them.
+MANAGED = ("core", "protocol", "skills", "roles", "hooks", "language")
+ROLE_SKILLS = ("role-orchestrator", "role-helper", "role-reviewer")
+# Where an approval came from: the installer's kind of plan, an edit in the hub, an edit the assistant made at the
+# owner's request, or one of the owner's three choices on a reported change.
+SOURCES = ("install", "update", "upgrade", "migrate", "hub edit", "assistant edit", "accepted", "restored", "kit restored")
+MODEL_LINE = re.compile(r"^\s*#?\s*model(?:_reasoning_effort)?\s*[:=]")
+COMMAND_PATHS = re.compile(r'"([^"]*)" "([^"]*trail\.py)"')
+REPAIRS = ("accept", "approved", "kit")
+
+
+def now_iso():
+    return datetime.now().replace(microsecond=0).isoformat()
+
+
+def store_text(builder, data):
+    """Keep data in the texts folder under its fingerprint and return the fingerprint."""
+    digest = sha(data)
+    path = Path(builder) / TEXTS / digest
+    if not path.is_file():
+        write_atomic(path, data)
+    return digest
+
+
+def stored_text(builder, digest):
+    """Return the kept text with this fingerprint, or None when it is not kept or no longer matches it."""
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    data = read_bytes(Path(builder) / TEXTS / digest)
+    return data if data is not None and sha(data) == digest else None
+
+
+def hook_events(data, host):
+    """Return the object of a settings file that maps hook events to entry lists, or None for another shape."""
+    if not isinstance(data, dict):
+        return None
+    box = data if host == "antigravity" else data.get("hooks", {})
+    return box if isinstance(box, dict) else None
+
+
+def kit_hook_part(data, host):
+    """Return the kit's hook entries of a settings file as canonical JSON bytes: b"" for none, None for broken JSON."""
+    text = decode(data) if data is not None else ""
+    if text is None:
+        return None
+    try:
+        parsed = json.loads(text) if text.strip() else {}
+    except ValueError:
+        return None
+    events = hook_events(parsed, host)
+    if events is None:
+        return None
+    part = {ev: [e for e in ents if is_kit_hook(e)] for ev, ents in events.items() if isinstance(ents, list)}
+    part = {ev: ents for ev, ents in part.items() if ents}
+    return (json.dumps(part, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8") if part else b""
+
+
+def set_kit_hooks(data, host, part):
+    """Return settings bytes with the kit's hook entries replaced by those of part; every other key keeps its value.
+
+    Raises:
+        Refused: the settings file is not valid JSON, so nothing in it can be kept safely.
+    """
+    text = decode(data) if data is not None else ""
+    try:
+        parsed = json.loads(text) if text and text.strip() else {}
+    except ValueError:
+        parsed = None
+    if hook_events(parsed, host) is None:
+        raise Refused("The settings file is not valid JSON, so the kit's hooks cannot be put back into it. Fix it first.")
+    events = parsed if host == "antigravity" else parsed.setdefault("hooks", {})
+    for ev in list(events):
+        if isinstance(events[ev], list):
+            events[ev] = [e for e in events[ev] if not is_kit_hook(e)]
+    for ev, ents in (json.loads(part.decode("utf-8")) if part else {}).items():
+        events[ev] = list(events.get(ev) or []) + ents
+    for ev in [e for e, ents in events.items() if ents == []]:
+        del events[ev]
+    out = json.dumps(parsed, indent=2, ensure_ascii=False) + "\n"
+    return (out.replace("\n", "\r\n") if "\r\n" in text else out).encode("utf-8")
+
+
+def managed_path(profile, host, path):
+    """True when path is one of the places the kit installs a text for host, reached without a link.
+
+    The manifest sits in a folder an assistant may be asked to edit, so a repair never trusts the paths it names:
+    only a file at a kit place may be written."""
+    try:
+        p = Path(path)
+        rp = p.resolve()
+    except (OSError, RuntimeError):
+        return False
+    if os.path.normcase(str(rp)) != os.path.normcase(str(p.absolute())):
+        return False
+    d = profile.entry_dir(host).resolve()
+    if rp in (profile.entry(host).resolve(), d / ENTRY_SIDE, d / "builder-protocol.md", profile.hooks_file(host).resolve()):
+        return True
+    if rp.parent == d / "builder-languages" and rp.suffix == ".md":
+        return True
+    if rp.parent == profile.agents_dir(host).resolve() and rp.name in ROLE_FILES[host]:
+        return True
+    try:
+        return len(rp.relative_to(profile.skills_dir(host).resolve()).parts) >= 2
+    except ValueError:
+        return False
+
+
+def text_form(profile, host, kind, path, data):
+    """Return how a kit text is compared: entry, pointer, role, settings or text; None for a file that is no kit text.
+
+    A pointer is the user's own instruction file, where the kit added only the line that reads its entry: only that
+    line is the kit's, so only its removal is a change."""
+    path = Path(path)
+    if kind == "hooks":
+        return "settings"
+    if kind == "core":
+        text = decode(data) or ""
+        if path.name == ENTRY_SIDE or VERSION_RE.search(text):
+            return "entry"
+        return "pointer" if READ_LINE in text else None
+    if kind == "roles" and path.parent.resolve() == profile.agents_dir(host).resolve():
+        return "role"
+    return "text"
+
+
+def kit_rel(profile, host, kind, path, form):
+    """Return the kit's own file a kit text comes from, as a path inside the kit, or None."""
+    path = Path(path)
+    if form == "entry":
+        return "global/" + ENTRY_NAME[host]
+    if form == "settings":
+        return "hooks/" + HOOK_TEMPLATE[host]
+    if form == "role":
+        return "roles/%s/%s" % (host, path.name)
+    if kind == "protocol":
+        return "PROTOCOL.md"
+    if kind == "language":
+        return "languages/" + path.name
+    if kind in ("skills", "roles"):
+        try:
+            return "skills/" + path.resolve().relative_to(profile.skills_dir(host).resolve()).as_posix()
+        except ValueError:
+            return None
+    return None
+
+
+def approval_record(profile, kit, path, data, host, kind, action, source, when, old=None, settings=None):
+    """Return the manifest record approving data (None: the file is approved as absent), keeping its texts.
+
+    Returns None for a file that holds no kit text, such as the user's own instruction file without the kit's line."""
+    builder = profile.builder
+    form = (old or {}).get("form") if data is None else text_form(profile, host, kind, path, data)
+    if form is None:
+        return None
+    rec = {"host": host, "kind": kind, "action": action, "source": source, "when": when, "form": form}
+    if form == "settings":
+        rec["settings"] = list(settings if settings is not None else (old or {}).get("settings") or [])
+        rec["sha256"] = None if data is None else sha(data)
+        if data is not None:
+            rec["whole"] = store_text(builder, data)
+            part = kit_hook_part(data, host)
+            if part:
+                rec["hooks"] = store_text(builder, part)
+    elif form == "pointer":
+        rec["sha256"] = None if data is None else sha(data)
+        rec["line"] = data is not None and READ_LINE in (decode(data) or "")
+    else:
+        rec["sha256"] = None if data is None else store_text(builder, data)
+    rel = kit_rel(profile, host, kind, path, form)
+    raw = kit.read(rel) if (kit is not None and rel) else None
+    if raw is not None:
+        rec["kit_sha256"] = store_text(builder, raw)
+    elif (old or {}).get("kit_sha256"):
+        rec["kit_sha256"] = old["kit_sha256"]
+    return rec
+
+
+def manifest_key(m, path):
+    """Return the manifest's name for path, matching letter case loosely where the system does, or None."""
+    files = m.get("files") or {}
+    try:
+        key = fwd(Path(path).resolve())
+    except (OSError, RuntimeError):
+        key = fwd(path)
+    if key in files:
+        return key
+    low = os.path.normcase(key)
+    return next((k for k in files if os.path.normcase(k) == low), None)
+
+
+def _model_lines(text):
+    return [l for l in (text or "").replace("\r\n", "\n").split("\n") if MODEL_LINE.match(l)]
+
+
+def kit_text_of(profile, kit, key, rec, current, approved):
+    """Return the kit's own text for one kit text as bytes, with the owner's install choices kept, or None.
+
+    The entry keeps the preferences block, a role file its model lines and the hooks their paths and --block, because
+    those are choices the owner made, not the kit's text."""
+    host, form = rec.get("host"), rec.get("form")
+    raw = stored_text(profile.builder, rec.get("kit_sha256"))
+    if raw is None and kit is not None:
+        rel = kit_rel(profile, host, rec.get("kind"), key, form)
+        raw = kit.read(rel) if rel else None
+    mine = decode(current) if current is not None else decode(approved) if approved is not None else None
+    if form == "pointer":
+        base = decode(current) or ""
+        return (base.rstrip("\n") + "\n\n" + READ_LINE + "\n").encode("utf-8") if READ_LINE not in base else None
+    if raw is None:
+        return None
+    text = decode(raw)
+    if text is None:
+        return raw
+    if form == "entry" and mine:
+        m_kit, m_mine = PERSONALIZE_RE.search(text), PERSONALIZE_RE.search(mine)
+        if m_kit and m_mine:
+            text = text[:m_kit.start(2)] + m_mine.group(2) + text[m_kit.end(2):]
+    elif form == "role" and mine:
+        keep = _model_lines(mine)
+        out = []
+        for line in text.split("\n"):
+            out.append(keep.pop(0) if MODEL_LINE.match(line) and keep else line)
+        text = "\n".join(out)
+    elif form == "settings":
+        found = None
+        block = False
+        for src in (current, approved):
+            part = kit_hook_part(src, host) if src is not None else None
+            if part:
+                s = part.decode("utf-8")
+                block = block or " --block" in s
+                m = COMMAND_PATHS.search(s.replace('\\"', '"'))
+                if m and not found:
+                    found = (m.group(1), m.group(2))
+        try:
+            tmpl = json.loads(text)
+        except ValueError:
+            return None
+        python, trail = found or ("{PYTHON}", "{TRAIL}")
+        filled = fill_hooks(tmpl, host, python, trail, block)
+        return kit_hook_part(json.dumps(filled).encode("utf-8"), host)
+    return text.encode("utf-8")
+
+
+def text_title(profile, host, kind, key, form):
+    """Return a plain name for a kit text, as the notice shows it."""
+    p = Path(key)
+    label = HOST_LABEL.get(host, host)
+    if form == "entry":
+        return "Builder instructions for %s" % label
+    if form == "pointer":
+        return "The line in your %s instructions that reads the kit's" % label
+    if form == "settings":
+        return "The kit's hooks in %s's %s" % (label, p.name)
+    if form == "role":
+        return "%s role file for %s" % ("Reviewer" if "reviewer" in p.name else "Helper", label)
+    if kind == "protocol":
+        return "Builder protocol for %s" % label
+    if kind == "language":
+        return "Language pack %s for %s" % (p.stem, label)
+    rel = kit_rel(profile, host, kind, key, form) or p.name
+    parts = rel.split("/")
+    name = parts[1] if len(parts) > 1 else p.name
+    extra = "" if parts[2:] == ["SKILL.md"] else ", file %s" % "/".join(parts[2:])
+    return "Skill %s%s for %s" % (name, extra, label)
+
+
+def text_id(profile, host, kind, key, form):
+    """Return the id of a kit text in the integrity report: host, group word and name, stable until it is repaired."""
+    p = Path(key)
+    if form in ("entry", "pointer"):
+        return "%s:entry:%s" % (host, p.name)
+    if form == "settings":
+        return "%s:hooks:%s" % (host, p.name)
+    if form == "role":
+        return "%s:role:%s" % (host, p.name)
+    if kind == "protocol":
+        return "%s:protocol:%s" % (host, p.name)
+    if kind == "language":
+        return "%s:language:%s" % (host, p.stem)
+    rel = (kit_rel(profile, host, kind, key, form) or p.name).split("/", 1)[-1]
+    return "%s:skill:%s" % (host, rel[:-len("/SKILL.md")] if rel.endswith("/SKILL.md") and rel.count("/") == 1 else rel)
+
+
+def report_kind(kind, key):
+    """Return the hub's group of a kit text: the role skills sit with the role files."""
+    if kind == "skills" and Path(key).parent.name in ROLE_SKILLS:
+        return "roles"
+    return kind
+
+
+def check_text(profile, kit, key, rec):
+    """Compare one kit text with its approved version. Returns None when it matches, else the change it found.
+
+    A file that matches but whose approved text was never kept (a manifest from before kept texts) has it kept now,
+    so a later change can be put back."""
+    builder, host, form = profile.builder, rec.get("host"), rec.get("form")
+    data = read_bytes(key)
+    approved = None
+    if form == "settings":
+        if not rec.get("hooks"):
+            return None
+        approved = stored_text(builder, rec["hooks"])
+        if data is None:
+            change, current = "missing", None
+        else:
+            current = kit_hook_part(data, host)
+            if current is None:
+                change = "broken"
+            elif sha(current) == rec["hooks"]:
+                return None
+            else:
+                was = json.loads(approved.decode("utf-8")) if approved else {}
+                now = json.loads(current.decode("utf-8")) if current else {}
+                change = "hook removed" if any(len(now.get(ev, [])) < len(ents) for ev, ents in was.items()) else "edited"
+            if current is None:
+                current = data
+    elif form == "pointer":
+        if not rec.get("line"):
+            return None
+        if data is None:
+            change, current = "missing", None
+        elif READ_LINE in (decode(data) or ""):
+            return None
+        else:
+            change, current = "edited", data
+        approved = kit_text_of(profile, kit, key, rec, data, None) if data is not None else None
+    else:
+        if rec.get("sha256") is None:
+            if data is None:
+                return None
+            change, current = "added", data
+        elif data is None:
+            change, current = "missing", None
+            approved = stored_text(builder, rec["sha256"])
+        elif sha(data) == rec["sha256"]:
+            if stored_text(builder, rec["sha256"]) is None:
+                store_text(builder, data)
+            return None
+        else:
+            approved = stored_text(builder, rec["sha256"])
+            text = decode(data)
+            if text is None:
+                change = "broken"
+            elif approved is not None and decode(approved) is not None and norm(text) == norm(decode(approved)):
+                # Only the line ends differ, as when an editor or Git converts them: the words are the approved ones.
+                return None
+            else:
+                change = "edited"
+            current = data
+    kit_t = kit_text_of(profile, kit, key, rec, data, approved)
+    return {"change": change, "approved": approved, "current": current, "kit": kit_t}
+
+
+def _as_text(data):
+    if data is None:
+        return None
+    t = decode(data)
+    return t if t is not None else "(not text: %d bytes)" % len(data)
+
+
+def run_check(profile, kit=None, write=True):
+    """Compare every kit text the manifest records with its approved version.
+
+    Returns the report as it is written to ~/.builder/kit-integrity.json, with "total" (texts checked) and a
+    "key" (the manifest's path) on each item, or None when there is no manifest yet. write=False leaves the file."""
+    m = load_manifest(profile.builder)
+    if not m.get("files"):
+        return None
+    prev = {}
+    old = read_text(profile.builder / INTEGRITY)
+    try:
+        for it in (json.loads(old).get("items") or []) if old else []:
+            if isinstance(it, dict) and it.get("id"):
+                prev[it["id"]] = it
+    except (ValueError, AttributeError):
+        prev = {}
+    items, total = [], 0
+    stamp = now_iso()
+    for key, rec in sorted(m["files"].items()):
+        if not isinstance(rec, dict) or rec.get("kind") not in MANAGED or rec.get("host") not in HOSTS:
+            continue
+        host = rec["host"]
+        if not rec.get("form"):
+            rec = dict(rec, form=text_form(profile, host, rec["kind"], key, read_bytes(key) or b"") or "text")
+        if not managed_path(profile, host, key):
+            continue
+        total += 1
+        found = check_text(profile, kit, key, rec)
+        if found is None:
+            continue
+        iid = text_id(profile, host, rec["kind"], key, rec["form"])
+        cur_sha = sha(found["current"]) if found["current"] is not None else ""
+        seen = prev.get(iid) or {}
+        items.append({"id": iid, "host": host, "kind": report_kind(rec["kind"], key),
+                      "title": text_title(profile, host, rec["kind"], key, rec["form"]), "file": str(Path(key)),
+                      "key": key, "change": found["change"],
+                      "when": seen.get("when") if seen.get("current_sha") == cur_sha and seen.get("when") else stamp,
+                      "current_sha": cur_sha, "approved": _as_text(found["approved"]), "current": _as_text(found["current"]),
+                      "kit": _as_text(found["kit"])})
+    report = {"checked": stamp, "total": total, "items": items}
+    if write:
+        write_atomic(profile.builder / INTEGRITY, (json.dumps(report, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    return report
+
+
+def short_path(profile, path):
+    p = fwd(path)
+    home = fwd(profile.home)
+    return "~" + p[len(home):] if p.lower().startswith(home.lower() + "/") else p
+
+
+def report_line(profile, report):
+    """Return the one line a session starts with when kit texts changed outside the hub and the kit's routines."""
+    if not report or not report["items"]:
+        return ""
+    names = ", ".join("%s (%s)" % (short_path(profile, it["file"]), it["change"]) for it in report["items"][:6])
+    more = len(report["items"]) - 6
+    return ("Builder Kit integrity: %d kit text%s changed outside the hub and the kit's routines: %s%s. Nothing was "
+            "repaired. Review %s in the kit hub, or choose here: accept the change, restore the last approved version, "
+            "or restore the kit's text." % (len(report["items"]), "" if len(report["items"]) == 1 else "s", names,
+                                            " and %d more" % more if more > 0 else "", "it" if len(report["items"]) == 1 else "them"))
+
+
+CLEAN_LINE = "Builder Kit integrity: every kit text matches what the owner approved; nothing to report."
+
+
+def session_line(profile, kit=None, clean=False):
+    """Run the check and return the line for the start of a session: empty when nothing is recorded yet or, unless
+    clean is set, when everything matches (then CLEAN_LINE); one plain line when the check itself cannot run.
+
+    It never raises, so it never stops a session."""
+    try:
+        report = run_check(profile, kit)
+        if clean and report is not None and not report["items"]:
+            return CLEAN_LINE
+        return report_line(profile, report)
+    except Exception as exc:  # noqa: BLE001
+        return "Builder Kit integrity check skipped: %s." % (str(exc) or exc.__class__.__name__)
+
+
+def approve_file(profile, kit, path, source, data=None):
+    """Record the text of a kit file as approved and return its manifest name.
+
+    data, when given, is the approved text instead of the file's own, so a change the file holds stays reported.
+    Raises Refused for a file the manifest does not record as a kit text."""
+    if source not in SOURCES:
+        raise Refused("An approval comes from one of: %s." % ", ".join(SOURCES))
+    m = load_manifest(profile.builder)
+    key = manifest_key(m, path)
+    rec = (m.get("files") or {}).get(key) if key else None
+    if not isinstance(rec, dict) or rec.get("kind") not in MANAGED or not managed_path(profile, rec.get("host"), key):
+        raise Refused("%s is not a kit text the manifest records, so there is nothing to approve." % fwd(path))
+    body = read_bytes(key) if data is None else data
+    new = approval_record(profile, kit, key, body, rec["host"], rec["kind"], "approve", source, now_iso(), old=rec)
+    if new is None:
+        raise Refused("%s holds no kit text any more, so there is nothing to approve." % fwd(path))
+    m["files"][key] = new
+    save_manifest(profile.builder, m)
+    return key
+
+
+def approve_write(profile, kit, path, before, after, change=None, source="hub edit"):
+    """Record a change the hub or a kit routine made to a kit file, so the check does not report it.
+
+    When the file already held a change nobody approved, the same change is made to the approved text instead, so the
+    earlier change stays in the notice. change(old text) -> new text is that change; without it, or when it fails on
+    the approved text, the file as written is approved. A file the manifest does not record is left alone."""
+    m = load_manifest(profile.builder)
+    key = manifest_key(m, path)
+    rec = (m.get("files") or {}).get(key) if key else None
+    if not isinstance(rec, dict) or rec.get("kind") not in MANAGED:
+        return None
+    form = rec.get("form") or text_form(profile, rec.get("host"), rec["kind"], key, after or b"")
+    if form in ("settings", "pointer"):
+        if form == "settings" and rec.get("hooks"):
+            b_part, a_part = kit_hook_part(before, rec["host"]), kit_hook_part(after, rec["host"])
+            if sha(b_part or b"") != rec["hooks"] and a_part == b_part:
+                # The write left the kit's hooks alone, so a hooks change nobody approved stays reported.
+                return _keep_hooks(profile, m, key, rec, after, source)
+        return approve_file(profile, kit, key, source, data=after)
+    if before is not None and rec.get("sha256") and sha(before) != rec["sha256"] and change is not None:
+        approved = stored_text(profile.builder, rec["sha256"])
+        if approved is not None and decode(approved) is not None:
+            try:
+                new = change(decode(approved))
+            except Exception:  # noqa: BLE001
+                new = None
+            if isinstance(new, str):
+                return approve_file(profile, kit, key, source, data=new.encode("utf-8"))
+    return approve_file(profile, kit, key, source, data=after)
+
+
+def _keep_hooks(profile, m, key, rec, after, source):
+    """Approve a settings file's other contents while its kit hooks keep their earlier approval."""
+    rec = dict(rec, sha256=sha(after) if after is not None else None, source=source, when=now_iso())
+    if after is not None:
+        rec["whole"] = store_text(profile.builder, after)
+    m["files"][key] = rec
+    save_manifest(profile.builder, m)
+    return key
+
+
+def backup_file(profile, path, label):
+    """Copy path into a new folder under ~/.builder/backups and return the copy, or None for a missing file."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    stamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    folder = profile.builder / "backups" / ("%s-%s" % (stamp, label))
+    n = 2
+    while folder.exists():
+        folder = profile.builder / "backups" / ("%s-%s-%d" % (stamp, label, n))
+        n += 1
+    dst = folder / _backup_rel(path, profile)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(str(path), str(dst))
+    write_atomic(folder / "backups.txt", ("%s <- %s\n" % (fwd(dst), fwd(path))).encode("utf-8"))
+    return dst
+
+
+def repair_plan(profile, kit, item, action):
+    """Return (path, new bytes or None to remove) for one of the owner's repair choices, or raise Refused.
+
+    accept writes nothing, so it returns (path, the file's own bytes)."""
+    m = load_manifest(profile.builder)
+    key = item["key"]
+    rec = m["files"][key]
+    host, form = rec["host"], rec.get("form") or "text"
+    current = read_bytes(key)
+    if action == "accept":
+        return key, current
+    if form == "settings":
+        if action == "approved":
+            part = stored_text(profile.builder, rec.get("hooks"))
+            if part is None:
+                raise Refused("The approved hooks were not kept, so they cannot be put back. Accept the change or restore the kit's text.")
+        else:
+            part = kit_text_of(profile, kit, key, rec, current, stored_text(profile.builder, rec.get("hooks")))
+            if part is None:
+                raise Refused("The kit's own hooks are not available here. Update the kit, then try again.")
+        if current is not None and kit_hook_part(current, host) is None:
+            whole = stored_text(profile.builder, rec.get("whole"))
+            if action == "approved" and whole is not None:
+                return key, whole
+            raise Refused("%s is not valid JSON, so the kit's hooks cannot be put back into it. Fix it first." % short_path(profile, key))
+        return key, set_kit_hooks(current, host, part)
+    if form == "pointer":
+        new = kit_text_of(profile, kit, key, rec, current, None)
+        if current is None or new is None:
+            raise Refused("%s is gone; it is your own file, so the kit does not write it again." % short_path(profile, key))
+        return key, new
+    if action == "approved":
+        if rec.get("sha256") is None:
+            return key, None
+        data = stored_text(profile.builder, rec["sha256"])
+        if data is None:
+            raise Refused("The approved version of %s was not kept, so it cannot be put back. Accept the change or "
+                          "restore the kit's text." % short_path(profile, key))
+        return key, data
+    data = kit_text_of(profile, kit, key, rec, current, stored_text(profile.builder, rec.get("sha256")))
+    if data is None:
+        raise Refused("The kit's own text of %s is not available here. Update the kit, then try again." % short_path(profile, key))
+    return key, data
+
+
+def find_item(profile, kit, name):
+    """Return the waiting change named by its id or its file, after a fresh check, or raise Refused."""
+    report = run_check(profile, kit)
+    if report is None:
+        raise Refused("There is no record of approved texts yet (%s). Install with the kit's installer first." % short_path(profile, profile.builder / MANIFEST))
+    for it in report["items"]:
+        if name == it["id"] or (os.path.normcase(fwd(name)) == os.path.normcase(fwd(it["file"]))):
+            return it
+    try:
+        key = fwd(Path(name).expanduser().resolve())
+    except (OSError, RuntimeError):
+        key = name
+    for it in report["items"]:
+        if os.path.normcase(key) == os.path.normcase(it["key"]):
+            return it
+    raise Refused("No change waits for a choice under the name %s. Run `install.py check` to see the list." % name)
+
+
+def repair(profile, kit, name, action, write=None):
+    """Carry out one of the owner's choices on a reported change and return the line that says what happened.
+
+    accept approves the text as it is; approved and kit back the file up, then write the chosen text. write(path,
+    bytes) is the writer to use (the hub passes its own); without it the file is written through a temporary file."""
+    if action not in REPAIRS:
+        raise Refused("A repair is one of: accept, approved, kit.")
+    item = find_item(profile, kit, name)
+    key, new = repair_plan(profile, kit, item, action)
+    where = short_path(profile, key)
+    if action == "accept":
+        approve_file(profile, kit, key, "accepted")
+        run_check(profile, kit)
+        return "Accepted: %s is the approved version now." % where
+    copy = backup_file(profile, key, "repair")
+    if new is None:
+        Path(key).unlink()
+    elif write is not None:
+        write(key, new)
+    else:
+        write_atomic(key, new)
+    approve_file(profile, kit, key, "restored" if action == "approved" else "kit restored")
+    run_check(profile, kit)
+    what = "the last approved version" if action == "approved" else "the kit's text"
+    return "Restored %s of %s.%s" % (what, where, " The text before is in %s." % short_path(profile, copy) if copy else "")
+
+
 # ---------------------------------------------------------------- commands
 
 def make_profile(args):
@@ -1942,8 +2631,9 @@ def cmd_apply(args, kit, out):
         index = "\n".join("%s <- %s" % (fwd(d), fwd(s)) for s, d in saved) + "\n"
         write_atomic(backup / "backups.txt", index.encode("utf-8"))
     manifest = load_manifest(rec.builder)
-    update_manifest(manifest, data, planner, choices, kit)
-    write_atomic(rec.builder / MANIFEST, (json.dumps(manifest, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+    update_manifest(manifest, data, planner, choices, kit, rec)
+    save_manifest(rec.builder, manifest)
+    session_line(rec, kit)
     applied = backup / "applied-plan"
     applied.mkdir(parents=True, exist_ok=True)
     for name in (PLAN_MD, PLAN_JSON):
@@ -1991,12 +2681,16 @@ def commit_first(project, paths, out):
     out("Committed the records in Git first.")
 
 
-def update_manifest(m, data, planner, choices, kit):
+def update_manifest(m, data, planner, choices, kit, profile):
+    """Record what an applied plan installed: each file's approved text, with the plan's kind as its source.
+
+    A conflict the owner settled with "mine" approves the owner's own text, so the check does not report it."""
     m.setdefault("files", {})
     m.setdefault("kept", {})
     m.setdefault("projects", {})
     m.setdefault("history", [])
-    when = datetime.now().replace(microsecond=0).isoformat()
+    when = now_iso()
+    source = data["kind"]
     m["kit_version"] = kit.version
     m["last"] = {"action": data["kind"], "version": kit.version, "when": when}
     m["history"].append({"action": data["kind"], "version": kit.version, "when": when,
@@ -2005,6 +2699,13 @@ def update_manifest(m, data, planner, choices, kit):
         choice = choices[act.id]
         if choice == "mine" and "kept" in act.extra:
             m["kept"][act.target] = act.extra["kept"]
+            if act.kind in MANAGED and act.host in HOSTS:
+                rec = approval_record(profile, kit, act.target, read_bytes(act.target), act.host, act.kind, "keep", source, when,
+                                      old=m["files"].get(act.target))
+                if rec is None:
+                    m["files"].pop(act.target, None)
+                else:
+                    m["files"][act.target] = rec
             continue
         m["kept"].pop(act.target, None)
         for path, new in act.outcomes.get(choice, {}).items():
@@ -2012,10 +2713,23 @@ def update_manifest(m, data, planner, choices, kit):
             if new is None:
                 m["files"].pop(key, None)
                 continue
-            entry = {"sha256": sha(new), "host": act.host, "kind": act.kind, "action": act.action, "when": when}
+            if act.kind in MANAGED and act.host in HOSTS:
+                rec = approval_record(profile, kit, key, new, act.host, act.kind, act.action, source, when,
+                                      old=m["files"].get(key), settings=act.extra.get("settings"))
+                if rec is not None:
+                    m["files"][key] = rec
+                else:
+                    m["files"].pop(key, None)
+                continue
+            entry = {"sha256": sha(new), "host": act.host, "kind": act.kind, "action": act.action, "when": when, "source": source}
             if act.extra.get("settings") is not None:
                 entry["form"] = "settings"
                 entry["settings"] = act.extra["settings"]
+            elif Path(key).name == "config.toml":
+                entry["form"] = "config"
+            elif fwd(Path(key).parent) == fwd(profile.projects_dir):
+                # The projects list is the assistants' to keep up to date, so a later change is no difference.
+                entry["form"] = "list"
             m["files"][key] = entry
     if data["kind"] == "migrate":
         m["projects"][data["project"]] = {"version": kit.version, "when": when, "originals": {
@@ -2044,7 +2758,15 @@ def cmd_verify(args, kit, out):
     if args.folder:
         return verify_project(Path(args.folder).resolve(), m, kit, out)
     problems, ok = [], 0
+    # Kit texts are judged by the same check the hub and the session start run, so the three always agree.
+    report = run_check(profile, kit) or {"items": [], "total": 0}
+    for it in report["items"]:
+        problems.append("%s: %s (%s). Review it in the kit hub, or run `install.py repair %s accept|approved|kit`." % (
+            it["change"].capitalize(), it["key"], it["title"], it["id"]))
+    ok += report["total"] - len(report["items"])
     for path, rec in sorted(m.get("files", {}).items()):
+        if not isinstance(rec, dict) or (rec.get("kind") in MANAGED and rec.get("host") in HOSTS) or rec.get("form") == "list":
+            continue
         data = read_bytes(path)
         if data is None:
             problems.append("Missing: %s (the plan installed it, and it is gone)." % path)
@@ -2054,6 +2776,8 @@ def cmd_verify(args, kit, out):
                 ok += 1
             except ValueError:
                 problems.append("Not valid JSON any more: %s." % path)
+        elif rec.get("form") == "config":
+            ok += 1
         elif sha(data) != rec["sha256"]:
             problems.append("Changed since it was installed: %s." % path)
         else:
@@ -2085,8 +2809,8 @@ def cmd_verify(args, kit, out):
     for p in problems:
         out(p)
     if problems:
-        out("%d file(s) match, %d problem(s). A changed file may be your own edit; the plan of the next update offers "
-            "to keep it or use the kit's." % (ok, len(problems)))
+        out("%d file(s) match, %d problem(s). A changed kit text may be your own edit: accept it, or put back the "
+            "approved version or the kit's text. Nothing was changed." % (ok, len(problems)))
         return EXIT_DIFFERS
     out("All %d installed files match what you approved (kit %s, last %s on %s)." % (
         ok, m.get("kit_version"), m.get("last", {}).get("action"), m.get("last", {}).get("when")))
@@ -2135,6 +2859,50 @@ def cmd_migrate(args, kit, out):
     return EXIT_OK
 
 
+def cmd_check(args, kit, out):
+    """Compare the kit texts with their approved versions; exit 0 when they match or nothing is recorded, 3 otherwise.
+
+    It never stops anything: an error is one line and exit 0, so a session that runs it carries on."""
+    try:
+        profile = make_profile(args)
+        report = run_check(profile, kit)
+    except Exception as exc:  # noqa: BLE001
+        out("Builder Kit integrity check skipped: %s." % (str(exc) or exc.__class__.__name__))
+        return EXIT_OK
+    if report is None:
+        if not args.line:
+            out("No record of approved texts yet (%s), so nothing was checked." % short_path(profile, profile.builder / MANIFEST))
+        return EXIT_OK
+    if args.line:
+        line = report_line(profile, report)
+        if line:
+            out(line)
+        return EXIT_DIFFERS if report["items"] else EXIT_OK
+    for it in report["items"]:
+        out("%s  %s: %s (%s)" % (it["id"], it["change"], short_path(profile, it["file"]), it["title"]))
+    if report["items"]:
+        out("%d of %d kit texts changed outside the hub and the kit's routines. Nothing was repaired. For each, run "
+            "`install.py repair <id> accept` (keep it), `approved` (restore the last approved version) or `kit` "
+            "(restore the kit's text)." % (len(report["items"]), report["total"]))
+        return EXIT_DIFFERS
+    out("All %d kit texts match what you approved." % report["total"])
+    return EXIT_OK
+
+
+def cmd_approve(args, kit, out):
+    profile = make_profile(args)
+    key = approve_file(profile, kit, args.file, "assistant edit" if args.by == "assistant" else "hub edit")
+    run_check(profile, kit)
+    out("Approved: %s, as changed at your request." % short_path(profile, key))
+    return EXIT_OK
+
+
+def cmd_repair(args, kit, out):
+    profile = make_profile(args)
+    out(repair(profile, kit, args.item, args.choice))
+    return EXIT_OK
+
+
 def main(argv=None, out=None):
     out = out or (lambda s: print(s))
     ap = argparse.ArgumentParser(prog="install.py", description="Install, update and check the Builder Kit through a plan.")
@@ -2158,14 +2926,29 @@ def main(argv=None, out=None):
     s.add_argument("folder")
     s.add_argument("--copy-of", help="the original project, when this folder is a copy of it")
     s.add_argument("--default-plan", help="a plan for the tasks that name none")
+    s = sub.add_parser("check", help="compare the kit texts with their approved versions and write the integrity report")
+    s.add_argument("--line", action="store_true", help="print only the one line a session starts with, or nothing")
+    s = sub.add_parser("approve", help="record a kit text you changed at the owner's request as approved")
+    s.add_argument("file")
+    s.add_argument("--by", choices=["assistant", "hub"], default="assistant", help="who made the change (default assistant)")
+    s = sub.add_parser("repair", help="carry out the owner's choice on a reported change")
+    s.add_argument("item", help="the change's id from `check`, or its file")
+    s.add_argument("choice", choices=list(REPAIRS))
     args = ap.parse_args(argv)
     if not args.cmd:
         ap.print_help()
         return EXIT_USAGE
     try:
         kit = Kit(Path(__file__).resolve().parent)
+    except Refused as e:
+        if args.cmd != "check":
+            out("Refused: %s" % e)
+            return EXIT_REFUSED
+        kit = None
+    try:
         return {"answers": cmd_answers, "plan": cmd_plan, "choose": cmd_choose, "apply": cmd_apply,
-                "verify": cmd_verify, "migrate": cmd_migrate}[args.cmd](args, kit, out)
+                "verify": cmd_verify, "migrate": cmd_migrate, "check": cmd_check, "approve": cmd_approve,
+                "repair": cmd_repair}[args.cmd](args, kit, out)
     except Refused as e:
         out("Refused: %s" % e)
         return EXIT_REFUSED
@@ -2176,140 +2959,141 @@ EARLIER = json.loads(
     "{\"files\":{\"01fcdb539cf2\":\"3.0.0\",\"02952d4238b8\":\"1.4\",\"02ceaca20169\":\"3.0.0\",\"02f5415f26f4\":\"2.2.0\",\"041475c92"
     "1d0\":\"3.0.0\",\"04ec9a6907f6\":\"3.0.0\",\"052f462cbd33\":\"3.0.0\",\"058e950276d1\":\"2.2.0\",\"063656d8b19c\":\"2.2.0\",\"069f"
     "ccddd36e\":\"3.0.0\",\"06fc2bfef6c9\":\"2.0.1\",\"07019fca5640\":\"3.0.0\",\"07813dbcdfae\":\"3.0.0\",\"07e4a15de403\":\"3.0.0\","
-    "\"07ed2e28a493\":\"3.0.0\",\"09eb89384ff7\":\"3.0.0\",\"0b2bde4c6f47\":\"3.0.0\",\"0bcb923850ee\":\"2.2.0\",\"0d3b1dd0a167\":\"3."
-    "0.0\",\"0dd26f22da05\":\"3.0.0\",\"0e137c106a74\":\"3.0.0\",\"0e6703a6e9c2\":\"3.0.0\",\"0e9c989139d4\":\"3.0.0\",\"0f27e9cbc2aa"
-    "\":\"3.0.0\",\"10a631a304cb\":\"3.0.0\",\"10d7ab8d87a2\":\"3.0.0\",\"116747df5ad6\":\"2.2.0\",\"128b7db49bdd\":\"3.0.0\",\"137ffba"
-    "4a84e\":\"3.0.0\",\"13c98ab48d06\":\"3.0.0\",\"14386a3e73e5\":\"1.4\",\"146093b7e245\":\"2.1.0\",\"14c79dc6a565\":\"2.2.0\",\"14eb"
-    "ac4146c6\":\"3.0.0\",\"14faa3c65d0b\":\"3.0.0\",\"14fe7064e026\":\"3.0.0\",\"154dd500fc08\":\"3.0.0\",\"161a2ae5bc1c\":\"3.0.0\","
-    "\"172eb3c97da7\":\"2.1.0\",\"1820c98fc36f\":\"3.0.0\",\"190ce28b32b6\":\"2.2.0\",\"191ae7a6380c\":\"3.0.0\",\"19f405c093bb\":\"3."
-    "0.0\",\"1a826cb01fc8\":\"3.0.0\",\"1b4bdbb4b1e5\":\"3.0.0\",\"1b71a42d933e\":\"2.1.0\",\"1c58fd4d10e8\":\"3.0.0\",\"1d202c0e8abc"
-    "\":\"3.0.0\",\"1d36452a55c7\":\"3.0.0\",\"1d7af8a5bd2b\":\"3.0.0\",\"1e45afbbd30d\":\"3.0.0\",\"1fdead52b23e\":\"2.0.1\",\"23f13e1"
-    "25658\":\"2.2.0\",\"24799d0bc900\":\"3.0.0\",\"2588359bfaa8\":\"3.0.0\",\"2592007d8b15\":\"3.0.0\",\"272240880d39\":\"3.0.0\",\"27"
-    "638cf5280d\":\"3.0.0\",\"27a09c259860\":\"3.0.0\",\"27c51bd49253\":\"3.0.0\",\"280bb0f682b8\":\"2.3.1\",\"286d3e5507e3\":\"3.0.0"
-    "\",\"28da47840317\":\"3.0.0\",\"2a11d6783c0c\":\"3.0.0\",\"2a507d065b15\":\"3.0.0\",\"2ad951d2e596\":\"3.0.0\",\"2b26d88f390e\":\""
-    "2.2.0\",\"2d89c9e9d8ac\":\"2.1.1\",\"2e3799f6d239\":\"2.1.0\",\"2e94ab667e61\":\"2.2.0\",\"2f9c5e730763\":\"2.1.0\",\"3003f0a14e"
-    "6c\":\"3.0.0\",\"302e466ea684\":\"3.0.0\",\"30a9cc5725f3\":\"2.2.0\",\"30b84e1eeb14\":\"2.2.0\",\"30d3467cccb2\":\"3.0.0\",\"31671"
-    "54009ce\":\"2.2.0\",\"32a62f01ffa4\":\"3.0.0\",\"32eeb8287de1\":\"2.2.0\",\"331670187346\":\"3.0.0\",\"33863814663f\":\"2.2.0\",\""
-    "33ecfaac1b4f\":\"3.0.0\",\"357237d4ebac\":\"2.2.0\",\"359396f0bdf4\":\"3.0.0\",\"36133d785df4\":\"3.0.0\",\"3665dff7fbf6\":\"2.1"
-    ".0\",\"392ae8d4fa52\":\"3.0.0\",\"3a673691629f\":\"3.0.0\",\"3d64a102fc4d\":\"2.2.0\",\"3d9a0f287fc4\":\"2.1.0\",\"3da7d46041ba\""
-    ":\"2.1.0\",\"3dcbba8c60e6\":\"3.0.0\",\"3f1cfedf3490\":\"2.1.0\",\"3f5ce889331b\":\"2.2.0\",\"3f85fd3b5e41\":\"3.0.0\",\"40058637"
-    "3938\":\"2.2.0\",\"400898dccd25\":\"3.0.0\",\"40a54ef02117\":\"2.0.1\",\"40b93e5db8b5\":\"2.1.0\",\"40e541a8b860\":\"3.0.0\",\"418"
-    "143f03349\":\"2.0.1\",\"42ca6f8d87f8\":\"3.0.0\",\"43393aa8e9bd\":\"1.4\",\"443abbcc3683\":\"3.0.0\",\"4457a9ed8b6b\":\"2.0.1\",\""
-    "4473164a8e48\":\"3.0.0\",\"447ada6e4c90\":\"2.2.0\",\"44a02ddc49b9\":\"3.0.0\",\"460c22168139\":\"2.3.1\",\"4690f37ba0f8\":\"3.0"
-    ".0\",\"47013a388418\":\"3.0.0\",\"4743dfc93f9b\":\"3.0.0\",\"47978bbe539e\":\"3.0.0\",\"479fb55d51dd\":\"3.0.0\",\"47ccefe2d243\""
-    ":\"3.0.0\",\"48297a853070\":\"1.4\",\"48aa6ee7a449\":\"3.0.0\",\"491871f48de7\":\"3.0.0\",\"49e78ea07344\":\"3.0.0\",\"4a16261e53"
-    "4b\":\"3.0.0\",\"4a6ec35df425\":\"2.2.0\",\"4b0189abf1fb\":\"2.0.1\",\"4c1821e31791\":\"2.2.0\",\"4dfd5579ce84\":\"2.1.1\",\"4e047"
-    "6f50f09\":\"2.0.1\",\"4e79556ad338\":\"3.0.0\",\"4ea4ca1124da\":\"2.0.1\",\"4ea4e89102e3\":\"2.2.0\",\"4edbf71a90c5\":\"3.0.0\",\""
-    "4fe15a2ed0b4\":\"3.0.0\",\"522ab5ddde1f\":\"2.2.0\",\"52c91462e91b\":\"3.0.0\",\"5305bd88be48\":\"2.2.0\",\"54c224780200\":\"2.0"
-    ".1\",\"5594de8b90fb\":\"2.0.1\",\"56e63aacbaca\":\"3.0.0\",\"56ea73ef51b3\":\"2.2.0\",\"5741226d6c00\":\"2.2.0\",\"5831ea58fb5f\""
-    ":\"2.1.0\",\"587dda5f77e9\":\"3.0.0\",\"58cd5aa39330\":\"3.0.0\",\"58f1155cddb6\":\"3.0.0\",\"5917e831a5bf\":\"3.0.0\",\"5a1d3ad4"
-    "87f6\":\"3.0.0\",\"5a246a0c018b\":\"3.0.0\",\"5a4e0ca9d40f\":\"2.2.0\",\"5ad3ec528c44\":\"3.0.0\",\"5b7e1ac51cee\":\"3.0.0\",\"5ba"
-    "326d89cd5\":\"3.0.0\",\"5be98d7f5f4a\":\"3.0.0\",\"5cbbbfeb811d\":\"3.0.0\",\"5cc3dc3735a1\":\"3.0.0\",\"5cd861ac9bca\":\"3.0.0\""
-    ",\"5dd0030ba955\":\"3.0.0\",\"5df73c01de65\":\"2.1.1\",\"5e01ffcb17a5\":\"2.2.0\",\"5e0acfe2c0b7\":\"2.3.0\",\"5e6d8be21ae5\":\"3"
-    ".0.0\",\"5e831c97d8e3\":\"3.0.0\",\"5f7d091bf551\":\"3.0.0\",\"603a3037e871\":\"3.0.0\",\"60585d8d69b2\":\"1.4\",\"6070bc88c03f\""
-    ":\"2.2.0\",\"618ca4409e94\":\"2.2.0\",\"6249b3bf5e8a\":\"3.0.0\",\"6273cb26bf3d\":\"2.2.0\",\"638834b64010\":\"2.2.0\",\"63e62153"
-    "e0a6\":\"3.0.0\",\"640553b38683\":\"3.0.0\",\"642ecd859bec\":\"3.0.0\",\"6505dfd2438e\":\"2.0.1\",\"66b0ee3fe7f8\":\"1.4\",\"6749a"
-    "2a33991\":\"3.0.0\",\"679b1dcc2bc0\":\"3.0.0\",\"67eb4f529350\":\"3.0.0\",\"68b3dd9d8b85\":\"3.0.0\",\"6a01401d2db6\":\"3.0.0\",\""
-    "6aaa9b7bb765\":\"2.2.0\",\"6b02eb5142a3\":\"2.2.0\",\"6b09133a2964\":\"3.0.0\",\"6ba7d047c03e\":\"3.0.0\",\"6c3db9258bd3\":\"3.0"
-    ".0\",\"6c9d69bbe51d\":\"2.2.0\",\"6fad3ca42e6a\":\"3.0.0\",\"7203db652d59\":\"2.2.0\",\"720dd3334e6e\":\"3.0.0\",\"72a845e66fc6\""
-    ":\"3.0.0\",\"73f24bf08d14\":\"3.0.0\",\"74d5842307a5\":\"1.4\",\"76201ba235a2\":\"2.3.0\",\"7661c2f83ace\":\"2.2.0\",\"7693e3ca5c"
-    "71\":\"3.0.0\",\"787a384f0091\":\"3.0.0\",\"78a691797d2e\":\"3.0.0\",\"7935fb2f0445\":\"2.2.0\",\"7960e099b68e\":\"3.0.0\",\"79633"
-    "f3a0e54\":\"2.2.0\",\"7a131972b01b\":\"3.0.0\",\"7ab452c2d76e\":\"3.0.0\",\"7b561ac752e1\":\"2.0.1\",\"7bb199f3cd61\":\"2.0.1\",\""
-    "7cf27582a5f3\":\"2.3.1\",\"7e0db49d7238\":\"2.0.1\",\"7e55d5aa8415\":\"3.0.0\",\"7eb64cec8fdd\":\"3.0.0\",\"7ee679ad887a\":\"3.0"
-    ".0\",\"7f5251462225\":\"3.0.0\",\"7f59a516559d\":\"3.0.0\",\"7fc78b78241b\":\"3.0.0\",\"80250d5b4afb\":\"1.4\",\"8054c49d26b1\":\""
-    "3.0.0\",\"80e26697f21e\":\"1.4\",\"80e76163a333\":\"3.0.0\",\"80f732098af6\":\"3.0.0\",\"831670069ce9\":\"3.0.0\",\"832788139dc9"
-    "\":\"3.0.0\",\"83a8eed27981\":\"2.2.0\",\"83b6489dfaf5\":\"2.1.0\",\"84511dddcdcc\":\"3.0.0\",\"84ab3d426db6\":\"1.4\",\"84eddc326"
-    "fbd\":\"3.0.0\",\"8533ef447219\":\"2.0.1\",\"86faf488fbb5\":\"2.2.0\",\"873494e34a56\":\"3.0.0\",\"873e482b91ea\":\"3.0.0\",\"8761"
-    "5fc4dec4\":\"3.0.0\",\"88d0a3545aea\":\"3.0.0\",\"8a78602d8178\":\"3.0.0\",\"8b2e38540aa8\":\"3.0.0\",\"8c662f83088f\":\"2.0.1\","
-    "\"8c66bd352973\":\"2.2.0\",\"8c8e3a174edd\":\"3.0.0\",\"8da2f46c285c\":\"3.0.0\",\"8e8da29a4d02\":\"3.0.0\",\"8e9a4caa12c8\":\"3."
-    "0.0\",\"8f7a75d0619d\":\"3.0.0\",\"8fffd25198d8\":\"2.1.0\",\"9009a9f481f8\":\"3.0.0\",\"905f6987472f\":\"3.0.0\",\"90c490ad53d7"
-    "\":\"2.2.0\",\"90e8c0ba00e1\":\"3.0.0\",\"9193e81c9dee\":\"3.0.0\",\"91e3d692489c\":\"2.2.0\",\"933abd2d3267\":\"3.0.0\",\"9384828"
-    "f0961\":\"3.0.0\",\"93cd4cf55121\":\"2.1.0\",\"9421b73781ed\":\"3.0.0\",\"94a26afe0e46\":\"1.4\",\"94b11a395343\":\"3.0.0\",\"94b7"
-    "103b2c37\":\"3.0.0\",\"959d853dd202\":\"3.0.0\",\"95f0a207afd0\":\"2.2.0\",\"96232ebc7b12\":\"3.0.0\",\"968afaf3353e\":\"3.0.0\","
-    "\"974bb0d6fd25\":\"2.2.0\",\"97bbd7cbf9d1\":\"2.2.0\",\"97ecb9fd351d\":\"2.3.0\",\"99fa9978d2b9\":\"2.3.1\",\"9aeb56ab3008\":\"3."
-    "0.0\",\"9b8eccefc838\":\"3.0.0\",\"9ce57d1a88a7\":\"2.3.1\",\"9d635c63997b\":\"3.0.0\",\"9e4505cc2151\":\"2.1.0\",\"9eb6be038d29"
-    "\":\"2.2.0\",\"9f2223d9f594\":\"3.0.0\",\"9f9fea0c0460\":\"3.0.0\",\"9fdf3871875e\":\"3.0.0\",\"a24e439c4f08\":\"3.0.0\",\"a2913c3"
-    "c5876\":\"3.0.0\",\"a393b343d895\":\"3.0.0\",\"a3a486210e88\":\"3.0.0\",\"a3a55622895b\":\"2.2.0\",\"a41e766ccb14\":\"2.2.0\",\"a4"
-    "31fcd37efb\":\"2.2.0\",\"a5293388fc5b\":\"2.1.0\",\"a530708f277c\":\"3.0.0\",\"a58263da536e\":\"3.0.0\",\"a5eddfcbf99f\":\"1.4\","
-    "\"a682c915f7fc\":\"2.3.0\",\"a68743e04307\":\"3.0.0\",\"a6920cef78bc\":\"2.2.0\",\"a6b91cc7f13e\":\"3.0.0\",\"a6c90d2376cd\":\"3."
-    "0.0\",\"a865fa577213\":\"2.2.0\",\"a872ee560b05\":\"2.2.0\",\"a8df2ad6b2ec\":\"3.0.0\",\"a927216f7575\":\"3.0.0\",\"a95465da3dec"
-    "\":\"2.1.0\",\"a9a97e6d0a22\":\"2.3.0\",\"a9b8685dd91a\":\"2.0.1\",\"a9edfe6d4369\":\"3.0.0\",\"aad382db2f89\":\"3.0.0\",\"ab1a903"
-    "98c7c\":\"3.0.0\",\"ac3edbbe6193\":\"3.0.0\",\"acf0e2d2617f\":\"3.0.0\",\"aec5914c26d7\":\"2.3.0\",\"af68a1fe38a2\":\"3.0.0\",\"af"
-    "6b3135994f\":\"2.0.1\",\"afa7eea64a10\":\"3.0.0\",\"b08cd6e87a34\":\"3.0.0\",\"b106f9347836\":\"3.0.0\",\"b224b5af8a42\":\"3.0.0"
-    "\",\"b2e96141b5fe\":\"3.0.0\",\"b3323613858b\":\"3.0.0\",\"b409c53e36f8\":\"2.2.0\",\"b42d1e893ecf\":\"2.3.0\",\"b4adbf8550ad\":\""
-    "2.0.1\",\"b502f88a5881\":\"2.2.0\",\"b51fc9d96911\":\"3.0.0\",\"b561b722025d\":\"3.0.0\",\"b5d9c08a7080\":\"3.0.0\",\"b65deeec9b"
-    "d3\":\"2.1.1\",\"b792bb3f31cd\":\"3.0.0\",\"b858d127f4f8\":\"2.0.1\",\"baf4e69a3161\":\"3.0.0\",\"bb25121fc759\":\"3.0.0\",\"bb882"
-    "364f2ee\":\"2.2.0\",\"bc40469c3bc2\":\"3.0.0\",\"bcbafea112e3\":\"3.0.0\",\"bced0fba8f13\":\"2.0.1\",\"bd62ae8a8702\":\"2.0.1\",\""
-    "bd7d8cc2286e\":\"2.0.1\",\"bda5e725fe00\":\"3.0.0\",\"be422deba473\":\"3.0.0\",\"bed4a468b3dc\":\"3.0.0\",\"c037f6a117ea\":\"2.1"
-    ".0\",\"c176b937506c\":\"2.3.1\",\"c21446f1c234\":\"2.2.0\",\"c2346f800edd\":\"3.0.0\",\"c2492f1928f0\":\"2.2.0\",\"c2678591cd94\""
-    ":\"1.4\",\"c2805d64c4bd\":\"3.0.0\",\"c371762b92d8\":\"3.0.0\",\"c3862b3fb3db\":\"3.0.0\",\"c46dd9fe0436\":\"3.0.0\",\"c537419f47"
-    "dc\":\"3.0.0\",\"c5a0561d0043\":\"2.3.0\",\"c5e3d94cdb5e\":\"3.0.0\",\"c633d295d4c9\":\"1.4\",\"c63feed9604c\":\"2.1.0\",\"c879322"
-    "6d867\":\"3.0.0\",\"c8e7f7fb55cd\":\"3.0.0\",\"c96ddb10c3fa\":\"3.0.0\",\"c979c75bd5ee\":\"3.0.0\",\"c9a219e84c32\":\"2.1.1\",\"ca"
-    "f220e72b33\":\"3.0.0\",\"cbe659159efa\":\"3.0.0\",\"cc1584623d90\":\"3.0.0\",\"cd663dc3831a\":\"3.0.0\",\"cdcf9d2ee97a\":\"2.2.0"
-    "\",\"ce31ee496dc3\":\"3.0.0\",\"ce7c1078090a\":\"2.0.1\",\"ce83c9975cdb\":\"3.0.0\",\"d0017f737421\":\"3.0.0\",\"d085e351d798\":\""
-    "2.2.0\",\"d115f8d9e5ff\":\"2.2.0\",\"d126d45596a4\":\"2.3.0\",\"d1e2bfdb20c6\":\"3.0.0\",\"d1f7a337e5ce\":\"2.1.1\",\"d26d7fc632"
-    "e6\":\"2.2.0\",\"d299a53e8408\":\"3.0.0\",\"d29ca80c68aa\":\"2.2.0\",\"d2eab5695476\":\"3.0.0\",\"d31b6e01470b\":\"2.1.0\",\"d32af"
-    "6ab3d45\":\"2.3.0\",\"d486be799207\":\"2.2.0\",\"d6a69beabd65\":\"3.0.0\",\"d73aee8ee0b1\":\"3.0.0\",\"d773c3d1c077\":\"2.3.1\",\""
-    "d7825648de92\":\"3.0.0\",\"d86ff763b1f9\":\"3.0.0\",\"d8f3050e461a\":\"3.0.0\",\"da8c4661d173\":\"3.0.0\",\"daadb1845088\":\"3.0"
-    ".0\",\"dacdf983e346\":\"2.0.1\",\"dc18ac16ca4a\":\"2.2.0\",\"dc44c243880b\":\"2.2.0\",\"dcb9c8d11cbb\":\"3.0.0\",\"dd1e7fbc4372\""
-    ":\"3.0.0\",\"de89571cb53f\":\"3.0.0\",\"df40e6e139f8\":\"3.0.0\",\"dfb66f674b0b\":\"3.0.0\",\"dfea19ce3340\":\"3.0.0\",\"e00f8496"
-    "5fc3\":\"3.0.0\",\"e12e84275149\":\"3.0.0\",\"e17846b54857\":\"3.0.0\",\"e1c8b0cb1222\":\"3.0.0\",\"e259c25a12d8\":\"2.2.0\",\"e2b"
-    "debe9336d\":\"3.0.0\",\"e44c30700085\":\"3.0.0\",\"e4b31e269325\":\"3.0.0\",\"e5c80bf801d1\":\"3.0.0\",\"e67d9d1a46c6\":\"2.2.0\""
-    ",\"e6a77939895c\":\"3.0.0\",\"e72988ce485e\":\"3.0.0\",\"e81974a91a13\":\"3.0.0\",\"e874c9ddd6ed\":\"3.0.0\",\"e985436e991f\":\"2"
-    ".0.1\",\"e9a04f1d3769\":\"3.0.0\",\"e9ef990f3415\":\"3.0.0\",\"ea0f974ff35e\":\"3.0.0\",\"ea1413244da4\":\"2.2.0\",\"ea1c713b58e"
-    "6\":\"2.1.0\",\"ea47ef654a8e\":\"2.2.0\",\"eafbb75e451f\":\"3.0.0\",\"ec758b8f3978\":\"1.4\",\"ec86f33669fd\":\"2.1.0\",\"ec9006c8"
-    "fb81\":\"3.0.0\",\"edf425ef1555\":\"3.0.0\",\"ee91956c4498\":\"2.1.0\",\"f05f15ad9df1\":\"3.0.0\",\"f08a987e3c52\":\"3.0.0\",\"f0c"
-    "aed2a8a3f\":\"2.3.1\",\"f1263cf9f4d9\":\"2.2.0\",\"f27c66ecb609\":\"3.0.0\",\"f283dcfd3923\":\"3.0.0\",\"f3cb8ac74897\":\"2.2.0\""
-    ",\"f6987d90539a\":\"2.2.0\",\"f7867a084dbe\":\"3.0.0\",\"f7c37703b5cc\":\"2.3.0\",\"f8b93aeaa8bf\":\"3.0.0\",\"f96c3d25ed6d\":\"3"
-    ".0.0\",\"f9accc682b6d\":\"3.0.0\",\"f9e85fa1985e\":\"3.0.0\",\"fa13a8dcde28\":\"2.1.0\",\"fa6a39b62b5e\":\"3.0.0\",\"faae1633442"
-    "8\":\"1.5\",\"fb23cc103b4f\":\"2.2.0\",\"fb3a9b10ddf5\":\"3.0.0\",\"fb527c3e90f9\":\"3.0.0\",\"fb72e2ac1b9a\":\"3.0.0\",\"fc5fa225"
-    "fbe9\":\"2.0.1\",\"fc6b25ed1578\":\"2.1.0\",\"fcd602acb869\":\"3.0.0\",\"fd2a7e7ebd88\":\"3.0.0\",\"fda458318d18\":\"3.0.0\",\"ffe"
-    "4693263ac\":\"2.3.1\"},\"paras\":\"00fea2e26a97 0127601b5e21 02cdd23584b5 038abcf736a7 039c35a6aa9f 041a4cd45978 047"
-    "91e196227 04968df86c4c 04b69cb7312b 04e336041e59 05502276d5cc 05ceb32a41b7 0622fa7e5774 067ce578a2d8 0681e4913"
-    "079 06de3d335654 074fd939e86a 07d9d0002c2e 08d77ab49c25 091dcb59ef70 0a4e49a7bc11 0af44497583b 0bcdfc4a62e6 0b"
-    "e51230a127 0c3c65fea15f 0c920d53367f 0ccd0ef4001e 0dcb51dd7a08 0dcc337ef3d7 0dd9524e6ce2 0fdcac99351e 11423c3d"
-    "20aa 119871961cbe 11ba9fc53998 16f9bf5f81d0 174644c15283 1892b58e65e8 18a4ceec050d 19317a73a25b 19e40785f983 1"
-    "ab8aa53b3c2 1b598b7233cd 1beb209bcf4e 1bf70350e66c 1c64e454831a 1d40ce775fc9 1e07d2be010a 1f4b44599ecf 201c326"
-    "5182f 208f32b750e1 21a35d4855ac 227364bd5031 22e900047562 23a80eb128f7 263b8d2a77b3 266ddb310239 269daf0d7d4f "
-    "2712c095843f 27d4bea10be2 2913b1fc308e 29a01115f91c 29bbe508c087 2a216c9ff9ef 2a53acc5de00 2a748a7fe047 2c9844"
-    "2b9169 2e28c078d196 2f1a60c611f7 2f2cb0825ba6 302d0aa36f10 30805fc641e1 309ac8a39493 3189c12d51f2 31eab9bbd652"
-    " 33a1505b8a83 345278e5448c 346f8857f6b6 34feaee230a2 352d84056328 35ea45a1dd04 35ff901e3bdd 366036149a41 36aee"
-    "3c30b07 36dd085eb676 3715f7b4bbe9 372cb200738d 37a4f3984941 380211a41d35 3834477243cd 387e1dea35db 3bbaeed3049"
-    "a 3cc5f0a6307e 3dcd027770be 3ed03030a396 40ab48d429f7 41f132520a91 423ce67de839 4246e704e749 425eb005d965 4351"
-    "2d2ef445 4357d4b1e9d0 441e4d98fa02 453eb90ea8f4 462ea92f514b 46328e438367 46851102c412 47e9e50a67a0 4814ffe57e"
-    "46 49113e7e933c 49ba5648e659 4b5403ab7085 4bde8c3cfeb2 4dd1c54d61ab 4ddba91509ce 4ee8889a5d00 5066f45f5cc4 51c"
-    "2f08213b7 51dd36f6a6fc 5259afc78c25 52ba04f07525 5341c40de2ed 53ae40a53ce6 53c042a65162 54b3682fe4ff 5520d88a6"
-    "3dd 569149ef41e3 56df7c0bb58a 5734c0504287 573de9439652 576f0fcf656d 57af156627ca 57c6e0e45fe6 57cfe13a16d0 57"
-    "d3190f63ae 583e8dd1e084 5a715219919a 5bb55937145c 5c17968482c4 5c8721d01f0f 5cb6139a581c 5e1ccac42846 5e49c7d3"
-    "ee99 5ea7ee363037 60edeed1f38c 615046feaf2b 61825e1dbf5f 61a29d845a09 6257f31f000f 62a0a1590b79 63622ae3634e 6"
-    "3fb4f33259c 666b4262e6bb 679bc5978a39 67b87b5d1275 68170aa9c635 68d9d684eeb9 697040f3d293 6baf5b17f873 6c6833d"
-    "69fba 6c9060c7baab 6ca66b3e19aa 6d6d29d2b1c3 6d7ba8f85891 6dee0eabbbe2 6e235dbc6450 6f17c2786d32 7076d4388caf "
-    "741bc2f2fb11 74f80a8c30bf 76453e4eb3e3 76728126e1bb 7896232bd3ad 79d5cff41050 7b6262e3ec5b 7b72ced254d6 7b9135"
-    "5229cc 7c7a90832b28 7c981991a058 7e5ec8bf1be5 7e7fcb26eee0 7f67ea4b4596 7f8f99e12b03 8024bf85c9fe 808fb1b35489"
-    " 80e147deda61 80efbca87a97 8165015df24e 8195b8d0cd4f 8207e0d8456c 850a866e7ef3 8513619e947c 85c2ffe9b198 8730d"
-    "2788c58 876fe690f657 88235cf82370 89d4969c4079 8a0827f5facb 8a7f106d23e7 8a8cd49ec179 8c84181e968b 8e69d44c822"
-    "6 8fb50c2fbfd7 904cda51b10e 907edaf3a6a2 9141225d6077 937e304740ef 93bacdc16851 95b338f12cab 966e4151680b 97e5"
-    "803b48f3 98bc6a29ba54 98d2e2e40914 996614df94a0 99b42696726f 9a9562dcbe25 9b865b3447de 9bb963faffa7 9bfed98f80"
-    "67 9c005ac9ea05 9c0d78e9fe6d 9c5bc646d252 9ccf99303b41 9d55a3ff9f01 9dfc140ef3e4 9e29bc62d6ca 9e4fd655aba1 9e9"
-    "76fd57b1b 9f8e58ada184 9fe3c0b356c0 a1052208f636 a2066ccff000 a2ba57a8cfed a2ff6140622e a37febf75fa1 a437a7727"
-    "05e a4fa3429354b a51edc72e709 a6328822e95e a93338c605ba a9952679ef70 aaf1ba382561 ab5d86478a7e abab42451140 ab"
-    "d2c8e4eaaf acde84b656e4 ad2d4141c456 ad5d529c0028 adad4ecbd4d0 ae0adcf7829b ae3c17c12d23 af6e411e417e af9513ed"
-    "449d afa773d01d07 b00794968476 b0421a405065 b05beb462726 b159b23fcd17 b313204b66dc b38f2666658f b3e3dfc4325f b"
-    "4556eaba000 b47d207bcabf b4a68ec7c004 b5f69f278c1f b608b5d30211 b629c8ec35c7 b62f2dea43ff b6933c81a938 b77db7e"
-    "e2160 b88aebed8409 b8d64ffff361 b95d5c61c2f2 ba20d720ab10 ba818db0109b bbcf66b51de0 bc474bd9aa6a bc96baaf1e7a "
-    "bcdd501a832b be643ea42fb3 be803d43a5b0 bf41d132e57d c0ae21fd5cc3 c10761c15040 c143385b757d c1e4c98dc92f c28c65"
-    "3306e8 c457f08a8ed8 c4798f17d904 c4872a60979a c5b704e88693 c65213d382fc c685d351246c c69ea5f7b78a c6cdfed6b3d3"
-    " c6e92e425ea6 c7653307d579 c78fb83ee1da c88da7f6bf8e c8c894242e3f c91349c4f3ca c932c3084188 c9cd994d0e8b c9fc2"
-    "0aed1ce ca39366247e5 ca41f8738762 ccb2a08c8a45 cea2a0dd87f7 cecf31c5fe69 ced9384b1962 cef06829695e cf2de40b7e2"
-    "f cf5282307706 cf5e0c833e84 cf80a034b9e5 cf8a054500ce cf8c18d13c72 d12e74142583 d159556b4842 d19c06355068 d210"
-    "3f0c0795 d2d1fcae87d0 d2e03cfcb5b8 d3803212809e d46d0a3f4256 d50feb66b817 d5b3733a5048 d5f9cf66230d d629dd759e"
-    "51 d6da9bbc5272 d80d2a55b31e da5292c8727b da92ccd4a805 dab5b0152383 dc6952a2b34b dd691839bffe ded4874fe01e df5"
-    "4ccadb61f dfeee3e9e718 e0033f49822d e08dd5ad1586 e08e7102d431 e1217eab2fa0 e1fd59030811 e31ffe1d891a e34c0ef27"
-    "079 e3f5d022201f e461658b42e0 e4b5f293bd7c e53d083d838e e6628f803657 e6b1175485c9 e83e7a982a1d e8874948fcac e9"
-    "f4184787bd eb8696f7bbd8 eba39264d90d eca81950aac0 ecbef71a86a4 eef2e5c29a9c f1493350d198 f26216514964 f368b9dd"
-    "7504 f37c827d1980 f3c6ce44b6be f45fe130697c f4e3001149e9 f5059eb44149 f57106e0caf9 f5c4cafa08ad f6966d4538e4 f"
-    "736ca4d8999 f82aca5d29ac f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa1d5f3cb3bf fa2e6c038031 fa5a26938c14 faed432"
-    "45357 fb5d1da9f312 fc8c681af93d fe72ea01c199 fecef393d4e9 fed92b77487e ff254f84e195 ff6ca7c848dd\"}")
+    "\"07ed2e28a493\":\"3.0.0\",\"07ee42fff88c\":\"3.0.0\",\"09eb89384ff7\":\"3.0.0\",\"0b2bde4c6f47\":\"3.0.0\",\"0bcb923850ee\":\"2."
+    "2.0\",\"0d3b1dd0a167\":\"3.0.0\",\"0dd26f22da05\":\"3.0.0\",\"0e137c106a74\":\"3.0.0\",\"0e6703a6e9c2\":\"3.0.0\",\"0e9c989139d4"
+    "\":\"3.0.0\",\"0f27e9cbc2aa\":\"3.0.0\",\"10a631a304cb\":\"3.0.0\",\"10d7ab8d87a2\":\"3.0.0\",\"116747df5ad6\":\"2.2.0\",\"128b7db"
+    "49bdd\":\"3.0.0\",\"137ffba4a84e\":\"3.0.0\",\"13c98ab48d06\":\"3.0.0\",\"14386a3e73e5\":\"1.4\",\"146093b7e245\":\"2.1.0\",\"14c7"
+    "9dc6a565\":\"2.2.0\",\"14ebac4146c6\":\"3.0.0\",\"14faa3c65d0b\":\"3.0.0\",\"14fe7064e026\":\"3.0.0\",\"154dd500fc08\":\"3.0.0\","
+    "\"161a2ae5bc1c\":\"3.0.0\",\"172eb3c97da7\":\"2.1.0\",\"1820c98fc36f\":\"3.0.0\",\"190ce28b32b6\":\"2.2.0\",\"191ae7a6380c\":\"3."
+    "0.0\",\"19f405c093bb\":\"3.0.0\",\"1a826cb01fc8\":\"3.0.0\",\"1b4bdbb4b1e5\":\"3.0.0\",\"1b71a42d933e\":\"2.1.0\",\"1c58fd4d10e8"
+    "\":\"3.0.0\",\"1d202c0e8abc\":\"3.0.0\",\"1d36452a55c7\":\"3.0.0\",\"1d7af8a5bd2b\":\"3.0.0\",\"1e45afbbd30d\":\"3.0.0\",\"1fdead5"
+    "2b23e\":\"2.0.1\",\"23f13e125658\":\"2.2.0\",\"24799d0bc900\":\"3.0.0\",\"2588359bfaa8\":\"3.0.0\",\"2592007d8b15\":\"3.0.0\",\"27"
+    "2240880d39\":\"3.0.0\",\"27638cf5280d\":\"3.0.0\",\"27a09c259860\":\"3.0.0\",\"27c51bd49253\":\"3.0.0\",\"280bb0f682b8\":\"2.3.1"
+    "\",\"286d3e5507e3\":\"3.0.0\",\"28da47840317\":\"3.0.0\",\"2a11d6783c0c\":\"3.0.0\",\"2a507d065b15\":\"3.0.0\",\"2ad951d2e596\":\""
+    "3.0.0\",\"2b26d88f390e\":\"2.2.0\",\"2d89c9e9d8ac\":\"2.1.1\",\"2e3799f6d239\":\"2.1.0\",\"2e94ab667e61\":\"2.2.0\",\"2f9c5e7307"
+    "63\":\"2.1.0\",\"3003f0a14e6c\":\"3.0.0\",\"302e466ea684\":\"3.0.0\",\"30a9cc5725f3\":\"2.2.0\",\"30b84e1eeb14\":\"2.2.0\",\"30d34"
+    "67cccb2\":\"3.0.0\",\"3167154009ce\":\"2.2.0\",\"32a62f01ffa4\":\"3.0.0\",\"32eeb8287de1\":\"2.2.0\",\"331670187346\":\"3.0.0\",\""
+    "33863814663f\":\"2.2.0\",\"33ecfaac1b4f\":\"3.0.0\",\"357237d4ebac\":\"2.2.0\",\"359396f0bdf4\":\"3.0.0\",\"36133d785df4\":\"3.0"
+    ".0\",\"3665dff7fbf6\":\"2.1.0\",\"392ae8d4fa52\":\"3.0.0\",\"3a673691629f\":\"3.0.0\",\"3d64a102fc4d\":\"2.2.0\",\"3d9a0f287fc4\""
+    ":\"2.1.0\",\"3da7d46041ba\":\"2.1.0\",\"3dcbba8c60e6\":\"3.0.0\",\"3f1cfedf3490\":\"2.1.0\",\"3f5ce889331b\":\"2.2.0\",\"3f85fd3b"
+    "5e41\":\"3.0.0\",\"400586373938\":\"2.2.0\",\"400898dccd25\":\"3.0.0\",\"40a54ef02117\":\"2.0.1\",\"40b93e5db8b5\":\"2.1.0\",\"40e"
+    "541a8b860\":\"3.0.0\",\"418143f03349\":\"2.0.1\",\"42ca6f8d87f8\":\"3.0.0\",\"43393aa8e9bd\":\"1.4\",\"443abbcc3683\":\"3.0.0\",\""
+    "4457a9ed8b6b\":\"2.0.1\",\"4473164a8e48\":\"3.0.0\",\"447ada6e4c90\":\"2.2.0\",\"44a02ddc49b9\":\"3.0.0\",\"460c22168139\":\"2.3"
+    ".1\",\"4690f37ba0f8\":\"3.0.0\",\"47013a388418\":\"3.0.0\",\"4743dfc93f9b\":\"3.0.0\",\"47978bbe539e\":\"3.0.0\",\"479fb55d51dd\""
+    ":\"3.0.0\",\"47ccefe2d243\":\"3.0.0\",\"48297a853070\":\"1.4\",\"48aa6ee7a449\":\"3.0.0\",\"491871f48de7\":\"3.0.0\",\"49e78ea073"
+    "44\":\"3.0.0\",\"4a16261e534b\":\"3.0.0\",\"4a6ec35df425\":\"2.2.0\",\"4b0189abf1fb\":\"2.0.1\",\"4c1821e31791\":\"2.2.0\",\"4dfd5"
+    "579ce84\":\"2.1.1\",\"4e0476f50f09\":\"2.0.1\",\"4e79556ad338\":\"3.0.0\",\"4ea4ca1124da\":\"2.0.1\",\"4ea4e89102e3\":\"2.2.0\",\""
+    "4edbf71a90c5\":\"3.0.0\",\"4fe15a2ed0b4\":\"3.0.0\",\"522ab5ddde1f\":\"2.2.0\",\"52c91462e91b\":\"3.0.0\",\"5305bd88be48\":\"2.2"
+    ".0\",\"54c224780200\":\"2.0.1\",\"5594de8b90fb\":\"2.0.1\",\"56e63aacbaca\":\"3.0.0\",\"56ea73ef51b3\":\"2.2.0\",\"5741226d6c00\""
+    ":\"2.2.0\",\"5831ea58fb5f\":\"2.1.0\",\"587dda5f77e9\":\"3.0.0\",\"58cd5aa39330\":\"3.0.0\",\"58f1155cddb6\":\"3.0.0\",\"5917e831"
+    "a5bf\":\"3.0.0\",\"5a1d3ad487f6\":\"3.0.0\",\"5a246a0c018b\":\"3.0.0\",\"5a4e0ca9d40f\":\"2.2.0\",\"5ad3ec528c44\":\"3.0.0\",\"5b7"
+    "e1ac51cee\":\"3.0.0\",\"5ba326d89cd5\":\"3.0.0\",\"5be98d7f5f4a\":\"3.0.0\",\"5cbbbfeb811d\":\"3.0.0\",\"5cc3dc3735a1\":\"3.0.0\""
+    ",\"5cd861ac9bca\":\"3.0.0\",\"5dd0030ba955\":\"3.0.0\",\"5df73c01de65\":\"2.1.1\",\"5e01ffcb17a5\":\"2.2.0\",\"5e0acfe2c0b7\":\"2"
+    ".3.0\",\"5e6d8be21ae5\":\"3.0.0\",\"5e831c97d8e3\":\"3.0.0\",\"5f7d091bf551\":\"3.0.0\",\"603a3037e871\":\"3.0.0\",\"60585d8d69b"
+    "2\":\"1.4\",\"6070bc88c03f\":\"2.2.0\",\"618ca4409e94\":\"2.2.0\",\"6249b3bf5e8a\":\"3.0.0\",\"6273cb26bf3d\":\"2.2.0\",\"638834b6"
+    "4010\":\"2.2.0\",\"63e62153e0a6\":\"3.0.0\",\"640553b38683\":\"3.0.0\",\"642ecd859bec\":\"3.0.0\",\"6505dfd2438e\":\"2.0.1\",\"66b"
+    "0ee3fe7f8\":\"1.4\",\"6749a2a33991\":\"3.0.0\",\"679b1dcc2bc0\":\"3.0.0\",\"67eb4f529350\":\"3.0.0\",\"68b3dd9d8b85\":\"3.0.0\",\""
+    "6a01401d2db6\":\"3.0.0\",\"6aaa9b7bb765\":\"2.2.0\",\"6b02eb5142a3\":\"2.2.0\",\"6b09133a2964\":\"3.0.0\",\"6ba7d047c03e\":\"3.0"
+    ".0\",\"6c3db9258bd3\":\"3.0.0\",\"6c9d69bbe51d\":\"2.2.0\",\"6fad3ca42e6a\":\"3.0.0\",\"7203db652d59\":\"2.2.0\",\"720dd3334e6e\""
+    ":\"3.0.0\",\"72a845e66fc6\":\"3.0.0\",\"73f24bf08d14\":\"3.0.0\",\"74d5842307a5\":\"1.4\",\"76201ba235a2\":\"2.3.0\",\"7661c2f83a"
+    "ce\":\"2.2.0\",\"7693e3ca5c71\":\"3.0.0\",\"787a384f0091\":\"3.0.0\",\"78a691797d2e\":\"3.0.0\",\"7935fb2f0445\":\"2.2.0\",\"7960e"
+    "099b68e\":\"3.0.0\",\"79633f3a0e54\":\"2.2.0\",\"7a131972b01b\":\"3.0.0\",\"7ab452c2d76e\":\"3.0.0\",\"7b561ac752e1\":\"2.0.1\",\""
+    "7bb199f3cd61\":\"2.0.1\",\"7cf27582a5f3\":\"2.3.1\",\"7e0db49d7238\":\"2.0.1\",\"7e55d5aa8415\":\"3.0.0\",\"7eb64cec8fdd\":\"3.0"
+    ".0\",\"7ee679ad887a\":\"3.0.0\",\"7f5251462225\":\"3.0.0\",\"7f59a516559d\":\"3.0.0\",\"7fc78b78241b\":\"3.0.0\",\"80250d5b4afb\""
+    ":\"1.4\",\"8054c49d26b1\":\"3.0.0\",\"80e26697f21e\":\"1.4\",\"80e76163a333\":\"3.0.0\",\"80f732098af6\":\"3.0.0\",\"831670069ce9"
+    "\":\"3.0.0\",\"832788139dc9\":\"3.0.0\",\"83a8eed27981\":\"2.2.0\",\"83b6489dfaf5\":\"2.1.0\",\"84511dddcdcc\":\"3.0.0\",\"84ab3d4"
+    "26db6\":\"1.4\",\"84eddc326fbd\":\"3.0.0\",\"8533ef447219\":\"2.0.1\",\"86faf488fbb5\":\"2.2.0\",\"873494e34a56\":\"3.0.0\",\"873e"
+    "482b91ea\":\"3.0.0\",\"87615fc4dec4\":\"3.0.0\",\"88d0a3545aea\":\"3.0.0\",\"8a78602d8178\":\"3.0.0\",\"8b2e38540aa8\":\"3.0.0\","
+    "\"8c662f83088f\":\"2.0.1\",\"8c66bd352973\":\"2.2.0\",\"8c8e3a174edd\":\"3.0.0\",\"8d7937780e48\":\"3.0.0\",\"8da2f46c285c\":\"3."
+    "0.0\",\"8e8da29a4d02\":\"3.0.0\",\"8e9a4caa12c8\":\"3.0.0\",\"8f7a75d0619d\":\"3.0.0\",\"8fffd25198d8\":\"2.1.0\",\"9009a9f481f8"
+    "\":\"3.0.0\",\"905f6987472f\":\"3.0.0\",\"90c490ad53d7\":\"2.2.0\",\"90e8c0ba00e1\":\"3.0.0\",\"9193e81c9dee\":\"3.0.0\",\"91e3d69"
+    "2489c\":\"2.2.0\",\"933abd2d3267\":\"3.0.0\",\"9384828f0961\":\"3.0.0\",\"93cd4cf55121\":\"2.1.0\",\"9421b73781ed\":\"3.0.0\",\"94"
+    "a26afe0e46\":\"1.4\",\"94b11a395343\":\"3.0.0\",\"94b7103b2c37\":\"3.0.0\",\"959d853dd202\":\"3.0.0\",\"95f0a207afd0\":\"2.2.0\","
+    "\"96232ebc7b12\":\"3.0.0\",\"968afaf3353e\":\"3.0.0\",\"974bb0d6fd25\":\"2.2.0\",\"97bbd7cbf9d1\":\"2.2.0\",\"97ecb9fd351d\":\"2."
+    "3.0\",\"99fa9978d2b9\":\"2.3.1\",\"9aeb56ab3008\":\"3.0.0\",\"9b8eccefc838\":\"3.0.0\",\"9ce57d1a88a7\":\"2.3.1\",\"9d635c63997b"
+    "\":\"3.0.0\",\"9e4505cc2151\":\"2.1.0\",\"9eb6be038d29\":\"2.2.0\",\"9f2223d9f594\":\"3.0.0\",\"9f9fea0c0460\":\"3.0.0\",\"9fdf387"
+    "1875e\":\"3.0.0\",\"a24e439c4f08\":\"3.0.0\",\"a2913c3c5876\":\"3.0.0\",\"a393b343d895\":\"3.0.0\",\"a3a486210e88\":\"3.0.0\",\"a3"
+    "a55622895b\":\"2.2.0\",\"a41e766ccb14\":\"2.2.0\",\"a431fcd37efb\":\"2.2.0\",\"a5293388fc5b\":\"2.1.0\",\"a530708f277c\":\"3.0.0"
+    "\",\"a58263da536e\":\"3.0.0\",\"a5eddfcbf99f\":\"1.4\",\"a682c915f7fc\":\"2.3.0\",\"a68743e04307\":\"3.0.0\",\"a6920cef78bc\":\"2."
+    "2.0\",\"a6b91cc7f13e\":\"3.0.0\",\"a6c90d2376cd\":\"3.0.0\",\"a865fa577213\":\"2.2.0\",\"a872ee560b05\":\"2.2.0\",\"a8df2ad6b2ec"
+    "\":\"3.0.0\",\"a927216f7575\":\"3.0.0\",\"a95465da3dec\":\"2.1.0\",\"a9a97e6d0a22\":\"2.3.0\",\"a9b8685dd91a\":\"2.0.1\",\"a9edfe6"
+    "d4369\":\"3.0.0\",\"aad382db2f89\":\"3.0.0\",\"ab1a90398c7c\":\"3.0.0\",\"ac3edbbe6193\":\"3.0.0\",\"acf0e2d2617f\":\"3.0.0\",\"ae"
+    "c5914c26d7\":\"2.3.0\",\"af68a1fe38a2\":\"3.0.0\",\"af6b3135994f\":\"2.0.1\",\"afa7eea64a10\":\"3.0.0\",\"b08cd6e87a34\":\"3.0.0"
+    "\",\"b106f9347836\":\"3.0.0\",\"b224b5af8a42\":\"3.0.0\",\"b2e96141b5fe\":\"3.0.0\",\"b3323613858b\":\"3.0.0\",\"b409c53e36f8\":\""
+    "2.2.0\",\"b42d1e893ecf\":\"2.3.0\",\"b4adbf8550ad\":\"2.0.1\",\"b502f88a5881\":\"2.2.0\",\"b51fc9d96911\":\"3.0.0\",\"b561b72202"
+    "5d\":\"3.0.0\",\"b5d9c08a7080\":\"3.0.0\",\"b65deeec9bd3\":\"2.1.1\",\"b792bb3f31cd\":\"3.0.0\",\"b858d127f4f8\":\"2.0.1\",\"baf4e"
+    "69a3161\":\"3.0.0\",\"bb25121fc759\":\"3.0.0\",\"bb882364f2ee\":\"2.2.0\",\"bc40469c3bc2\":\"3.0.0\",\"bcbafea112e3\":\"3.0.0\",\""
+    "bced0fba8f13\":\"2.0.1\",\"bd62ae8a8702\":\"2.0.1\",\"bd7d8cc2286e\":\"2.0.1\",\"bda5e725fe00\":\"3.0.0\",\"be422deba473\":\"3.0"
+    ".0\",\"bed4a468b3dc\":\"3.0.0\",\"c037f6a117ea\":\"2.1.0\",\"c176b937506c\":\"2.3.1\",\"c21446f1c234\":\"2.2.0\",\"c2346f800edd\""
+    ":\"3.0.0\",\"c2492f1928f0\":\"2.2.0\",\"c2678591cd94\":\"1.4\",\"c2805d64c4bd\":\"3.0.0\",\"c371762b92d8\":\"3.0.0\",\"c3862b3fb3"
+    "db\":\"3.0.0\",\"c46dd9fe0436\":\"3.0.0\",\"c537419f47dc\":\"3.0.0\",\"c5a0561d0043\":\"2.3.0\",\"c5e3d94cdb5e\":\"3.0.0\",\"c633d"
+    "295d4c9\":\"1.4\",\"c63feed9604c\":\"2.1.0\",\"c8793226d867\":\"3.0.0\",\"c8e7f7fb55cd\":\"3.0.0\",\"c96ddb10c3fa\":\"3.0.0\",\"c9"
+    "79c75bd5ee\":\"3.0.0\",\"c9a219e84c32\":\"2.1.1\",\"caf220e72b33\":\"3.0.0\",\"cbe659159efa\":\"3.0.0\",\"cc1584623d90\":\"3.0.0"
+    "\",\"cd663dc3831a\":\"3.0.0\",\"cdcf9d2ee97a\":\"2.2.0\",\"ce31ee496dc3\":\"3.0.0\",\"ce7c1078090a\":\"2.0.1\",\"ce83c9975cdb\":\""
+    "3.0.0\",\"d0017f737421\":\"3.0.0\",\"d085e351d798\":\"2.2.0\",\"d115f8d9e5ff\":\"2.2.0\",\"d126d45596a4\":\"2.3.0\",\"d1e2bfdb20"
+    "c6\":\"3.0.0\",\"d1f7a337e5ce\":\"2.1.1\",\"d26d7fc632e6\":\"2.2.0\",\"d299a53e8408\":\"3.0.0\",\"d29ca80c68aa\":\"2.2.0\",\"d2eab"
+    "5695476\":\"3.0.0\",\"d31b6e01470b\":\"2.1.0\",\"d32af6ab3d45\":\"2.3.0\",\"d486be799207\":\"2.2.0\",\"d6a69beabd65\":\"3.0.0\",\""
+    "d73aee8ee0b1\":\"3.0.0\",\"d773c3d1c077\":\"2.3.1\",\"d7825648de92\":\"3.0.0\",\"d86ff763b1f9\":\"3.0.0\",\"d8f3050e461a\":\"3.0"
+    ".0\",\"da8c4661d173\":\"3.0.0\",\"daadb1845088\":\"3.0.0\",\"dacdf983e346\":\"2.0.1\",\"dc18ac16ca4a\":\"2.2.0\",\"dc44c243880b\""
+    ":\"2.2.0\",\"dcb9c8d11cbb\":\"3.0.0\",\"dd1e7fbc4372\":\"3.0.0\",\"de89571cb53f\":\"3.0.0\",\"df40e6e139f8\":\"3.0.0\",\"dfb66f67"
+    "4b0b\":\"3.0.0\",\"dfea19ce3340\":\"3.0.0\",\"e00f84965fc3\":\"3.0.0\",\"e12e84275149\":\"3.0.0\",\"e17846b54857\":\"3.0.0\",\"e1c"
+    "8b0cb1222\":\"3.0.0\",\"e259c25a12d8\":\"2.2.0\",\"e2bdebe9336d\":\"3.0.0\",\"e44c30700085\":\"3.0.0\",\"e4b31e269325\":\"3.0.0\""
+    ",\"e5c80bf801d1\":\"3.0.0\",\"e67d9d1a46c6\":\"2.2.0\",\"e6a77939895c\":\"3.0.0\",\"e72988ce485e\":\"3.0.0\",\"e81974a91a13\":\"3"
+    ".0.0\",\"e874c9ddd6ed\":\"3.0.0\",\"e985436e991f\":\"2.0.1\",\"e9a04f1d3769\":\"3.0.0\",\"e9ef990f3415\":\"3.0.0\",\"ea0f974ff35"
+    "e\":\"3.0.0\",\"ea1413244da4\":\"2.2.0\",\"ea1c713b58e6\":\"2.1.0\",\"ea47ef654a8e\":\"2.2.0\",\"eafbb75e451f\":\"3.0.0\",\"ec758b"
+    "8f3978\":\"1.4\",\"ec86f33669fd\":\"2.1.0\",\"ec9006c8fb81\":\"3.0.0\",\"edf425ef1555\":\"3.0.0\",\"ee91956c4498\":\"2.1.0\",\"f05"
+    "f15ad9df1\":\"3.0.0\",\"f08a987e3c52\":\"3.0.0\",\"f0caed2a8a3f\":\"2.3.1\",\"f1263cf9f4d9\":\"2.2.0\",\"f27c66ecb609\":\"3.0.0\""
+    ",\"f283dcfd3923\":\"3.0.0\",\"f3cb8ac74897\":\"2.2.0\",\"f6987d90539a\":\"2.2.0\",\"f7867a084dbe\":\"3.0.0\",\"f7c37703b5cc\":\"2"
+    ".3.0\",\"f8b93aeaa8bf\":\"3.0.0\",\"f96c3d25ed6d\":\"3.0.0\",\"f9accc682b6d\":\"3.0.0\",\"f9e85fa1985e\":\"3.0.0\",\"fa13a8dcde2"
+    "8\":\"2.1.0\",\"fa6a39b62b5e\":\"3.0.0\",\"faae16334428\":\"1.5\",\"fb23cc103b4f\":\"2.2.0\",\"fb3a9b10ddf5\":\"3.0.0\",\"fb527c3e"
+    "90f9\":\"3.0.0\",\"fb72e2ac1b9a\":\"3.0.0\",\"fc5fa225fbe9\":\"2.0.1\",\"fc6b25ed1578\":\"2.1.0\",\"fcd602acb869\":\"3.0.0\",\"fd2"
+    "a7e7ebd88\":\"3.0.0\",\"fda458318d18\":\"3.0.0\",\"ffe4693263ac\":\"2.3.1\"},\"paras\":\"00fea2e26a97 0127601b5e21 02cdd2358"
+    "4b5 038abcf736a7 039c35a6aa9f 041a4cd45978 04791e196227 04968df86c4c 04b69cb7312b 04e336041e59 05502276d5cc 05"
+    "ceb32a41b7 0622fa7e5774 067ce578a2d8 0681e4913079 06de3d335654 074fd939e86a 07d9d0002c2e 08d77ab49c25 091dcb59"
+    "ef70 0a4e49a7bc11 0af44497583b 0bcdfc4a62e6 0be51230a127 0c3c65fea15f 0c920d53367f 0ccd0ef4001e 0dcb51dd7a08 0"
+    "dcc337ef3d7 0dd9524e6ce2 0fdcac99351e 11423c3d20aa 119871961cbe 11ba9fc53998 16f9bf5f81d0 174644c15283 1892b58"
+    "e65e8 18a4ceec050d 19317a73a25b 19e40785f983 1ab8aa53b3c2 1b598b7233cd 1beb209bcf4e 1bf70350e66c 1c64e454831a "
+    "1d40ce775fc9 1e07d2be010a 1f4b44599ecf 201c3265182f 208f32b750e1 21a35d4855ac 227364bd5031 22e900047562 23a80e"
+    "b128f7 263b8d2a77b3 266ddb310239 269daf0d7d4f 2712c095843f 27d4bea10be2 2913b1fc308e 29a01115f91c 29bbe508c087"
+    " 2a216c9ff9ef 2a53acc5de00 2a748a7fe047 2c98442b9169 2e28c078d196 2f1a60c611f7 2f2cb0825ba6 302d0aa36f10 30805"
+    "fc641e1 309ac8a39493 3189c12d51f2 31eab9bbd652 33a1505b8a83 345278e5448c 346f8857f6b6 34feaee230a2 352d8405632"
+    "8 35ea45a1dd04 35ff901e3bdd 366036149a41 36aee3c30b07 36dd085eb676 3715f7b4bbe9 372cb200738d 37a4f3984941 3802"
+    "11a41d35 3834477243cd 387e1dea35db 3bbaeed3049a 3cc5f0a6307e 3d79c0687eaa 3dcd027770be 3ed03030a396 40ab48d429"
+    "f7 41f132520a91 423ce67de839 4246e704e749 425eb005d965 43512d2ef445 4357d4b1e9d0 441e4d98fa02 453eb90ea8f4 462"
+    "ea92f514b 46328e438367 46851102c412 47e9e50a67a0 4814ffe57e46 49113e7e933c 49ba5648e659 4b5403ab7085 4bde8c3cf"
+    "eb2 4dd1c54d61ab 4ddba91509ce 4ee8889a5d00 5066f45f5cc4 50ffb353084a 51c2f08213b7 51dd36f6a6fc 5259afc78c25 52"
+    "ba04f07525 5341c40de2ed 53ae40a53ce6 53c042a65162 54b3682fe4ff 5520d88a63dd 569149ef41e3 56df7c0bb58a 5734c050"
+    "4287 573de9439652 576f0fcf656d 57af156627ca 57c6e0e45fe6 57cfe13a16d0 57d3190f63ae 583e8dd1e084 5a715219919a 5"
+    "bb55937145c 5c17968482c4 5c8721d01f0f 5cb6139a581c 5e1ccac42846 5e49c7d3ee99 5ea7ee363037 60edeed1f38c 615046f"
+    "eaf2b 61825e1dbf5f 61a29d845a09 6257f31f000f 62a0a1590b79 63622ae3634e 63fb4f33259c 666b4262e6bb 679bc5978a39 "
+    "67b87b5d1275 68170aa9c635 68d9d684eeb9 697040f3d293 6baf5b17f873 6c6833d69fba 6c9060c7baab 6ca66b3e19aa 6d6d29"
+    "d2b1c3 6d7ba8f85891 6dee0eabbbe2 6e235dbc6450 6f17c2786d32 7076d4388caf 730c16093724 741bc2f2fb11 74f80a8c30bf"
+    " 76453e4eb3e3 76728126e1bb 7896232bd3ad 79d5cff41050 7b6262e3ec5b 7b72ced254d6 7b91355229cc 7c7a90832b28 7c981"
+    "991a058 7e5ec8bf1be5 7e7fcb26eee0 7f67ea4b4596 7f8f99e12b03 8024bf85c9fe 808fb1b35489 80e147deda61 80efbca87a9"
+    "7 8165015df24e 8195b8d0cd4f 8207e0d8456c 850a866e7ef3 8513619e947c 85c2ffe9b198 8730d2788c58 876fe690f657 8823"
+    "5cf82370 89d4969c4079 8a0827f5facb 8a7f106d23e7 8a8cd49ec179 8c84181e968b 8e69d44c8226 8fb50c2fbfd7 904cda51b1"
+    "0e 907edaf3a6a2 9141225d6077 937e304740ef 93bacdc16851 95b338f12cab 966e4151680b 97e5803b48f3 98bc6a29ba54 98d"
+    "2e2e40914 996614df94a0 99b42696726f 9a9562dcbe25 9b865b3447de 9bb963faffa7 9bfed98f8067 9c005ac9ea05 9c0d78e9f"
+    "e6d 9c5bc646d252 9ccf99303b41 9d55a3ff9f01 9dfc140ef3e4 9e29bc62d6ca 9e4fd655aba1 9e976fd57b1b 9f8e58ada184 9f"
+    "e3c0b356c0 a1052208f636 a2066ccff000 a2ba57a8cfed a2ff6140622e a37febf75fa1 a437a772705e a4fa3429354b a51edc72"
+    "e709 a6328822e95e a93338c605ba a9952679ef70 aaf1ba382561 ab5d86478a7e abab42451140 abd2c8e4eaaf acde84b656e4 a"
+    "d2d4141c456 ad5d529c0028 adad4ecbd4d0 ae0adcf7829b ae3c17c12d23 af6e411e417e af9513ed449d afa773d01d07 b007949"
+    "68476 b0421a405065 b05beb462726 b159b23fcd17 b313204b66dc b38f2666658f b3e3dfc4325f b4556eaba000 b47d207bcabf "
+    "b4a68ec7c004 b5f69f278c1f b608b5d30211 b629c8ec35c7 b62f2dea43ff b6933c81a938 b77db7ee2160 b88aebed8409 b8d64f"
+    "fff361 b95d5c61c2f2 ba20d720ab10 ba818db0109b bbcf66b51de0 bc474bd9aa6a bc96baaf1e7a bcdd501a832b be643ea42fb3"
+    " be803d43a5b0 bf41d132e57d c0ae21fd5cc3 c10761c15040 c143385b757d c1e4c98dc92f c28c653306e8 c457f08a8ed8 c4798"
+    "f17d904 c4872a60979a c5b704e88693 c65213d382fc c685d351246c c69ea5f7b78a c6cdfed6b3d3 c6e92e425ea6 c7653307d57"
+    "9 c78fb83ee1da c88da7f6bf8e c8c894242e3f c91349c4f3ca c932c3084188 c9cd994d0e8b c9fc20aed1ce ca39366247e5 ca41"
+    "f8738762 ccb2a08c8a45 cea2a0dd87f7 cecf31c5fe69 ced9384b1962 cef06829695e cf2de40b7e2f cf5282307706 cf5e0c833e"
+    "84 cf80a034b9e5 cf8a054500ce cf8c18d13c72 d12e74142583 d159556b4842 d19c06355068 d2103f0c0795 d2d1fcae87d0 d2e"
+    "03cfcb5b8 d3803212809e d46d0a3f4256 d50feb66b817 d5b3733a5048 d5f9cf66230d d629dd759e51 d6da9bbc5272 d80d2a55b"
+    "31e da5292c8727b da92ccd4a805 dab5b0152383 dc6952a2b34b dd691839bffe ded4874fe01e df54ccadb61f dfeee3e9e718 e0"
+    "033f49822d e08dd5ad1586 e08e7102d431 e1217eab2fa0 e1fd59030811 e31ffe1d891a e34c0ef27079 e3f5d022201f e461658b"
+    "42e0 e4b5f293bd7c e53d083d838e e6628f803657 e6b1175485c9 e83e7a982a1d e8874948fcac e9f4184787bd eb8696f7bbd8 e"
+    "ba39264d90d eca81950aac0 ecbef71a86a4 eef2e5c29a9c f1493350d198 f26216514964 f368b9dd7504 f37c827d1980 f3c6ce4"
+    "4b6be f45fe130697c f4e3001149e9 f5059eb44149 f57106e0caf9 f5c4cafa08ad f6966d4538e4 f736ca4d8999 f82aca5d29ac "
+    "f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa1d5f3cb3bf fa2e6c038031 fa5a26938c14 faed43245357 fb5d1da9f312 fc8c68"
+    "1af93d fe72ea01c199 fecef393d4e9 fed92b77487e ff254f84e195 ff6ca7c848dd\"}")
 # END EARLIER RELEASES
 EARLIER_PARAS = frozenset(EARLIER["paras"].split())
 

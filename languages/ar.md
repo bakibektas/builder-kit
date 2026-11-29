@@ -951,6 +951,11 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - paste repair approved = استعد آخر نسخة معتمدة من {file}.
 - paste repair kit = استعد نص الطقم الأصلي في {file}.
 - repair not ready = يمكن حفظ الإصلاحات بعد تثبيت تتبع التغييرات.
+- integrity heading = نصوص الطقم
+- integrity clean = كل نصوص الطقم تطابق ما وافقت عليه. آخر فحص {when}.
+- integrity see notice = تغيّرت بعض نصوص الطقم خارج المركز. الإشعار في الأعلى يذكرها.
+- integrity error = تعذّر فحص نصوص الطقم: {reason}
+- repair gone = لم يعد هناك تغيير باسم {id} ينتظر اختيارًا. أعد تحميل الإعدادات.
 - installer not ready = يأتي تخطيط التثبيت أو التحديث أو ترقية المشروع وتطبيقه مع برنامج التثبيت.
 - cat setup = إعداد الطقم
 - setup help = ما ثبّته الطقم لكل مساعد، وآخر تثبيت أو تحديث، وخطة التالي.

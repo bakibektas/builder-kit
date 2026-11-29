@@ -951,6 +951,11 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - paste repair approved = Khôi phục bản được duyệt gần nhất của {file}.
 - paste repair kit = Khôi phục văn bản của kit trong {file}.
 - repair not ready = Có thể lưu việc sửa khi tính năng theo dõi thay đổi được cài.
+- integrity heading = Văn bản của kit
+- integrity clean = Mọi văn bản của kit đều khớp với bản bạn đã duyệt. Đã kiểm tra {when}.
+- integrity see notice = Một số văn bản của kit đã đổi bên ngoài hub. Thông báo ở trên liệt kê chúng.
+- integrity error = Không kiểm tra được văn bản của kit: {reason}
+- repair gone = Không còn thay đổi nào tên {id} đang chờ lựa chọn. Hãy tải lại phần cài đặt.
 - installer not ready = Lập kế hoạch và áp dụng một lần cài, một lần cập nhật hay một lần nâng cấp dự án sẽ có cùng trình cài đặt.
 - cat setup = Cài đặt kit
 - setup help = Những gì kit đã cài cho từng trợ lý, lần cài hoặc cập nhật gần nhất, và kế hoạch cho lần tiếp theo.

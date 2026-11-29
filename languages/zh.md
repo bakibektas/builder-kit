@@ -951,6 +951,11 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - paste repair approved = 恢复 {file} 最近一次批准的版本。
 - paste repair kit = 恢复 {file} 中套件自己的文本。
 - repair not ready = 安装修改追踪后，才能保存修复。
+- integrity heading = 套件文本
+- integrity clean = 每份套件文本都与你批准的版本一致。检查于 {when}。
+- integrity see notice = 部分套件文本在中心之外被修改。上方的通知列出了它们。
+- integrity error = 无法检查套件文本：{reason}
+- repair gone = 名为 {id} 的修改已不再等待选择。请重新加载设置。
 - installer not ready = 规划和执行安装、更新或项目升级，会随安装程序一起提供。
 - cat setup = 套件安装
 - setup help = 套件为每个助手安装了什么、最近一次安装或更新，以及下一次的计划。
