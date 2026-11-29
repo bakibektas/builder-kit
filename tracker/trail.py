@@ -1427,7 +1427,7 @@ LOG_ASSISTANTS = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity",
 # The colour mark class of each assistant (base.css); the theme sets its colour.
 LOG_COLORS = {"claude": "sw-assistant-claude", "codex": "sw-assistant-codex", "antigravity": "sw-assistant-antigravity"}
 LOG_CACHE_FILE = "log-tokens.json"
-LOG_CACHE_V = 2  # 2: usage kept in segments between checkpoints, for the work ledger
+LOG_CACHE_V = 4  # 2: usage in segments between checkpoints; 3: a forked Codex helper's copied turns left out; 4: Antigravity brief read after its envelope header and hook steps
 LOG_HOOK_BUDGET_S = 8.0  # a hook has 30 seconds in all; logs not reached in time are read at the next render
 LOG_HEAD_BYTES = 1 << 20  # how far into a log its working folder is looked for
 LOG_TAIL_IDS = 20  # message ids kept per Claude transcript, so a message cut by the last read is not counted twice
@@ -1778,7 +1778,7 @@ def _read_codex(path, e):
     start = 0 if zst else e.get("o", 0)
     if start == 0:
         e.update(k={}, d={}, tt=0, sg=[_seg_new()], pt=[0, 0, 0, 0], pm=None)
-        for k in ("b", "echo", "cn", "h", "par", "tn", "ar"):
+        for k in ("b", "echo", "cn", "h", "par", "tn", "ar", "id0", "cp"):
             e.pop(k, None)
     e.setdefault("sg", [_seg_new()])
     with _open_log(path) as f:
@@ -1786,7 +1786,7 @@ def _read_codex(path, e):
         for raw, pos in _complete_lines(f, start):
             e["o"] = pos
             kind = next((k for k in (b'"session_meta"', b'"turn_context"', b'"token_count"', b'"response_item"', b'"event_msg"') if k in raw[:200]), None)
-            if kind is None or (kind == b'"event_msg"' and b'"token_count"' not in raw and b'"user_message"' not in raw and b'"agent_message"' not in raw):
+            if kind is None or (kind == b'"event_msg"' and not any(t in raw for t in (b'"token_count"', b'"user_message"', b'"agent_message"', b'"turn_aborted"'))):
                 continue
             try:
                 o = json.loads(raw)
@@ -1797,6 +1797,21 @@ def _read_codex(path, e):
                 continue
             ts = o.get("timestamp") or ""
             typ = o.get("type")
+            # A helper started with its parent's history (fork_turns other than none) first copies the parent's turns,
+            # opened by the parent's own meta line and closed by the aborted turn that started the helper. Their
+            # requests, replies and tool calls are the parent's, so only their token totals, which are not copied, count.
+            if typ == "session_meta":
+                sid_ = str(p.get("id") or "")
+                if "id0" not in e:
+                    e["id0"] = sid_
+                elif sid_ and sid_ != e["id0"] and e.get("h"):
+                    e["cp"] = 1
+                    continue
+            elif typ == "event_msg" and p.get("type") == "turn_aborted":
+                e.pop("cp", None)
+                continue
+            if e.get("cp") and typ in ("response_item", "event_msg") and p.get("type") != "token_count":
+                continue
             if typ == "session_meta":
                 spawn = ((p.get("source") or {}).get("subagent") or {}).get("thread_spawn") if isinstance(p.get("source"), dict) else None
                 if isinstance(spawn, dict) or p.get("parent_thread_id"):
@@ -1929,6 +1944,7 @@ def _read_antigravity(path, e):
 AG_TOOLS = re.compile(rb'"tool_calls"\s*:\s*\[(.*)', re.S)
 AG_TOOL_NAME = re.compile(rb'"name"\s*:\s*"([A-Za-z_][\w.-]{0,80})"')
 AG_SENDER = re.compile(r"sender=([\w.-]+)")
+AG_CONTENT = re.compile(r"[ \t]content=")
 
 
 def _ag_text(raw):
@@ -1942,12 +1958,18 @@ def _ag_step(e, raw):
     d = {k: quoted or bare for k, quoted, bare in AG_FIELD.findall(raw[:body.start()] if body else raw)}
     ts = d.get(b"created_at", b"").decode("ascii", "replace")
     head = raw[:body.start()] if body else raw[:400]
-    if raw.startswith(b'{"step_index":0,') and b"SYSTEM_MESSAGE" in head and "b" not in e:
+    # A helper's brief envelope is its first step, or follows the steps that inherited hooks inject; it always comes
+    # before any other kind of step.
+    if b"SYSTEM_MESSAGE" not in head:
+        e["ns"] = 1
+    elif "b" not in e and not e.get("ns"):
         text = _ag_text(raw)
         sm = AG_SENDER.search(text)
         if sm:
             e["h"], e["par"] = 1, sm.group(1)
-            e["b"] = _brief_head(text) or {"task": "", "role": ""}
+            # The envelope header ends in "content=" on the same line as the brief's first line, its Task: line.
+            cm = AG_CONTENT.search(text, sm.end())
+            e["b"] = _brief_head(text[cm.end():] if cm else text) or {"task": "", "role": ""}
     tools = AG_TOOLS.search(raw)
     seg = e["sg"][-1]
     if tools:
@@ -10063,17 +10085,19 @@ def hook_reply(host, event, data, block, st):
             text = with_integrity(pack_message(host, "orchestrator", skills_root, "at session start"), integrity_line())
             return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
         if event == "PreToolUse":
+            # No answer at all: Antigravity CLI 1.5.20 reads "{}" here as a denial of the tool call.
             call = data.get("toolCall") or {}
             if call.get("name") != "invoke_subagent":
-                return {}
+                return None
             bad = spawn_problems(host, call.get("name"), call.get("args") or {}, root)
             if not bad:
-                return {}
+                return None
             # Warning here means asking the person, since "allow" would also skip their usual permission prompt.
             return {"decision": "deny" if block else "ask", "reason": "Builder Kit: this helper start breaks the task rules: %s." % "; ".join(bad)}
         if event == "PreInvocation" and root:
             note = new_warnings(st, root, task_problems(root))
-            return {"injectSteps": [{"systemMessage": {"systemMessage": note, "metadata": {"user_markdown": note}}}]} if note else {}
+            # No metadata: Antigravity CLI 1.5.20 stops a hook whose metadata holds a string ("cannot convert string to message").
+            return {"injectSteps": [{"systemMessage": {"systemMessage": note}}]} if note else {}
         if event == "Stop" and block and root and not data.get("continuationActive"):
             problems = task_problems(root)
             if problems:
@@ -10135,8 +10159,9 @@ def mode_hook(host, event, block):
             sys.stdout.write(json.dumps(out, ensure_ascii=False))
     except Exception as exc:
         sys.stderr.write("Builder Kit hook skipped its checks: %s\n" % exc)
-        # Antigravity reads every hook's standard output as JSON; an empty object lets it carry on as usual.
-        if host == "antigravity":
+        # Antigravity reads every hook's standard output as JSON; an empty object lets it carry on as usual, except
+        # before a tool, where it counts as a denial and only no output leaves the call alone.
+        if host == "antigravity" and event != "PreToolUse":
             sys.stdout.write("{}")
     return 0
 

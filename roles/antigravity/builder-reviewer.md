@@ -5,6 +5,7 @@ mainAgent: false
 subagent: true
 inheritCustomizations: false
 model: inherit
+tools: [read_file, edit_file, run_command, manage_task]
 ---
 
 # Builder reviewer

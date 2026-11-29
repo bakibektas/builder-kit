@@ -303,11 +303,15 @@ def role_reset(current, kit_text):
     return "\n".join(out)
 
 
-def _events(data, kit_data):
-    """Return the object that maps hook events to entry lists: the "hooks" object when the kit's file has one."""
-    if isinstance(kit_data, dict) and "hooks" in kit_data:
-        return data.get("hooks") if isinstance(data, dict) and isinstance(data.get("hooks"), dict) else {}
-    return data if isinstance(data, dict) else {}
+# The key whose object maps hook events to entries. Antigravity CLI reads each top-level key as a named hook, so the
+# kit's events sit under a name of their own there and the user's named hooks stay apart.
+HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit"}
+
+
+def _events(data, host):
+    """Return the object of a hook settings file that maps hook events to entry lists, or {}."""
+    box = data.get(HOOK_BOX[host]) if isinstance(data, dict) else None
+    return box if isinstance(box, dict) else {}
 
 
 def _commands(entry):
@@ -331,9 +335,8 @@ def kit_entries(text, host):
         data = json.loads(text) if text else None
     except ValueError:
         return {}
-    shape = {"hooks": {}} if host != "antigravity" else {}
     out = {}
-    for event, entries in _events(data, shape).items():
+    for event, entries in _events(data, host).items():
         mine = [e for e in entries if is_kit_entry(e, host)] if isinstance(entries, list) else []
         if mine:
             out[event] = mine
@@ -371,8 +374,7 @@ def hook_paths(entries):
 
 def kit_hook_text(kit_text, host, python, trail, block):
     """Return the kit's entries as JSON text, with real paths and --block where the installed entries use them."""
-    data = json.loads(kit_text)
-    events = _events(data, data)
+    events = _events(json.loads(kit_text), host)
 
     def fill(v):
         if isinstance(v, dict):
@@ -399,12 +401,9 @@ def set_hook_entries(text, host, new_entries):
     if not isinstance(data, dict):
         raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
     before = json.loads(json.dumps(data))
-    if host != "antigravity":
-        if not isinstance(data.get("hooks", {}), dict):
-            raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
-        events = data.setdefault("hooks", {})
-    else:
-        events = data
+    if not isinstance(data.get(HOOK_BOX[host], {}), dict):
+        raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
+    events = data.setdefault(HOOK_BOX[host], {})
     for event in list(events):
         if isinstance(events[event], list):
             events[event] = [e for e in events[event] if not is_kit_entry(e, host)]
@@ -414,6 +413,8 @@ def set_hook_entries(text, host, new_entries):
         if not isinstance(events.get(event, []), list):
             raise Refusal("The hook settings file is not valid JSON, so it was left unchanged.", key="hooks file not json")
         events[event] = list(events.get(event, [])) + entries
+    if host == "antigravity" and not events:
+        del data[HOOK_BOX[host]]
     out = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     # Everything that is not the kit's must come out exactly as it went in.
     if _non_kit(before, host) != _non_kit(json.loads(out), host):
@@ -422,17 +423,17 @@ def set_hook_entries(text, host, new_entries):
 
 
 def _non_kit(data, host):
-    """Return a parsed hook settings file without the kit's entries, empty event lists and an emptied hooks object."""
+    """Return a parsed hook settings file without the kit's entries, empty event lists and an emptied events object."""
     data = json.loads(json.dumps(data))
-    events = data.get("hooks") if host != "antigravity" else data
+    events = data.get(HOOK_BOX[host])
     if isinstance(events, dict):
         for event in list(events):
             if isinstance(events[event], list):
                 events[event] = [e for e in events[event] if not is_kit_entry(e, host)]
                 if not events[event]:
                     del events[event]
-        if host != "antigravity" and not events:
-            del data["hooks"]
+        if not events:
+            del data[HOOK_BOX[host]]
     return data
 
 
@@ -477,7 +478,7 @@ def spec_items(spec, languages=None):
         entries = kit_entries(cur, host)
         python, trail, block = hook_paths(entries)
         mine = json.dumps(entries, indent=2, ensure_ascii=False)
-        same = json.dumps(_placeholders(entries), sort_keys=True) == json.dumps(_events(json.loads(kit), json.loads(kit)), sort_keys=True)
+        same = json.dumps(_placeholders(entries), sort_keys=True) == json.dumps(_events(json.loads(kit), host), sort_keys=True)
         default = kit_hook_text(kit, host, python, trail, block)
         return [dict(base, key="", tkey="kit hooks", summary_key="kit hooks summary", text=mine, status="default" if same else "changed",
                      default="" if same else default, rail=spec["rail"], block=block)]

@@ -253,6 +253,86 @@ def write_logs(profile, project, now):
     return {"Build the cart": 810 + 55 + 77, "Write the terms": 37 + 320, "Pick a font": 600 + 1100}, 55 + 5 + 400 + 550 + 22
 
 
+class TestCodexForkedHelper(unittest.TestCase):
+    """A Codex helper started with its parent's history copies the parent's turns into its own log first."""
+
+    def test_the_copied_parent_turns_are_not_the_helpers_own(self):
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("trail_under_test", TRACKER / "trail.py")
+        trail = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(trail)
+        now = time.time() - 600
+        temporary = tempfile.TemporaryDirectory(prefix="builder-fork-")
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "rollout-fork.jsonl"
+
+        def msg(t, role, text):
+            return {"timestamp": iso(t), "type": "response_item", "payload": {"type": "message", "role": role,
+                                                                              "content": [{"type": "input_text", "text": text}]}}
+        jsonl(path, [
+            {"timestamp": iso(now), "type": "session_meta", "payload": {"id": "c9", "parent_thread_id": "c1", "source": {"subagent": {
+                "thread_spawn": {"parent_thread_id": "c1", "depth": 1, "agent_path": "/root/write_the_terms", "agent_role": "default"}}}}},
+            # The parent's history, copied: its own meta, its user's request, its reply and its helper start.
+            {"timestamp": iso(now), "type": "session_meta", "payload": {"id": "c1", "cwd": "x"}},
+            msg(now, "user", "Task: Launch the shop / Pick a font\nRole: helper"),
+            msg(now, "assistant", "Copper Finch [O] Starting a helper."),
+            {"timestamp": iso(now), "type": "response_item", "payload": {"type": "function_call", "name": "spawn_agent", "arguments": "{}"}},
+            {"timestamp": iso(now), "type": "event_msg", "payload": {"type": "turn_aborted"}},
+            # The helper's own turn.
+            {"timestamp": iso(now + 1), "type": "turn_context", "payload": {"model": "gpt-test"}},
+            {"timestamp": iso(now + 2), "type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": "x"}},
+            msg(now + 3, "assistant", "Wrote the terms.\n\nTask: Launch the shop / Write the terms\nRole: helper"),
+            {"timestamp": iso(now + 4), "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": 300, "cached_input_tokens": 100, "output_tokens": 20, "total_tokens": 320}}}},
+        ])
+        e = {}
+        trail._read_codex(str(path), e)
+        self.assertEqual(e.get("h"), 1)
+        self.assertEqual(e.get("par"), "c1")
+        self.assertNotIn("cn", e)
+        self.assertFalse((e.get("b") or {}).get("task"))
+        self.assertEqual(e["echo"]["task"], "Launch the shop / Write the terms")
+        tools = {}
+        for seg in e["sg"]:
+            for name, n in seg["tl"].items():
+                tools[name] = tools.get(name, 0) + n
+        self.assertEqual(tools, {"exec": 1})
+
+
+class TestAntigravityHelperBrief(unittest.TestCase):
+    """Antigravity CLI hands a helper its brief in a message envelope whose header shares the brief's first line."""
+
+    def test_the_task_line_after_the_envelope_header_is_read(self):
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("trail_under_test_ag", TRACKER / "trail.py")
+        trail = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(trail)
+        temporary = tempfile.TemporaryDirectory(prefix="builder-agy-")
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "00000000.jsonl"
+        envelope = ("<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-29T18:09:12Z sender=conv-orch priority=MESSAGE_PRIORITY_HIGH "
+                    "content=Task: Launch the shop / Build the cart\nRole: helper\n\nTotal the cart.\n</SYSTEM_MESSAGE>")
+        path.write_bytes((compact({"step_index": 0, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "status": "DONE",
+                                   "created_at": iso(time.time() - 60), "content": envelope}) + "\n").encode("utf-8"))
+        e = {}
+        trail._read_antigravity(str(path), e)
+        self.assertEqual((e.get("h"), e.get("par")), (1, "conv-orch"))
+        self.assertEqual(e["b"], {"task": "Launch the shop / Build the cart", "role": "helper"})
+
+        # A helper that inherits the hooks gets their injected steps first; its envelope follows them.
+        def system(index, text):
+            return compact({"step_index": index, "source": "SYSTEM_SDK", "type": "SYSTEM_MESSAGE", "status": "DONE",
+                            "created_at": iso(time.time() - 60), "content": text}) + "\n"
+        path.write_bytes((system(0, "Injected by a SessionStart hook: Builder Kit role pack.") + system(1, "Injected by a PreInvocation hook.")
+                          + system(2, envelope)
+                          + compact({"step_index": 3, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+                                     "created_at": iso(time.time() - 50), "content": "Hi. sender=nobody"}) + "\n").encode("utf-8"))
+        e = {}
+        trail._read_antigravity(str(path), e)
+        self.assertEqual((e.get("h"), e.get("par")), (1, "conv-orch"))
+        self.assertEqual(e["b"]["task"], "Launch the shop / Build the cart")
+
+
 class TestLedgerRender(unittest.TestCase):
     """End to end: the installed tracker renders a project whose logs come from all three assistants."""
 

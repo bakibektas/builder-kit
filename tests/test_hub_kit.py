@@ -208,6 +208,19 @@ class TestChanging(KitHome):
                 self.apply({"kind": "kit", "file": it["file"], "key": "", "text": text, "confirm": True})
             self.assertEqual(cm.exception.extra["key"], key)
 
+    def test_antigravity_hook_entries_live_under_their_own_hook_name(self):
+        kit = filled_hooks("antigravity")
+        self.assertEqual(set(kit), {"SessionStart", "PreToolUse", "PreInvocation", "Stop"})
+        own = {"PostToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "lint.cmd"}]}]}
+        text = json.dumps({"lint-checker": own, "builder-kit": kit}, indent=2)
+        self.assertEqual(hk.kit_entries(text, "antigravity"), kit)
+        changed = json.loads(json.dumps(kit))
+        changed["Stop"][0]["timeout"] = 45
+        data = json.loads(hk.set_hook_entries(text, "antigravity", changed))
+        self.assertEqual(data["lint-checker"], own)
+        self.assertEqual(data["builder-kit"]["Stop"][0]["timeout"], 45)
+        self.assertEqual(json.loads(hk.set_hook_entries(text, "antigravity", {})), {"lint-checker": own})
+
     def test_hooks_that_stop_work_still_match_the_kit(self):
         path = self.home / ".claude" / "settings.json"
         data = json.loads(path.read_text(encoding="utf-8"))

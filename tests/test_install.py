@@ -248,6 +248,51 @@ class TestFreshInstall(Scratch):
         self.assertIn("- Language: Türkçe (tr). Replies and the kit hub use it.", entry)
         self.assertIn("- Records language: Türkçe (tr).", entry)
 
+    def test_a_kit_text_the_kit_wrote_and_nobody_changed_is_updated_without_a_question(self):
+        self.answers()
+        self.plan()
+        self.apply()
+        skill = self.claude / "skills" / "log-lesson" / "SKILL.md"
+        manifest_path = self.builder / install.MANIFEST
+        # As if a build of the kit with another text of this skill, matching no release, had installed it.
+        older = b"---\nname: log-lesson\ndescription: An unreleased build's text.\n---\n\nOld steps.\n"
+        skill.write_bytes(older)
+        m = json.loads(manifest_path.read_text(encoding="utf-8"))
+        rec = m["files"][install.fwd(skill)]
+        rec["sha256"] = install.store_text(self.builder, older)
+        manifest_path.write_text(json.dumps(m), encoding="utf-8")
+        act = next(a for a in self.plan()["actions"] if a["target"] == install.fwd(skill))
+        self.assertFalse(act["conflict"])
+        self.assertIn("had not changed", act["reason"])
+        # The same text approved as the owner's own edit is the owner's: the kit asks.
+        rec["source"] = "hub edit"
+        manifest_path.write_text(json.dumps(m), encoding="utf-8")
+        act = next(a for a in self.plan()["actions"] if a["target"] == install.fwd(skill))
+        self.assertTrue(act["conflict"])
+
+    def test_a_set_up_projects_records_are_its_own_to_change(self):
+        proj = self.box / "Meals"
+        proj.mkdir()
+        self.answers(Set_up_a_project=str(proj))
+        self.plan()
+        self.apply()
+        status = proj / "docs" / "STATUS.md"
+        status.write_text(status.read_text(encoding="utf-8") + "\n- [ ] [P1] [plan: Cook] Buy rice: dinner (todo)\n", encoding="utf-8")
+        code, out = self.run_cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.plan()["actions"], [])
+
+    def test_the_summary_names_the_project_folder_outside_the_home(self):
+        proj = self.box / "Meals"
+        proj.mkdir()
+        self.answers(Set_up_a_project=str(proj))
+        self.plan()
+        text = (self.builder / install.PLAN_MD).read_text(encoding="utf-8")
+        summary = text.split("## Summary", 1)[1].split("##", 1)[0]
+        self.assertIn("- %s: 2 new" % install.fwd(proj), summary)
+        self.assertIn("- %s/docs: 5 new" % install.fwd(proj), summary)
+        self.assertNotIn("%s/%s" % (install.fwd(self.home), install.fwd(self.box)[:2]), summary)
+
 
 class TestThreeAssistants(Scratch):
     def test_codex_and_antigravity_get_their_own_folders_roles_and_hooks(self):
@@ -271,11 +316,29 @@ class TestThreeAssistants(Scratch):
         codex_hooks = json.loads((codex / "hooks.json").read_text(encoding="utf-8"))
         self.assertIn("hook codex Stop", codex_hooks["hooks"]["Stop"][0]["hooks"][0]["command"])
         agy_hooks = json.loads((gemini / "config" / "hooks.json").read_text(encoding="utf-8"))
-        self.assertIn("hook antigravity Stop", agy_hooks["Stop"][0]["command"])
+        self.assertEqual(set(agy_hooks), {"builder-kit"})
+        self.assertIn("hook antigravity Stop", agy_hooks["builder-kit"]["Stop"][0]["command"])
         self.assertFalse((self.claude / "settings.json").exists())
         for host in ("codex", "antigravity"):
             self.assertTrue((self.home / (".codex" if host == "codex" else ".gemini") / "builder-kit" / "tracker-3.0.0" / "trail.py").is_file())
         self.assertEqual(self.run_cmd("verify")[0], 0)
+        self.assertEqual(self.plan()["actions"], [])
+
+    def test_antigravity_hooks_go_under_their_own_name_and_the_users_named_hooks_stay(self):
+        cfg = self.home / ".gemini" / "config"
+        cfg.mkdir(parents=True)
+        own = {"lint-checker": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "lint.cmd"}]}]}}
+        # A development build of the kit wrote its events at the top level, which Antigravity CLI cannot read.
+        old = dict(own, Stop=[{"type": "command", "command": "\"py\" \"x/trail.py\" hook antigravity Stop || echo {}"}])
+        (cfg / "hooks.json").write_text(json.dumps(old), encoding="utf-8")
+        self.answers(Assistants="Antigravity CLI", Hooks="yes")
+        self.plan()
+        self.apply()
+        data = json.loads((cfg / "hooks.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(data), {"lint-checker", "builder-kit"})
+        self.assertEqual(data["lint-checker"], own["lint-checker"])
+        self.assertEqual(set(data["builder-kit"]), {"SessionStart", "PreToolUse", "PreInvocation", "Stop"})
+        self.assertEqual(self.run_cmd("check")[0], 0)
         self.assertEqual(self.plan()["actions"], [])
 
     def test_a_scratch_home_from_the_environment_cannot_be_overridden(self):

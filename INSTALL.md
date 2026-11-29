@@ -277,7 +277,7 @@ model to the orchestrator or the host.
 |---|---|---|
 | Claude Code (2.1.271 or later) | Keep the global and project instruction files away from the helper (`omitClaudeMd`); limit its tools; set its model and leave out the helper tool, so a helper starts no helpers | Limit the reviewer's edits to two files: the reviewer hook does that |
 | Codex | Give the helper its role's rules and model | Keep the global `AGENTS.md` away from a helper; limit tools or make a role read-only |
-| Antigravity CLI | Keep rules, skills and hooks away from the helper (`inheritCustomizations: false`); set a model tier | Set an exact model; run the kit's hooks inside the helper |
+| Antigravity CLI | Keep rules, skills and hooks away from the helper (`inheritCustomizations: false`); give it the tools its role needs (without a tools line a helper gets only a few read-only tools); set a model tier | Set an exact model; run the kit's hooks inside the helper |
 
 **Hooks** are small checks the assistant runs by itself: at the start they load the right
 role's rules, when a helper starts they check its brief names a task, and when a turn ends
@@ -285,7 +285,8 @@ they warn if a task was closed without a review. They need Python, which the ins
 takes care of. `Hooks mode: stop` also refuses a helper start that breaks the rules and
 keeps a turn going once while a rule is broken. The installer merges only the kit's
 entries into the settings file and keeps every other entry. In Codex the user must trust
-each hook once with `/hooks`. Antigravity CLI has no helper start or stop event.
+each hook once with `/hooks`. Antigravity CLI has no helper start or stop event, and keeps
+the kit's entries under their own hook name, `builder-kit`, beside the user's named hooks.
 
 `trail.py check <project>` prints the task rules a project breaks and exits with 0 when
 none is broken, 3 when some are, and 1 when it cannot check.

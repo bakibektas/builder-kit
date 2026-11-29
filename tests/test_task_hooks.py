@@ -250,7 +250,9 @@ class TestAntigravityHooks(Base):
         good = {"cwd": root, "toolCall": {"name": "invoke_subagent",
                                           "args": {"Subagents": [{"TypeName": "builder-helper", "Role": "Build the cart (helper)",
                                                                   "Prompt": GOOD_BRIEF}]}}}
-        self.assertEqual(self.reply("antigravity", "PreToolUse", good), {})
+        # Antigravity CLI 1.5.20 reads "{}" from PreToolUse as a denial; only no answer leaves the call to its usual rules.
+        self.assertIsNone(self.reply("antigravity", "PreToolUse", good))
+        self.assertIsNone(self.reply("antigravity", "PreToolUse", {"cwd": root, "toolCall": {"name": "view_file", "args": {}}}))
         flat = {"cwd": root, "toolCall": {"name": "invoke_subagent",
                                           "args": {"TypeName": "self", "Role": "x", "Prompt": "Fix the cart"}}}
         out = self.reply("antigravity", "PreToolUse", flat)
@@ -266,7 +268,8 @@ class TestAntigravityHooks(Base):
         warn = self.reply("antigravity", "PreInvocation", {"cwd": root}, st=st)
         step = warn["injectSteps"][0]["systemMessage"]
         self.assertIn("Pick a font", step["systemMessage"])
-        self.assertIn("Pick a font", step["metadata"]["user_markdown"])
+        # Antigravity CLI 1.5.20 stops the hook with "cannot convert string to message" when metadata holds a string.
+        self.assertNotIn("metadata", step)
         self.assertEqual(self.reply("antigravity", "PreInvocation", {"cwd": root}, st=st), {})
 
     def test_stop_continues_only_when_blocking_and_not_already_continuing(self):
@@ -287,6 +290,12 @@ class TestFailOpen(Base):
             with self.subTest(host=host):
                 out = self.run_hook(host, "Stop", "--block", stdin="not json at all")
                 self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_an_antigravity_tool_check_that_fails_prints_nothing(self):
+        out = self.run_hook("antigravity", "PreToolUse", stdin="not json at all")
+        self.assertEqual((out.returncode, out.stdout), (0, ""))
+        out = self.run_hook("antigravity", "Stop", stdin="not json at all")
+        self.assertEqual((out.returncode, out.stdout), (0, "{}"))
 
     def test_an_unknown_event_is_ignored(self):
         out = self.run_hook("claude", "SomethingNew", stdin='{"cwd": "."}')
@@ -348,13 +357,20 @@ class TestShippedFiles(unittest.TestCase):
                                  ("false", "true", "false"))
                 self.assertIn(fields["model"], {"inherit", "flash_lite", "flash", "pro"})
                 self.assertEqual(body, skill_text("role-" + role))
+                # Without a tools line Antigravity CLI gives a helper only a small read-only set, so it cannot work.
+                tools = {t.strip() for t in fields["tools"].strip("[]").split(",")}
+                want = {"read_file", "edit_file", "run_command", "manage_task"} | ({"write_file"} if role == "helper" else set())
+                self.assertEqual(tools, want)
 
     def test_hook_files_are_valid_json_name_real_events_and_run(self):
         for host, name in HOOK_FILES.items():
             with self.subTest(host=host):
                 raw = (ROOT / "hooks" / name).read_text(encoding="utf-8")
                 data = json.loads(raw.replace("{PYTHON}", "C:/Program Files/Py/python.exe").replace("{TRAIL}", "C:/x y/trail.py"))
-                events = data["hooks"] if host != "antigravity" else data
+                # Antigravity CLI reads each top-level key as a named hook holding its events; an event at the top
+                # level makes it reject the whole file, the user's own named hooks included.
+                self.assertEqual(set(data), {"hooks" if host != "antigravity" else "builder-kit"})
+                events = data["hooks"] if host != "antigravity" else data["builder-kit"]
                 self.assertEqual(set(events), HOOK_EVENTS[host])
                 for event, groups in events.items():
                     flat = host == "antigravity" and event != "PreToolUse"
@@ -362,10 +378,15 @@ class TestShippedFiles(unittest.TestCase):
                     for h in handlers:
                         self.assertEqual(h["type"], "command")
                         self.assertIn("hook %s %s " % (host, event), h["command"] + " ")
-                        # Without Python the shell prints one line and the host carries on.
-                        self.assertIn("|| echo ", h["command"])
-                        if host == "antigravity":
-                            json.loads(h["command"].split("|| echo ", 1)[1])
+                        # Without Python the shell prints one line, or nothing where any answer counts, and the host carries on.
+                        if not (host == "antigravity" and event == "PreToolUse"):
+                            self.assertIn("|| echo ", h["command"])
+                        if host == "antigravity" and event == "PreToolUse":
+                            # Any output there, even "{}", would deny every helper start on a computer without Python.
+                            self.assertTrue(h["command"].endswith("|| exit 0"), h["command"])
+                        elif host == "antigravity":
+                            fallback = json.dumps(json.loads(h["command"].split("|| echo ", 1)[1]))
+                            self.assertNotIn("metadata", fallback)
                         if host == "codex":
                             self.assertIn("hook codex %s " % event, h["commandWindows"] + " ")
                         out = subprocess.run([sys.executable, str(TRAIL), "hook", host, event], input='{"cwd": "."}',
