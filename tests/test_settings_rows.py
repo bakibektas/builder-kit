@@ -199,7 +199,7 @@ if(c==="instructions"){var li=page.querySelector('li.sp-inst[data-mark="edited"]
 if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);ins.tags=[].map.call(li.querySelectorAll(".sp-ihead .htag"),txt);ins.hosttabs=page.querySelectorAll("[role=tab]").length;var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
 if(ed&&!ed.hidden){ins.order=[].map.call(ed.children,function(k){return k.hidden?"":k.classList.contains("sp-idiff")?"diff":k.classList.contains("sp-itools")?"tools":k.classList.contains("sp-itext")?"text":k.classList.contains("sp-iacts")?"actions":k.className}).filter(Boolean);
 var dk=ed.querySelector(".sp-idiff .kdiff");ins.diff=dk?{del:dk.querySelectorAll(".kd-del.kd").length,add:dk.querySelectorAll(".kd-add.kd").length,sum:txt(dk.querySelector(".kdiff-sum")),toggle:!!ed.querySelector(".sp-idiff .kx-btn")}:null;
-ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);ins.cols=[].map.call(ed.querySelectorAll(".sp-col"),function(c){var h=c.querySelector(".sp-colhead"),q=c.querySelector(".sp-colpath"),r=c.querySelector(":scope>button");return[txt(h),!!q,r?txt(r):""]});var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
+ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);ins.cols=[].map.call(ed.querySelectorAll(".sp-col"),function(c){var h=c.querySelector(".sp-colhead .htag"),q=c.querySelector(".sp-colhead .sp-colpath"),r=c.querySelector(":scope>button");return[txt(h),!!q,r?txt(r):""]});var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
 var tb=ed.querySelector(".sp-itools button");if(tb){tb.disabled=false;tb.click();ins.opened=[txt(tb),!ed.querySelector(".sp-itext").hidden]}}}out.instructions=ins}
 if(c==="feedback"){out.kind=page.querySelectorAll('.seg button[aria-pressed="true"]').length;var m=page.querySelector("button.primary");out.mail=m?m.disabled:null}});
 var res=document.createElement("pre");res.id="rows-check";res.textContent=JSON.stringify(out);document.body.appendChild(res)})();
@@ -330,6 +330,18 @@ class TestFeedbackAssistantLine(unittest.TestCase):
         line = src[src.index('"assistant: "'):src.index('"os: "')]
         self.assertNotIn("version", line)
 
+
+class TestOpenInstruction(unittest.TestCase):
+    """An opened instruction is marked on its row, eases in and out, and shows its file path as a tag by the assistant."""
+
+    def test_open_state_animation_and_path_tag(self):
+        root = Path(__file__).resolve().parents[1] / "tracker"
+        js = (root / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")
+        css = (root / "templates" / "styles" / "base.css").read_text(encoding="utf-8")
+        self.assertIn('li.classList.toggle("sp-open",on)', js)
+        self.assertIn('hd.appendChild(lit("code","sp-colpath"', js)
+        self.assertIn(".sp-inst.sp-open{", css)
+        self.assertIn("@keyframes kh-instr-close", css)
 
 if __name__ == "__main__":
     unittest.main()

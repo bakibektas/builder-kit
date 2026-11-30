@@ -295,8 +295,12 @@ else{head.appendChild(el("span","imark kit",kitT("mark kit")));if(mark==="edited
 var tags=el("span","sp-htags");tags.setAttribute("aria-label",kitT("active in",{names:names(active)}));active.forEach(function(k){tags.appendChild(hostTag(k))});if(active.length)head.appendChild(tags);
 var ed=el("div","sp-ibody");ed.hidden=!instOpen[e.id];
 /* Opening the view only shows texts, so it works in a file copy too; what saves is off there. */
-var eb=button(kitT("edit"),function(){ed.hidden=!ed.hidden;instOpen[e.id]=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true")},"sp-edit");
-eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!it.too_long)head.appendChild(eb);li.appendChild(head);
+/* An open instruction is marked on its row and eases in and out; the closing body stays visible until its animation
+   ends, with a timer in case reduced motion turns the animation off. */
+function setOpen(on){instOpen[e.id]=on;li.classList.toggle("sp-open",on);eb.setAttribute("aria-expanded",on?"true":"false");clearTimeout(ed.kt);
+if(on){ed.classList.remove("closing");ed.hidden=false}else if(!ed.hidden){ed.classList.add("closing");ed.kt=setTimeout(function(){ed.hidden=true;ed.classList.remove("closing")},200)}}
+var eb=button(kitT("edit"),function(){setOpen(ed.hidden||ed.classList.contains("closing"))},"sp-edit");
+eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!ed.hidden)li.classList.add("sp-open");if(!it.too_long)head.appendChild(eb);li.appendChild(head);
 var sum=el("p","sp-isum",core?(e.item?kitT("instr "+e.item+" summary"):kitT("own instruction")):itemSummary(it));if(!core&&!it.summary_key)sum.dir="auto";li.appendChild(sum);
 if(it.too_long)li.appendChild(el("p","sp-hint",kitT("kit text too long",{file:tilde(e.copies[first].path)})));
 /* One save, through the queue, for each copy named; the view stays open and is drawn again from the new state. */
@@ -309,8 +313,8 @@ function needsRestore(k){var c=e.copies[k],o=copyOrig(c);return o!=null&&(c.stat
 function confirmIn(box,text,yes,fn){box.textContent="";box.appendChild(el("span",null,text+" "));box.appendChild(button(yes,function(){box.hidden=true;fn()},"primary"));
 box.appendChild(document.createTextNode(" "));box.appendChild(button(kitT("cancel"),function(){box.hidden=true}));box.hidden=false}
 /* A column: the assistant, its file, the difference between the kit's original and its copy, and its own restore. */
-function column(k){var c=e.copies[k],o=copyOrig(c),col=el("section","sp-col"),hd=el("h4","sp-colhead");hd.appendChild(hostTag(k));col.appendChild(hd);
-col.setAttribute("aria-label",hostLabel(k));col.appendChild(lit("code","sp-colpath",tilde(c.path)));
+function column(k){var c=e.copies[k],o=copyOrig(c),col=el("section","sp-col"),hd=el("h4","sp-colhead");hd.appendChild(hostTag(k));hd.appendChild(lit("code","sp-colpath",tilde(c.path)));col.appendChild(hd);
+col.setAttribute("aria-label",hostLabel(k));
 var twin=keys.filter(function(x){return x!==k&&sameText(e.copies[x].path,c.path)});
 if(twin.length)col.appendChild(el("p","sp-hint",kitT("same file as",{names:names(twin)})));
 if(c.status==="removed")col.appendChild(el("p","sp-hint",kitT("copy removed",{name:hostLabel(k)})));

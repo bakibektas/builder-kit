@@ -1765,6 +1765,12 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 
 | Token | Default | Meaning |
 | --- | --- | --- |
+| `--kh-instr-open-bg` | `var(--kh-surface-raised)` | An instruction opened for editing: its background. |
+| `--kh-instr-open-border` | `var(--kh-border-strong)` | An instruction opened for editing: its frame. |
+| `--kh-instr-open-accent` | `var(--kh-accent)` | An instruction opened for editing: the bar on its starting edge. |
+| `--kh-instr-open-shadow` | `none` | An instruction opened for editing: its shadow. |
+| `--kh-instr-path-bg` | `var(--kh-surface-sunken)` | The file path tag beside an assistant in an instruction: background. |
+| `--kh-instr-path-text` | `var(--kh-meta-text)` | The file path tag beside an assistant in an instruction: text. |
 | `--kh-settings-nav-bg` | `var(--kh-surface-sunken)` | Settings categories background at rest. |
 | `--kh-settings-nav-border` | `var(--kh-border-subtle)` | Settings categories border at rest. |
 
