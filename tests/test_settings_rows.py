@@ -245,5 +245,16 @@ class TestRenderedRows(unittest.TestCase):
         self.assertIs(self.out["mail"], True)
 
 
+
+
+class TestFeedbackAssistantLine(unittest.TestCase):
+    """The global file's version is the kit's; the feedback email must not present it as the assistant's version."""
+
+    def test_the_assistant_line_names_the_assistant_only(self):
+        src = (Path(__file__).resolve().parents[1] / "tracker" / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")
+        line = src[src.index('"assistant: "'):src.index('"os: "')]
+        self.assertNotIn("version", line)
+
+
 if __name__ == "__main__":
     unittest.main()

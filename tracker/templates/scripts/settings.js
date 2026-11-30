@@ -320,7 +320,7 @@ function feedbackMail(){var t=FB_TYPES.filter(function(x){return x[0]===FB.type}
 if(FB.type==="bug"){lines.push("Steps to reproduce: "+FB.steps.trim());lines.push("What I expected: "+FB.expected.trim())}
 lines.push("Screenshots: "+FB.images.length+" attached");
 if(FB.tech)lines.push("","--- builder-kit-feedback v1 ---","type: "+(FB.type||""),"title: "+FB.title.trim(),"kit: "+(st.version||"unknown"),
-"assistant: "+(h?h.label+(h.version?" "+h.version:""):"unknown"),"os: "+osName(),"hub-theme: "+themeName(),"language: "+(L.interface||"en"),
+"assistant: "+(h?h.label:"unknown"),"os: "+osName(),"hub-theme: "+themeName(),"language: "+(L.interface||"en"),
 "records-language: "+(L.records||"en"),"sent-by: hub","--- end ---");
 return{to:"feedback-address-removed@example.invalid",subject:"[Builder Kit] "+(t?t[1]:kitT("fb kind missing"))+": "+FB.title.trim(),body:lines.join("\n")}}
 function feedbackPage(p){sectionHead(p,kitT("cat feedback"),kitT("fb address"));
