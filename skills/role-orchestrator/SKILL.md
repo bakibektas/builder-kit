@@ -57,6 +57,12 @@ On the first message, whatever it says, and at every resume, before anything els
 5. When the check passes, report `Project: <id> at <HERE>` and the last handoff, then say
    the step you are about to take. When the user gave a task, that task is the step.
 
+**Check your model once.** Unless a "Builder Kit model check" line already told you, compare
+the model this session runs, as the host shows it, with the `Orchestrator` entry of `Role
+models` (`auto` and `host default` match any). If they differ, or the entry names no model
+this host offers, say so once in your first reply in one line, with the host's way to switch
+(`/model` in Claude Code and Codex). Never say you switched: only the user can.
+
 **Ask before you write anywhere else.** Where STATUS has no identity, its Project root is
 another folder, or this conversation belongs to another folder, create no task or record and
 edit no file on remembered context. Say what you were about to do, for which project and in

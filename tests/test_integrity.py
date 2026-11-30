@@ -12,6 +12,7 @@ import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -22,6 +23,13 @@ import hub_kit as hk  # noqa: E402
 import hub_service as hs  # noqa: E402
 
 TODAY = "2026-11-29"
+
+
+class FakeTerminal(io.StringIO):
+    """Standard input that says it is a terminal, holding what a person types."""
+
+    def isatty(self):
+        return True
 
 
 class Installed(unittest.TestCase):
@@ -47,9 +55,11 @@ class Installed(unittest.TestCase):
     def prepare(self):
         """Put files in the home before the install; nothing by default."""
 
-    def run_cmd(self, *argv):
+    def run_cmd(self, *argv, typed=None):
+        """Run install.py; typed is what a person types in a terminal, and None means no terminal at all."""
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        stdin = FakeTerminal(typed) if typed is not None else io.StringIO("yes\n")
+        with redirect_stdout(buf), mock.patch.object(sys, "stdin", stdin):
             code = install.main(["--home", str(self.home)] + list(argv))
         return code, buf.getvalue()
 
@@ -220,14 +230,27 @@ class TestRepairs(Installed):
         folder = self.builder / "backups"
         return sorted(p.name for p in folder.iterdir() if p.name.endswith("-repair")) if folder.is_dir() else []
 
-    def test_accept_makes_the_text_the_approved_version(self):
+    def test_accept_typed_by_the_owner_in_a_terminal_makes_the_text_the_approved_version(self):
         edited = self.edit()
-        code, out = self.run_cmd("repair", "claude:skill:checkpoint", "accept")
+        code, out = self.run_cmd("repair", "claude:skill:checkpoint", "accept", typed="yes\n")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.skill().read_bytes(), edited)
         self.assertEqual(self.record(self.skill())["source"], "accepted")
         self.assertEqual(self.changes(), {})
         self.assertEqual(self.backups(), [])
+
+    def test_accept_without_a_terminal_or_without_yes_changes_nothing(self):
+        self.edit()
+        before = self.manifest()
+        for typed in (None, "no\n", "", "y\n"):
+            with self.subTest(typed=typed):
+                code, out = self.run_cmd("repair", "claude:skill:checkpoint", "accept", typed=typed)
+                self.assertEqual(code, install.EXIT_REFUSED, out)
+                self.assertIn("change notice", out)
+                self.assertEqual(self.manifest(), before)
+                self.assertEqual(self.changes(), {"claude:skill:checkpoint": "edited"})
+        code, out = self.run_cmd("repair", "claude:skill:checkpoint", "accept")
+        self.assertEqual(len(out.strip().splitlines()), 1, out)
 
     def test_restore_the_approved_version_after_a_hub_edit_keeps_a_backup(self):
         writer, paths = hs.Writer(self.paths()), self.paths()
@@ -332,13 +355,20 @@ class TestSources(Installed):
         self.assertEqual(self.record(self.skill("session-start"))["source"], "hub edit")
         self.assertEqual(self.changes(), {})
 
-    def test_an_assistant_edit_on_the_owners_request_is_approved(self):
+    def test_an_assistant_edit_stays_reported_until_the_owner_approves_it_in_a_terminal(self):
         self.skill().write_text("The owner asked for this.\n", encoding="utf-8")
-        code, out = self.run_cmd("approve", str(self.skill()))
+        before = self.manifest()
+        for by in ("assistant", "hub"):
+            with self.subTest(by=by):
+                code, out = self.run_cmd("approve", str(self.skill()), "--by", by)
+                self.assertEqual(code, install.EXIT_REFUSED, out)
+                self.assertEqual(self.manifest(), before)
+                self.assertEqual(self.changes(), {"claude:skill:checkpoint": "edited"})
+        code, out = self.run_cmd("approve", str(self.skill()), typed="yes\n")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.record(self.skill())["source"], "assistant edit")
         self.assertEqual(self.changes(), {})
-        code, out = self.run_cmd("approve", str(self.home / ".builder" / "install-answers.md"))
+        code, out = self.run_cmd("approve", str(self.home / ".builder" / "install-answers.md"), typed="yes\n")
         self.assertEqual(code, install.EXIT_REFUSED)
         self.assertIn("not a kit text", out)
 
@@ -417,8 +447,12 @@ class TestSessionStart(Installed):
         self.assertIn("check --line", skill)
         protocol = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         self.assertIn("### The kit's own texts", protocol)
-        for words in ("check --line", "repair <id> accept", "approve <file>"):
-            self.assertIn(words, protocol)
+        self.assertIn("check --line", protocol)
+        guide = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
+        # Only the owner accepts, so neither text tells the assistant to run approve or accept.
+        for text in (protocol, guide):
+            self.assertNotIn("approve <file>", text)
+            self.assertIn("stays reported until the user accepts it in the kit hub", text)
 
 
 class TestPointer(Installed):
@@ -492,12 +526,75 @@ class TestProjectsList(Installed):
         toml = (codex / "config.toml").read_text(encoding="utf-8")
         self.assertEqual(toml, '[sandbox_workspace_write]\nwritable_roots = [\n  "/work",\n]\n')
 
+    def test_a_multi_line_list_with_the_home_folder_is_narrowed_and_gets_the_projects_folder(self):
+        codex = self.home / ".codex"
+        codex.mkdir()
+        home_win = str(self.home).replace("/", "\\").replace("\\", "\\\\")
+        (codex / "config.toml").write_text(
+            '[sandbox_workspace_write]\nwritable_roots = [\n  "/work",  # my work\n  "%s",\n  "~/",\n]\nnetwork_access = true\n'
+            % home_win, encoding="utf-8")
+        plan = self.install(Assistants="Claude Code, Codex", Hooks="yes", Role_files="yes", Projects_list="yes")
+        self.assertIn("Narrows Codex's write access", " ".join(a["reason"] for a in plan["actions"]))
+        toml = (codex / "config.toml").read_text(encoding="utf-8")
+        self.assertEqual(toml, '[sandbox_workspace_write]\nwritable_roots = [\n  "/work",  # my work\n  "%s",\n]\nnetwork_access = true\n'
+                         % install.fwd(self.profile.projects_dir))
+        self.assertFalse([n for n in plan.get("notes", []) if "by hand" in n])
+
     def test_the_hub_and_the_tracker_read_an_earlier_list_until_it_is_moved(self):
         paths = self.paths()
         self.assertEqual(Path(paths.projects), self.profile.projects_list)
         shutil.rmtree(self.profile.projects_dir)
         (self.builder / "projects.md").write_text("# Builder projects\n", encoding="utf-8")
         self.assertEqual(Path(paths.projects), self.builder / "projects.md")
+
+
+class TestNarrowing(unittest.TestCase):
+    """Old grants that reach ~/.builder are found in every spelling; other grants stay as they are."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="builder-narrow-")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.h = install.fwd(self.home)
+
+    def test_claude_rules_that_reach_the_builder_folder_in_any_spelling(self):
+        back = str(self.home).replace("/", "\\")
+        drive = self.h[0].lower() + self.h[2:] if self.h[1:2] == ":" else self.h.lstrip("/")
+        broad = ["Edit(~/.builder/**)", "Edit(~\\.builder\\**)", "Write(~/.builder/)", "Edit(~/.builder)",
+                 "Edit(~/**)", "Write(~/*)", "Edit(//%s/.builder/**)" % drive, "Edit(%s\\.builder\\**)" % back,
+                 "Edit(%s/**)" % self.h, "Edit(//**)", "Write(~/.builder/*)"]
+        narrow = ["Edit(~/.builder/projects/**)", install.NARROW_GRANT, "Edit(~/work/**)", "Read(~/**)",
+                  "Bash(rm -rf ~/.builder)", "Edit(/.builder/**)", "Edit(src/**)", "Edit"]
+        for rule in broad:
+            with self.subTest(rule=rule):
+                self.assertTrue(install.claude_rule_covers(rule, self.home), rule)
+        for rule in narrow:
+            with self.subTest(rule=rule):
+                self.assertFalse(install.claude_rule_covers(rule, self.home), rule)
+
+    def test_codex_roots_on_one_line_with_several_matches(self):
+        back = str(self.home).replace("/", "\\").replace("\\", "\\\\")
+        text = ('model = "x"\n[sandbox_workspace_write]\nwritable_roots = ["/work", "%s/.builder", "~/.builder/", '
+                "'%s\\.builder', \"%s\\\\.builder\\\\\"]\n[other]\nwritable_roots = [\"%s/.builder\"]\n"
+                % (self.h, str(self.home).replace("/", "\\"), back, self.h))
+        new, dropped = install.narrow_codex_roots(text, self.home, None)
+        self.assertEqual(len(dropped), 4)
+        self.assertIn('writable_roots = ["/work"]\n[other]', new)
+        self.assertIn('[other]\nwritable_roots = ["%s/.builder"]' % self.h, new)
+        new, dropped = install.narrow_codex_roots(text, self.home, self.h + "/.builder/projects")
+        self.assertIn('writable_roots = ["/work", "%s/.builder/projects"]' % self.h, new)
+
+    def test_codex_roots_without_a_broad_entry_or_table(self):
+        same = '[sandbox_workspace_write]\nwritable_roots = ["/work", "~/.builder/projects"]\n'
+        self.assertEqual(install.narrow_codex_roots(same, self.home, None), (same, []))
+        new, _ = install.narrow_codex_roots(same, self.home, "~/.builder/projects")
+        self.assertEqual(new, same)
+        new, _ = install.narrow_codex_roots('model = "x"\n', self.home, "/p")
+        self.assertEqual(new, 'model = "x"\n\n[sandbox_workspace_write]\nwritable_roots = ["/p"]\n')
+        new, _ = install.narrow_codex_roots('[sandbox_workspace_write]\nnetwork_access = true\n', self.home, "/p")
+        self.assertEqual(new, '[sandbox_workspace_write]\nwritable_roots = ["/p"]\nnetwork_access = true\n')
+        new, dropped = install.narrow_codex_roots('[sandbox_workspace_write]\nwritable_roots = [ "~" ]\n', self.home, None)
+        self.assertEqual((new, len(dropped)), ('[sandbox_workspace_write]\nwritable_roots = []\n', 1))
 
 
 if __name__ == "__main__":

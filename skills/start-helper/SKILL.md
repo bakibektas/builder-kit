@@ -34,7 +34,9 @@ do the work yourself instead and say so.
      `_reviewer`, and the brief as the message.
    - **Antigravity CLI:** `invoke_subagent` with `TypeName` `builder-helper` or
      `builder-reviewer`, `Role` `<task title> (helper)` or `(reviewer)`, `Workspace`
-     `inherit`, and the brief as the prompt.
+     `inherit`, and the brief as the prompt. Use only these two types, never `self` or a
+     type you define: any other type runs your session's hooks and starts out told it is
+     the orchestrator. Without the kit's role files, do the work yourself and say so.
 4. **Record it.** Add `- Worked: <date> <helper's codename or "helper"> (helper)` under the
    task (`(reviewer)` for a reviewer). When the report comes back, check the result
    against the Accept lines before you use it: a report is evidence, not proof.

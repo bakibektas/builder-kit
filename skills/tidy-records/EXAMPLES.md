@@ -164,6 +164,14 @@ New questions: none (3 user rulings, below the ten that start a consistency chec
 Suggested for AGENTS.md: "Put a fact that appears on two pages into one data file"; "Ask the owner for the
   allergen list of each product"
 Checks: 1 yes, 2 yes, 3 yes, 4 yes, 5 yes, 6 yes, 7 yes, 8 yes
+| Check | Result | Details |
+|---|---|---|
+| 1 Nothing lost | yes | 6 decisions and 5 lessons left the records; each is compared with its archive word for word |
+| 2 Every number | yes | 14 D and Q numbers before, each in the record or archived and named |
+| 5 User rulings | yes | 3 user rulings, same text (a tag may be added) |
+| 6 Open work | yes | 7 fixed decisions and 2 lessons of the last seven days, unchanged except tags |
+| 8 Format | yes | 15 decision lines with a date, who, the text and a WHY field |
+Checks 3, 4 and 7 are judged by reading the result, as the tidy-records skill says.
 Task: Maintenance / Compact decisions and lessons
 Role: helper
 ```

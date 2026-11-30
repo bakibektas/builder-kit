@@ -37,9 +37,10 @@ A compaction that finds little to merge is fine: tidy and exact is the goal, not
 
 ## When it runs
 
-The kit counts the entries above the last compaction mark (see "The marks" below) and tells
-the orchestrator when one of these is true. Without that notice, the orchestrator counts at
-the start of each session and after it writes a decision or a lesson:
+Where the kit's hooks are installed, they count the entries above the last compaction mark
+(see "The marks" below) at every turn and tell the orchestrator once a session, in one line,
+when one of these is true. Without the hooks, the orchestrator counts at the start of each
+session and after it writes a decision or a lesson:
 
 - **Decisions:** ten numbered decisions or user rulings added since the last `Tidy` line; a
   batch review line has just been written; ten user rulings since the last `Consistency check`
@@ -79,7 +80,8 @@ Why now: <the trigger, for example "11 lessons since the last tidy mark">
 Report to: the orchestrator, under a page, ending with the Task and Role lines.
 ```
 
-The task then goes to `review` like any other. The reviewer re-runs step 9 on the result.
+The task then goes to `review` like any other. The reviewer re-runs `trail.py tidy-check` on
+the result, with the copy step 1 saved, and reads checks 3, 4 and 7 itself.
 
 ## Rules that never bend
 
@@ -104,9 +106,16 @@ to count towards the next run.
 
 ## Steps
 
-1. **Read and count.** Read both records and both archives in full. Write down, for the report:
-   the highest `D` and `Q` numbers, the number of entries in each file, and the list of every
-   `D` and `Q` number present.
+The kit's tracker does the mechanical part of the check. Use the Python and the tracker folder
+the kit hub was installed with (`~/.builder/python/` and `builder-kit/tracker-<version>/` in
+the assistant's settings folder); below, `trail.py ...` means `<python> <tracker
+folder>/trail.py ...`. Without the tracker, do the whole check by reading, as step 9 says.
+
+1. **Save, read and count.** First run `trail.py tidy-check <project folder> --save`. It keeps
+   a copy of the four files as they are now, outside the project, for the check in step 9.
+   Then read both records and both archives in full. Write down, for the report: the highest
+   `D` and `Q` numbers, the number of entries in each file, and the list of every `D` and `Q`
+   number present.
 2. **Find what may change.** Mark as fixed (step 6 of the checks): OPEN questions, numbered
    decisions above the newest completed `Batch review` line or outside its range, user rulings,
    and lessons dated in the last seven days. Everything else may be tagged, shortened, merged
@@ -144,7 +153,11 @@ to count towards the next run.
      when the work it came from is gone.
    - **Name standing rules.** A lesson that has become a fixed habit of the project goes in the
      report as a suggestion for the project's AGENTS.md. Do not edit AGENTS.md yourself.
-9. **Check.** Fill in this table for the report. Every line must say yes.
+9. **Check.** Run `trail.py tidy-check <project folder>`. It compares the four files with the
+   copy from step 1 and proves checks 1, 2, 5, 6 and 8: it prints a table and exits with 0
+   when all pass, or exits with 3 and lists each failing entry. Paste its table into the
+   report. Then judge checks 3, 4 and 7 by reading, and fill in this table. Every line must
+   say yes.
 
    | Check | How | Result |
    |---|---|---|
@@ -173,6 +186,7 @@ to count towards the next run.
     New questions: <Q numbers or none>
     Suggested for AGENTS.md: <lesson titles or none>
     Checks: 1 yes, 2 yes, 3 yes, 4 yes, 5 yes, 6 yes, 7 yes, 8 yes
+    <the table tidy-check printed, as it printed it>
     Task: Maintenance / Compact <decisions or lessons>
     Role: helper
     ```

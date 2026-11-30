@@ -10,8 +10,9 @@
     python install.py verify [folder]    check the installed files, or one migrated project
     python install.py migrate <folder>   plan the move of one project's records to the current format
     python install.py check [--line]     compare the kit texts with their approved versions
-    python install.py approve <file>     record a kit text changed at the owner's request as approved
+    python install.py approve <file>     the owner approves a kit text as it is now (asks in a terminal)
     python install.py repair <id> accept|approved|kit   carry out the owner's choice on a change
+                                         (accept asks in a terminal; the restores do not)
 
 Each command writes only the files its line names. `plan` and `migrate` write the plan files
 and nothing else. `check` writes only ~/.builder/kit-integrity.json. The same answers and the
@@ -74,7 +75,6 @@ KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity)\b")
 # The projects list is the one kit file the assistants edit by themselves, so it is the only one they get a standing
 # permission for. Earlier versions granted the whole ~/.builder folder, which holds the integrity records too.
 NARROW_GRANT = "Edit(~/.builder/projects/**)"
-BROAD_GRANTS = ("Edit(~/.builder/**)", "Edit(~/.builder/*)", "Edit(~/.builder)", "Write(~/.builder/**)")
 
 
 class Refused(Exception):
@@ -152,6 +152,158 @@ def decode(data):
         return data.decode("utf-8")
     except UnicodeDecodeError:
         return None
+
+
+# ---------------------------------------------------------------- grants that reach ~/.builder
+
+GLOB_CHARS = re.compile(r"[*?\[{]")
+TOML_TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'[^\'\n]*\'|#[^\n]*|\]')
+
+
+def _fold(path):
+    return path.lower() if os.name == "nt" else path
+
+
+def _absolute(path, home):
+    """Return path with forward slashes, ~ expanded and a Windows drive as c:/, or None when it is relative."""
+    p = path.strip().replace("\\", "/")
+    h = fwd(home)
+    if p == "~" or p.startswith("~/"):
+        p = h + p[1:]
+    elif p.startswith("//"):
+        # Claude Code writes an absolute path with two slashes, and a Windows drive as //c/... .
+        p = p[1:]
+        if re.match(r"^/[A-Za-z](/|$)", p):
+            p = p[1] + ":" + (p[2:] or "/")
+    if re.match(r"^/[A-Za-z]:", p):
+        p = p[1:]
+    if re.match(r"^[A-Za-z]:(/|$)", p) or p.startswith("/"):
+        return p
+    return None
+
+
+def _reaches(path, home):
+    """True when path, a folder or a glob, is ~/.builder or a folder above it."""
+    builder = _fold(fwd(Path(home) / ".builder"))
+    glob = GLOB_CHARS.search(path)
+    base = path[:glob.start()] if glob else path
+    if glob and not base.endswith("/"):
+        base = base.rsplit("/", 1)[0] + "/" if "/" in base else ""
+    base = _fold(base).rstrip("/")
+    return base == builder or builder.startswith(base + "/") or (glob is not None and not base)
+
+
+def claude_rule_covers(rule, home):
+    """True for a Claude Code Edit or Write allow rule whose path reaches ~/.builder or a folder above it.
+
+    The rule's path may use ~, // for an absolute path, backslashes or a trailing slash. A single leading slash anchors
+    at the settings folder, so it counts only when it spells out the home folder itself."""
+    m = re.match(r"^\s*(Edit|Write)\((.*)\)\s*$", rule, re.S)
+    if not m:
+        return False
+    raw = m.group(2).strip()
+    path = _absolute(raw, home)
+    if path is None:
+        return False
+    one_slash = raw.replace("\\", "/").startswith("/") and not raw.startswith("//")
+    if one_slash and not _fold(path).startswith(_fold(fwd(home))):
+        return False
+    return _reaches(path, home)
+
+
+def _toml_value(token):
+    if token.startswith("'"):
+        return token[1:-1]
+    try:
+        return json.loads(token)
+    except ValueError:
+        return token[1:-1]
+
+
+def _codex_root_reaches(token, home):
+    path = _absolute(_toml_value(token), home)
+    return path is not None and _reaches(path.rstrip("/") or "/", home)
+
+
+def _same_root(token, root, home):
+    a, b = _absolute(_toml_value(token), home), _absolute(root, home)
+    return a is not None and b is not None and _fold(a.rstrip("/")) == _fold(b.rstrip("/"))
+
+
+def _line_tokens(line):
+    """The string tokens of one line of a TOML array, up to its comment."""
+    out = []
+    for m in TOML_TOKEN.finditer(line):
+        if m.group(0).startswith("#"):
+            break
+        if m.group(0) != "]":
+            out.append(m)
+    return out
+
+
+def narrow_codex_roots(text, home, add):
+    """Return (Codex config text, the roots taken out) with every writable root that reaches ~/.builder taken out.
+
+    The roots are those of the [sandbox_workspace_write] table, written on one line or many; every other root, line,
+    comment and table stays as it was. add, when given, is a root to add unless the list already holds it."""
+    if "\r\n" in text:
+        new, dropped = narrow_codex_roots(text.replace("\r\n", "\n"), home, add)
+        return (text, dropped) if not dropped and new == text.replace("\r\n", "\n") else (new.replace("\n", "\r\n"), dropped)
+    head = re.search(r"(?m)^[ \t]*\[sandbox_workspace_write\][ \t]*(?:#[^\n]*)?$", text)
+    new_tok = json.dumps(add) if add else None
+    if head is None:
+        if not add:
+            return text, []
+        return text.rstrip("\n") + ("\n\n" if text.strip() else "") + "[sandbox_workspace_write]\nwritable_roots = [%s]\n" % new_tok, []
+    nxt = re.compile(r"(?m)^[ \t]*\[\[?[A-Za-z0-9_.\-\"' ]+\]\]?[ \t]*(?:#[^\n]*)?$").search(text, head.end())
+    end_of_table = nxt.start() if nxt else len(text)
+    key = re.compile(r"(?m)^[ \t]*writable_roots[ \t]*=[ \t]*\[").search(text, head.end(), end_of_table)
+    if key is None:
+        if not add:
+            return text, []
+        return text[:head.end()] + "\nwritable_roots = [%s]" % new_tok + text[head.end():], []
+    close = next((m for m in TOML_TOKEN.finditer(text, key.end()) if m.group(0) == "]"), None)
+    if close is None:
+        return text, []
+    inner = text[key.end():close.start()]
+    dropped, kept = [], []
+    lines = inner.split("\n")
+    for i, line in enumerate(lines):
+        toks = _line_tokens(line)
+        if not toks:
+            continue
+        stay = [m.group(0) for m in toks if not _codex_root_reaches(m.group(0), home)]
+        dropped += [_toml_value(m.group(0)) for m in toks if _codex_root_reaches(m.group(0), home)]
+        kept += stay
+        if len(stay) == len(toks):
+            continue
+        if not stay:
+            lines[i] = None
+        else:
+            indent = line[:len(line) - len(line.lstrip())]
+            lines[i] = indent + ", ".join(stay) + line[toks[-1].end():]
+    if add and any(_same_root(t, add, home) for t in kept):
+        add = None
+    if not dropped and not add:
+        return text, []
+    if len(lines) == 1:
+        body = ", ".join(kept + ([new_tok] if add else []))
+    else:
+        lines = [ln for ln in lines if ln is not None]
+        if add:
+            filled = [i for i, ln in enumerate(lines) if _line_tokens(ln)]
+            indent = "  "
+            if filled:
+                last = filled[-1]
+                ln = lines[last]
+                indent = ln[:len(ln) - len(ln.lstrip())]
+                tail = ln[_line_tokens(ln)[-1].end():]
+                if not tail.lstrip().startswith(","):
+                    lines[last] = ln[:len(ln) - len(tail)] + "," + tail
+            at = len(lines) - 1 if not lines[-1].strip() else len(lines)
+            lines.insert(at, indent + new_tok + ",")
+        body = "\n".join(lines)
+    return text[:key.end()] + body + text[close.start():], dropped
 
 
 # ---------------------------------------------------------------- where things are
@@ -1023,11 +1175,11 @@ class Planner:
         if host == "claude":
             perms = new.get("permissions")
             allow = perms.get("allow") if isinstance(perms, dict) and isinstance(perms.get("allow"), list) else []
-            broad = [r for r in allow if r in BROAD_GRANTS]
+            broad = [r for r in allow if isinstance(r, str) and claude_rule_covers(r, self.p.home)]
             if broad:
                 # An earlier version granted all of ~/.builder; that folder also holds the records the integrity
                 # check and the hub's answers rely on, so the grant shrinks to the projects folder.
-                allow[:] = [r for r in allow if r not in BROAD_GRANTS]
+                allow[:] = [r for r in allow if r not in broad]
                 changes.append("narrows the edit permission for all of ~/.builder to ~/.builder/projects")
             if a.projects_list:
                 allow = new.setdefault("permissions", {}).setdefault("allow", [])
@@ -1049,40 +1201,17 @@ class Planner:
         target = self.p.dirs["codex"] / "config.toml"
         cur = read_text(target) or ""
         root = fwd(self.p.projects_dir)
-        broad = '"%s"' % fwd(self.p.builder)
-        if broad in cur:
-            # An earlier version let Codex write all of ~/.builder, where the integrity records live too.
-            lines = cur.split("\n")
-            i = next(n for n, line in enumerate(lines) if broad in line)
-            line = lines[i].replace(broad, '"%s"' % root if self.a.projects_list and ('"%s"' % root) not in cur else "", 1)
-            lines[i] = re.sub(r"\[\s*,\s*", "[", re.sub(r",\s*\]", "]", re.sub(r",\s*,", ",", line)))
-            if lines[i].strip() in ("", ","):
-                # In a list written one root per line, the old root's line goes away whole.
-                del lines[i]
-            new = "\n".join(lines)
-            return self.add(Action("merge", target, "codex", "",
-                                   "Narrows Codex's write access from all of %s to %s, the projects list's own folder." % (
-                                       fwd(self.p.builder), root),
-                                   udiff(cur, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
-        if not self.a.projects_list or ('"%s"' % root) in cur:
+        new, dropped = narrow_codex_roots(cur, self.p.home, root if self.a.projects_list else None)
+        if new == cur:
             return
-        if "[sandbox_workspace_write]" in cur:
-            m = re.search(r"(?ms)^\[sandbox_workspace_write\]\s*$(.*?)(?=^\[|\Z)", cur)
-            wr = re.search(r"(?m)^writable_roots\s*=\s*\[(.*)\]\s*$", m.group(1)) if m else None
-            if m and wr is None and "writable_roots" not in m.group(1):
-                new = cur[:m.end(0) - len(m.group(1))] + "\nwritable_roots = [\"%s\"]\n" % root + m.group(1).lstrip("\n")
-            elif wr:
-                inner = wr.group(1).strip()
-                line = "writable_roots = [%s\"%s\"]" % (inner + ", " if inner else "", root)
-                new = cur.replace(wr.group(0), line, 1)
-            else:
-                self.notes.append("Codex's config.toml spreads writable_roots over several lines, so the installer leaves it. "
-                                  "Add \"%s\" to it by hand for the projects list." % root)
-                return
+        if dropped:
+            # An earlier version let Codex write all of ~/.builder, where the integrity records live too.
+            reason = "Narrows Codex's write access: takes out %s, which reach%s all of %s%s." % (
+                ", ".join(dropped), "es" if len(dropped) == 1 else "", fwd(self.p.builder),
+                ", and adds %s, the projects list's own folder" % root if self.a.projects_list else "")
         else:
-            new = cur.rstrip("\n") + ("\n\n" if cur.strip() else "") + "[sandbox_workspace_write]\nwritable_roots = [\"%s\"]\n" % root
-        self.add(Action("merge" if cur else "create", target, "codex", "",
-                        "Lets Codex edit the projects list folder, %s, and nothing else beyond its usual folders." % root,
+            reason = "Lets Codex edit the projects list folder, %s, and nothing else beyond its usual folders." % root
+        self.add(Action("merge" if cur else "create", target, "codex", "", reason,
                         udiff(cur or None, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
 
     # -- shared, once per computer
@@ -1272,7 +1401,13 @@ def is_kit_hook(entry):
     return isinstance(entry, str) and bool(KIT_HOOK_RE.search(entry))
 
 
-def fill_hooks(tmpl, host, python, trail, block):
+def fill_hooks(tmpl, host, python, trail, block, system=None):
+    """Return the hook template with this computer's Python and tracker, and --block when chosen.
+
+    system is os.name unless given: outside Windows a JSON fallback is put in single quotes, because Antigravity runs
+    hooks there with sh -c, which strips bare double quotes, while cmd on Windows would print single quotes."""
+    posix = (system or os.name) != "nt"
+
     def fill(v):
         if isinstance(v, dict):
             return {k: fill(x) for k, x in v.items()}
@@ -1282,6 +1417,8 @@ def fill_hooks(tmpl, host, python, trail, block):
             v = v.replace("{PYTHON}", python).replace("{TRAIL}", trail)
             if block:
                 v = re.sub(r"(hook %s (?:PreToolUse|Stop))\b" % host, r"\1 --block", v)
+            if posix:
+                v = re.sub(r"\|\| echo (\{[^']*\})$", r"|| echo '\1'", v)
             return v
         return v
     return fill(tmpl)
@@ -2922,15 +3059,39 @@ def cmd_check(args, kit, out):
         out("%s  %s: %s (%s)" % (it["id"], it["change"], short_path(profile, it["file"]), it["title"]))
     if report["items"]:
         out("%d of %d kit texts changed outside the hub and the kit's routines. Nothing was repaired. For each, run "
-            "`install.py repair <id> accept` (keep it), `approved` (restore the last approved version) or `kit` "
-            "(restore the kit's text)." % (len(report["items"]), report["total"]))
+            "`install.py repair <id> accept` in your own terminal (keep it), `approved` (restore the last approved "
+            "version) or `kit` (restore the kit's text), or choose in the kit hub's change notice." % (len(report["items"]), report["total"]))
         return EXIT_DIFFERS
     out("All %d kit texts match what you approved." % report["total"])
     return EXIT_OK
 
 
+OWNER_ONLY = ("Only the owner accepts a change to a kit text: in the kit hub's change notice, or by running this command "
+              "in their own terminal and typing yes. Nothing was changed.")
+
+
+def owner_confirms(question, out):
+    """Return True only when a person at a terminal typed yes to question.
+
+    An assistant runs commands without a terminal, so it cannot accept its own change or one it was asked to hide."""
+    stdin = sys.stdin
+    try:
+        if stdin is None or not stdin.isatty():
+            return False
+    except (AttributeError, ValueError):
+        return False
+    out(question + " Type yes to confirm:")
+    try:
+        answer = stdin.readline()
+    except (OSError, ValueError):
+        return False
+    return answer.strip().lower() == "yes"
+
+
 def cmd_approve(args, kit, out):
     profile = make_profile(args)
+    if not owner_confirms("Approve %s as it is now?" % args.file, out):
+        raise Refused(OWNER_ONLY)
     key = approve_file(profile, kit, args.file, "assistant edit" if args.by == "assistant" else "hub edit")
     run_check(profile, kit)
     out("Approved: %s, as changed at your request." % short_path(profile, key))
@@ -2939,6 +3100,11 @@ def cmd_approve(args, kit, out):
 
 def cmd_repair(args, kit, out):
     profile = make_profile(args)
+    # A restore puts back a text the owner approved or the kit's own and keeps a backup, so it stays open to the assistant.
+    if args.choice == "accept":
+        item = find_item(profile, kit, args.item)
+        if not owner_confirms("Accept the change to %s as its approved version?" % short_path(profile, item["key"]), out):
+            raise Refused(OWNER_ONLY)
     out(repair(profile, kit, args.item, args.choice))
     return EXIT_OK
 
@@ -2968,7 +3134,7 @@ def main(argv=None, out=None):
     s.add_argument("--default-plan", help="a plan for the tasks that name none")
     s = sub.add_parser("check", help="compare the kit texts with their approved versions and write the integrity report")
     s.add_argument("--line", action="store_true", help="print only the one line a session starts with, or nothing")
-    s = sub.add_parser("approve", help="record a kit text you changed at the owner's request as approved")
+    s = sub.add_parser("approve", help="the owner approves a kit text as it is now; asks for yes in a terminal")
     s.add_argument("file")
     s.add_argument("--by", choices=["assistant", "hub"], default="assistant", help="who made the change (default assistant)")
     s = sub.add_parser("repair", help="carry out the owner's choice on a reported change")

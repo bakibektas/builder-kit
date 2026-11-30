@@ -225,9 +225,9 @@ The manifest records the approved version of every kit text: the instruction fil
 protocol, each skill, the role files, the kit's hooks and the language packs. A copy of
 each approved text is kept in `~/.builder/kit-texts/`, so it can be put back. Below,
 `<installer>` is the installed copy, `builder-kit/install.py` beside the instruction file,
-and `<python>` the Python of step 1. Three things keep the manifest current: the installer, the kit hub's settings (each save there is
-approved), and the assistant, which runs `<python> <installer> approve <file>` after it
-changed a kit text at the user's request.
+and `<python>` the Python of step 1. Two things keep the manifest current: the installer
+and the kit hub's settings (each save there is approved). A kit text the assistant changed,
+even at the user's request, stays reported until the user accepts it in the kit hub.
 
 `<python> <installer> check` compares each kit text with its approved version and writes
 `~/.builder/kit-integrity.json`, which the kit hub's notice reads. It runs at the start of
@@ -237,11 +237,13 @@ settings open. A deleted skill, a hook removed from the settings and a file that
 read count as changes too. `verify` uses the same check, so the two always agree. When the
 check cannot run, it says so in one line and the session carries on.
 
-For each change, the user chooses one of three repairs, in the kit hub or by asking the
-assistant: `<python> <installer> repair <id> accept` makes the text as it is the approved
+For each change, the user chooses one of three repairs in the kit hub, or runs
+`<python> <installer> repair <id> <choice>`: `accept` makes the text as it is the approved
 version, `approved` puts back the last approved version, and `kit` puts back the kit's own
 text. Nothing is repaired without that choice. A restore copies the text it replaces into
-`~/.builder/backups/` first.
+`~/.builder/backups/` first. The assistant may run a restore when the user asks for it.
+`accept`, and the installer's `approve` command, work only in a terminal where a person
+types yes; run by an assistant, they change nothing and say where the user accepts.
 
 ### Personal preferences
 
@@ -287,6 +289,30 @@ keeps a turn going once while a rule is broken. The installer merges only the ki
 entries into the settings file and keeps every other entry. In Codex the user must trust
 each hook once with `/hooks`. Antigravity CLI has no helper start or stop event, and keeps
 the kit's entries under their own hook name, `builder-kit`, beside the user's named hooks.
+On Antigravity CLI, a helper of any type other than the kit's two runs the session's
+hooks, so the start text only says: follow the `Role:` line of the first message when
+there is one, and otherwise load the orchestrator's rules.
+
+What a run without a window cannot show:
+
+- **Antigravity CLI headless (`agy -p`).** It shows no question, so a helper start the kit
+  warns about runs anyway and nobody sees the question. The kit repeats the warning to the
+  assistant before its next step and asks it to tell the user, so it reaches the
+  transcript and the assistant's reply. A read of the kit's skills outside the project is
+  refused there unless the settings allow it; the interactive window asks the first time.
+- **`codex exec`.** It prints only the assistant's final message, not the hooks' messages
+  for the person. The start text and the warnings before a helper start reach the
+  assistant and come back in its reply; the warnings when a helper or a turn ends do not.
+  After such a run, `trail.py check <project>` lists what those warnings would have said.
+
+Two Codex settings decide whether the kit's work can run there:
+
+- On Windows, Codex refuses every shell command unless its `config.toml` has a
+  `[windows]` table with `sandbox = "unelevated"`, or the user has set up its Windows
+  sandbox.
+- In its usual `workspace-write` mode, on every system, Codex keeps each project's `.git`
+  folder read-only, so the assistant cannot commit. The user commits, or allows that one
+  session full access (`sandbox_mode = "danger-full-access"`).
 
 `trail.py check <project>` prints the task rules a project breaks and exits with 0 when
 none is broken, 3 when some are, and 1 when it cannot check.
