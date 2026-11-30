@@ -1576,6 +1576,8 @@ class Writer:
                 self.backup(fid, path)
                 atomic_write_text(path, text)
                 hub_kit.record_write(self.paths, path, old, text, plan[fid])
+                if change.get("kind") == "own-paragraph":
+                    hub_kit.record_yours(self.paths, path, paragraph=str(change.get("text") or "").replace("\r\n", "\n").strip())
                 out[fid] = file_hash(path)
             return out
 
@@ -1604,6 +1606,7 @@ class Writer:
                 if not str(change.get("steps") or "").strip():
                     raise Refused("Write the steps of the skill first.", key="own skill empty")
                 atomic_write_text(path, skill_text(name, change.get("when"), change.get("steps")))
+            hub_kit.record_yours(self.paths, path, removed=bool(change.get("delete")))
             out["skill:" + host] = file_hash(path)
         info["own_skill"] = {"name": name, "deleted": bool(change.get("delete"))}
         return out

@@ -681,6 +681,20 @@ def record_write(paths, path, before, after, change):
         pass
 
 
+def record_yours(paths, path, paragraph=None, removed=False):
+    """Record a skill or paragraph the owner wrote in the hub as theirs, so updates leave it alone and an outside change
+    to it is reported. paragraph names one paragraph inside a kit file; removed says the hub just deleted it.
+
+    Does nothing without a manifest or with an installer older than record_yours; a failure never undoes the save."""
+    mod = installer(paths)
+    if mod is None or not hasattr(mod, "record_yours") or not os.path.isfile(os.path.join(paths.builder, MANIFEST_NAME)):
+        return
+    try:
+        mod.record_yours(installer_profile(paths, mod), path, paragraph=paragraph, removed=removed, kit=installer_kit(paths, mod))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def repair(paths, item, action):
     """Carry out the owner's choice on one reported change and return the installer's line, or raise Refusal."""
     mod = installer(paths)

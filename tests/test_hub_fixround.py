@@ -351,6 +351,21 @@ class TestOwnTextsAndFeedback(TestSharedTexts):
         mine = [it for it in hs.state(self.paths)["hosts"][0]["items"] if it["status"] == "added"]
         self.assertEqual([it["text"] for it in mine], ["Always keep a changelog."])
 
+    def test_own_texts_are_recorded_as_yours_with_the_installer(self):
+        calls = []
+        keep = hs.hub_kit.record_yours
+        hs.hub_kit.record_yours = lambda paths, path, paragraph=None, removed=False: calls.append(
+            (Path(path).parent.name if paragraph is None else Path(path).name, paragraph, removed))
+        try:
+            self.apply({"kind": "own-skill", "name": "release-notes", "when": "When a release is cut.", "steps": "1. List."})
+            self.apply({"kind": "own-paragraph", "text": "Always keep a changelog."})
+            self.apply({"kind": "own-skill", "name": "release-notes", "delete": True})
+        finally:
+            hs.hub_kit.record_yours = keep
+        self.assertEqual(sorted(c for c in calls if c[1] is None and not c[2]), [("release-notes", None, False)] * 2)
+        self.assertEqual(sorted(c[0] for c in calls if c[1]), ["AGENTS.md", "CLAUDE.md"])
+        self.assertEqual(len([c for c in calls if c[2]]), 2)
+
     def test_feedback_images_are_saved_in_their_own_folder(self):
         opened, info = [], {}
         w = hs.Writer(self.paths)
