@@ -35,11 +35,19 @@ class TestModelsFiles(unittest.TestCase):
         return [(f["id"], f["name"]) for f in self.models[host]["families"]]
 
     def test_each_assistant_has_its_makers_plans_with_a_tier(self):
-        self.assertEqual(self.plans("claude"), [("Free", "base"), ("Pro", "base"), ("Max 5x", "high"), ("Max 20x", "high"),
-                                                ("Team", "high"), ("Enterprise", "high")])
-        self.assertEqual(self.plans("codex"), [("Free", "base"), ("Plus", "base"), ("Pro", "high"), ("Business", "high"),
-                                               ("Enterprise", "high")])
-        self.assertEqual(self.plans("antigravity"), [("Free", "base"), ("Google AI Pro", "base"), ("Google AI Ultra", "high")])
+        self.assertEqual(self.plans("claude"), [("Free", "base"), ("Pro", "base"), ("Max", "high"), ("Ultra", "high"),
+                                                ("Team Standard", "base"), ("Team Premium", "high"), ("Enterprise", "high")])
+        self.assertEqual(self.plans("codex"), [("Free", "base"), ("Go", "base"), ("Plus", "base"), ("Pro 100", "high"),
+                                               ("Pro 200", "high"), ("Pro 500", "high"), ("Business", "base"),
+                                               ("Business Premium", "high"), ("Enterprise", "high")])
+        self.assertEqual(self.plans("antigravity"), [("Free", "base"), ("Google AI Plus", "base"), ("Google AI Pro", "base"),
+                                                     ("Google AI Ultra 5x", "high"), ("Google AI Ultra 20x", "high")])
+
+    def test_a_plan_shows_its_price_and_allowance_and_keeps_its_earlier_names(self):
+        claude = {p["name"]: p for p in self.models["claude"]["plans"]}
+        self.assertEqual(claude["Max"]["label"], "Max ($100 a month, 5x Pro)")
+        self.assertIn("Max 20x", claude["Ultra"]["aliases"])
+        self.assertEqual(claude["Free"]["label"], "Free")
 
     def test_only_families_top_first_and_no_versions_or_patterns(self):
         self.assertEqual(self.families("claude"), [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")])
@@ -137,13 +145,14 @@ class TestPageChoices(unittest.TestCase):
 .map(v=>kitPlanChoice(v,MODELS.claude))))""")
         self.assertEqual([(c["type"], c["tier"]) for c in page],
                          [("none", "base"), ("none", "base"), ("plan", "high"), ("plan", "base"), ("file", "base")])
-        self.assertEqual(page[2]["name"], "Max 20x")
+        # Max 20x is the plan's earlier name: it selects Ultra.
+        self.assertEqual(page[2]["name"], "Ultra")
         self.assertEqual(page[4]["name"], "Ultra lifetime")
 
     def test_recommendations_follow_the_plan(self):
-        cases = [["claude", "Orchestrator", ""], ["claude", "Helper", "Max 5x"], ["claude", "Helper", "Pro"], ["claude", "Helper", ""],
+        cases = [["claude", "Orchestrator", ""], ["claude", "Helper", "Max"], ["claude", "Helper", "Pro"], ["claude", "Helper", ""],
                  ["claude", "Helper", "Ultra lifetime"], ["claude", "Reviewer", "Free"], ["claude", "Decision audit", "Enterprise"],
-                 ["codex", "Helper", "Pro"], ["codex", "Helper", "Plus"], ["antigravity", "Helper", "Google AI Ultra"],
+                 ["codex", "Helper", "Pro 200"], ["codex", "Helper", "Plus"], ["antigravity", "Helper", "Google AI Ultra 5x"],
                  ["antigravity", "Orchestrator", "Free"]]
         page = self.run_page("process.stdout.write(JSON.stringify(%s.map(c=>kitRecommended(MODELS[c[0]],c[1],c[2]))))" % json.dumps(cases))
         self.assertEqual(page, [["fable", "opus"], ["opus"], ["sonnet"], ["sonnet"], ["sonnet"], ["opus"], ["opus"],

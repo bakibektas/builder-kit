@@ -269,8 +269,11 @@ class TestRenderedRows(unittest.TestCase):
 
     def test_plan_is_a_dropdown_and_models_are_families_with_recommendations(self):
         plan, orch, helper, reviewer, audit = self.out["assistants"]["selects"]
-        self.assertEqual(plan["options"], ["Not set", "Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"])
-        self.assertEqual(plan["value"], "Max 20x")
+        self.assertEqual(plan["options"], ["Not set", "Free", "Pro ($20 a month)", "Max ($100 a month, 5x Pro)",
+                                           "Ultra ($200 a month, 10x Pro a week, no 5-hour limit)", "Team Standard ($25 a seat a month)",
+                                           "Team Premium ($125 a seat a month)", "Enterprise ($20 a seat a month plus usage at API rates)"])
+        # The fixture's file says Max 20x, the plan's earlier name: the list selects Ultra.
+        self.assertEqual(plan["value"], "Ultra")
         own = ["Use the assistant's own setting", "Let the assistant choose"]
         self.assertEqual(orch["options"], own + ["Fable (recommended)", "Opus (recommended)", "Sonnet", "Haiku"])
         # On a plan above the base tier the helper is recommended Opus.

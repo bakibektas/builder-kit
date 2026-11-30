@@ -2,22 +2,108 @@
   "host": "codex",
   "about": "What Settings > Assistants offers for Codex: the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
   "plans": [
-    {"name": "Free", "tier": "base"},
-    {"name": "Plus", "tier": "base"},
-    {"name": "Pro", "tier": "high"},
-    {"name": "Business", "tier": "high"},
-    {"name": "Enterprise", "tier": "high"}
+    {
+      "name": "Free",
+      "label": "Free",
+      "tier": "base"
+    },
+    {
+      "name": "Go",
+      "label": "Go ($8 a month)",
+      "tier": "base"
+    },
+    {
+      "name": "Plus",
+      "label": "Plus ($20 a month)",
+      "tier": "base"
+    },
+    {
+      "name": "Pro 100",
+      "label": "Pro 100 ($100 a month)",
+      "tier": "high",
+      "aliases": [
+        "Pro"
+      ]
+    },
+    {
+      "name": "Pro 200",
+      "label": "Pro 200 ($200 a month)",
+      "tier": "high"
+    },
+    {
+      "name": "Pro 500",
+      "label": "Pro 500 ($500 a month)",
+      "tier": "high"
+    },
+    {
+      "name": "Business",
+      "label": "Business ($25 a seat a month)",
+      "tier": "base"
+    },
+    {
+      "name": "Business Premium",
+      "label": "Business Premium ($125 a seat a month)",
+      "tier": "high"
+    },
+    {
+      "name": "Enterprise",
+      "label": "Enterprise (price on request)",
+      "tier": "high"
+    }
   ],
   "families": [
-    {"id": "astra", "name": "Astra"},
-    {"id": "sol", "name": "Sol"},
-    {"id": "terra", "name": "Terra"},
-    {"id": "luna", "name": "Luna"}
+    {
+      "id": "astra",
+      "name": "Astra"
+    },
+    {
+      "id": "sol",
+      "name": "Sol"
+    },
+    {
+      "id": "terra",
+      "name": "Terra"
+    },
+    {
+      "id": "luna",
+      "name": "Luna"
+    }
   ],
   "recommend": {
-    "Orchestrator": {"base": ["astra", "sol"], "high": ["astra", "sol"]},
-    "Helper": {"base": ["terra"], "high": ["sol"]},
-    "Reviewer": {"base": ["astra"], "high": ["astra"]},
-    "Decision audit": {"base": ["astra"], "high": ["astra"]}
-  }
+    "Orchestrator": {
+      "base": [
+        "astra",
+        "sol"
+      ],
+      "high": [
+        "astra",
+        "sol"
+      ]
+    },
+    "Helper": {
+      "base": [
+        "terra"
+      ],
+      "high": [
+        "sol"
+      ]
+    },
+    "Reviewer": {
+      "base": [
+        "astra"
+      ],
+      "high": [
+        "astra"
+      ]
+    },
+    "Decision audit": {
+      "base": [
+        "astra"
+      ],
+      "high": [
+        "astra"
+      ]
+    }
+  },
+  "plans_checked": "Plans and US monthly prices as the makers list them on 30 November 2026; update with each kit release."
 }

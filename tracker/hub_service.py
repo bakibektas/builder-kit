@@ -1157,7 +1157,7 @@ PLAN_TIERS = ("base", "high")
 def model_lists():
     """Return what Settings > Assistants offers per host, read from the kit's models/ folder.
 
-    Each host maps to {"families": [{id, name}] from the top model down, "plans": [{name, tier}], "recommend":
+    Each host maps to {"families": [{id, name}] from the top model down, "plans": [{name, label, tier, aliases}], "recommend":
     {role: {tier: [family id]}}}, with roles as in ROLES and tiers as in PLAN_TIERS. A host whose file is missing or
     malformed, including a recommendation naming a family the file does not list, offers nothing."""
     out = {}
@@ -1165,7 +1165,10 @@ def model_lists():
         try:
             data = json.loads((MODELS_DIR / (host + ".json")).read_text(encoding="utf-8"))
             fams = [{"id": str(f["id"]), "name": str(f["name"])} for f in data.get("families") or []]
-            plans = [{"name": str(p["name"]), "tier": str(p["tier"])} for p in data.get("plans") or []]
+            # label is what the list shows (name, price, allowance); name is what the Plans line stores; aliases are
+            # earlier names of the same plan, so a file written before a maker renamed it still selects it.
+            plans = [{"name": str(p["name"]), "label": str(p.get("label") or p["name"]), "tier": str(p["tier"]),
+                      "aliases": [str(a) for a in p.get("aliases") or []]} for p in data.get("plans") or []]
             ids = {f["id"] for f in fams}
             rec = {}
             for role, tiers in (data.get("recommend") or {}).items():

@@ -309,7 +309,7 @@ class TestModelLists(Home):
         self.assertEqual(sorted(models), ["antigravity", "claude", "codex"])
         claude = models["claude"]
         self.assertIn("fable", [f["id"] for f in claude["families"]])
-        self.assertIn("Max 20x", [p["name"] for p in claude["plans"]])
+        self.assertIn("Ultra", [p["name"] for p in claude["plans"]])
 
     def test_theme_adjustments_list_plain_groups_and_the_right_control(self):
         tokens = {t[0]: t for t in hs.state(self.paths)["tokens"]}

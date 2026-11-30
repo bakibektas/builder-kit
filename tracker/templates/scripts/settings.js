@@ -19,7 +19,7 @@ return{type:"file",name:v}}
    list does not know counts as the base tier, so the recommendations never assume more allowance than is sure. */
 function kitPlanChoice(v,m){v=String(v||"").trim();var ps=(m&&m.plans)||[],low=v.toLowerCase(),i;
 if(!v||low==="unknown")return{type:"none",tier:"base"};
-for(i=0;i<ps.length;i++)if(low===ps[i].name.toLowerCase())return{type:"plan",name:ps[i].name,tier:ps[i].tier};
+for(i=0;i<ps.length;i++)if(low===ps[i].name.toLowerCase()||(ps[i].aliases||[]).some(function(a){return a.toLowerCase()===low}))return{type:"plan",name:ps[i].name,tier:ps[i].tier};
 return{type:"file",name:v,tier:"base"}}
 /* The family ids marked recommended for a role on a plan. */
 function kitRecommended(m,role,plan){var r=((m&&m.recommend)||{})[role]||{};return(r[kitPlanChoice(plan,m).tier]||[]).slice()}
@@ -516,7 +516,7 @@ s.recommend=function(pl){var rec=kitRecommended(M,role,pl);fams.forEach(function
 s.recommend(plan);s.attach=function(rw){r=rw;explain();return rw};return s}
 /* The subscription plan: Not set, the maker's plans, or a value from the file that the list does not hold. */
 function planPick(host,cur,fn){var M=(st.models||{})[host]||{plans:[]},c=kitPlanChoice(cur,M),
-vals=[["",kitT("not set")]].concat((M.plans||[]).map(function(p){return[p.name,p.name]}));
+vals=[["",kitT("not set")]].concat((M.plans||[]).map(function(p){return[p.name,p.label||p.name]}));
 if(c.type==="file")vals.push([c.name,kitT("from your file",{name:c.name})]);
 return select(vals,c.type==="none"?"":c.name,fn)}
 var asHost=null,instHost=null;

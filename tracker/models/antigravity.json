@@ -2,20 +2,88 @@
   "host": "antigravity",
   "about": "What Settings > Assistants offers for Antigravity CLI: the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
   "plans": [
-    {"name": "Free", "tier": "base"},
-    {"name": "Google AI Pro", "tier": "base"},
-    {"name": "Google AI Ultra", "tier": "high"}
+    {
+      "name": "Free",
+      "label": "Free",
+      "tier": "base"
+    },
+    {
+      "name": "Google AI Plus",
+      "label": "Google AI Plus ($4.99 a month)",
+      "tier": "base"
+    },
+    {
+      "name": "Google AI Pro",
+      "label": "Google AI Pro ($19.99 a month)",
+      "tier": "base"
+    },
+    {
+      "name": "Google AI Ultra 5x",
+      "label": "Google AI Ultra 5x ($99.99 a month, 5x Pro)",
+      "tier": "high"
+    },
+    {
+      "name": "Google AI Ultra 20x",
+      "label": "Google AI Ultra 20x ($199.99 a month, 20x Pro)",
+      "tier": "high",
+      "aliases": [
+        "Google AI Ultra"
+      ]
+    }
   ],
   "families": [
-    {"id": "argon", "name": "Argon"},
-    {"id": "neon", "name": "Neon"},
-    {"id": "hydrogen", "name": "Hydrogen"},
-    {"id": "flash", "name": "Flash"}
+    {
+      "id": "argon",
+      "name": "Argon"
+    },
+    {
+      "id": "neon",
+      "name": "Neon"
+    },
+    {
+      "id": "hydrogen",
+      "name": "Hydrogen"
+    },
+    {
+      "id": "flash",
+      "name": "Flash"
+    }
   ],
   "recommend": {
-    "Orchestrator": {"base": ["argon", "neon"], "high": ["argon", "neon"]},
-    "Helper": {"base": ["hydrogen"], "high": ["argon"]},
-    "Reviewer": {"base": ["argon"], "high": ["argon"]},
-    "Decision audit": {"base": ["argon"], "high": ["argon"]}
-  }
+    "Orchestrator": {
+      "base": [
+        "argon",
+        "neon"
+      ],
+      "high": [
+        "argon",
+        "neon"
+      ]
+    },
+    "Helper": {
+      "base": [
+        "hydrogen"
+      ],
+      "high": [
+        "argon"
+      ]
+    },
+    "Reviewer": {
+      "base": [
+        "argon"
+      ],
+      "high": [
+        "argon"
+      ]
+    },
+    "Decision audit": {
+      "base": [
+        "argon"
+      ],
+      "high": [
+        "argon"
+      ]
+    }
+  },
+  "plans_checked": "Plans and US monthly prices as the makers list them on 30 November 2026; update with each kit release."
 }

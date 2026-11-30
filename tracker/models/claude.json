@@ -2,23 +2,106 @@
   "host": "claude",
   "about": "What Settings > Assistants offers for Claude Code: the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
   "plans": [
-    {"name": "Free", "tier": "base"},
-    {"name": "Pro", "tier": "base"},
-    {"name": "Max 5x", "tier": "high"},
-    {"name": "Max 20x", "tier": "high"},
-    {"name": "Team", "tier": "high"},
-    {"name": "Enterprise", "tier": "high"}
+    {
+      "name": "Free",
+      "label": "Free",
+      "tier": "base"
+    },
+    {
+      "name": "Pro",
+      "label": "Pro ($20 a month)",
+      "tier": "base"
+    },
+    {
+      "name": "Max",
+      "label": "Max ($100 a month, 5x Pro)",
+      "tier": "high",
+      "aliases": [
+        "Max 5x",
+        "Max 100"
+      ]
+    },
+    {
+      "name": "Ultra",
+      "label": "Ultra ($200 a month, 10x Pro a week, no 5-hour limit)",
+      "tier": "high",
+      "aliases": [
+        "Max 20x",
+        "Max 200"
+      ]
+    },
+    {
+      "name": "Team Standard",
+      "label": "Team Standard ($25 a seat a month)",
+      "tier": "base",
+      "aliases": [
+        "Team"
+      ]
+    },
+    {
+      "name": "Team Premium",
+      "label": "Team Premium ($125 a seat a month)",
+      "tier": "high"
+    },
+    {
+      "name": "Enterprise",
+      "label": "Enterprise ($20 a seat a month plus usage at API rates)",
+      "tier": "high"
+    }
   ],
   "families": [
-    {"id": "fable", "name": "Fable"},
-    {"id": "opus", "name": "Opus"},
-    {"id": "sonnet", "name": "Sonnet"},
-    {"id": "haiku", "name": "Haiku"}
+    {
+      "id": "fable",
+      "name": "Fable"
+    },
+    {
+      "id": "opus",
+      "name": "Opus"
+    },
+    {
+      "id": "sonnet",
+      "name": "Sonnet"
+    },
+    {
+      "id": "haiku",
+      "name": "Haiku"
+    }
   ],
   "recommend": {
-    "Orchestrator": {"base": ["fable", "opus"], "high": ["fable", "opus"]},
-    "Helper": {"base": ["sonnet"], "high": ["opus"]},
-    "Reviewer": {"base": ["opus"], "high": ["opus"]},
-    "Decision audit": {"base": ["opus"], "high": ["opus"]}
-  }
+    "Orchestrator": {
+      "base": [
+        "fable",
+        "opus"
+      ],
+      "high": [
+        "fable",
+        "opus"
+      ]
+    },
+    "Helper": {
+      "base": [
+        "sonnet"
+      ],
+      "high": [
+        "opus"
+      ]
+    },
+    "Reviewer": {
+      "base": [
+        "opus"
+      ],
+      "high": [
+        "opus"
+      ]
+    },
+    "Decision audit": {
+      "base": [
+        "opus"
+      ],
+      "high": [
+        "opus"
+      ]
+    }
+  },
+  "plans_checked": "Plans and US monthly prices as the makers list them on 30 November 2026; update with each kit release."
 }
