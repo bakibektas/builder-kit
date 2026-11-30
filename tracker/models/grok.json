@@ -73,5 +73,5 @@
       ]
     }
   },
-  "plans_checked": "Plans and US monthly prices of The X Subscription as xAI lists them on 30 November 2026, on x.ai/pricing and x.ai/news/x-subscription; Free includes Grok Build with limited agent requests. Families from docs.x.ai/docs/models (Grok 4.7 is the newest Grok; grok-build-latest is the coding model's alias) and docs.grok.com/build/agents-window/help/models-and-usage/available-models (Composer is Grok Build's fast, cost-efficient model). xAI names no Grok Fast model: Fast is a speed setting of a Grok model. SuperGrok and the legacy plans stay plans of their own, so no plan has an earlier name here. Update with each kit release."
+  "plans_checked": "Plans and US monthly prices of The X Subscription as xAI lists them on 30 November 2026, on x.ai/pricing and x.ai/news/x-subscription; Free includes Grok Build with limited agent requests. Families from docs.grok.com/build/agents-window/help/models-and-usage/available-models: Grok (Grok 4.7 is the newest) and Composer (Grok Build's fast, cost-efficient model). Fast is a speed setting of a Grok model at twice the price (docs.grok.com/build/agents-window/models-and-pricing), so it is no family here. SuperGrok and the legacy plans stay plans of their own, so no plan has an earlier name here. Update with each kit release."
 }
