@@ -12,6 +12,18 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook codex UserPromptSubmit || exit 0",
+            "timeout": 30,
+            "commandWindows": "cmd /d /c \"\"{PYTHON}\" \"{TRAIL}\" hook codex UserPromptSubmit || exit 0\""
+          }
+        ]
+      }
+    ],
     "SubagentStart": [
       {
         "hooks": [

@@ -10,8 +10,9 @@
     python install.py verify [folder]    check the installed files, or one migrated project
     python install.py migrate <folder>   plan the move of one project's records to the current format
     python install.py check [--line]     compare the kit texts with their approved versions
-    python install.py approve <file>     record a kit text changed at the owner's request as approved
+    python install.py approve <file>     the owner approves a kit text as it is now (asks in a terminal)
     python install.py repair <id> accept|approved|kit   carry out the owner's choice on a change
+                                         (accept asks in a terminal; the restores do not)
 
 Each command writes only the files its line names. `plan` and `migrate` write the plan files
 and nothing else. `check` writes only ~/.builder/kit-integrity.json. The same answers and the
@@ -74,7 +75,6 @@ KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity)\b")
 # The projects list is the one kit file the assistants edit by themselves, so it is the only one they get a standing
 # permission for. Earlier versions granted the whole ~/.builder folder, which holds the integrity records too.
 NARROW_GRANT = "Edit(~/.builder/projects/**)"
-BROAD_GRANTS = ("Edit(~/.builder/**)", "Edit(~/.builder/*)", "Edit(~/.builder)", "Write(~/.builder/**)")
 
 
 class Refused(Exception):
@@ -105,6 +105,114 @@ def paragraphs(text):
 
 def para_sha12(p):
     return sha(" ".join(p.split()))[:12]
+
+
+def join_paragraphs(paras, like=""):
+    """Return paragraphs as one text, with the Windows line ends of `like` when it has them."""
+    text = "\n\n".join(paras) + "\n"
+    return text.replace("\n", "\r\n") if "\r\n" in like else text
+
+
+def _matches(a, b):
+    """Return {index in a: index in b} for the paragraph keys the two lists share, in order."""
+    out = {}
+    for blk in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+        for n in range(blk.size):
+            out[blk.a + n] = blk.b + n
+    return out
+
+
+def added_paragraphs(base, mine):
+    """Return the keys of the paragraphs mine added to base, or None when mine also changed or removed one of base's."""
+    kb, km = [para_sha12(p) for p in base], [para_sha12(p) for p in mine]
+    added = []
+    for op, _i1, _i2, j1, j2 in difflib.SequenceMatcher(None, kb, km, autojunk=False).get_opcodes():
+        if op in ("replace", "delete"):
+            return None
+        if op == "insert":
+            added.extend(km[j1:j2])
+    return added
+
+
+def insert_own(old, new, own, end_mark=None):
+    """Return the paragraph list new with each paragraph of old whose key is in own placed after the paragraph that
+    came before it in old.
+
+    When that paragraph is gone from new, the one before it is tried, and so on; a paragraph with none left goes to
+    the end, after end_mark when one is given. A paragraph that followed end_mark in old goes to the end too, so the
+    end group keeps its mark."""
+    new_keys = set(para_sha12(p) for p in new)
+    mark = para_sha12(end_mark) if end_mark else None
+    after, tail, anchors = {}, [], []
+    for p in old:
+        k = para_sha12(p)
+        if k not in own:
+            anchors.append(k)
+            continue
+        spot = None
+        for a in reversed(anchors):
+            if a == mark:
+                break
+            if a in new_keys:
+                spot = a
+                break
+        (after.setdefault(spot, []) if spot else tail).append(p)
+    out, placed = [], set()
+    for p in new:
+        k = para_sha12(p)
+        out.append(p)
+        if k in after and k not in placed:
+            placed.add(k)
+            out.extend(after[k])
+    if tail:
+        out += ([end_mark] if end_mark and end_mark not in out else []) + tail
+    return out
+
+
+PREFS_MARK = "<!-- Builder Kit: the preferences block -->"
+
+
+def _marked(text):
+    """Return an entry with its preferences block as one placeholder paragraph, so paragraphs compare without it."""
+    return PERSONALIZE_RE.sub(lambda _m: "\n\n" + PREFS_MARK + "\n\n", text, count=1)
+
+
+def _unmarked(text, block):
+    return text.replace(PREFS_MARK, block, 1)
+
+
+def merge_paragraphs(base, mine, kit):
+    """Merge the user's changes (base to mine) with the kit's (base to kit), paragraph by paragraph.
+
+    Returns (paragraphs, clean). Where both changed the same paragraphs differently the merge is not clean: the
+    user's paragraphs stay, followed by the kit's that the user's do not already hold, so no word of either is lost."""
+    key = para_sha12
+    kb, km, kk = [key(p) for p in base], [key(p) for p in mine], [key(p) for p in kit]
+    am, ak = _matches(kb, km), _matches(kb, kk)
+    out, clean, i, jm, jk = [], True, 0, 0, 0
+    for x in [x for x in range(len(base)) if x in am and x in ak] + [None]:
+        if x is None:
+            seg = (kb[i:], mine[jm:], kit[jk:])
+        elif am[x] < jm or ak[x] < jk:
+            continue
+        else:
+            seg = (kb[i:x], mine[jm:am[x]], kit[jk:ak[x]])
+        b, m_seg, k_seg = seg
+        m_keys, k_keys = [key(p) for p in m_seg], [key(p) for p in k_seg]
+        if m_keys == b:
+            out += k_seg
+        elif k_keys == b or m_keys == k_keys:
+            out += m_seg
+        elif not b:
+            # Both added text at the same place: the user's comes first, next to the paragraph it followed.
+            out += m_seg + k_seg
+        else:
+            clean = False
+            out += m_seg + [p for p, k in zip(k_seg, k_keys) if k not in m_keys]
+        if x is not None:
+            out.append(mine[am[x]])
+            i, jm, jk = x + 1, am[x] + 1, ak[x] + 1
+    return out, clean
 
 
 def read_bytes(path):
@@ -152,6 +260,158 @@ def decode(data):
         return data.decode("utf-8")
     except UnicodeDecodeError:
         return None
+
+
+# ---------------------------------------------------------------- grants that reach ~/.builder
+
+GLOB_CHARS = re.compile(r"[*?\[{]")
+TOML_TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'[^\'\n]*\'|#[^\n]*|\]')
+
+
+def _fold(path):
+    return path.lower() if os.name == "nt" else path
+
+
+def _absolute(path, home):
+    """Return path with forward slashes, ~ expanded and a Windows drive as c:/, or None when it is relative."""
+    p = path.strip().replace("\\", "/")
+    h = fwd(home)
+    if p == "~" or p.startswith("~/"):
+        p = h + p[1:]
+    elif p.startswith("//"):
+        # Claude Code writes an absolute path with two slashes, and a Windows drive as //c/... .
+        p = p[1:]
+        if re.match(r"^/[A-Za-z](/|$)", p):
+            p = p[1] + ":" + (p[2:] or "/")
+    if re.match(r"^/[A-Za-z]:", p):
+        p = p[1:]
+    if re.match(r"^[A-Za-z]:(/|$)", p) or p.startswith("/"):
+        return p
+    return None
+
+
+def _reaches(path, home):
+    """True when path, a folder or a glob, is ~/.builder or a folder above it."""
+    builder = _fold(fwd(Path(home) / ".builder"))
+    glob = GLOB_CHARS.search(path)
+    base = path[:glob.start()] if glob else path
+    if glob and not base.endswith("/"):
+        base = base.rsplit("/", 1)[0] + "/" if "/" in base else ""
+    base = _fold(base).rstrip("/")
+    return base == builder or builder.startswith(base + "/") or (glob is not None and not base)
+
+
+def claude_rule_covers(rule, home):
+    """True for a Claude Code Edit or Write allow rule whose path reaches ~/.builder or a folder above it.
+
+    The rule's path may use ~, // for an absolute path, backslashes or a trailing slash. A single leading slash anchors
+    at the settings folder, so it counts only when it spells out the home folder itself."""
+    m = re.match(r"^\s*(Edit|Write)\((.*)\)\s*$", rule, re.S)
+    if not m:
+        return False
+    raw = m.group(2).strip()
+    path = _absolute(raw, home)
+    if path is None:
+        return False
+    one_slash = raw.replace("\\", "/").startswith("/") and not raw.startswith("//")
+    if one_slash and not _fold(path).startswith(_fold(fwd(home))):
+        return False
+    return _reaches(path, home)
+
+
+def _toml_value(token):
+    if token.startswith("'"):
+        return token[1:-1]
+    try:
+        return json.loads(token)
+    except ValueError:
+        return token[1:-1]
+
+
+def _codex_root_reaches(token, home):
+    path = _absolute(_toml_value(token), home)
+    return path is not None and _reaches(path.rstrip("/") or "/", home)
+
+
+def _same_root(token, root, home):
+    a, b = _absolute(_toml_value(token), home), _absolute(root, home)
+    return a is not None and b is not None and _fold(a.rstrip("/")) == _fold(b.rstrip("/"))
+
+
+def _line_tokens(line):
+    """The string tokens of one line of a TOML array, up to its comment."""
+    out = []
+    for m in TOML_TOKEN.finditer(line):
+        if m.group(0).startswith("#"):
+            break
+        if m.group(0) != "]":
+            out.append(m)
+    return out
+
+
+def narrow_codex_roots(text, home, add):
+    """Return (Codex config text, the roots taken out) with every writable root that reaches ~/.builder taken out.
+
+    The roots are those of the [sandbox_workspace_write] table, written on one line or many; every other root, line,
+    comment and table stays as it was. add, when given, is a root to add unless the list already holds it."""
+    if "\r\n" in text:
+        new, dropped = narrow_codex_roots(text.replace("\r\n", "\n"), home, add)
+        return (text, dropped) if not dropped and new == text.replace("\r\n", "\n") else (new.replace("\n", "\r\n"), dropped)
+    head = re.search(r"(?m)^[ \t]*\[sandbox_workspace_write\][ \t]*(?:#[^\n]*)?$", text)
+    new_tok = json.dumps(add) if add else None
+    if head is None:
+        if not add:
+            return text, []
+        return text.rstrip("\n") + ("\n\n" if text.strip() else "") + "[sandbox_workspace_write]\nwritable_roots = [%s]\n" % new_tok, []
+    nxt = re.compile(r"(?m)^[ \t]*\[\[?[A-Za-z0-9_.\-\"' ]+\]\]?[ \t]*(?:#[^\n]*)?$").search(text, head.end())
+    end_of_table = nxt.start() if nxt else len(text)
+    key = re.compile(r"(?m)^[ \t]*writable_roots[ \t]*=[ \t]*\[").search(text, head.end(), end_of_table)
+    if key is None:
+        if not add:
+            return text, []
+        return text[:head.end()] + "\nwritable_roots = [%s]" % new_tok + text[head.end():], []
+    close = next((m for m in TOML_TOKEN.finditer(text, key.end()) if m.group(0) == "]"), None)
+    if close is None:
+        return text, []
+    inner = text[key.end():close.start()]
+    dropped, kept = [], []
+    lines = inner.split("\n")
+    for i, line in enumerate(lines):
+        toks = _line_tokens(line)
+        if not toks:
+            continue
+        stay = [m.group(0) for m in toks if not _codex_root_reaches(m.group(0), home)]
+        dropped += [_toml_value(m.group(0)) for m in toks if _codex_root_reaches(m.group(0), home)]
+        kept += stay
+        if len(stay) == len(toks):
+            continue
+        if not stay:
+            lines[i] = None
+        else:
+            indent = line[:len(line) - len(line.lstrip())]
+            lines[i] = indent + ", ".join(stay) + line[toks[-1].end():]
+    if add and any(_same_root(t, add, home) for t in kept):
+        add = None
+    if not dropped and not add:
+        return text, []
+    if len(lines) == 1:
+        body = ", ".join(kept + ([new_tok] if add else []))
+    else:
+        lines = [ln for ln in lines if ln is not None]
+        if add:
+            filled = [i for i, ln in enumerate(lines) if _line_tokens(ln)]
+            indent = "  "
+            if filled:
+                last = filled[-1]
+                ln = lines[last]
+                indent = ln[:len(ln) - len(ln.lstrip())]
+                tail = ln[_line_tokens(ln)[-1].end():]
+                if not tail.lstrip().startswith(","):
+                    lines[last] = ln[:len(ln) - len(tail)] + "," + tail
+            at = len(lines) - 1 if not lines[-1].strip() else len(lines)
+            lines.insert(at, indent + new_tok + ",")
+        body = "\n".join(lines)
+    return text[:key.end()] + body + text[close.start():], dropped
 
 
 # ---------------------------------------------------------------- where things are
@@ -666,6 +926,10 @@ class Action:
         self.extra = extra or {}
         self.tree = tree
         self.id = ""
+        # {path: the kit's own text offered for it}: the common ancestor of the next update's three-way merge.
+        self.base = {}
+        # {path: bytes to record as approved instead of what is written}, so a change nobody approved stays reported.
+        self.approve = {}
 
     @property
     def conflict(self):
@@ -698,21 +962,48 @@ class Planner:
         self.actions, self.unchanged, self.notes, self.projects = [], [], [], []
         self.from_version = ""
         self.adapted = set()
+        # Kit texts the user changed while the kit's own text stayed the same: left alone, and named in the notes.
+        self.yours_kept = []
 
     # -- kept choices: a conflict the owner settled with "mine" stays settled until either side changes
     def kept(self, path, current, kit_text):
         rec = (self.manifest.get("kept") or {}).get(fwd(path))
         return bool(rec) and rec.get("current") == sha(current or b"") and rec.get("kit") == sha(kit_text or b"")
 
+    def rec(self, path):
+        rec = (self.manifest.get("files") or {}).get(fwd(path))
+        return rec if isinstance(rec, dict) else None
+
     def written_by_kit(self, path, current):
         """True when the manifest says the kit itself wrote this exact text and nobody changed it since.
 
-        This covers a text of a build that matches no release. A text the owner kept, edited in the hub, accepted or
-        had restored from their own approved version is theirs, so it does not count."""
+        This covers a text of a build that matches no release. A text the owner kept, edited in the hub, accepted,
+        merged or had restored from their own approved version is theirs, so it does not count."""
         key = fwd(path)
-        rec = (self.manifest.get("files") or {}).get(key)
-        return (isinstance(rec, dict) and key not in (self.manifest.get("kept") or {}) and rec.get("action") != "keep"
-                and rec.get("source") in ("install", "update", "upgrade", "kit restored") and rec.get("sha256") == sha(current))
+        rec = self.rec(path)
+        return (rec is not None and key not in (self.manifest.get("kept") or {}) and rec.get("action") != "keep"
+                and rec.get("source") in KIT_SOURCES and rec.get("sha256") == sha(current)
+                and rec.get("base", rec.get("sha256")) == rec.get("sha256"))
+
+    def base_of(self, path, kind):
+        """Return (fingerprint, bytes or None) of the kit text this file was last installed from, or (None, None).
+
+        It is the common ancestor of a three-way merge: what the kit gave, before the user and the kit each changed
+        it. Only its fingerprint is known for a file recorded before the kit kept that text."""
+        rec = self.rec(path)
+        if rec is None or is_own_file(rec):
+            return None, None
+        if rec.get("base"):
+            return rec["base"], stored_text(self.p.builder, rec["base"])
+        if rec.get("kit_sha256") and kind in ("skills", "protocol", "language"):
+            return rec["kit_sha256"], stored_text(self.p.builder, rec["kit_sha256"])
+        if kind not in MANAGED and rec.get("source") in KIT_SOURCES and rec.get("action") != "keep" and rec.get("sha256"):
+            return rec["sha256"], None
+        return None, None
+
+    def approved_of(self, path):
+        rec = self.rec(path)
+        return stored_text(self.p.builder, rec.get("sha256")) if rec and rec.get("form") in ("entry", "text", "role") else None
 
     def add(self, act):
         self.actions.append(act)
@@ -727,49 +1018,185 @@ class Planner:
         if cur == data:
             return self.same(target)
         if cur is None:
-            return self.add(Action("create", target, host, kind, "The kit's %s is not installed yet." % (label or rel),
-                                   copy_note(rel, data), {"kit": {target: data}}))
+            act = Action("create", target, host, kind, "The kit's %s is not installed yet." % (label or rel),
+                         copy_note(rel, data), {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
         cur_t, new_t = decode(cur), decode(data)
         if cur_t is not None and new_t is not None and norm(cur_t) == norm(new_t):
             return self.same(target)
         ver = known_file_version(cur_t) if cur_t is not None else None
         if ver and host not in self.adapted:
-            return self.add(Action("update", target, host, kind,
-                                   "Replaces the kit's %s text of version %s, which you had not changed." % (label or rel, ver),
-                                   udiff(cur_t, new_t, Path(rel).name), {"kit": {target: data}}))
+            act = Action("update", target, host, kind,
+                         "Replaces the kit's %s text of version %s, which you had not changed." % (label or rel, ver),
+                         udiff(cur_t, new_t, Path(rel).name), {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
         if self.kept(target, cur, data):
             return self.same(target)
         if self.written_by_kit(target, cur) and host not in self.adapted:
-            return self.add(Action("update", target, host, kind,
-                                   "Replaces the kit's earlier %s text, which you had not changed." % (label or rel),
-                                   udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text.",
-                                   {"kit": {target: data}}))
+            act = Action("update", target, host, kind,
+                         "Replaces the kit's earlier %s text, which you had not changed." % (label or rel),
+                         udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text.",
+                         {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
+        diff = udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text."
+        extra = {"kept": {"current": sha(cur), "kit": sha(data)}}
+        if is_own_file(self.rec(target)):
+            act = Action("update", target, host, kind,
+                         "This is your own text, and the kit now ships a file with the same name. mine keeps yours; kit "
+                         "replaces it with the kit's (yours goes to the backup).", diff, {"mine": {}, "kit": {target: data}},
+                         choices=["mine", "kit"], recommend="mine", extra=extra)
+            act.base = {target: data}
+            return self.add(act)
+        if host not in self.adapted:
+            base_sha, base = self.base_of(target, kind)
+            base_t = decode(base) if base is not None else None
+            if base_sha and (base_sha == sha(data) or (base_t is not None and new_t is not None and norm(base_t) == norm(new_t))):
+                # The kit's own text did not change since it installed this file, so every difference is the user's.
+                self.yours_kept.append(fwd(target))
+                return self.same(target)
+            if base_t is not None and cur_t is not None and new_t is not None:
+                return self.three_way(target, host, kind, rel, cur_t, new_t, base_t, data, label)
         why = ("Your setup is adapted, so your version stays unless you choose the kit's." if host in self.adapted
                else "You changed this file, so the kit asks before replacing it.")
-        diff = udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text."
-        return self.add(Action("update", target, host, kind, why, diff, {"mine": {}, "kit": {target: data}},
-                               choices=["mine", "kit"], recommend="mine" if host in self.adapted else "kit",
-                               extra={"kept": {"current": sha(cur), "kit": sha(data)}}))
+        act = Action("update", target, host, kind, why, diff, {"mine": {}, "kit": {target: data}},
+                     choices=["mine", "kit"], recommend="mine" if host in self.adapted else "kit", extra=extra)
+        act.base = {target: data}
+        return self.add(act)
+
+    def three_way(self, target, host, kind, rel, cur_t, new_t, base_t, data, label=None):
+        """Plan a kit text both the user and the kit changed since the kit installed it.
+
+        Paragraphs the user only added are kept in place without a question. Any other change of theirs makes a
+        choice: merge (their changes and the kit's together), kit, or mine."""
+        name = Path(rel).name
+        old, mine, kit = paragraphs(base_t), paragraphs(cur_t), paragraphs(new_t)
+        added = added_paragraphs(old, mine)
+        if added == []:
+            act = Action("update", target, host, kind,
+                         "Replaces the kit's earlier %s text, which you had not changed." % (label or rel),
+                         udiff(cur_t, new_t, name), {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
+        if added is not None:
+            merged = join_paragraphs(insert_own(mine, kit, set(added)), cur_t)
+            n = len(added)
+            act = Action("update", target, host, kind,
+                         "Updates the kit's %s text and keeps the %d paragraph%s you added, each after the paragraph it "
+                         "followed." % (label or rel, n, "" if n == 1 else "s"),
+                         udiff(cur_t, merged, name), {"kit": {target: merged.encode("utf-8")}})
+            act.base = {target: data}
+            approved = decode(self.approved_of(target))
+            if approved is not None:
+                ok = added_paragraphs(old, paragraphs(approved))
+                if ok is not None:
+                    act.approve = {target: join_paragraphs(insert_own(paragraphs(approved), kit, set(ok)), approved).encode("utf-8")}
+            return self.add(act)
+        merged_p, clean = merge_paragraphs(old, mine, kit)
+        merged = join_paragraphs(merged_p, cur_t)
+        how = ("Your changes and the kit's touch different paragraphs, so merge keeps both." if clean else
+               "You and the kit changed the same paragraphs, so merge keeps yours, followed by the kit's new wording.")
+        act = Action("update", target, host, kind,
+                     "You changed this text and the kit's own text changed too. %s kit uses the kit's text (yours goes "
+                     "to the backup); mine keeps yours as it is." % how,
+                     udiff(cur_t, new_t, name) + "\n\nWith merge:\n" + udiff(cur_t, merged, name),
+                     {"merge": {target: merged.encode("utf-8")}, "kit": {target: data}, "mine": {}},
+                     choices=["merge", "kit", "mine"], recommend="merge" if clean else "mine",
+                     extra={"kept": {"current": sha(cur_t.encode("utf-8")), "kit": sha(data)}})
+        act.base = {target: data}
+        return self.add(act)
 
     def tree(self, target, sources, host, kind, reason_new):
         """One action for a folder the kit owns as a whole: the tracker copy or the private Python."""
         target = Path(target)
-        changed, files = [], {}
+        changed, files, carried, base = [], {}, [], {}
+        earlier = self.earlier_edits(host, target) if host and target == self.tracker_dir(host) else {}
         for rel_in_tree, src in sources:
             dst = target / rel_in_tree
             data = read_bytes(src)
-            if read_bytes(dst) != data:
-                changed.append(rel_in_tree)
-                files[dst] = data
-        if not changed:
+            cur = read_bytes(dst)
+            if cur == data:
+                continue
+            rec = self.rec(dst)
+            wrote = rec and (rec.get("base") or rec.get("sha256"))
+            if cur is not None and wrote and sha(cur) != wrote:
+                # The user changed the kit's file here: theirs stays unless the kit's own file changed too.
+                if wrote == sha(data) or self.kept(dst, cur, data):
+                    self.yours_kept.append(fwd(dst))
+                else:
+                    self.tree_choice(dst, cur, data, host, stored_text(self.p.builder, rec.get("base")))
+                continue
+            if cur is None and rel_in_tree in earlier:
+                mine, was, was_text = earlier[rel_in_tree]
+                if was == sha(data):
+                    files[dst], base[dst] = mine, data
+                    carried.append(rel_in_tree)
+                else:
+                    self.tree_choice(dst, mine, data, host, was_text)
+                continue
+            changed.append(rel_in_tree)
+            files[dst] = data
+        if not changed and not carried:
             return self.same(target)
         new = not target.exists()
         lines = ["%s %s" % ("New" if read_bytes(target / r) is None else "Changed", r) for r in changed[:60]]
         if len(changed) > 60:
             lines.append("and %d more files" % (len(changed) - 60))
+        lines += ["Yours, kept from the earlier version's folder: %s" % r for r in carried]
         reason = reason_new if new else "Some of the kit's files in this folder differ from the kit; they are copied again."
-        self.add(Action("create" if new else "update", target, host, kind, reason,
-                        "%d files:\n%s" % (len(changed), "\n".join(lines)), {"kit": files}))
+        act = Action("create" if new else "update", target, host, kind, reason,
+                     "%d files:\n%s" % (len(changed) + len(carried), "\n".join(lines)), {"kit": files})
+        act.base = base
+        self.add(act)
+
+    def earlier_edits(self, host, target):
+        """Return {path in the hub's folder: (the user's bytes, fingerprint of what the kit wrote, that text or None)}
+        for each theme file the user changed in the folder of an earlier kit version.
+
+        Themes are made to be changed, so a changed one moves to the new folder; any other changed file stays in
+        the old folder, which the kit no longer uses, and the plan says so."""
+        prefix = fwd(self.p.kit_dir(host)) + "/tracker-"
+        here = fwd(target) + "/"
+        found = {}
+        for key, rec in (self.manifest.get("files") or {}).items():
+            if not key.startswith(prefix) or key.startswith(here) or not isinstance(rec, dict):
+                continue
+            folder, _sep, rel = key[len(prefix):].partition("/")
+            wrote = rec.get("base") or rec.get("sha256")
+            data = read_bytes(key)
+            if not rel or data is None or not wrote or sha(data) == wrote:
+                continue
+            if not rel.startswith("themes/"):
+                self.notes.append("You changed %s, in the kit hub's folder of an earlier version. The new version does "
+                                  "not use that folder, so your change stays there and is not carried over." % key)
+                continue
+            if rel not in found or version_tuple(folder) > version_tuple(found[rel][0]):
+                found[rel] = (folder, data, wrote, stored_text(self.p.builder, rec.get("base")))
+        return {rel: v[1:] for rel, v in found.items()}
+
+    def tree_choice(self, dst, mine, data, host, base):
+        """Plan one file of the kit hub's folder that both the user and the kit changed: merge, kit or mine."""
+        cur_t, new_t, base_t = decode(mine), decode(data), decode(base) if base is not None else None
+        name = Path(dst).name
+        diff = udiff(cur_t, new_t, name) if cur_t is not None and new_t is not None else "A file that is not text."
+        keep = {} if read_bytes(dst) == mine else {dst: mine}
+        outcomes, choices = {"mine": keep, "kit": {dst: data}}, ["mine", "kit"]
+        how = ""
+        if cur_t is not None and new_t is not None and base_t is not None:
+            merged_p, clean = merge_paragraphs(paragraphs(base_t), paragraphs(cur_t), paragraphs(new_t))
+            merged = join_paragraphs(merged_p, cur_t)
+            outcomes["merge"] = {dst: merged.encode("utf-8")}
+            choices = ["merge", "kit", "mine"]
+            diff += "\n\nWith merge:\n" + udiff(cur_t, merged, name)
+            how = " merge keeps your changes and takes the kit's."
+        act = Action("update" if read_bytes(dst) is not None else "create", dst, host, "",
+                     "You changed this file of the kit hub and the kit's own file changed too.%s kit uses the kit's "
+                     "file; mine keeps yours." % how, diff, outcomes, choices=choices, recommend="mine",
+                     extra={"kept": {"current": sha(mine), "kit": sha(data)}})
+        act.base = {dst: data}
+        self.add(act)
 
     # -- the instruction entry
     def personal_block(self, host, own):
@@ -862,7 +1289,14 @@ class Planner:
                                    udiff(text, new, target.name), {"mine": {}, "kit": {target: new.encode("utf-8")}},
                                    choices=["mine", "kit"], recommend="mine",
                                    extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(new.encode("utf-8"))}}))
-        if not own:
+        rec = self.rec(target) or {}
+        base_raw = stored_text(self.p.builder, rec.get("kit_sha256"))
+        base_t = decode(base_raw) if base_raw is not None else None
+        if base_t is not None and not PERSONALIZE_RE.search(base_t):
+            base_t = None
+        kit_same = base_t is not None and sha(base_raw) == sha(self.kit.read("global/" + ENTRY_NAME[host]))
+        merged, edited, clean = self.entry_merge(text, new, base_t, kit_same)
+        if not edited and merged == new:
             if text == new:
                 return self.same(target)
             why = ("Moves your preferences into the kit's %s instructions; your own preference lines stay as they are." % self.kit.version
@@ -870,19 +1304,60 @@ class Planner:
                    "Your preferences block changes to match your answers.")
             return self.add(Action("update", target, host, "core", why, udiff(text, new, target.name),
                                    {"kit": {target: new.encode("utf-8")}}))
-        merged = new.rstrip("\n") + "\n\n" + KEPT_MARK + "\n\n" + "\n\n".join(own) + "\n"
-        if text == merged:
+        if merged == text:
+            if edited:
+                self.yours_kept.append(fwd(target))
             return self.same(target)
-        if self.kept(target, text.encode("utf-8"), merged.encode("utf-8")):
+        if self.kept(target, text.encode("utf-8"), (new if edited else merged).encode("utf-8")):
             return self.same(target)
-        self.add(Action("merge", target, host, "core",
-                        "You added text of your own to the kit's instructions (%d paragraph%s). Merge keeps it below the kit's "
-                        "new text; kit leaves it out (your file goes to the backup); mine keeps your file as it is." % (
-                            len(own), "" if len(own) == 1 else "s"),
-                        udiff(text, merged, target.name),
-                        {"merge": {target: merged.encode("utf-8")}, "kit": {target: new.encode("utf-8")}, "mine": {}},
-                        choices=["merge", "kit", "mine"], recommend="merge",
-                        extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(merged.encode("utf-8"))}}))
+        if edited and not kit_same:
+            how = ("Your changes and the kit's touch different paragraphs, so merge keeps both." if clean else
+                   "You and the kit changed the same paragraphs, so merge keeps yours, followed by the kit's new wording.")
+            return self.add(Action("merge", target, host, "core",
+                                   "You changed the kit's instructions and the kit's own text changed too. %s kit uses the "
+                                   "kit's text with your preferences (your file goes to the backup); mine keeps your file "
+                                   "as it is." % how,
+                                   udiff(text, new, target.name) + "\n\nWith merge:\n" + udiff(text, merged, target.name),
+                                   {"merge": {target: merged.encode("utf-8")}, "kit": {target: new.encode("utf-8")}, "mine": {}},
+                                   choices=["merge", "kit", "mine"], recommend="merge" if clean else "mine",
+                                   extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(new.encode("utf-8"))}}))
+        if edited:
+            why = ("Your preferences block changes to match your answers. Your changes to the kit's text stay as they "
+                   "are, because the kit's own text did not change.")
+        else:
+            n = len(paragraphs(merged)) - len(paragraphs(new))
+            why = ("Updates the kit's instructions and keeps the %d paragraph%s you added, each after the kit paragraph "
+                   "it followed." % (n, "" if n == 1 else "s"))
+        act = Action("update", target, host, "core", why, udiff(text, merged, target.name),
+                     {"kit": {target: merged.encode("utf-8")}})
+        approved = decode(self.approved_of(target))
+        if approved is not None and PERSONALIZE_RE.search(approved):
+            act.approve = {target: self.entry_merge(approved, new, base_t, kit_same)[0].encode("utf-8")}
+        self.add(act)
+
+    def entry_merge(self, text, new, base_t, kit_same):
+        """Return (text, edited, clean): the kit's new entry with the user's own text of the installed entry kept.
+
+        base_t is the kit's text the entry was installed from, when the manifest kept it. Paragraphs the user added
+        go after the kit paragraph they followed. When the user also changed or removed kit paragraphs (edited), the
+        result is their text with the new preferences block when the kit's text did not change (kit_same), else a
+        paragraph merge of both changes, clean when they touch different paragraphs."""
+        block = PERSONALIZE_RE.search(new).group(0)
+        mine, kit = paragraphs(_marked(text)), paragraphs(_marked(new))
+        if base_t is not None:
+            old = paragraphs(_marked(base_t))
+            added = added_paragraphs(old, mine)
+            if added is None:
+                if kit_same:
+                    return PERSONALIZE_RE.sub(lambda _m: block, text, count=1), True, True
+                merged, clean = merge_paragraphs(old, mine, kit)
+                return _unmarked(join_paragraphs(merged), block), True, clean
+            own = set(added)
+        else:
+            own = {para_sha12(p) for p in self.own_paragraphs(text)}
+        if not own:
+            return new, False, True
+        return _unmarked(join_paragraphs(insert_own(mine, kit, own, KEPT_MARK)), block), False, True
 
     def plan_import_case(self, host, entry, cur, proto):
         """A 1.x install where the user's own instruction file imported a personalised builder-protocol.md."""
@@ -1023,11 +1498,11 @@ class Planner:
         if host == "claude":
             perms = new.get("permissions")
             allow = perms.get("allow") if isinstance(perms, dict) and isinstance(perms.get("allow"), list) else []
-            broad = [r for r in allow if r in BROAD_GRANTS]
+            broad = [r for r in allow if isinstance(r, str) and claude_rule_covers(r, self.p.home)]
             if broad:
                 # An earlier version granted all of ~/.builder; that folder also holds the records the integrity
                 # check and the hub's answers rely on, so the grant shrinks to the projects folder.
-                allow[:] = [r for r in allow if r not in BROAD_GRANTS]
+                allow[:] = [r for r in allow if r not in broad]
                 changes.append("narrows the edit permission for all of ~/.builder to ~/.builder/projects")
             if a.projects_list:
                 allow = new.setdefault("permissions", {}).setdefault("allow", [])
@@ -1049,40 +1524,17 @@ class Planner:
         target = self.p.dirs["codex"] / "config.toml"
         cur = read_text(target) or ""
         root = fwd(self.p.projects_dir)
-        broad = '"%s"' % fwd(self.p.builder)
-        if broad in cur:
-            # An earlier version let Codex write all of ~/.builder, where the integrity records live too.
-            lines = cur.split("\n")
-            i = next(n for n, line in enumerate(lines) if broad in line)
-            line = lines[i].replace(broad, '"%s"' % root if self.a.projects_list and ('"%s"' % root) not in cur else "", 1)
-            lines[i] = re.sub(r"\[\s*,\s*", "[", re.sub(r",\s*\]", "]", re.sub(r",\s*,", ",", line)))
-            if lines[i].strip() in ("", ","):
-                # In a list written one root per line, the old root's line goes away whole.
-                del lines[i]
-            new = "\n".join(lines)
-            return self.add(Action("merge", target, "codex", "",
-                                   "Narrows Codex's write access from all of %s to %s, the projects list's own folder." % (
-                                       fwd(self.p.builder), root),
-                                   udiff(cur, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
-        if not self.a.projects_list or ('"%s"' % root) in cur:
+        new, dropped = narrow_codex_roots(cur, self.p.home, root if self.a.projects_list else None)
+        if new == cur:
             return
-        if "[sandbox_workspace_write]" in cur:
-            m = re.search(r"(?ms)^\[sandbox_workspace_write\]\s*$(.*?)(?=^\[|\Z)", cur)
-            wr = re.search(r"(?m)^writable_roots\s*=\s*\[(.*)\]\s*$", m.group(1)) if m else None
-            if m and wr is None and "writable_roots" not in m.group(1):
-                new = cur[:m.end(0) - len(m.group(1))] + "\nwritable_roots = [\"%s\"]\n" % root + m.group(1).lstrip("\n")
-            elif wr:
-                inner = wr.group(1).strip()
-                line = "writable_roots = [%s\"%s\"]" % (inner + ", " if inner else "", root)
-                new = cur.replace(wr.group(0), line, 1)
-            else:
-                self.notes.append("Codex's config.toml spreads writable_roots over several lines, so the installer leaves it. "
-                                  "Add \"%s\" to it by hand for the projects list." % root)
-                return
+        if dropped:
+            # An earlier version let Codex write all of ~/.builder, where the integrity records live too.
+            reason = "Narrows Codex's write access: takes out %s, which reach%s all of %s%s." % (
+                ", ".join(dropped), "es" if len(dropped) == 1 else "", fwd(self.p.builder),
+                ", and adds %s, the projects list's own folder" % root if self.a.projects_list else "")
         else:
-            new = cur.rstrip("\n") + ("\n\n" if cur.strip() else "") + "[sandbox_workspace_write]\nwritable_roots = [\"%s\"]\n" % root
-        self.add(Action("merge" if cur else "create", target, "codex", "",
-                        "Lets Codex edit the projects list folder, %s, and nothing else beyond its usual folders." % root,
+            reason = "Lets Codex edit the projects list folder, %s, and nothing else beyond its usual folders." % root
+        self.add(Action("merge" if cur else "create", target, "codex", "", reason,
                         udiff(cur or None, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
 
     # -- shared, once per computer
@@ -1199,6 +1651,42 @@ class Planner:
                             {"mine": {}, "kit": {f: None}}, choices=["mine", "kit"], recommend="kit",
                             extra={"kept": {"current": sha(cur), "kit": sha(b"")}}))
 
+    def kit_source(self, host, key):
+        """Return the kit file an installed file was copied from, as a path inside the kit, or None for another file."""
+        p = Path(key)
+        for folder, prefix in ((self.p.skills_dir(host), "skills/"), (self.p.entry_dir(host) / "builder-languages", "languages/"),
+                               (self.p.entry_dir(host) / "builder-template", "project-template/")):
+            try:
+                return prefix + p.relative_to(folder).as_posix()
+            except ValueError:
+                continue
+        return None
+
+    def plan_dropped(self):
+        """Kit files an earlier version installed that this kit no longer ships: removed only on the owner's choice,
+        and only when nobody changed them; a changed one stays, and the notes say so."""
+        kept = []
+        for key, rec in sorted((self.manifest.get("files") or {}).items()):
+            if not isinstance(rec, dict) or is_own_file(rec) or rec.get("host") not in self.a.hosts:
+                continue
+            rel = self.kit_source(rec["host"], key)
+            cur = read_bytes(key)
+            if rel is None or cur is None or self.kit.path(rel).exists() or self.kept(key, cur, b""):
+                continue
+            wrote, _text = self.base_of(key, rec.get("kind"))
+            if not wrote or sha(cur) != wrote:
+                kept.append(key)
+                continue
+            self.add(Action("remove", key, rec["host"], rec.get("kind") or "",
+                            "The kit no longer ships this file, and you had not changed it. kit removes it (a backup is "
+                            "kept); mine keeps it.", "Removes %s (%d bytes)." % (Path(key).name, len(cur)),
+                            {"mine": {}, "kit": {Path(key): None}}, choices=["mine", "kit"], recommend="kit",
+                            extra={"kept": {"current": sha(cur), "kit": sha(b"")}}))
+        if kept:
+            self.notes.append("The kit no longer ships %s, but you changed %s, so %s and nothing removes %s." % (
+                ", ".join(kept), "it" if len(kept) == 1 else "them", "it stays" if len(kept) == 1 else "they stay",
+                "it" if len(kept) == 1 else "them"))
+
     def run(self):
         for h in self.a.hosts:
             self.plan_host(h)
@@ -1206,6 +1694,11 @@ class Planner:
         self.plan_python()
         self.plan_projects()
         self.plan_retired()
+        self.plan_dropped()
+        if self.yours_kept:
+            n = len(self.yours_kept)
+            self.notes.append("Your changes stay in %d kit file%s whose kit text did not change since %s installed: %s." % (
+                n, "" if n == 1 else "s", "it was" if n == 1 else "they were", ", ".join(sorted(self.yours_kept))))
         if self.adapted:
             self.notes.append("Your setup has been adapted: it is in your own words, and an update would replace your version "
                               "with the English one. Every file of it is a choice below, and keeping yours is recommended. "
@@ -1272,7 +1765,13 @@ def is_kit_hook(entry):
     return isinstance(entry, str) and bool(KIT_HOOK_RE.search(entry))
 
 
-def fill_hooks(tmpl, host, python, trail, block):
+def fill_hooks(tmpl, host, python, trail, block, system=None):
+    """Return the hook template with this computer's Python and tracker, and --block when chosen.
+
+    system is os.name unless given: outside Windows a JSON fallback is put in single quotes, because Antigravity runs
+    hooks there with sh -c, which strips bare double quotes, while cmd on Windows would print single quotes."""
+    posix = (system or os.name) != "nt"
+
     def fill(v):
         if isinstance(v, dict):
             return {k: fill(x) for k, x in v.items()}
@@ -1282,6 +1781,8 @@ def fill_hooks(tmpl, host, python, trail, block):
             v = v.replace("{PYTHON}", python).replace("{TRAIL}", trail)
             if block:
                 v = re.sub(r"(hook %s (?:PreToolUse|Stop))\b" % host, r"\1 --block", v)
+            if posix:
+                v = re.sub(r"\|\| echo (\{[^']*\})$", r"|| echo '\1'", v)
             return v
         return v
     return fill(tmpl)
@@ -1713,7 +2214,8 @@ def render_md(data):
     if choices:
         L += ["## Choices to make (%d)" % len(choices), "",
               "Each of these waits for your decision. Write one of the choices after `Choice:`; apply refuses while one is "
-              "empty. `mine` keeps your version, `kit` uses the kit's, `merge` keeps your text and adds the kit's beside it.", ""]
+              "empty. `mine` keeps your version, `kit` uses the kit's, `merge` keeps your text and takes the kit's changes "
+              "too.", ""]
         for a in choices:
             L += _md_block(a, True)
     rest = [a for a in acts if not a["conflict"]]
@@ -1863,7 +2365,7 @@ def save_manifest(builder, m):
     used = set()
     for rec in (m.get("files") or {}).values():
         if isinstance(rec, dict):
-            used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole") and isinstance(v, str))
+            used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole", "base") and isinstance(v, str))
     folder = Path(builder) / TEXTS
     for p in folder.iterdir() if folder.is_dir() else []:
         if re.fullmatch(r"[0-9a-f]{64}", p.name) and p.name not in used:
@@ -1887,8 +2389,12 @@ TEXTS = "kit-texts"
 MANAGED = ("core", "protocol", "skills", "roles", "hooks", "language")
 ROLE_SKILLS = ("role-orchestrator", "role-helper", "role-reviewer")
 # Where an approval came from: the installer's kind of plan, an edit in the hub, an edit the assistant made at the
-# owner's request, or one of the owner's three choices on a reported change.
-SOURCES = ("install", "update", "upgrade", "migrate", "hub edit", "assistant edit", "accepted", "restored", "kit restored")
+# owner's request, one of the owner's three choices on a reported change, or a text of the user's own that the hub
+# wrote (yours).
+SOURCES = ("install", "update", "upgrade", "migrate", "hub edit", "assistant edit", "accepted", "restored", "kit restored",
+           "yours")
+# The approvals that mean the kit wrote its own text; every other source makes the text the owner's.
+KIT_SOURCES = ("install", "update", "upgrade", "kit restored")
 MODEL_LINE = re.compile(r"^\s*#?\s*model(?:_reasoning_effort)?\s*[:=]")
 COMMAND_PATHS = re.compile(r'"([^"]*)" "([^"]*trail\.py)"')
 REPAIRS = ("accept", "approved", "kit")
@@ -2071,6 +2577,11 @@ def approval_record(profile, kit, path, data, host, kind, action, source, when, 
         rec["kit_sha256"] = store_text(builder, raw)
     elif (old or {}).get("kit_sha256"):
         rec["kit_sha256"] = old["kit_sha256"]
+    if (old or {}).get("base"):
+        rec["base"] = old["base"]
+    if (old or {}).get("yours") and data is not None:
+        held = {para_sha12(p) for p in paragraphs(decode(data) or "")}
+        rec["yours"] = [k for k in old["yours"] if k in held]
     return rec
 
 
@@ -2141,10 +2652,16 @@ def kit_text_of(profile, kit, key, rec, current, approved):
     return text.encode("utf-8")
 
 
-def text_title(profile, host, kind, key, form):
-    """Return a plain name for a kit text, as the notice shows it."""
+def text_title(profile, host, kind, key, form, own=False):
+    """Return a plain name for a kit text, or for a file of the user's own (own), as the notice shows it."""
     p = Path(key)
     label = HOST_LABEL.get(host, host)
+    if own:
+        rel = kit_rel(profile, host, kind, key, form) or p.name
+        parts = rel.split("/")
+        if kind == "skills" and len(parts) > 1:
+            return "Your skill %s%s for %s" % (parts[1], "" if parts[2:] == ["SKILL.md"] else ", file %s" % "/".join(parts[2:]), label)
+        return "Your file %s for %s" % (p.name, label)
     if form == "entry":
         return "Builder instructions for %s" % label
     if form == "pointer":
@@ -2259,10 +2776,11 @@ def _as_text(data):
 
 
 def run_check(profile, kit=None, write=True):
-    """Compare every kit text the manifest records with its approved version.
+    """Compare every kit text and every text of the user's own that the manifest records with its approved version.
 
-    Returns the report as it is written to ~/.builder/kit-integrity.json, with "total" (texts checked) and a
-    "key" (the manifest's path) on each item, or None when there is no manifest yet. write=False leaves the file."""
+    Returns the report as it is written to ~/.builder/kit-integrity.json, with "total" (texts checked), a "key"
+    (the manifest's path) and "yours" (a file of the user's own) on each item, and "yours": the user's own files
+    and the kit texts holding paragraphs of theirs. None when there is no manifest yet. write=False leaves the file."""
     m = load_manifest(profile.builder)
     if not m.get("files"):
         return None
@@ -2274,7 +2792,7 @@ def run_check(profile, kit=None, write=True):
                 prev[it["id"]] = it
     except (ValueError, AttributeError):
         prev = {}
-    items, total = [], 0
+    items, total, yours = [], 0, []
     stamp = now_iso()
     for key, rec in sorted(m["files"].items()):
         if not isinstance(rec, dict) or rec.get("kind") not in MANAGED or rec.get("host") not in HOSTS:
@@ -2285,19 +2803,27 @@ def run_check(profile, kit=None, write=True):
         if not managed_path(profile, host, key):
             continue
         total += 1
+        own = is_own_file(rec)
+        iid = text_id(profile, host, rec["kind"], key, rec["form"])
+        if own or rec.get("yours"):
+            yours.append({"id": iid, "host": host, "file": str(Path(key)), "key": key,
+                          "title": text_title(profile, host, rec["kind"], key, rec["form"], own),
+                          "paragraphs": None if own else len(rec["yours"])})
         found = check_text(profile, kit, key, rec)
         if found is None:
             continue
-        iid = text_id(profile, host, rec["kind"], key, rec["form"])
+        if own:
+            # The kit has no text of the user's own file, so restoring "the kit's text" has nothing to put back.
+            found["kit"] = None
         cur_sha = sha(found["current"]) if found["current"] is not None else ""
         seen = prev.get(iid) or {}
         items.append({"id": iid, "host": host, "kind": report_kind(rec["kind"], key),
-                      "title": text_title(profile, host, rec["kind"], key, rec["form"]), "file": str(Path(key)),
-                      "key": key, "change": found["change"],
+                      "title": text_title(profile, host, rec["kind"], key, rec["form"], own), "file": str(Path(key)),
+                      "key": key, "change": found["change"], "yours": own,
                       "when": seen.get("when") if seen.get("current_sha") == cur_sha and seen.get("when") else stamp,
                       "current_sha": cur_sha, "approved": _as_text(found["approved"]), "current": _as_text(found["current"]),
                       "kit": _as_text(found["kit"])})
-    report = {"checked": stamp, "total": total, "items": items}
+    report = {"checked": stamp, "total": total, "items": items, "yours": yours}
     if write:
         write_atomic(profile.builder / INTEGRITY, (json.dumps(report, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     return report
@@ -2397,6 +2923,91 @@ def _keep_hooks(profile, m, key, rec, after, source):
         rec["whole"] = store_text(profile.builder, after)
     m["files"][key] = rec
     save_manifest(profile.builder, m)
+    return key
+
+
+def is_own_file(rec):
+    """True for the record of a whole file the user wrote, such as a skill of their own; a kit text that holds
+    paragraphs of theirs carries the list "yours" instead."""
+    return isinstance(rec, dict) and rec.get("source") == "yours" and "yours" not in rec
+
+
+def _own_place(profile, key):
+    """Return (host, kind) for a file of the user's own at a place where the kit installs texts, or None."""
+    for host in HOSTS:
+        if not managed_path(profile, host, key):
+            continue
+        p = Path(key).resolve()
+        if p.parent == (profile.entry_dir(host) / "builder-languages").resolve():
+            return host, "language"
+        try:
+            p.relative_to(profile.skills_dir(host).resolve())
+            return host, "skills"
+        except ValueError:
+            continue
+    return None
+
+
+def record_yours(profile, path, paragraph=None, removed=False, kit=None):
+    """Record a text the user wrote through the kit hub as theirs, run the check and return its manifest name.
+
+    The kit hub's service calls this right after it saves the user's own text, so a later change made anywhere else
+    is reported like any other, and an update leaves the text alone. With path alone, path is a whole file of the
+    user's own at a place the kit installs texts, such as ~/.claude/skills/<name>/SKILL.md. With paragraph, path is
+    a global file or the protocol the kit installed, and paragraph is the user's paragraph as saved in it: only that
+    paragraph is approved, so another change the file holds stays reported. removed=True, called after the hub
+    deleted the file or the paragraph, forgets it. Returns None while nothing is tracked (no manifest yet).
+
+    Raises:
+        Refused: path is a kit text and no paragraph was given; path is no place the kit installs texts; or the
+            paragraph is not in the file.
+    """
+    m = load_manifest(profile.builder)
+    if not m.get("files"):
+        return None
+    key = manifest_key(m, path) or fwd(Path(path).resolve())
+    rec = m["files"].get(key)
+    when = now_iso()
+    if paragraph is None:
+        if isinstance(rec, dict) and not is_own_file(rec):
+            raise Refused("%s is a kit text, so a change to it is recorded as an edit of the kit's text, not as a text of "
+                          "your own." % short_path(profile, key))
+        if removed:
+            m["files"].pop(key, None)
+        else:
+            place = (rec["host"], rec["kind"]) if rec else _own_place(profile, key)
+            data = read_bytes(key)
+            if place is None or data is None:
+                raise Refused("%s is not a file at a place where the kit installs texts, so it is not tracked." % short_path(profile, key))
+            m["files"][key] = {"host": place[0], "kind": place[1], "form": "text", "action": "yours", "source": "yours",
+                               "when": when, "sha256": store_text(profile.builder, data)}
+        save_manifest(profile.builder, m)
+        run_check(profile, kit)
+        return key
+    if not isinstance(rec, dict) or rec.get("kind") not in ("core", "protocol") or rec.get("form") not in ("entry", "text"):
+        raise Refused("A paragraph of your own is recorded only in a global file or the protocol that the kit installed.")
+    current = decode(read_bytes(key)) or ""
+    approved = decode(stored_text(profile.builder, rec.get("sha256")))
+    approved = current if approved is None else approved
+    k = para_sha12(paragraph)
+    cur_p, app_p = paragraphs(current), paragraphs(approved)
+    if not removed and k not in {para_sha12(p) for p in cur_p}:
+        raise Refused("That paragraph is not in %s. Save it first, then record it." % short_path(profile, key))
+    rest = lambda ps: [para_sha12(p) for p in ps if para_sha12(p) != k]
+    if rest(cur_p) == rest(app_p):
+        # The file differs from its approved text only by this paragraph, so the file as it is becomes the approval.
+        new = current
+    elif removed:
+        new = join_paragraphs([p for p in app_p if para_sha12(p) != k], approved)
+    else:
+        held = {para_sha12(p) for p in app_p}
+        new = join_paragraphs(app_p if k in held else insert_own(cur_p, app_p, {k}), approved)
+    out = approval_record(profile, kit, key, new.encode("utf-8"), rec["host"], rec["kind"], "yours", "yours", when, old=rec)
+    mine = set(out.get("yours", []))
+    out["yours"] = sorted(mine - {k} if removed else mine | {k})
+    m["files"][key] = out
+    save_manifest(profile.builder, m)
+    run_check(profile, kit)
     return key
 
 
@@ -2732,17 +3343,36 @@ def update_manifest(m, data, planner, choices, kit, profile):
     m["last"] = {"action": data["kind"], "version": kit.version, "when": when}
     m["history"].append({"action": data["kind"], "version": kit.version, "when": when,
                          "from": data.get("from_version", ""), "project": data.get("project", "")})
+    def with_base(rec, path):
+        offered = act.base.get(path) if rec is not None else None
+        if offered is not None:
+            rec["base"] = store_text(profile.builder, offered)
+        return rec
+
     for act in planner.actions:
         choice = choices[act.id]
+        act.base = {fwd(p): b for p, b in act.base.items()}
         if choice == "mine" and "kept" in act.extra:
             m["kept"][act.target] = act.extra["kept"]
+            old = m["files"].get(act.target)
             if act.kind in MANAGED and act.host in HOSTS:
-                rec = approval_record(profile, kit, act.target, read_bytes(act.target), act.host, act.kind, "keep", source, when,
-                                      old=m["files"].get(act.target))
+                yours = isinstance(old, dict) and old.get("source") == "yours"
+                rec = approval_record(profile, kit, act.target, read_bytes(act.target), act.host, act.kind,
+                                      "yours" if yours else "keep", "yours" if yours else source, when, old=old)
                 if rec is None:
                     m["files"].pop(act.target, None)
                 else:
-                    m["files"][act.target] = rec
+                    m["files"][act.target] = with_base(rec, act.target)
+            for path, new in act.outcomes.get("mine", {}).items():
+                # The user's own version written to a new place, such as a theme moved to a new version's folder.
+                m["files"][fwd(path)] = with_base({"sha256": sha(new), "host": act.host, "kind": act.kind,
+                                                   "action": "keep", "when": when, "source": source}, fwd(path))
+            if act.kind not in MANAGED and isinstance(old, dict) and act.target in act.base and not act.outcomes.get("mine"):
+                # The owner keeping their version of a file of the hub's folder makes it the recorded one.
+                kept_bytes = read_bytes(act.target)
+                if kept_bytes is not None:
+                    old.update(sha256=sha(kept_bytes), action="keep", when=when, source=source)
+                with_base(old, act.target)
             continue
         m["kept"].pop(act.target, None)
         for path, new in act.outcomes.get(choice, {}).items():
@@ -2751,14 +3381,16 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 m["files"].pop(key, None)
                 continue
             if act.kind in MANAGED and act.host in HOSTS:
-                rec = approval_record(profile, kit, key, new, act.host, act.kind, act.action, source, when,
+                approve = {fwd(p): b for p, b in act.approve.items()}.get(key, new)
+                rec = approval_record(profile, kit, key, approve, act.host, act.kind, act.action, source, when,
                                       old=m["files"].get(key), settings=act.extra.get("settings"))
                 if rec is not None:
-                    m["files"][key] = rec
+                    m["files"][key] = with_base(rec, key)
                 else:
                     m["files"].pop(key, None)
                 continue
-            entry = {"sha256": sha(new), "host": act.host, "kind": act.kind, "action": act.action, "when": when, "source": source}
+            entry = with_base({"sha256": sha(new), "host": act.host, "kind": act.kind, "action": act.action,
+                               "when": when, "source": source}, key)
             if act.extra.get("settings") is not None:
                 entry["form"] = "settings"
                 entry["settings"] = act.extra["settings"]
@@ -2771,6 +3403,15 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 # A set-up project's records and instructions are the project's from then on, written in by every session.
                 entry["form"] = "project"
             m["files"][key] = entry
+    if isinstance(planner, Planner):
+        for h in HOSTS:
+            # The hub's folder of an earlier version is no longer used once this version's is in place, so its files
+            # stop being checked; they stay on disk.
+            here = fwd(planner.tracker_dir(h)) + "/"
+            if any(k.startswith(here) for k in m["files"]):
+                prefix = fwd(profile.kit_dir(h)) + "/tracker-"
+                for k in [k for k in m["files"] if k.startswith(prefix) and not k.startswith(here)]:
+                    del m["files"][k]
     if data["kind"] == "migrate":
         m["projects"][data["project"]] = {"version": kit.version, "when": when, "originals": {
             a.target: {"sha": a.extra["original_sha"], "archive": a.extra["archive"]} for a in planner.actions if "original_sha" in a.extra}}
@@ -2922,15 +3563,39 @@ def cmd_check(args, kit, out):
         out("%s  %s: %s (%s)" % (it["id"], it["change"], short_path(profile, it["file"]), it["title"]))
     if report["items"]:
         out("%d of %d kit texts changed outside the hub and the kit's routines. Nothing was repaired. For each, run "
-            "`install.py repair <id> accept` (keep it), `approved` (restore the last approved version) or `kit` "
-            "(restore the kit's text)." % (len(report["items"]), report["total"]))
+            "`install.py repair <id> accept` in your own terminal (keep it), `approved` (restore the last approved "
+            "version) or `kit` (restore the kit's text), or choose in the kit hub's change notice." % (len(report["items"]), report["total"]))
         return EXIT_DIFFERS
     out("All %d kit texts match what you approved." % report["total"])
     return EXIT_OK
 
 
+OWNER_ONLY = ("Only the owner accepts a change to a kit text: in the kit hub's change notice, or by running this command "
+              "in their own terminal and typing yes. Nothing was changed.")
+
+
+def owner_confirms(question, out):
+    """Return True only when a person at a terminal typed yes to question.
+
+    An assistant runs commands without a terminal, so it cannot accept its own change or one it was asked to hide."""
+    stdin = sys.stdin
+    try:
+        if stdin is None or not stdin.isatty():
+            return False
+    except (AttributeError, ValueError):
+        return False
+    out(question + " Type yes to confirm:")
+    try:
+        answer = stdin.readline()
+    except (OSError, ValueError):
+        return False
+    return answer.strip().lower() == "yes"
+
+
 def cmd_approve(args, kit, out):
     profile = make_profile(args)
+    if not owner_confirms("Approve %s as it is now?" % args.file, out):
+        raise Refused(OWNER_ONLY)
     key = approve_file(profile, kit, args.file, "assistant edit" if args.by == "assistant" else "hub edit")
     run_check(profile, kit)
     out("Approved: %s, as changed at your request." % short_path(profile, key))
@@ -2939,6 +3604,11 @@ def cmd_approve(args, kit, out):
 
 def cmd_repair(args, kit, out):
     profile = make_profile(args)
+    # A restore puts back a text the owner approved or the kit's own and keeps a backup, so it stays open to the assistant.
+    if args.choice == "accept":
+        item = find_item(profile, kit, args.item)
+        if not owner_confirms("Accept the change to %s as its approved version?" % short_path(profile, item["key"]), out):
+            raise Refused(OWNER_ONLY)
     out(repair(profile, kit, args.item, args.choice))
     return EXIT_OK
 
@@ -2968,7 +3638,7 @@ def main(argv=None, out=None):
     s.add_argument("--default-plan", help="a plan for the tasks that name none")
     s = sub.add_parser("check", help="compare the kit texts with their approved versions and write the integrity report")
     s.add_argument("--line", action="store_true", help="print only the one line a session starts with, or nothing")
-    s = sub.add_parser("approve", help="record a kit text you changed at the owner's request as approved")
+    s = sub.add_parser("approve", help="the owner approves a kit text as it is now; asks for yes in a terminal")
     s.add_argument("file")
     s.add_argument("--by", choices=["assistant", "hub"], default="assistant", help="who made the change (default assistant)")
     s = sub.add_parser("repair", help="carry out the owner's choice on a reported change")

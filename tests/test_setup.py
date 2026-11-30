@@ -19,7 +19,7 @@ HOSTS = (
 ROLES = {"Orchestrator", "Helper", "Reviewer", "Decision audit"}
 CORE_SKILLS = (
     "checkpoint", "create-theme", "log-lesson", "next-task", "premortem", "research-method",
-    "review-task", "role-helper", "role-orchestrator", "role-reviewer",
+    "review-task", "role-helper", "role-orchestrator", "role-reviewer", "send-feedback",
     "session-end", "session-start", "start-helper", "switch-language", "tidy-records",
 )
 OPTIONAL_SKILLS = ("full-audit", "job-search-research")

@@ -272,6 +272,36 @@ class TestAntigravityHooks(Base):
         self.assertNotIn("metadata", step)
         self.assertEqual(self.reply("antigravity", "PreInvocation", {"cwd": root}, st=st), {})
 
+    def test_session_start_is_a_short_switch_that_defers_to_a_brief(self):
+        # Antigravity gives every helper that is not a kit type the session's hooks, before its brief arrives.
+        root = project(self.sandbox / "p", skills=".agents/skills")
+        text = self.reply("antigravity", "SessionStart", {"cwd": root})["injectSteps"][0]["systemMessage"]["systemMessage"]
+        first = text.split("\n\n", 1)[0]
+        self.assertTrue(first.startswith("Builder Kit: if the first message"), first)
+        for words in ("`Task:`", "`Role:`", "role-orchestrator"):
+            self.assertIn(words, first)
+        self.assertLess(len(first), 600)
+        self.assertNotIn(skill_text("role-orchestrator").strip()[:120], text)
+
+    def test_a_warned_helper_start_reaches_the_transcript_before_the_next_step(self):
+        # Headless runs show an "ask" to nobody, so the warning goes to the assistant before its next model call too.
+        for root in (project(self.sandbox / "p"), None):
+            with self.subTest(project=bool(root)):
+                st = {}
+                cwd = root or str(self.sandbox)
+                flat = {"cwd": cwd, "toolCall": {"name": "invoke_subagent",
+                                                 "args": {"TypeName": "self", "Role": "x", "Prompt": "Fix the cart"}}}
+                self.assertEqual(self.reply("antigravity", "PreToolUse", flat, st=st)["decision"], "ask")
+                nxt = self.reply("antigravity", "PreInvocation", {"cwd": cwd}, st=st)
+                text = nxt["injectSteps"][0]["systemMessage"]["systemMessage"]
+                self.assertIn("this helper start breaks the task rules", text)
+                self.assertIn("Tell the user", text)
+                again = self.reply("antigravity", "PreInvocation", {"cwd": cwd}, st=st)
+                self.assertNotIn("helper start", json.dumps(again))
+        st = {}
+        self.reply("antigravity", "PreToolUse", flat, block=True, st=st)
+        self.assertNotIn("helper start", json.dumps(self.reply("antigravity", "PreInvocation", {"cwd": cwd}, st=st)))
+
     def test_stop_continues_only_when_blocking_and_not_already_continuing(self):
         root = project(self.sandbox / "p")
         self.assertEqual(self.reply("antigravity", "Stop", {"cwd": root}), {})
@@ -315,8 +345,8 @@ def skill_text(name):
 
 
 CLAUDE_TOOLS = {"Read", "Glob", "Grep", "Edit", "Write", "Bash", "Skill", "TodoWrite", "WebFetch", "WebSearch", "NotebookEdit"}
-HOOK_EVENTS = {"claude": {"SessionStart", "SubagentStart", "PreToolUse", "SubagentStop", "Stop"},
-               "codex": {"SessionStart", "SubagentStart", "PreToolUse", "SubagentStop", "Stop"},
+HOOK_EVENTS = {"claude": {"SessionStart", "UserPromptSubmit", "SubagentStart", "PreToolUse", "SubagentStop", "Stop"},
+               "codex": {"SessionStart", "UserPromptSubmit", "SubagentStart", "PreToolUse", "SubagentStop", "Stop"},
                "antigravity": {"SessionStart", "PreToolUse", "PreInvocation", "Stop"}}
 HOOK_FILES = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json"}
 
@@ -379,7 +409,10 @@ class TestShippedFiles(unittest.TestCase):
                         self.assertEqual(h["type"], "command")
                         self.assertIn("hook %s %s " % (host, event), h["command"] + " ")
                         # Without Python the shell prints one line, or nothing where any answer counts, and the host carries on.
-                        if not (host == "antigravity" and event == "PreToolUse"):
+                        if event == "UserPromptSubmit":
+                            # Every turn runs it; the session start already says once that Python is missing.
+                            self.assertTrue(h["command"].endswith("|| exit 0"), h["command"])
+                        elif not (host == "antigravity" and event == "PreToolUse"):
                             self.assertIn("|| echo ", h["command"])
                         if host == "antigravity" and event == "PreToolUse":
                             # Any output there, even "{}", would deny every helper start on a computer without Python.
@@ -393,6 +426,38 @@ class TestShippedFiles(unittest.TestCase):
                                              capture_output=True, text=True, timeout=120)
                         self.assertEqual(out.returncode, 0, out.stderr)
 
+    def test_the_guide_says_what_runs_without_a_window_cannot_show(self):
+        guide = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
+        for words in ("`agy -p`", "`codex exec`", 'sandbox = "unelevated"', "`.git`", "read-only"):
+            self.assertIn(words, guide)
+
+    def test_antigravity_fallbacks_print_json_under_sh_bash_and_zsh(self):
+        # On macOS and Linux Antigravity runs a hook with sh -c, which strips bare double quotes from an echo.
+        import shutil
+        sys.path.insert(0, str(ROOT))
+        import install
+        shells = [s for s in (shutil.which(n) for n in ("sh", "bash", "zsh")) if s]
+        if not shells:
+            self.skipTest("no POSIX shell on this computer")
+        tmpl = json.loads((ROOT / "hooks" / "antigravity-hooks.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(prefix="builder-shell-") as box:
+            missing = Path(box, "no python", "python").as_posix()
+            events = install.fill_hooks(tmpl, "antigravity", missing, "/x/trail.py", False, system="posix")["builder-kit"]
+            windows = install.fill_hooks(tmpl, "antigravity", missing, "/x/trail.py", False, system="nt")["builder-kit"]
+            self.assertEqual(windows["SessionStart"], json.loads(json.dumps(tmpl["builder-kit"]["SessionStart"]).replace(
+                "{PYTHON}", missing).replace("{TRAIL}", "/x/trail.py")))
+            for event, groups in events.items():
+                handlers = [h for g in groups for h in g["hooks"]] if event == "PreToolUse" else groups
+                for shell in shells:
+                    with self.subTest(event=event, shell=os.path.basename(shell)):
+                        out = subprocess.run([shell, "-c", handlers[0]["command"]], capture_output=True, text=True, timeout=60)
+                        if event == "PreToolUse":
+                            self.assertEqual(out.stdout, "")
+                            continue
+                        data = json.loads(out.stdout)
+                        if event != "Stop":
+                            self.assertIn("Python was not found", json.dumps(data))
+
     def test_every_skills_list_names_the_same_default_skills(self):
         from test_setup import CORE_SKILLS, OPTIONAL_SKILLS
         on_disk = {p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md")}
@@ -400,11 +465,13 @@ class TestShippedFiles(unittest.TestCase):
         install = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
         listed = install.split("default skill folders, each containing SKILL.md:", 1)[1].split(".", 1)[0]
         self.assertEqual(set(re.findall(r"[a-z]+(?:-[a-z]+)*", listed)) - {"and"}, set(CORE_SKILLS))
-        self.assertIn("Fifteen default skill folders", install)
-        self.assertEqual(len(CORE_SKILLS), 15)
+        self.assertIn("Sixteen default skill folders", install)
+        self.assertEqual(len(CORE_SKILLS), 16)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("fifteen shared skills", readme)
-        self.assertIn("Fifteen default routines", readme)
+        self.assertIn("sixteen shared skills", readme)
+        self.assertIn("Sixteen default routines", readme)
+        antigravity = skill_text("start-helper").split("**Antigravity CLI:**", 1)[1].split("\n4.", 1)[0]
+        self.assertIn("never `self`", antigravity)
         orchestrator = skill_text("role-orchestrator")
         for name in ("start-helper", "review-task"):
             self.assertIn("**%s**" % name, orchestrator)

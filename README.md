@@ -31,6 +31,8 @@ your browser. The kit is free and yours to change.
   tasks, questions, decisions and the work done on each task.
 - **[Optional skills](#optional-skills):** a full project audit, job-search research and a
   design guide, added only if you choose them.
+- **Feedback:** ask your assistant to send a bug report, a feature request, feedback or a
+  question about the kit; it writes the email to feedback-address-removed@example.invalid and sends it after your yes.
 
 Jump to: [Cost and savings](#cost-and-savings) · [Requirements](#requirements) ·
 [How to install](#how-to-install) · [FAQ](#faq)
@@ -214,9 +216,10 @@ runs it and passes its questions on to you.
 
 - **A plan first.** The installer lists every file it would create or change, with the
   reason and the exact difference. Nothing is written before your yes.
-- **Your text stays yours.** Where you have instructions, skills or settings of your own,
-  the plan asks you: keep yours, use the kit's, or merge the two. Your assistant never
-  answers for you.
+- **Your text stays yours.** Your own skills, paragraphs, themes and hub settings are never
+  touched, and a kit text you changed stays as you left it. When the kit's own text changed
+  too, the plan shows both and asks you: keep yours, use the kit's, or merge the two. Your
+  assistant never answers for you.
 - **Backups and a record.** Every file it changes is copied first, and a record keeps the
   version of each kit text that you approved.
 - **Upgrades from any earlier version.** It recognises every release from 1.4 on and keeps
@@ -267,7 +270,7 @@ click. Memory and decision reviews work with the hub off.
 
 ## Optional skills
 
-The core includes fifteen shared skills. These are added only if you choose them at install:
+The core includes sixteen shared skills. These are added only if you choose them at install:
 
 - [Full audit](skills/full-audit/SKILL.md) plans and runs a broad, evidence-based review
   of a project.
@@ -488,7 +491,7 @@ Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**
 | [ETHOS.md](ETHOS.md) | Why this discipline exists, and the kind of collaborator it's aiming to be |
 | [PROTOCOL.md](PROTOCOL.md) | The shared working rules all three hosts follow |
 | [global/](global/CLAUDE.md) | The short instruction file each assistant loads first |
-| [skills/](skills/session-start/SKILL.md) | Fifteen default routines, plus optional Full audit and Job-search research |
+| [skills/](skills/session-start/SKILL.md) | Sixteen default routines, plus optional Full audit and Job-search research |
 | [roles/](roles/claude/builder-helper.md) and [hooks/](hooks/claude-settings.json) | Helper and reviewer role files and optional hooks for each assistant |
 | [languages/](languages/README.md) | The 21 language packs |
 | [project-template/](project-template/AGENTS.md) | The starter notes a new project begins with |

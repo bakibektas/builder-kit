@@ -10080,6 +10080,289 @@ def task_problems(root):
     return out
 
 
+# ---------------------------------------------------------------- compaction: the count each turn and the check after
+TIDY_AT = 10
+TIDY_LINES = 1000
+TIDY_FOUR = ("DECISIONS.md", "LESSONS.md", "decisions-archive.md", "lessons-archive.md")
+TIDY_MARK = re.compile(r"<!--\s*tidy-mark\b[^>]*-->")
+DEC_IDS = re.compile(r"^\s*(D\d+(?:\s*%s\s*D\d+)*)\s*%s" % (LIST_SEP, CO))
+Q_ID = re.compile(r"^\s*(Q-\d+)\s*%s" % CO)
+ANY_ID = re.compile(r"(?<![\w-])(D\d+|Q-\d+)(?![\w-])")
+BATCH_RANGE = re.compile(r"^\s*Batch review\s*%s?\s*D(\d+)\s*-\s*D(\d+)" % CO, re.I)
+TAGS_FIELD = re.compile(r"\s*%s\s*TAGS\s*%s[^|｜]*" % (BAR, CO))
+LESSON_TAGS = re.compile(r"(?m)^\s*[-*]\s+\*\*Tags\s*%s\*\*.*\n?" % CO)
+LESSON_DATE = re.compile(r"%s\s*(\d{4}-\d{2}-\d{2})\s*$" % CO)
+DEC_WHO = ("agent-decision", "joint", "user-request", "OPEN", "WITHDRAWN")
+
+
+def _tidy_text(path):
+    try:
+        return read_raw(path).replace("\r\n", "\n")
+    except (OSError, ValueError):
+        return ""
+
+
+def decision_entries(text):
+    """The decision lines of a decisions record or archive, outside its comments, in file order and exactly as written."""
+    return [v for v in vis_lines(text.splitlines(True)) if DEC_RE.match(v)]
+
+
+def lesson_entries(text):
+    """Return (lessons, index of the first lesson below the tidy mark or None): each lesson is its heading line and the
+    lines under it up to a blank line, exactly as written. Lessons inside a comment do not count."""
+    lines = text.splitlines(True)
+    below_from = next((i for i, line in enumerate(lines) if TIDY_MARK.search(line)), None)
+    out, at, cur, cur_line = [], None, None, 0
+    for i, v in enumerate(vis_lines(lines)):
+        if v.startswith("### "):
+            if cur:
+                out.append((cur_line, "\n".join(cur)))
+            cur, cur_line = [v], i
+        elif cur and v.strip():
+            cur.append(v)
+        elif cur:
+            out.append((cur_line, "\n".join(cur)))
+            cur = None
+    if cur:
+        out.append((cur_line, "\n".join(cur)))
+    if below_from is not None:
+        at = next((n for n, (line, _b) in enumerate(out) if line >= below_from), len(out))
+    return [b for _l, b in out], at
+
+
+def _english(entry, name, chain):
+    return records_view(entry, name, chain) if chain else entry
+
+
+def _dec_parts(view):
+    """(date, who, text, fields) of a decision line read as English."""
+    m = DEC_RE.match(view)
+    segs = split_fields(m.group(3))
+    return m.group(1), m.group(2).strip(), segs[0].strip(), segs[1:]
+
+
+def _dec_ids(view):
+    who, text = _dec_parts(view)[1:3]
+    m = DEC_IDS.match(text)
+    if m:
+        return set(re.findall(r"D\d+", m.group(1)))
+    m = Q_ID.match(text) if who == "OPEN" else None
+    return {m.group(1)} if m else set()
+
+
+def _no_tags(view, lesson=False):
+    return LESSON_TAGS.sub("", view).rstrip("\n") if lesson else TAGS_FIELD.sub("", view).rstrip()
+
+
+def _is_tidy_line(view):
+    who, text = _dec_parts(view)[1:3]
+    return who == "agent-decision" and bool(re.match(r"^Tidy\s*%s" % CO, text, re.I))
+
+
+def _counts_as_decision(view):
+    who, text = _dec_parts(view)[1:3]
+    return who == "user-request" or (who in ("agent-decision", "joint") and bool(DEC_IDS.match(text)))
+
+
+def tidy_due(root):
+    """What makes a compaction due in the project at root: a list of (record, reason) pairs, empty when none is.
+
+    Counts decisions and user rulings above the newest Tidy line of the decisions record and lessons above the tidy
+    mark of the lessons record (all of them without a mark), and looks for an open compaction task in the status."""
+    out = []
+    path, chain = record_chain(root, "DECISIONS.md")
+    text = _tidy_text(path)
+    lines = decision_entries(text)
+    views = [_english(v, "DECISIONS.md", chain) for v in lines]
+    n = 0
+    for v in views:
+        if _is_tidy_line(v):
+            break
+        n += _counts_as_decision(v)
+    name = "%s/%s" % (pack_name(chain[0] if chain else None, "docs"), os.path.basename(path))
+    if n >= TIDY_AT:
+        out.append(("decisions", "%d decisions and user rulings since the last Tidy line of %s" % (n, name)))
+    if text.count("\n") > TIDY_LINES:
+        out.append(("decisions", "%s passed 1,000 lines" % name))
+    path, chain = record_chain(root, "LESSONS.md")
+    text = _tidy_text(path)
+    lessons, at = lesson_entries(text)
+    n = len(lessons) if at is None else at
+    name = "%s/%s" % (pack_name(chain[0] if chain else None, "docs"), os.path.basename(path))
+    if n >= TIDY_AT:
+        out.append(("lessons", "%d lessons since the tidy mark of %s" % (n, name)))
+    if text.count("\n") > TIDY_LINES:
+        out.append(("lessons", "%s passed 1,000 lines" % name))
+    status = _tidy_text(record_path(root, "STATUS.md"))
+    if status:
+        view = read_record(root, "STATUS.md")
+        titles = [t["title"] for t in open_utility_tasks(root, status)]
+        titles += [t["title"] for t in parse_status(root, view)["tasks"] if not t["closed"]
+                   and re.search(r"\bcompact (decisions|lessons)\b", t["title"] or "", re.I)]
+        for title in dict.fromkeys(titles):
+            kind = "lessons" if "lesson" in title.lower() and "decision" not in title.lower() else "decisions"
+            out.append((kind, "the task \"%s\" is open" % title))
+    return out
+
+
+def tidy_notice(root, st):
+    """The one line that tells the orchestrator a compaction is due, once per session; None otherwise."""
+    if not root or st.get("tidy_told"):
+        return None
+    due = tidy_due(root)
+    if not due:
+        return None
+    st["tidy_told"] = True
+    kinds = [k for k in ("decisions", "lessons") if any(d[0] == k and "is open" not in d[1] for d in due)]
+    tasks = " and ".join("`Compact %s`" % k for k in kinds)
+    todo = ("file the task%s %s in the Maintenance plan where missing, and hand %s" % (
+        "s" if len(kinds) > 1 else "", tasks, "them" if len(kinds) > 1 else "it") if kinds else "hand that task")
+    return ("Builder Kit: a compaction is due: %s. As the orchestrator, %s to a helper by the tidy-records skill."
+            % ("; ".join(d[1] for d in due), todo))
+
+
+def tidy_snapshot(root, folder):
+    """Copy the four records of the project at root, as they are now, into folder (made if missing); return the names
+    copied. A record that does not exist yet is left out, and an older copy of it in folder is removed."""
+    os.makedirs(folder, exist_ok=True)
+    copied = []
+    for name in TIDY_FOUR:
+        path = record_path(root, name)
+        dest = os.path.join(folder, os.path.basename(path))
+        if os.path.isfile(path):
+            shutil.copyfile(path, dest)
+            copied.append(os.path.basename(path))
+        elif os.path.isfile(dest):
+            os.remove(dest)
+    return copied
+
+
+def tidy_default_folder(root):
+    """The folder in the kit's state where --save keeps a project's records when no folder is given, outside the
+    project, so the compaction's rule of changing only the four records holds."""
+    return os.path.join(STATE, "tidy-before", safe_id(os.path.normcase(os.path.realpath(root))).strip("_")[-80:])
+
+
+def tidy_check(root, before):
+    """Compare the four records of the project at root with their copies in the folder before.
+
+    Returns (rows, failures, summary): rows are (check, passed, details) for checks 1, 2, 5, 6 and 8 of the
+    tidy-records skill, failures lists (check, entry) for each entry that fails. Raises ValueError when before is not a
+    folder."""
+    if not os.path.isdir(before):
+        raise ValueError("There is no copy of the records from before at %s. Save one first with: trail.py tidy-check "
+                         "<project> --save" % before)
+    texts = {}
+    for name in TIDY_FOUR:
+        path, chain = record_chain(root, name)
+        old = next((os.path.join(before, n) for n in (os.path.basename(path), name) if os.path.isfile(os.path.join(before, n))), None)
+        texts[name] = {"chain": chain, "after": _tidy_text(path), "before": _tidy_text(old) if old else ""}
+    fail = []
+    dec = lambda name, side: [(e, _english(e, name, texts[name]["chain"])) for e in decision_entries(texts[name][side])]
+    les = lambda name, side: [(e, _english(e, name, texts[name]["chain"])) for e in lesson_entries(texts[name][side])[0]]
+    rec_b, rec_a = dec("DECISIONS.md", "before"), dec("DECISIONS.md", "after")
+    arc_b, arc_a = dec("decisions-archive.md", "before"), dec("decisions-archive.md", "after")
+    les_b, les_a = les("LESSONS.md", "before"), les("LESSONS.md", "after")
+    larc_b, larc_a = les("lessons-archive.md", "before"), les("lessons-archive.md", "after")
+    kept = {_no_tags(v) for _e, v in rec_a}
+    kept_l = {_no_tags(v, True) for _e, v in les_a}
+    arc_lines = {e for e, _v in arc_a}
+    larc_text = "\n" + texts["lessons-archive.md"]["after"] + "\n"
+
+    # 1 Nothing lost: an entry that left a record, or an archived one, is in its archive word for word.
+    left_d = [e for e, v in rec_b if _no_tags(v) not in kept]
+    left_l = [e for e, v in les_b if _no_tags(v, True) not in kept_l]
+    for e in left_d + [e for e, _v in arc_b]:
+        if e not in arc_lines:
+            fail.append(("1 Nothing lost", e))
+    for e in left_l + [e for e, _v in larc_b]:
+        if "\n" + e + "\n" not in larc_text:
+            fail.append(("1 Nothing lost", e.split("\n", 1)[0]))
+    one = "%d decisions and %d lessons left the records" % (len(left_d), len(left_l))
+
+    # 2 Every number: each number is still in the record, or archived and named by an entry of the record.
+    own_a = set().union(*[_dec_ids(v) for _e, v in rec_a]) if rec_a else set()
+    named = set(ANY_ID.findall(" ".join(v for _e, v in rec_a)))
+    archived = set().union(*[_dec_ids(v) for _e, v in arc_a]) if arc_a else set()
+    numbers = set().union(*[_dec_ids(v) for _e, v in rec_b + arc_b]) if rec_b or arc_b else set()
+    for n in sorted(numbers, key=lambda x: (x[0], int(re.sub(r"\D", "", x)))):
+        if n not in own_a and not (n in archived and n in named):
+            fail.append(("2 Every number", "%s is %s" % (n, "archived but no entry of the record names it" if n in archived
+                                                           else "neither in the record nor in the archive")))
+
+    # 5 User rulings: each one is in the record with the same text; a tag may be added.
+    rulings = [(e, v) for e, v in rec_b if _dec_parts(v)[1] == "user-request"]
+    for e, v in rulings:
+        if _no_tags(v) not in kept:
+            fail.append(("5 User rulings", e))
+
+    # 6 Open work: open questions, decisions no completed batch review covers, rulings and recent lessons stay.
+    ranges = [tuple(map(int, m.groups())) for m in (BATCH_RANGE.match(_dec_parts(v)[2]) for _e, v in rec_b + arc_b) if m]
+    newest_batch = next((i for i, (_e, v) in enumerate(rec_b) if BATCH_RANGE.match(_dec_parts(v)[2])), len(rec_b))
+    fixed = []
+    for i, (e, v) in enumerate(rec_b):
+        who = _dec_parts(v)[1]
+        ids = [int(x[1:]) for x in _dec_ids(v) if x.startswith("D")]
+        uncovered = any(not any(lo <= n <= hi for lo, hi in ranges) for n in ids)
+        if who in ("OPEN", "user-request") or (ids and (i < newest_batch or uncovered)):
+            fixed.append((e, v))
+    tidy_dates = [_dec_parts(v)[0] for _e, v in rec_a if _is_tidy_line(v)]
+    ref = datetime.strptime(tidy_dates[0] if tidy_dates else datetime.now().strftime("%Y-%m-%d"), "%Y-%m-%d").date()
+    recent = []
+    for e, v in les_b:
+        m = LESSON_DATE.search(v.split("\n", 1)[0])
+        if m and (ref - datetime.strptime(m.group(1), "%Y-%m-%d").date()).days <= 7:
+            recent.append((e, v))
+    for e, v in fixed:
+        if _no_tags(v) not in kept:
+            fail.append(("6 Open work", e))
+    for e, v in recent:
+        if _no_tags(v, True) not in kept_l:
+            fail.append(("6 Open work", e.split("\n", 1)[0]))
+
+    # 8 Format: every decision line splits into date, who, text and known fields, with a reason.
+    for e, v in rec_a:
+        _d, who, text, fields = _dec_parts(v)
+        keys = [re.match(r"^([A-Z][A-Z ]*?)\s*%s" % CO, f) for f in fields]
+        ok = who in DEC_WHO and text and all(k and k.group(1) in PACK_FIELDS for k in keys) and \
+            any(k.group(1) in ("WHY", "WHY ASKED") for k in keys if k)
+        if not ok:
+            fail.append(("8 Format", e))
+
+    bad = {c for c, _e in fail}
+    rows = [("1 Nothing lost", "1 Nothing lost" not in bad, one + "; each is compared with its archive word for word"),
+            ("2 Every number", "2 Every number" not in bad, "%d D and Q numbers before, each in the record or archived and named" % len(numbers)),
+            ("5 User rulings", "5 User rulings" not in bad, "%d user rulings, same text (a tag may be added)" % len(rulings)),
+            ("6 Open work", "6 Open work" not in bad, "%d fixed decisions and %d lessons of the last seven days, unchanged except tags" % (len(fixed), len(recent))),
+            ("8 Format", "8 Format" not in bad, "%d decision lines with a date, who, the text and a WHY field" % len(rec_a))]
+    return rows, fail, one
+
+
+def mode_tidy_check(root_arg, before, save):
+    """Save the four records before a compaction (save), or check a compaction against the saved copy.
+
+    Exit 0 when every check passes or the copy was saved, 3 when a check fails; an error is raised as ValueError."""
+    root = require_project(root_arg)
+    if save is not None:
+        folder = os.path.abspath(save) if save else tidy_default_folder(root)
+        copied = tidy_snapshot(root, folder)
+        print("Saved %s to %s. After the compaction, run: trail.py tidy-check \"%s\"%s" % (
+            ", ".join(copied) or "nothing (no records yet)", folder, root, "" if not save else " --before \"%s\"" % folder))
+        return CHECK_CLEAN
+    rows, fail, _one = tidy_check(root, os.path.abspath(before) if before else tidy_default_folder(root))
+    print("| Check | Result | Details |")
+    print("|---|---|---|")
+    for check, ok, details in rows:
+        print("| %s | %s | %s |" % (check, "yes" if ok else "no", details))
+    print("Checks 3, 4 and 7 are judged by reading the result, as the tidy-records skill says.")
+    if fail:
+        print("")
+        print("Failing entries:")
+        for check, entry in fail:
+            print("- %s: %s" % (check, entry))
+    return CHECK_PROBLEMS if fail else CHECK_CLEAN
+
+
 def mode_check(root_arg, as_json):
     root = require_project(root_arg)
     problems = task_problems(root)
@@ -10273,6 +10556,70 @@ def with_integrity(text, line):
     return "%s\n\n%s%s" % (text, line, ask)
 
 
+ROLE_MODELS = re.compile(r"^\s*[-*]\s+Role models\s*%s\s*(.+)$" % CO, re.I)
+HOST_LABELS = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI"}
+# A host's model ids share a prefix; a pinned name without it is not one the host knows.
+MODEL_ID = {"claude": re.compile(r"^claude-[a-z0-9.\-]+$"), "codex": re.compile(r"^(?:gpt|o\d|codex)[a-z0-9.\-]*$"),
+            "antigravity": re.compile(r"^gemini-[a-z0-9.\-]+$")}
+MODEL_ID_START = {"claude": "claude-", "codex": "gpt-", "antigravity": "gemini-"}
+
+
+def orchestrator_setting(root):
+    """The Orchestrator entry of the active host's Role models preference, a project's entry before the global one."""
+    scopes = builder_instructions(root) if root else [{os.path.join(HOST_HOME, n): read_text(os.path.join(HOST_HOME, n))
+                                                         for n in instruction_names(False)}]
+    for files in reversed(scopes):
+        for text in files.values():
+            if not personalize_values(text or "", ROLE_MODELS):
+                continue
+            # personalize_values folds case; the line itself keeps the name as the user wrote it.
+            for line in markdown_record_lines(text, preserve_personalize=True):
+                m = ROLE_MODELS.match(line)
+                m = m and re.search(r"Orchestrator\s*=\s*([^,)]+)", m.group(1), re.I)
+                if m:
+                    return m.group(1).strip()
+    return ""
+
+
+def model_notice(host, model, root, st):
+    """The line that tells the orchestrator its session model differs from its setting, once per session, or None.
+
+    model is what the host reported to the hook; a family setting (`Opus latest`, `opus`) matches any model of that
+    family, a pinned id only itself, and `auto` or `host default` anything."""
+    if isinstance(model, dict):
+        model = model.get("id") or ""
+    actual = re.sub(r"\[.*?\]$", "", str(model or "")).strip().lower()
+    if not actual or st.get("model_told"):
+        return None
+    setting = orchestrator_setting(root)
+    want = setting.lower().strip()
+    if want in ("", "auto", "host default"):
+        return None
+    family = re.sub(r"\s+latest$", "", want).strip()
+    tokens = set(re.split(r"[-._\s]+", actual))
+    is_family = want.endswith(" latest") or not re.search(r"\d", family)
+    if (is_family and all(w in tokens for w in re.split(r"[\s_-]+", family) if w)) or (not is_family and family == actual):
+        return None
+    st["model_told"] = True
+    label = HOST_LABELS[host]
+    if not is_family and not MODEL_ID[host].match(family):
+        return ("Builder Kit model check: the Orchestrator setting for %s names %s, which is not a model name %s uses "
+                "(its model ids start with %s); this session runs %s. In your first reply, say this once in one line "
+                "and suggest correcting the setting in the kit hub." % (label, setting, label, MODEL_ID_START[host], actual))
+    switch = "type /model %s" % family.split()[-1] if host == "claude" else "type /model and pick %s" % setting
+    return ("Builder Kit model check: this session runs %s, while the Orchestrator setting for %s is %s. In your first "
+            "reply, say this once in one line, with how to switch (%s in %s); only the user can switch, so never say "
+            "you switched." % (actual, label, setting, switch, label))
+
+
+# Antigravity runs the session's hooks in every helper that is not a kit type too, before its brief arrives, so the
+# start text cannot know the role and leaves the choice to the first message.
+AGY_START = ("Builder Kit: if the first message of this conversation opens with a `Task:` line and a `Role:` line, "
+             "another assistant started you: take the role that `Role:` line names, follow your brief and ignore the "
+             "rest of this message. Otherwise a person started this session and you are the orchestrator: load the "
+             "role-orchestrator skill now and follow it.")
+
+
 def hook_reply(host, event, data, block, st):
     """The answer of a kit hook as the host expects it on standard output, or None for no answer. The hooks warn; with
     block they also refuse a bad helper start and keep a turn going once while task rules are broken."""
@@ -10282,7 +10629,7 @@ def hook_reply(host, event, data, block, st):
     kit = KIT_ROLES[host]
     if host == "antigravity":
         if event == "SessionStart":
-            text = with_integrity(pack_message(host, "orchestrator", skills_root, "at session start"), integrity_line())
+            text = with_integrity(AGY_START, integrity_line())
             return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
         if event == "PreToolUse":
             # No answer at all: Antigravity CLI 1.5.20 reads "{}" here as a denial of the tool call.
@@ -10292,10 +10639,19 @@ def hook_reply(host, event, data, block, st):
             bad = spawn_problems(host, call.get("name"), call.get("args") or {}, root)
             if not bad:
                 return None
+            reason = "Builder Kit: this helper start breaks the task rules: %s." % "; ".join(bad)
+            if not block:
+                # A headless run shows the question to nobody, so the assistant hears it before its next step as well.
+                st.setdefault("spawn_warnings", []).append(reason)
             # Warning here means asking the person, since "allow" would also skip their usual permission prompt.
-            return {"decision": "deny" if block else "ask", "reason": "Builder Kit: this helper start breaks the task rules: %s." % "; ".join(bad)}
-        if event == "PreInvocation" and root:
-            note = new_warnings(st, root, task_problems(root))
+            return {"decision": "deny" if block else "ask", "reason": reason}
+        if event == "PreInvocation":
+            spawned = st.pop("spawn_warnings", [])
+            notes = [n + " Tell the user this in your next reply." for n in spawned]
+            if root:
+                notes.append(new_warnings(st, root, task_problems(root)))
+                notes.append(tidy_notice(root, st))
+            note = " ".join(n for n in notes if n)
             # No metadata: Antigravity CLI 1.5.20 stops a hook whose metadata holds a string ("cannot convert string to message").
             return {"injectSteps": [{"systemMessage": {"systemMessage": note}}]} if note else {}
         if event == "Stop" and block and root and not data.get("continuationActive"):
@@ -10308,9 +10664,19 @@ def hook_reply(host, event, data, block, st):
         if data.get("agent_id") or data.get("agent_type"):
             return None
         line = integrity_line()
+        context = with_integrity(pack_message(host, "orchestrator", skills_root, "at session start"), line)
+        # Claude Code and Codex pass the session's model to this hook; Antigravity CLI does not.
+        model = model_notice(host, data.get("model"), root, st)
+        if model:
+            context += "\n\n" + model
         # The owner sees the line in the host's own window too, even before the assistant replies.
-        return claude_like(event, context=with_integrity(pack_message(host, "orchestrator", skills_root, "at session start"), line),
-                           message=line if reported(line) else None)
+        return claude_like(event, context=context, message=line if reported(line) else None)
+    if event == "UserPromptSubmit":
+        # Only the orchestrator files and hands out a compaction; a prompt inside a helper's thread carries its id.
+        if data.get("agent_id") or data.get("agent_type"):
+            return None
+        note = tidy_notice(root, st)
+        return claude_like(event, context=note) if note else None
     if event == "SubagentStart":
         if data.get("agent_type") in kit:
             return None
@@ -10397,6 +10763,12 @@ def main(argv=None):
     check = commands.add_parser("check", help="check a project's task rules; exit 0 when none is broken, 3 when some are, 1 when it cannot check")
     check.add_argument("project")
     check.add_argument("--json", action="store_true", help="print the problems as JSON")
+    tidy = commands.add_parser("tidy-check", help="prove checks 1, 2, 5, 6 and 8 of the tidy-records skill; exit 0 when "
+                               "all pass, 3 when one fails, 1 when it cannot check")
+    tidy.add_argument("project")
+    tidy.add_argument("--before", help="the folder with the four records as they were (default: the copy --save made)")
+    tidy.add_argument("--save", nargs="?", const="", default=None, metavar="FOLDER",
+                      help="save the four records as they are now, before a compaction (default: the kit's state folder)")
     hook = commands.add_parser("hook", help="the kit's role and task hooks for every assistant (JSON on standard input)")
     hook.add_argument("host_name", choices=tuple(HOST_INSTRUCTIONS))
     hook.add_argument("event", help="the host's event name, as its hook settings give it, such as Stop")
@@ -10446,6 +10818,8 @@ def main(argv=None):
             mode_identity_fill(args.project, args.dry_run)
         elif mode == "check":
             return mode_check(args.project, args.json)
+        elif mode == "tidy-check":
+            return mode_tidy_check(args.project, args.before, args.save)
         elif mode == "backfill":
             mode_backfill(args.project)
         else:

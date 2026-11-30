@@ -567,7 +567,10 @@ its assigned model explicitly if the host supports selection and confirm what ra
 requested role choice cannot run or cannot be confirmed, say what the host can do and
 use a substitution only when the user allows it. If the user accepted `host default`
 and the exact model is unavailable, describe it as the host default. Check the actual
-session model before claiming a specific Orchestrator choice was applied.
+session model before claiming a specific Orchestrator choice was applied. Where the host
+passes the session's model to the kit's session-start hook (Claude Code and Codex), a
+"Builder Kit model check" line reports a mismatch or a name the host does not use; elsewhere,
+make that comparison yourself at session start, as the `role-orchestrator` skill says.
 `Helpers: work solo` precludes delegation.
 The `Plans` entry supplies account context. Keep access, quota and permission based on
 host evidence and user authorization, including permission for metered use.
@@ -716,12 +719,12 @@ with its approved version and changes nothing.
 line. Without one, run `<python> <installer> check --line` once. When the line names kit
 texts that changed outside the kit hub and the kit's routines, put it right after your
 first reply's opening. Repair nothing until the user chooses, for each text, one of three
-answers: keep the change (`<python> <installer> repair <id> accept`), restore the last
-approved version (`approved`) or restore the kit's text (`kit`). A restore keeps a backup
-of the text it replaces. When the check cannot run, it prints one line saying why: say it
-once and carry on. When everything matches, say nothing about it.
+answers: keep the change, restore the last approved version or restore the kit's text.
+Only the user keeps a change: in the kit hub's change notice, or by typing yes when they
+run `<python> <installer> repair <id> accept` in their own terminal. When the user asks for
+a restore, run `<python> <installer> repair <id> approved` or `... <id> kit`. A restore
+keeps a backup of the text it replaces. When the check cannot run, it prints one line
+saying why: say it once and carry on. When everything matches, say nothing about it.
 
-**When the user asks you to change a kit text.** Make the change, then run `<python>
-<installer> approve <file>`. That records the change as made at the user's request, so
-the next check does not report it. Without the installer or Python, tell the user that the
-kit hub will list the change and that they can accept it there.
+**When the user asks you to change a kit text.** Make the change and tell the user that it
+stays reported until the user accepts it in the kit hub.
