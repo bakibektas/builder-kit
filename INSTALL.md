@@ -123,7 +123,7 @@ user-wide part there, apply nothing. Never invent a project path.
 
 For Antigravity CLI, check that the user's `agy` is signed in and can run a fresh session;
 do not install `agy`, change its sign-in or add an API key. The same holds for Grok Build's
-`grok`: check with `grok --version`, and never set `XAI_API_KEY`, which is billed per use. For Codex, the plan names any
+`grok`: check with `grok version`, and never set `XAI_API_KEY`, which is billed per use. For Codex, the plan names any
 `AGENTS.override.md` that takes precedence over the kit; say so, and change nothing about it.
 
 The installer writes to these places, and nowhere else:
@@ -396,6 +396,61 @@ own words, the plan says so and makes every file a choice, with keeping theirs
 recommended. Say: "Your setup has been adapted. It is in your own words, and an update
 would replace your version with the English one." Offer the list of changes the plan gives,
 and install the official version only if the user chooses it.
+
+### Turn one assistant on or off
+
+Each assistant can be turned on or off by itself: on installs everything the kit gives that
+assistant, and off takes all of it out again. The kit hub has a switch for each assistant
+under Settings, Assistants, and these commands do the same:
+
+```sh
+python3 install.py detect codex             # is it installed, and where to get it if not
+python3 install.py locate codex <folder or program>
+python3 install.py enable codex
+python3 install.py disable codex --yes      # add --remove-yours to remove your own texts too
+```
+
+**Turning on.** The first time, the kit checks that the assistant is installed on this
+computer, without starting it. It looks for the assistant's program on the PATH, in the
+folder its maker's installer uses, and for its settings folder. When it finds none of them,
+it asks you to point to where the assistant is installed, its program or its settings
+folder, and refuses a folder that is not that assistant's, saying why. It keeps the place
+in the `Assistant locations` answer of `~/.builder/install-answers.md` and uses it from
+then on. If the assistant is not installed at all, it shows the maker's page and the install
+command for your system:
+
+| Assistant | Maker's page | Program | Settings folder |
+|---|---|---|---|
+| Claude Code | [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup) | `claude` | `~/.claude`, or `CLAUDE_CONFIG_DIR` |
+| Codex | [developers.openai.com/codex/cli](https://developers.openai.com/codex/cli) | `codex` | `~/.codex`, or `CODEX_HOME` |
+| Antigravity CLI | [antigravity.google/docs/getting-started](https://antigravity.google/docs/getting-started?tab=cli) | `agy` | `~/.gemini` |
+| Grok Build | [docs.x.ai/build/overview](https://docs.x.ai/build/overview) | `grok` | `~/.grok`, or `GROK_HOME` |
+
+The install commands for each system are in the kit's `tracker/installers.json`, as each
+maker's page gave them on the date it names. Then the kit installs that assistant's global
+file, protocol, language packs, project template, skills, and the role files and hooks your
+answers ask for, through the same plan as an install, and adds the assistant to your
+`Assistants` answer. Your earlier changes stay by the rules above. Where the plan would ask
+you a question, turning on takes the choice the plan recommends and says which it took.
+
+**Turning off.** The hub asks whether you are sure first, and the command needs `--yes`.
+Turning off removes every text the kit installed for that assistant: the global file (or,
+when the file is your own, only the line the kit added to it), the protocol, the language
+packs, the project template, the kit's skills, the role files, the kit's hook entries and
+the settings lines the kit added, and the kit's program folder. It keeps:
+
+- your own hooks, settings and paragraphs; your own paragraphs stay in your instruction file;
+- your own skills, unless you choose to remove them too;
+- a skills folder that another assistant still on uses as well (Codex and Grok Build share one);
+- the kit's program folder while the kit hub runs from it.
+
+Every file it removes or changes is copied first into `~/.builder/backups/<date>-<assistant>/`.
+The manifest records the assistant as off, so the integrity check no longer reports its
+files as missing, and the assistant leaves your `Assistants` answer.
+
+**Turning on again** puts your versions back from that backup before it installs, so the
+texts you had changed come back changed, and the kit's newer texts merge with them as in an
+update.
 
 ## 4. Projects: identity and the current format
 

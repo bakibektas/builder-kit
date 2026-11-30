@@ -13,6 +13,10 @@
     python install.py approve <file>     the owner approves a kit text as it is now (asks in a terminal)
     python install.py repair <id> accept|approved|kit   carry out the owner's choice on a change
                                          (accept asks in a terminal; the restores do not)
+    python install.py detect <assistant>   say whether it is installed, and where to get it when not
+    python install.py locate <assistant> <folder or program>   record where it is installed
+    python install.py enable <assistant>   turn one assistant on: everything the kit gives it
+    python install.py disable <assistant> --yes   turn it off: every kit text out, with a backup
 
 Each command writes only the files its line names. `plan` and `migrate` write the plan files
 and nothing else. `check` writes only ~/.builder/kit-integrity.json. The same answers and the
@@ -780,6 +784,7 @@ def map_preferences(block, packs):
 
 FIELDS = [
     ("Assistants", "", "Which assistants to set up: Claude Code, Codex, Antigravity CLI, Grok Build, or several separated by commas. They keep their instructions in different folders."),
+    ("Assistant locations", "none", "Where an assistant is installed when the installer cannot find it by itself: `Codex=<folder or program>`, several separated by `;`, or `none`. The kit hub writes it when you point to an assistant."),
     ("Name", "", "What the assistant calls you, so it never has to ask again."),
     ("Role", "not given", "What you do, so the assistant pitches its answers at the right level."),
     ("Tone", "direct, sincere, professional; an experienced partner.", "How the assistant talks to you."),
@@ -805,7 +810,7 @@ FIELDS = [
 FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
 REQUIRED = ("Assistants", "Name")
 # Lines an answers file written before the kit knew an assistant lacks; their defaults stand in.
-LATER_LINES = ("Role models Grok Build",)
+LATER_LINES = ("Role models Grok Build", "Assistant locations")
 
 
 def host_from_word(word):
@@ -843,6 +848,26 @@ def per_host(value, hosts, label):
     return out
 
 
+def parse_locations(value):
+    """Return [(host, path text)] from the `Assistant locations` answer, in its order; [] for `none`.
+
+    Raises:
+        Refused: a part names an assistant the kit does not know, or gives no path.
+    """
+    if value.strip().lower() in ("", "none"):
+        return []
+    out = []
+    for part in value.split(";"):
+        if not part.strip():
+            continue
+        word, _eq, path = part.partition("=")
+        host = host_from_word(word)
+        if host is None or not path.strip():
+            raise Refused("`Assistant locations` must be `none` or parts like `Codex=<folder or program>`; it says %s." % part.strip())
+        out.append((host, path.strip()))
+    return out
+
+
 def yes(value):
     return (value or "").strip().lower() in ("yes", "on", "true", "y")
 
@@ -877,6 +902,7 @@ class Answers:
             if h not in hosts:
                 hosts.append(h)
         self.hosts = [h for h in HOSTS if h in hosts]
+        self.locations = parse_locations(raw["Assistant locations"])
         self.name = raw["Name"].strip()
         self.role = raw["Role"].strip() or "not given"
         self.tone = raw["Tone"].strip() or FIELD_DEFAULTS["Tone"]
@@ -1632,6 +1658,7 @@ class Planner:
         new, dropped = narrow_codex_roots(cur, self.p.home, root if self.a.projects_list else None)
         if new == cur:
             return
+        added = root if self.a.projects_list and json.dumps(root) in new and json.dumps(root) not in cur else None
         if dropped:
             # An earlier version let Codex write all of ~/.builder, where the integrity records live too.
             reason = "Narrows Codex's write access: takes out %s, which reach%s all of %s%s." % (
@@ -1640,7 +1667,8 @@ class Planner:
         else:
             reason = "Lets Codex edit the projects list folder, %s, and nothing else beyond its usual folders." % root
         self.add(Action("merge" if cur else "create", target, "codex", "", reason,
-                        udiff(cur or None, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
+                        udiff(cur or None, new, "config.toml"), {"kit": {target: new.encode("utf-8")}},
+                        extra={"config_lines": {"sandbox_workspace_write.writable_roots": added}} if added else None))
 
     def kit_skills_for_claude(self):
         """True when Claude Code's skills folder holds the kit's skills now or will after this plan."""
@@ -1664,8 +1692,14 @@ class Planner:
         self.notes.extend("%s: %s" % (fwd(target), n) for n in notes)
         if new == (cur or ""):
             return self.same(target) if cur is not None else None
+        lines = {}
+        if GROK_SKIP_CLAUDE in changes:
+            lines["compat.claude.skills"] = "false"
+        if grant and any(c.startswith("Grok Build may edit the projects list") for c in changes):
+            lines["permission.allow"] = grant
         self.add(Action("merge" if cur else "create", target, "grok", "", "Changes %s; every other setting stays as it is." % "; ".join(changes),
-                        udiff(cur, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
+                        udiff(cur, new, "config.toml"), {"kit": {target: new.encode("utf-8")}},
+                        extra={"config_lines": lines} if lines else None))
 
     # -- shared, once per computer
     def plan_projects(self):
@@ -1826,6 +1860,21 @@ class Planner:
         self.plan_projects()
         self.plan_retired()
         self.plan_dropped()
+        return self._finish()
+
+    def run_host(self, host):
+        """Plan one assistant only, as turning it on does: its texts, its settings and the kit's Python.
+
+        The answers' other assistants, the projects and the pages of earlier versions are left out of this plan."""
+        self.a.hosts = [host]
+        self.plan_host(host)
+        self.plan_codex_permission()
+        self.plan_grok_config()
+        self.plan_python()
+        self.plan_dropped()
+        return self._finish()
+
+    def _finish(self):
         if self.yours_kept:
             n = len(self.yours_kept)
             self.notes.append("Your changes stay in %d kit file%s whose kit text did not change since %s installed: %s." % (
@@ -2502,6 +2551,12 @@ def save_manifest(builder, m):
     for rec in (m.get("files") or {}).values():
         if isinstance(rec, dict):
             used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole", "base") and isinstance(v, str))
+    # An assistant turned off keeps the records of its texts, so turning it on again merges as before.
+    for state in (m.get("hosts") or {}).values():
+        for info in ((state.get("files") or {}).values() if isinstance(state, dict) else ()):
+            rec = info.get("record") if isinstance(info, dict) else None
+            if isinstance(rec, dict):
+                used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole", "base") and isinstance(v, str))
     folder = Path(builder) / TEXTS
     for p in folder.iterdir() if folder.is_dir() else []:
         if re.fullmatch(r"[0-9a-f]{64}", p.name) and p.name not in used:
@@ -3259,6 +3314,585 @@ def repair(profile, kit, name, action, write=None):
     return "Restored %s of %s.%s" % (what, where, " The text before is in %s." % short_path(profile, copy) if copy else "")
 
 
+# ---------------------------------------------------------------- assistants on and off
+#
+# Each assistant can be turned on (the kit installs everything it gives that assistant) or off (the kit takes all of it
+# out again, with a backup). Before the first turn on, detect_host looks for the assistant's program and folder; when it
+# finds neither, the owner points to them with set_host_location, or installs the assistant from its maker's page.
+
+INSTALLERS_NAME = "installers.json"
+LOCATIONS = "Assistant locations"
+# A program file may carry one of these endings on Windows; elsewhere it has none.
+PROGRAM_SUFFIXES = ("", ".exe", ".cmd", ".bat", ".ps1")
+# Used when installers.json is missing: the command names alone, which every maker's page gives.
+HOST_COMMAND = {"claude": "claude", "codex": "codex", "antigravity": "agy", "grok": "grok"}
+_INSTALLER_FACTS = {}
+
+
+def installers():
+    """Return the makers' install facts from installers.json (beside the kit's tracker), or {} when it is missing.
+
+    The file says, per assistant, its command, settings folder, the folders its own installer uses, its version command
+    and its download page and commands, as the maker's pages state them on the day in "checked"."""
+    here = Path(__file__).resolve().parent
+    for cand in (here / "tracker" / INSTALLERS_NAME, here / INSTALLERS_NAME):
+        try:
+            stamp = cand.stat().st_mtime_ns
+        except OSError:
+            continue
+        got = _INSTALLER_FACTS.get(cand)
+        if got and got[0] == stamp:
+            return got[1]
+        try:
+            data = json.loads(cand.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        _INSTALLER_FACTS[cand] = (stamp, data)
+        return data
+    return {}
+
+
+def system_name():
+    """Return this computer's system as installers.json names it: windows, macos or linux."""
+    if sys.platform.startswith("win"):
+        return "windows"
+    return "macos" if sys.platform == "darwin" else "linux"
+
+
+def host_facts(host):
+    """Return the install facts of one assistant with every key present; Refused for an assistant the kit does not know."""
+    if host not in HOSTS:
+        raise Refused("%s is not an assistant the kit knows. It knows %s." % (host, ", ".join(HOST_LABEL[h] for h in HOSTS)))
+    facts = dict((installers().get("hosts") or {}).get(host) or {})
+    facts.setdefault("command", HOST_COMMAND[host])
+    facts.setdefault("markers", [])
+    facts.setdefault("folders", {})
+    facts.setdefault("version", None)
+    facts.setdefault("download", {})
+    return facts
+
+
+def _home_path(profile, text):
+    p = str(text)
+    return profile.home / p[2:] if p.startswith("~/") else Path(p)
+
+
+def _find_program(name, folders, system):
+    """Return the first file called name (with a program ending on Windows) in folders, or None. Nothing is run."""
+    suffixes = PROGRAM_SUFFIXES if system == "windows" else ("",)
+    for folder in folders:
+        for suffix in suffixes:
+            cand = Path(folder) / (name + suffix)
+            try:
+                if cand.is_file():
+                    return cand.resolve()
+            except OSError:
+                continue
+    return None
+
+
+def _looks_like(host, folder, facts):
+    """True when folder holds one of the files the assistant keeps in its settings folder, or the kit's entry for it."""
+    try:
+        if not folder.is_dir():
+            return False
+        if any((folder / m).exists() for m in facts["markers"]):
+            return True
+    except OSError:
+        return False
+    return bool(VERSION_RE.search(read_text(folder / ENTRY_NAME[host]) or ""))
+
+
+def default_dir(profile, host):
+    """Return the assistant's settings folder when nothing moves it: ~/.claude, ~/.codex, ~/.gemini or ~/.grok."""
+    return (profile.home / (".gemini" if host == "antigravity" else "." + host)).resolve()
+
+
+def host_locations(profile):
+    """Return {host: {"command": Path, "settings": Path}} from the `Assistant locations` answer in ~/.builder.
+
+    A recorded folder is a settings folder; any other recorded path is the program. An answer that cannot be read
+    counts as none, so a broken line never stops detection."""
+    raw = parse_answers(read_text(profile.builder / ANSWERS_MD) or "").get(LOCATIONS, "")
+    try:
+        pairs = parse_locations(raw)
+    except Refused:
+        return {}
+    out = {}
+    for host, text in pairs:
+        p = Path(text).expanduser()
+        out.setdefault(host, {})["settings" if p.is_dir() else "command"] = p
+    return out
+
+
+def located_profile(profile):
+    """Return the profile with each recorded settings folder in place of an assistant's default folder.
+
+    A folder given on the command line or by an environment variable differs from the default, so it is kept."""
+    rec = profile.record()
+    for host, loc in host_locations(profile).items():
+        if loc.get("settings") and profile.dirs[host] == default_dir(profile, host):
+            rec[host] = fwd(loc["settings"].resolve())
+    return Profile.from_record(rec)
+
+
+def detect_host(profile, host, search_path=None, system=None):
+    """Find whether an assistant is installed on this computer, without running it.
+
+    Looks, in this order, at the location the owner recorded, the command on search_path (default: PATH), the folders
+    the maker's installer uses on system (default: this computer's), and the assistant's settings folder. Returns
+    {"host", "installed", "command": the program's path or None, "version_command": the maker's version command as a
+    list, or None where the maker documents none, "settings_dir", "found_by": "location", "path", "folder", "settings"
+    or None, "download": {"page", "command", "system", "checked"}}. Raises Refused for an assistant the kit does not
+    know."""
+    facts = host_facts(host)
+    system = system or system_name()
+    loc = host_locations(profile).get(host, {})
+    settings = located_profile(profile).dirs[host]
+    command, found_by = None, None
+    if loc.get("command") and loc["command"].is_file():
+        command, found_by = loc["command"].resolve(), "location"
+    elif loc.get("settings") and _looks_like(host, loc["settings"], facts):
+        found_by = "location"
+    if command is None:
+        path = os.environ.get("PATH", "") if search_path is None else search_path
+        command = _find_program(facts["command"], [d for d in path.split(os.pathsep) if d.strip()], system)
+        found_by = found_by or ("path" if command else None)
+    if command is None:
+        folders = [_home_path(profile, f) for f in (facts["folders"].get(system) or [])]
+        command = _find_program(facts["command"], folders, system)
+        found_by = found_by or ("folder" if command else None)
+    if found_by is None and _looks_like(host, settings, facts):
+        found_by = "settings"
+    down = facts["download"]
+    return {"host": host, "installed": found_by is not None, "command": fwd(command) if command else None,
+            "version_command": list(facts["version"]) if facts["version"] else None, "settings_dir": fwd(settings),
+            "found_by": found_by,
+            "download": {"page": down.get("page"), "command": down.get(system), "system": system,
+                         "checked": installers().get("checked", "")}}
+
+
+def set_answer(profile, label, value):
+    """Set one line of ~/.builder/install-answers.md, made from the defaults when the file does not exist yet.
+
+    Every other line stays as it was; a line the file lacks is added at its end with its reason."""
+    path = profile.builder / ANSWERS_MD
+    text = read_text(path)
+    if text is None:
+        text = answers_template({}, None)
+    eol = "\r\n" if "\r\n" in text else "\n"
+    line = "- %s: %s" % (label, value)
+    new, n = re.subn(r"(?m)^- %s:[^\r\n]*" % re.escape(label), lambda _m: line, text, count=1)
+    if not n:
+        why = next(w for k, _d, w in FIELDS if k == label)
+        new = text.rstrip("\r\n") + eol + line + eol + "  Why: " + why + eol
+    write_atomic(path, new.encode("utf-8"))
+
+
+def set_host_location(profile, host, path):
+    """Record where an assistant is installed, after checking that path is its program or its settings folder.
+
+    path may be the program, a folder holding it, or the settings folder. The answer `Assistant locations` in
+    ~/.builder/install-answers.md keeps it, replacing an earlier one of the same kind for this assistant, and detection,
+    turning on and the hub use it from then on. Returns {"host", "kind": "command" or "settings", "path"}. Raises
+    Refused with the reason, writing nothing, when path is missing or is not this assistant's."""
+    facts = host_facts(host)
+    label, name = HOST_LABEL[host], facts["command"]
+    p = Path(str(path)).expanduser()
+    if not str(path).strip() or not p.exists():
+        raise Refused("%s: there is no file or folder there, so nothing was recorded." % fwd(p))
+    p = p.resolve()
+    if p.is_file():
+        if p.stem.lower() != name or p.suffix.lower() not in PROGRAM_SUFFIXES:
+            raise Refused("%s is not the %s program, which is called %s. Nothing was recorded." % (p.name, label, name))
+        kind, target = "command", p
+    else:
+        # Every ending is tried: the folder may hold the program of any system.
+        prog = _find_program(name, [p], "windows")
+        located = located_profile(profile)
+        other = next((h for h in HOSTS if h != host and located.dirs[h] == p), None)
+        if prog is not None:
+            kind, target = "command", prog
+        elif p in (profile.home, profile.builder) or other:
+            raise Refused("%s is %s, not %s's folder. Nothing was recorded." % (
+                fwd(p), "%s's folder" % HOST_LABEL[other] if other else "a folder the kit itself uses", label))
+        elif _looks_like(host, p, facts):
+            kind, target = "settings", p
+        else:
+            raise Refused("%s does not look like %s's folder: it holds neither the program %s nor any of %s. Nothing was "
+                          "recorded." % (fwd(p), label, name, ", ".join(facts["markers"]) or "its settings files"))
+    raw = parse_answers(read_text(profile.builder / ANSWERS_MD) or "").get(LOCATIONS, "")
+    try:
+        pairs = parse_locations(raw)
+    except Refused:
+        pairs = []
+    same_kind = lambda text: Path(text).expanduser().is_dir() == (kind == "settings")
+    pairs = [(h, t) for h, t in pairs if not (h == host and same_kind(t))] + [(host, fwd(target))]
+    set_answer(profile, LOCATIONS, "; ".join("%s=%s" % (HOST_LABEL[h], t) for h, t in pairs))
+    return {"host": host, "kind": kind, "path": fwd(target)}
+
+
+def host_states(profile):
+    """Return {host: "on", "off" or "never"} for every assistant the kit knows.
+
+    on: the assistant's instruction file, or the entry beside it, holds the kit's text. off: the manifest records it
+    as turned off. never: neither, so turning it on is its first install."""
+    located = located_profile(profile)
+    hosts = load_manifest(located.builder).get("hosts") or {}
+    out = {}
+    for h in HOSTS:
+        texts = [read_text(located.entry(h)) or "", read_text(located.entry_dir(h) / ENTRY_SIDE) or ""]
+        if any(VERSION_RE.search(t) or PERSONALIZE_RE.search(t) for t in texts):
+            out[h] = "on"
+        elif isinstance(hosts.get(h), dict) and hosts[h].get("state") == "off":
+            out[h] = "off"
+        else:
+            out[h] = "never"
+    return out
+
+
+def _listed_hosts(value):
+    return [h for h in (host_from_word(w) for w in re.split(r"[,;]| and ", value or "") if w.strip()) if h]
+
+
+def set_assistants(profile, host, on):
+    """Add host to the `Assistants` answer, or take it out, so a later update plans the same assistants."""
+    listed = _listed_hosts(parse_answers(read_text(profile.builder / ANSWERS_MD) or "").get("Assistants", ""))
+    listed = [h for h in HOSTS if (h in listed and h != host) or (on and h == host)]
+    set_answer(profile, "Assistants", ", ".join(HOST_LABEL[h] for h in listed))
+
+
+def answers_for(profile, kit, host):
+    """Return (Answers for turning host on, the answers text): the saved answers, or the current setup's when none
+    are saved, with host among the assistants.
+
+    Raises:
+        Refused: the answers lack a required line, such as the owner's name, so there is nothing to install from.
+    """
+    path = profile.builder / ANSWERS_MD
+    text = read_text(path)
+    if text is None:
+        values, _notes = installed_answers(profile, kit)
+        text = answers_template(values, kit)
+    raw = parse_answers(text)
+    listed = _listed_hosts(raw.get("Assistants", ""))
+    raw["Assistants"] = ", ".join(HOST_LABEL[h] for h in HOSTS if h in listed or h == host)
+    try:
+        answers = Answers(raw, kit, path)
+    except Refused as exc:
+        raise Refused("Turning %s on needs your setup answers first. %s" % (HOST_LABEL[host], exc))
+    return answers, text
+
+
+def _restore_host(profile, m, host):
+    """Put back the texts a turn off backed up, where their place is still empty or holds what the turn off left there,
+    with their records. Returns the paths put back."""
+    state = (m.get("hosts") or {}).get(host)
+    if not isinstance(state, dict) or state.get("state") != "off":
+        return []
+    backup = Path(state.get("backup") or "")
+    files = m.setdefault("files", {})
+    out = []
+    for key, info in sorted((state.get("files") or {}).items()):
+        if not isinstance(info, dict):
+            continue
+        target, rec = Path(key), info.get("record")
+        if isinstance(rec, dict) and rec.get("form") in ("settings", "config"):
+            # The plan writes the kit's hooks and settings lines again from the kit's own, as every update does.
+            continue
+        src = backup / info["backup"] if info.get("backup") else None
+        cur = read_bytes(target)
+        if src is not None and src.is_file() and (cur is None or (info.get("left") and sha(cur) == info["left"])):
+            write_atomic(target, src.read_bytes())
+            out.append(key)
+            cur = read_bytes(target)
+        if isinstance(rec, dict) and cur is not None and rec.get("kind") in MANAGED:
+            files[key] = rec
+    return out
+
+
+def enable_host(profile, kit, host, today=None, choices=None, search_path=None):
+    """Turn one assistant on: install everything the kit gives it, through the same plan and apply as an install.
+
+    Texts an earlier turn off backed up are put back first, and the installer's usual rules keep the owner's
+    customisations, so a round trip loses nothing. A choice the plan would ask takes choices[target] when given, else
+    the plan's recommendation. The manifest, the integrity record and the `Assistants` answer are updated. Returns
+    {"host", "summary", "written", "backup", "choices", "restored", "notes"}. Raises Refused when the assistant is not
+    installed and no location was recorded, when the answers are incomplete, or when a write failed (then every file
+    is back as it was)."""
+    if not kit.full:
+        raise Refused("This copy of the installer can only migrate projects and verify. Fetch the kit to turn an assistant on.")
+    found = detect_host(profile, host, search_path=search_path)
+    label = HOST_LABEL[host]
+    if not found["installed"]:
+        down = found["download"]
+        raise Refused("%s is not installed on this computer: there is no %s program and no %s folder. Install it from %s "
+                      "(%s), or point to where it is installed, then turn it on again." % (
+                          label, host_facts(host)["command"], found["settings_dir"], down.get("page") or "its maker's page",
+                          down.get("command") or "the maker's installer"))
+    prof = located_profile(profile)
+    m = load_manifest(prof.builder)
+    restored = _restore_host(prof, m, host)
+    if restored:
+        save_manifest(prof.builder, m)
+    answers, text = answers_for(prof, kit, host)
+    today = today or os.environ.get("BUILDER_KIT_TODAY") or date.today().isoformat()
+    first = read_text(prof.entry(host)) is None and not restored
+    planner = Planner(kit, prof, answers, today, load_manifest(prof.builder)).run_host(host)
+    data = plan_data(planner, "install" if first and not planner.from_version else "update", prof,
+                     prof.builder / ANSWERS_MD, text.encode("utf-8"))
+    picked, asked = {}, {}
+    for act in planner.actions:
+        if act.conflict:
+            c = (choices or {}).get(act.target)
+            picked[act.id] = c if c in act.choices else (act.recommend or act.choices[0])
+            asked[act.target] = picked[act.id]
+        else:
+            picked[act.id] = "kit" if "kit" in act.outcomes else next(iter(act.outcomes))
+    try:
+        done, backup = write_planned(prof, kit, data, planner, picked, "enable-%s" % host)
+    except RolledBack as exc:
+        raise Refused(str(exc))
+    m = load_manifest(prof.builder)
+    m.setdefault("hosts", {})[host] = {"state": "on", "when": now_iso()}
+    save_manifest(prof.builder, m)
+    set_assistants(prof, host, True)
+    run_check(prof, kit)
+    again = ", %d put back from the last turn off" % len(restored) if restored else ""
+    return {"host": host, "summary": "%s is on: %d file(s) written%s." % (label, len(done), again),
+            "written": done, "backup": fwd(backup) if backup else "", "choices": asked, "restored": restored,
+            "notes": planner.notes}
+
+
+def _files_under(folder):
+    try:
+        return sorted(p for p in Path(folder).rglob("*") if p.is_file())
+    except OSError:
+        return []
+
+
+def _without_read_line(text):
+    """Return the owner's instruction file without the line the kit added to read its entry, and the blank line before."""
+    eol = "\r\n" if "\r\n" in text else "\n"
+    out = [l for l in text.replace("\r\n", "\n").split("\n") if l.strip() != READ_LINE]
+    while len(out) > 1 and not out[-1].strip() and not out[-2].strip():
+        out.pop()
+    return eol.join(out)
+
+
+def _settings_without_grant(data):
+    """Return Claude Code settings bytes without the kit's projects list permission; empty lists it leaves go too."""
+    text = decode(data) or ""
+    try:
+        parsed = json.loads(text) if text.strip() else {}
+    except ValueError:
+        return data
+    perms = parsed.get("permissions") if isinstance(parsed, dict) else None
+    if not isinstance(perms, dict) or not isinstance(perms.get("allow"), list) or NARROW_GRANT not in perms["allow"]:
+        return data
+    perms["allow"] = [r for r in perms["allow"] if r != NARROW_GRANT]
+    if not perms["allow"]:
+        del perms["allow"]
+    if not perms:
+        del parsed["permissions"]
+    out = json.dumps(parsed, indent=2, ensure_ascii=False) + "\n"
+    return (out.replace("\n", "\r\n") if "\r\n" in text else out).encode("utf-8")
+
+
+def _toml_drop(text, table, key, value):
+    """Return TOML text without what the kit added: `key = value` in [table], or value inside the array `key = [...]`.
+
+    A table the removal leaves empty goes too. Every other line stays as it was."""
+    crlf = "\r\n" in text
+    text = text.replace("\r\n", "\n")
+    span = _toml_table(text, table)
+    if span is None:
+        return text.replace("\n", "\r\n") if crlf else text
+    body = text[span[0]:span[1]]
+    line = re.search(r"(?m)^[ \t]*%s[ \t]*=[ \t]*%s[ \t]*(?:#[^\n]*)?\n?" % (re.escape(key), re.escape(value)), body)
+    arr = re.search(r"(?m)^[ \t]*%s[ \t]*=[ \t]*\[" % re.escape(key), body)
+    close = body.find("]", arr.end()) if arr else -1
+    token = json.dumps(value)
+    if line:
+        body = body[:line.start()] + body[line.end():]
+    elif arr and close != -1 and token in body[arr.end():close]:
+        parts = [s for s in (x.strip() for x in body[arr.end():close].replace("\n", ",").split(",")) if s and s != token]
+        end = close + 1 + (body[close + 1:close + 2] == "\n")
+        body = body[:arr.start()] + ("%s = [%s]\n" % (key, ", ".join(parts)) if parts else "") + body[end:]
+    if body.strip():
+        new = text[:span[0]] + body + text[span[1]:]
+    else:
+        head = text.rfind("\n", 0, max(span[0] - 1, 0)) + 1
+        before, after = text[:head].rstrip("\n"), text[span[1]:].lstrip("\n")
+        new = "\n\n".join(x for x in (before, after.rstrip("\n")) if x)
+        new = new + "\n" if new else ""
+    return new.replace("\n", "\r\n") if crlf else new
+
+
+def _config_without_kit_lines(data, lines):
+    """Return a config.toml's bytes without the lines the manifest says the kit added there."""
+    text = decode(data)
+    if text is None:
+        return data
+    for name, value in (lines or {}).items():
+        if value:
+            table, _dot, key = name.rpartition(".")
+            text = _toml_drop(text, table, key, value)
+    return text.encode("utf-8")
+
+
+def _host_backup_folder(profile, host):
+    base = profile.builder / "backups" / ("%s-%s" % (date.today().isoformat(), host))
+    folder, n = base, 2
+    while folder.exists():
+        folder = base.with_name("%s-%d" % (base.name, n))
+        n += 1
+    return folder
+
+
+def _off_plan(prof, kit, host, states, files, keep_yours):
+    """Return ({path: new bytes, None to remove}, the paths kept, notes) for turning host off; it writes nothing."""
+    notes, kept, plan = [], [], {}
+    entry, side = prof.entry(host), prof.entry_dir(host) / ENTRY_SIDE
+    if side.is_file():
+        plan[side] = None
+        cur = read_text(entry)
+        if cur is not None and READ_LINE in cur:
+            plan[entry] = _without_read_line(cur).encode("utf-8")
+    else:
+        cur = read_text(entry)
+        if cur is not None and (VERSION_RE.search(cur) or PERSONALIZE_RE.search(cur)):
+            own = [p for p in Planner(kit, prof, None, "").own_paragraphs(cur) if p.strip() != KEPT_MARK] if keep_yours else []
+            plan[entry] = ("\n\n".join(p.strip("\r\n") for p in own) + "\n").encode("utf-8") if own else None
+    d = prof.entry_dir(host)
+    for p in [d / "builder-protocol.md"] + _files_under(d / "builder-template") + _files_under(d / "builder-languages"):
+        if p.is_file():
+            plan[p] = None
+    skills = prof.skills_dir(host).resolve()
+    shared = next((h for h in HOSTS if h != host and states[h] == "on" and prof.skills_dir(h).resolve() == skills), None)
+
+    def in_skills(key):
+        try:
+            Path(key).resolve().relative_to(skills)
+            return True
+        except (ValueError, OSError):
+            return False
+    if shared:
+        for key, rec in files.items():
+            if isinstance(rec, dict) and rec.get("host") == host and in_skills(key):
+                rec["host"] = shared
+        notes.append("The skills stay in %s, because %s shares that folder and is still on." % (fwd(skills), HOST_LABEL[shared]))
+    else:
+        for name in kit.skills():
+            for rel in kit.files("skills/" + name):
+                if (skills / rel[len("skills/"):]).is_file():
+                    plan[skills / rel[len("skills/"):]] = None
+        for key, rec in files.items():
+            if isinstance(rec, dict) and rec.get("host") == host and in_skills(key) and Path(key).is_file():
+                if is_own_file(rec) and keep_yours:
+                    kept.append(key)
+                else:
+                    plan[Path(key)] = None
+    for f in ROLE_FILES[host]:
+        if (prof.agents_dir(host) / f).is_file():
+            plan[prof.agents_dir(host) / f] = None
+    hooks = prof.hooks_file(host)
+    cur = read_bytes(hooks)
+    part = kit_hook_part(cur, host) if cur is not None else b""
+    if part is None:
+        notes.append("%s is not valid JSON, so the kit's hook entries in it were left; fix it, then turn off again." % fwd(hooks))
+    elif cur is not None:
+        new = set_kit_hooks(cur, host, b"") if part else cur
+        if host == "claude":
+            new = _settings_without_grant(new)
+        if host == "grok" and json.loads(decode(new) or "{}") in ({}, {"hooks": {}}):
+            # The kit's own file: Grok Build reads every file in that folder, so the kit's hooks got one of their own.
+            new = None
+        if new != cur:
+            plan[hooks] = new
+    config = prof.dirs[host] / "config.toml"
+    crec = files.get(fwd(config.resolve()))
+    if isinstance(crec, dict) and crec.get("lines") and config.is_file():
+        new = _config_without_kit_lines(read_bytes(config), crec["lines"])
+        if new != read_bytes(config):
+            plan[config] = new or None
+    program = prof.kit_dir(host)
+    try:
+        Path(__file__).resolve().relative_to(program.resolve())
+        kept.append(fwd(program))
+        notes.append("The kit's program folder %s stays, because the kit hub runs from it; no assistant reads it." % fwd(program))
+    except ValueError:
+        for p in _files_under(program):
+            plan[p] = None
+    return plan, kept, notes
+
+
+def disable_host(profile, kit, host, keep_yours=True):
+    """Turn one assistant off: take out every text the kit installed for it, each kept in a backup first.
+
+    That is the kit's instruction file (or its line in the owner's own file), the protocol, the project template, the
+    language packs, the skills, the role files, the kit's hook entries and permission lines, and the kit's program
+    folder, kept while the hub runs from it. Hooks, settings and paragraphs that are not the kit's stay. keep_yours
+    (the default) keeps the owner's own skills and paragraphs; False takes them out too. A skills folder that another
+    assistant still on shares stays, and passes to it. The backup is ~/.builder/backups/<date>-<host>/. The manifest
+    records the assistant as off with each text's record, so the integrity check stops checking those texts and turning
+    it on again puts them back. Returns {"host", "summary", "removed", "changed", "kept", "backup", "notes"}. Raises
+    Refused when the assistant is not on."""
+    host_facts(host)
+    label = HOST_LABEL[host]
+    prof = located_profile(profile)
+    states = host_states(prof)
+    if states[host] != "on":
+        raise Refused("%s is not on, so there is nothing to turn off." % label)
+    m = load_manifest(prof.builder)
+    files = m.setdefault("files", {})
+    plan, kept, notes = _off_plan(prof, kit, host, states, files, keep_yours)
+    folder = _host_backup_folder(prof, host)
+    index = []
+    for p in sorted(plan, key=fwd):
+        if p.is_file():
+            dst = folder / _backup_rel(p, prof)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(str(p), str(dst))
+            index.append("%s <- %s" % (fwd(dst), fwd(p)))
+    if index:
+        write_atomic(folder / "backups.txt", ("\n".join(index) + "\n").encode("utf-8"))
+    removed, changed, moved = [], [], {}
+    for p, new in sorted(plan.items(), key=lambda kv: fwd(kv[0])):
+        if new is None:
+            if p.exists():
+                p.unlink()
+            removed.append(fwd(p))
+        else:
+            write_atomic(p, new)
+            changed.append(fwd(p))
+        key = manifest_key(m, p) or fwd(p.resolve())
+        moved[key] = {"backup": _backup_rel(p, prof).as_posix(), "left": sha(new) if new is not None else None}
+        if isinstance(files.get(key), dict):
+            moved[key]["record"] = files.pop(key)
+    for key in [k for k, r in files.items() if isinstance(r, dict) and r.get("host") == host and k not in kept]:
+        # A record whose file was already gone, or one of the program folder: it travels with the others.
+        moved.setdefault(key, {"backup": None, "left": None})["record"] = files.pop(key)
+    home = prof.home.resolve()
+    stops = {home, prof.dirs[host].resolve(), prof.skills_dir(host).resolve(), (prof.dirs[host] / "config").resolve()}
+    for p in sorted({Path(k).parent.resolve() for k in removed}, key=lambda x: -len(x.parts)):
+        while p not in stops and home in p.parents:
+            try:
+                p.rmdir()
+            except OSError:
+                break
+            p = p.parent
+    m.setdefault("hosts", {})[host] = {"state": "off", "when": now_iso(), "backup": fwd(folder),
+                                       "keep_yours": bool(keep_yours), "files": moved}
+    save_manifest(prof.builder, m)
+    set_assistants(prof, host, False)
+    run_check(prof, kit)
+    return {"host": host, "summary": "%s is off: %d file(s) removed and %d changed; the backup is %s." % (
+                label, len(removed), len(changed), fwd(folder)),
+            "removed": removed, "changed": changed, "kept": kept, "backup": fwd(folder), "notes": notes}
+
+
 # ---------------------------------------------------------------- commands
 
 def make_profile(args):
@@ -3266,8 +3900,9 @@ def make_profile(args):
     if fixed and args.home and fwd(Path(args.home).resolve()) != fwd(Path(fixed).resolve()):
         # A scratch profile set by the environment stays the only home, so a test can never reach a real one.
         raise Refused("BUILDER_KIT_HOME names %s, so --home cannot name another folder." % fwd(Path(fixed).resolve()))
-    return Profile(home=args.home, claude_dir=args.claude_dir, codex_dir=args.codex_dir, gemini_dir=args.gemini_dir,
-                   grok_dir=args.grok_dir)
+    # A settings folder the owner pointed the kit to is used wherever no option or variable names another.
+    return located_profile(Profile(home=args.home, claude_dir=args.claude_dir, codex_dir=args.codex_dir,
+                                   gemini_dir=args.gemini_dir, grok_dir=args.grok_dir))
 
 
 def today_of(args):
@@ -3376,14 +4011,46 @@ def cmd_apply(args, kit, out):
         raise Refused("Files changed since the plan was made, so it no longer describes this computer%s. Run plan again." % (
             ": " + ", ".join(changed[:10]) if changed else ""))
     choices = {a["id"]: (a.get("choice") or ("kit" if "kit" in a["outcomes"] else next(iter(a["outcomes"])))) for a in data["actions"]}
+    try:
+        done, backup = write_planned(rec, kit, data, planner, choices, data["kind"], out)
+    except RolledBack as exc:
+        out(str(exc))
+        return EXIT_ROLLED_BACK
+    saved = backup is not None
+    backup = backup or rec.builder / "backups" / ("%s-%s" % (datetime.now().strftime("%Y-%m-%d-%H%M%S"), data["kind"]))
+    applied = backup / "applied-plan"
+    applied.mkdir(parents=True, exist_ok=True)
+    for name in (PLAN_MD, PLAN_JSON):
+        src = rec.builder / name
+        if src.exists():
+            shutil.move(str(src), str(applied / name))
+    for line in done:
+        out(line)
+    out("%d file(s) written. Backups: %s. Manifest: %s." % (len(done), fwd(backup) if saved else "none needed",
+                                                             fwd(rec.builder / MANIFEST)))
+    out("Next: run `install.py verify`%s." % (" " + data["project"] if data["kind"] == "migrate" else ""))
+    return EXIT_OK
+
+
+class RolledBack(Exception):
+    """Writing a plan failed part way; every file was put back from its backup, and the message says where it stopped."""
+
+
+def write_planned(rec, kit, data, planner, choices, label, out=None):
+    """Back up every file the chosen outcomes change, write them, and record the result in the manifest.
+
+    choices maps each action id to its outcome. Backups go to ~/.builder/backups/<time>-<label>/, with an index file.
+    A migration commits the project's records in Git first. Returns (lines saying what was written, the backup folder or
+    None when nothing needed one). Raises RolledBack after putting every file back when a write fails."""
+    out = out or (lambda s: None)
     writes = []
     for act in planner.actions:
         writes.extend(sorted(act.outcomes.get(choices[act.id], {}).items(), key=lambda kv: fwd(kv[0])))
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
-    backup = rec.builder / "backups" / ("%s-%s" % (stamp, data["kind"]))
+    backup = rec.builder / "backups" / ("%s-%s" % (stamp, label))
     n = 2
     while backup.exists():
-        backup = rec.builder / "backups" / ("%s-%s-%d" % (stamp, data["kind"], n))
+        backup = rec.builder / "backups" / ("%s-%s-%d" % (stamp, label, n))
         n += 1
     if data["kind"] == "migrate":
         commit_first(Path(data["project"]), [p for p, _b in writes], out)
@@ -3414,8 +4081,7 @@ def cmd_apply(args, kit, out):
         for path, new in writes:
             if not any(path == s for s, _d in saved) and Path(path).exists() and new is not None:
                 Path(path).unlink()
-        out("Apply failed at %s (%s). Every file was put back from its backup in %s." % (fwd(path), e, fwd(backup)))
-        return EXIT_ROLLED_BACK
+        raise RolledBack("Apply failed at %s (%s). Every file was put back from its backup in %s." % (fwd(path), e, fwd(backup)))
     if saved:
         index = "\n".join("%s <- %s" % (fwd(d), fwd(s)) for s, d in saved) + "\n"
         write_atomic(backup / "backups.txt", index.encode("utf-8"))
@@ -3423,18 +4089,7 @@ def cmd_apply(args, kit, out):
     update_manifest(manifest, data, planner, choices, kit, rec)
     save_manifest(rec.builder, manifest)
     session_line(rec, kit)
-    applied = backup / "applied-plan"
-    applied.mkdir(parents=True, exist_ok=True)
-    for name in (PLAN_MD, PLAN_JSON):
-        src = rec.builder / name
-        if src.exists():
-            shutil.move(str(src), str(applied / name))
-    for line in done:
-        out(line)
-    out("%d file(s) written. Backups: %s. Manifest: %s." % (len(done), fwd(backup) if saved else "none needed",
-                                                             fwd(rec.builder / MANIFEST)))
-    out("Next: run `install.py verify`%s." % (" " + data["project"] if data["kind"] == "migrate" else ""))
-    return EXIT_OK
+    return done, (backup if saved else None)
 
 
 def _backup_rel(path, profile):
@@ -3537,6 +4192,11 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 entry["settings"] = act.extra["settings"]
             elif Path(key).name == "config.toml":
                 entry["form"] = "config"
+                # The lines the kit added, so turning the assistant off takes out exactly those.
+                old_lines = (m["files"].get(key) or {}).get("lines") if isinstance(m["files"].get(key), dict) else None
+                lines = dict(old_lines or {}, **(act.extra.get("config_lines") or {}))
+                if lines:
+                    entry["lines"] = lines
             elif fwd(Path(key).parent) == fwd(profile.projects_dir):
                 # The projects list is the assistants' to keep up to date, so a later change is no difference.
                 entry["form"] = "list"
@@ -3754,6 +4414,53 @@ def cmd_repair(args, kit, out):
     return EXIT_OK
 
 
+def _host_arg(word):
+    host = host_from_word(word)
+    if host is None:
+        raise Refused("%s is not an assistant the kit knows. It knows %s." % (word, ", ".join(HOST_LABEL[h] for h in HOSTS)))
+    return host
+
+
+def cmd_detect(args, kit, out):
+    found = detect_host(make_profile(args), _host_arg(args.host))
+    label = HOST_LABEL[found["host"]]
+    if found["installed"]:
+        out("%s is installed (found by its %s). Program: %s. Settings folder: %s." % (
+            label, {"location": "recorded location", "path": "command on the PATH", "folder": "install folder",
+                    "settings": "settings folder"}[found["found_by"]], found["command"] or "not found", found["settings_dir"]))
+    else:
+        down = found["download"]
+        out("%s was not found on this computer. Install it from %s with: %s. If it is installed elsewhere, run "
+            "`install.py locate %s <folder or program>`." % (label, down["page"], down["command"], found["host"]))
+    return EXIT_OK
+
+
+def cmd_locate(args, kit, out):
+    got = set_host_location(make_profile(args), _host_arg(args.host), args.path)
+    out("Recorded %s's %s: %s." % (HOST_LABEL[got["host"]], "program" if got["kind"] == "command" else "settings folder", got["path"]))
+    return EXIT_OK
+
+
+def cmd_enable(args, kit, out):
+    done = enable_host(make_profile(args), kit, _host_arg(args.host), today=today_of(args))
+    out(done["summary"])
+    for target, choice in sorted(done["choices"].items()):
+        out("Chose %s for %s, as the plan recommends." % (choice, target))
+    return EXIT_OK
+
+
+def cmd_disable(args, kit, out):
+    host = _host_arg(args.host)
+    if not args.yes:
+        raise Refused("Turning %s off removes every kit text it has (a backup is kept). Run it again with --yes to go "
+                      "ahead." % HOST_LABEL[host])
+    done = disable_host(make_profile(args), kit, host, keep_yours=not args.remove_yours)
+    out(done["summary"])
+    for note in done["notes"]:
+        out(note)
+    return EXIT_OK
+
+
 def main(argv=None, out=None):
     out = out or (lambda s: print(s))
     ap = argparse.ArgumentParser(prog="install.py", description="Install, update and check the Builder Kit through a plan.")
@@ -3786,6 +4493,17 @@ def main(argv=None, out=None):
     s = sub.add_parser("repair", help="carry out the owner's choice on a reported change")
     s.add_argument("item", help="the change's id from `check`, or its file")
     s.add_argument("choice", choices=list(REPAIRS))
+    s = sub.add_parser("detect", help="say whether an assistant is installed, and where to get it when it is not")
+    s.add_argument("host")
+    s = sub.add_parser("locate", help="record where an assistant is installed: its program or its settings folder")
+    s.add_argument("host")
+    s.add_argument("path")
+    s = sub.add_parser("enable", help="turn one assistant on: install everything the kit gives it")
+    s.add_argument("host")
+    s = sub.add_parser("disable", help="turn one assistant off: remove every kit text it has, with a backup")
+    s.add_argument("host")
+    s.add_argument("--yes", action="store_true", help="go ahead; without it the command only says what it would do")
+    s.add_argument("--remove-yours", action="store_true", help="also remove your own skills and paragraphs")
     args = ap.parse_args(argv)
     if not args.cmd:
         ap.print_help()
@@ -3800,7 +4518,8 @@ def main(argv=None, out=None):
     try:
         return {"answers": cmd_answers, "plan": cmd_plan, "choose": cmd_choose, "apply": cmd_apply,
                 "verify": cmd_verify, "migrate": cmd_migrate, "check": cmd_check, "approve": cmd_approve,
-                "repair": cmd_repair}[args.cmd](args, kit, out)
+                "repair": cmd_repair, "detect": cmd_detect, "locate": cmd_locate, "enable": cmd_enable,
+                "disable": cmd_disable}[args.cmd](args, kit, out)
     except Refused as e:
         out("Refused: %s" % e)
         return EXIT_REFUSED

@@ -15,6 +15,7 @@ HOSTS = (
     ("Claude Code", ".claude", "CLAUDE.md"),
     ("Codex", ".codex", "AGENTS.md"),
     ("Antigravity CLI", ".gemini", "GEMINI.md"),
+    ("Grok Build", ".grok", "GROK.md"),
 )
 ROLES = {"Orchestrator", "Helper", "Reviewer", "Decision audit"}
 CORE_SKILLS = (
@@ -56,12 +57,8 @@ class TestSetup(unittest.TestCase):
                 # and Antigravity CLI cuts an instruction file at 24 KB.
                 self.assertEqual(self.relative_imports(entry), [])
                 self.assertIn(f"`{protocol.name}` beside this file", text)
-                if host != "Claude Code":
-                    self.assertIn(f"~/{config_name}/{protocol.name}", text)
-                if host == "Codex":
-                    target = re.search(r"`\$CODEX_HOME/([^`]+)`", text)
-                    self.assertIsNotNone(target)
-                    self.assertEqual(config / target[1], protocol)
+                # One shared text names every assistant's folder, so each finds the protocol beside its own copy.
+                self.assertIn(f"`~/{config_name}/`", text)
                 self.assertEqual(protocol.read_bytes(), (ROOT / "PROTOCOL.md").read_bytes())
 
     def test_two_languages_and_every_pack_installed_beside_the_protocol(self):

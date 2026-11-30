@@ -56,7 +56,7 @@ class TestGrokInstall(Scratch):
         self.plan()
         self.apply()
         entry = (self.grok / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertIn("# Builder for Grok Build", entry)
+        self.assertIn("# Builder Kit instructions", entry)
         self.assertIn("- Role models: Grok Build (Orchestrator=host default, Helper=grok-build-0.1", entry)
         self.assertIn("- Plans: Grok Build=unknown", entry)
         self.assertTrue((self.grok / "builder-protocol.md").is_file())
@@ -79,14 +79,13 @@ class TestGrokInstall(Scratch):
         self.assertEqual(self.run_cmd("check")[0], 0)
         self.assertEqual(self.plan()["actions"], [])
 
-    def test_the_grok_entry_says_its_own_name_and_paths(self):
+    def test_the_shared_entry_names_grok_builds_folder_and_its_double_load(self):
         text = (ROOT / "global" / "GROK.md").read_text(encoding="utf-8")
-        self.assertIn("~/.grok/builder-protocol.md", text)
-        # Claude Code is named once: Grok Build also loads Claude Code's files, and this paragraph says which wins.
-        named = [p for p in install.paragraphs(text) if "Claude Code" in p]
+        self.assertIn("`~/.grok/`", text)
+        # Grok Build also loads Claude Code's copy of the same text, and one sentence says to follow it once.
+        named = [p for p in install.paragraphs(text) if "Claude Code's copy" in p]
         self.assertEqual(len(named), 1)
-        self.assertTrue(named[0].startswith("**This file is yours.**"))
-        self.assertNotIn(".gemini", text)
+        self.assertIn("follow\nit once", named[0])
         self.assertIn("`Task:` and `Role:`", text)
         self.assertLess(len(text.encode("utf-8")), 3600)
         for other in ("CLAUDE.md", "AGENTS.md", "GEMINI.md"):
