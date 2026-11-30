@@ -2,7 +2,7 @@
 
 Kit version 3.0.0 (2026-11-25).
 
-Shared behavior for Claude Code, Codex and Antigravity CLI. Personal preferences belong in
+Shared behavior for Claude Code, Codex, Antigravity CLI and Grok Build. Personal preferences belong in
 the assistant's instruction file, and project facts belong in the project's instruction
 file. Explicit user instructions take precedence over this kit's defaults, within the host's system and
 developer rules. A skill supports the current request; it does not expand its scope.
@@ -600,7 +600,7 @@ plan delegating can spend more of the user's allowance than it saves. When you r
 plainly which parts you handed out.
 
 Use the launch, model-selection and context controls available in the current Claude Code,
-Codex or Antigravity CLI session. Confirm that the host actually exposes and permits them.
+Codex, Antigravity CLI or Grok Build session. Confirm that the host actually exposes and permits them.
 Where a host offers no helpers, ordinary work can proceed inline within the user's
 instructions. Report a blind batch as pending or an explicitly approved alternative
 as described above.
@@ -620,8 +620,8 @@ steps, in this order:
 3. **Start a fresh helper of the kit's type.** Use the host's own helper tool, so the
    helper starts without your conversation: in Claude Code, the `builder-helper` or
    `builder-reviewer` type and never a fork; in Codex, the `builder_helper` or
-   `builder_reviewer` type with `fork_turns` set to `none`; in Antigravity CLI, the
-   `builder-helper` or `builder-reviewer` type.
+   `builder_reviewer` type with `fork_turns` set to `none`; in Antigravity CLI and Grok
+   Build, the `builder-helper` or `builder-reviewer` type.
 
 For a rewrite, point out any passages that must remain verbatim. When a helper needs
 scratch space, give it a separate folder under the project's `.tmp/` or in a verified

@@ -25,7 +25,8 @@ SKILL_RAILS = {"role-orchestrator": "folder check", "session-start": "folder che
                "role-helper": "task rules", "role-reviewer": "task rules", "start-helper": "task rules", "review-task": "task rules"}
 PROTOCOL_RAILS = (("identity and communication", "reply opening"), ("check where you woke up", "folder check"),
                   ("write only in a registered project", "folder check"), ("task and session lifecycle", "task rules"))
-HOOK_FILES = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json"}
+HOOK_FILES = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json",
+              "grok": "grok-hooks.json"}
 # A text longer than this is not offered for editing in the page; the file is still compared and listed.
 MAX_TEXT = 400000
 
@@ -88,7 +89,8 @@ def entry_dir(paths, host):
 def skills_dir(paths, host):
     if host == "claude":
         return os.path.join(paths.host_home("claude"), "skills")
-    if host == "codex":
+    if host in ("codex", "grok"):
+        # Grok Build reads ~/.agents/skills too, so the installer gives it the copy Codex uses.
         return os.path.join(paths.home, ".agents", "skills")
     return os.path.join(paths.home, ".gemini", "config", "skills")
 
@@ -104,6 +106,8 @@ def hooks_path(paths, host):
         return os.path.join(paths.host_home("claude"), "settings.json")
     if host == "codex":
         return os.path.join(paths.host_home("codex"), "hooks.json")
+    if host == "grok":
+        return os.path.join(paths.host_home("grok"), "hooks", "builder-kit.json")
     return os.path.join(paths.home, ".gemini", "config", "hooks.json")
 
 
@@ -306,7 +310,7 @@ def role_reset(current, kit_text):
 
 # The key whose object maps hook events to entries. Antigravity CLI reads each top-level key as a named hook, so the
 # kit's events sit under a name of their own there and the user's named hooks stay apart.
-HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit"}
+HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit", "grok": "hooks"}
 
 
 def _events(data, host):
@@ -629,7 +633,7 @@ def installer(paths):
 def installer_profile(paths, mod):
     """Return the installer's view of this hub's home and assistant folders."""
     return mod.Profile(home=paths.home, claude_dir=paths.host_home("claude"), codex_dir=paths.host_home("codex"),
-                       gemini_dir=paths.host_home("antigravity"), env={})
+                       gemini_dir=paths.host_home("antigravity"), grok_dir=paths.host_home("grok"), env={})
 
 
 def installer_kit(paths, mod):

@@ -40,7 +40,7 @@ fills in what you have already told it and asks only for what is missing.
 
 | It asks | Because |
 |---|---|
-| Are you talking to me in Claude Code, Codex or Antigravity CLI on your computer? | The kit is files on your computer. A chat window in a browser or phone app cannot install it. |
+| Are you talking to me in Claude Code, Codex, Antigravity CLI or Grok Build on your computer? | The kit is files on your computer. A chat window in a browser or phone app cannot install it. |
 | Which assistants should I set up? | They keep their instructions in different folders. |
 | What should I call you, what do you do, and how should I talk to you? | So it speaks to you by name, at your level, in the tone you like. |
 | Which language do you speak, and which language should your project notes use? | Replies and the kit hub use the first; new projects' notes use the second. |
@@ -74,17 +74,17 @@ The user's first message is usually a question, not an order: "learn about the B
 at `<address>` and tell me what it would do if we installed it." Treat it as a question.
 
 **First check where you are, and ask.** The kit installs only from a coding assistant that
-runs on the user's computer with access to its files: Claude Code, Codex or Antigravity
-CLI. Check your own tools first. If this host gives you no way to read and write files on
-the user's computer (a chat window in an app or a browser, a phone app), say so in one
-line and do not walk through an install you cannot perform: "I can't open folders on your
-computer from here, so the kit can't be installed in this window. Open Claude Code,
-Codex, or Antigravity CLI on your computer and ask me again there." You may still explain
-what the kit does. Never offer files to copy and paste as a substitute install. If you can
-write files, still ask the user in your first answer which of the three they are using,
-with its reason: "The kit lives in files on your computer, so it needs one of these." A
-chat window with a file tool of its own can look like a local host; the user's answer
-settles it.
+runs on the user's computer with access to its files: Claude Code, Codex, Antigravity CLI
+or Grok Build. Check your own tools first. If this host gives you no way to read and write
+files on the user's computer (a chat window in an app or a browser, a phone app), say so
+in one line and do not walk through an install you cannot perform: "I can't open folders
+on your computer from here, so the kit can't be installed in this window. Open Claude
+Code, Codex, Antigravity CLI or Grok Build on your computer and ask me again there." You
+may still explain what the kit does. Never offer files to copy and paste as a substitute
+install. If you can write files, still ask the user in your first answer which of the four
+they are using, with its reason: "The kit lives in files on your computer, so it needs one
+of these." A chat window with a file tool of its own can look like a local host; the
+user's answer settles it.
 
 1. Fetch the kit yourself from the address the user gave, into a scratch folder. The user
    downloads nothing, unzips nothing, and never works inside the kit's folder. Try these
@@ -122,24 +122,26 @@ below. The plan then shows them both parts before anything is written; if they d
 user-wide part there, apply nothing. Never invent a project path.
 
 For Antigravity CLI, check that the user's `agy` is signed in and can run a fresh session;
-do not install `agy`, change its sign-in or add an API key. For Codex, the plan names any
+do not install `agy`, change its sign-in or add an API key. The same holds for Grok Build's
+`grok`: check with `grok --version`, and never set `XAI_API_KEY`, which is billed per use. For Codex, the plan names any
 `AGENTS.override.md` that takes precedence over the kit; say so, and change nothing about it.
 
 The installer writes to these places, and nowhere else:
 
-| Source | Claude Code destination | Codex destination | Antigravity CLI destination |
-|---|---|---|---|
-| Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` |
-| `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
-| All 21 language packs, `languages/<code>.md` | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry |
-| Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
-| The installer itself, `install.py` | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry |
-| Sixteen default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
-| Role files, `roles/<host>/` (optional) | `~/.claude/agents/` | `$CODEX_HOME/agents/`, default `~/.codex/agents/` | `~/.gemini/config/agents/` |
-| Hooks, `hooks/` (optional) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` |
-| Kit hub and hooks program (optional) | `builder-kit/tracker-<version>/` beside the global entry | the same | the same |
-| Answers, plan, manifest, approved texts, integrity report, backups | `~/.builder/` | `~/.builder/` | `~/.builder/` |
-| Projects list (optional) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
+| Source | Claude Code destination | Codex destination | Antigravity CLI destination | Grok Build destination |
+|---|---|---|---|---|
+| Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` | `global/GROK.md` → `$GROK_HOME/AGENTS.md`, default `~/.grok/AGENTS.md` |
+| `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
+| All 21 language packs, `languages/<code>.md` | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry |
+| Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
+| The installer itself, `install.py` | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry |
+| Sixteen default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` | `~/.agents/skills/`, shared with Codex |
+| Role files, `roles/<host>/` (optional) | `~/.claude/agents/` | `$CODEX_HOME/agents/`, default `~/.codex/agents/` | `~/.gemini/config/agents/` | `$GROK_HOME/agents/`, default `~/.grok/agents/` |
+| Hooks, `hooks/` (optional) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` | its own file, `$GROK_HOME/hooks/builder-kit.json` |
+| Kit hub and hooks program (optional) | `builder-kit/tracker-<version>/` beside the global entry | the same | the same | the same |
+| Answers, plan, manifest, approved texts, integrity report, backups | `~/.builder/` | `~/.builder/` | `~/.builder/` | `~/.builder/` |
+| Projects list (optional) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
+| Grok Build settings (only when needed) | none | none | none | `$GROK_HOME/config.toml`: `skills = false` under `[compat.claude]` beside Claude Code, and the projects list folder in the `[permission]` allow list |
 
 The sixteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
 log-lesson, next-task, premortem, research-method, review-task, role-helper,
@@ -287,6 +289,7 @@ model to the orchestrator or the host.
 | Claude Code (2.1.271 or later) | Keep the global and project instruction files away from the helper (`omitClaudeMd`); limit its tools; set its model and leave out the helper tool, so a helper starts no helpers | Limit the reviewer's edits to two files: the reviewer hook does that |
 | Codex | Give the helper its role's rules and model | Keep the global `AGENTS.md` away from a helper; limit tools or make a role read-only |
 | Antigravity CLI | Keep rules, skills and hooks away from the helper (`inheritCustomizations: false`); give it the tools its role needs (without a tools line a helper gets only a few read-only tools); set a model tier | Set an exact model; run the kit's hooks inside the helper |
+| Grok Build | Give the helper its role's rules and, from a model id such as `grok-build-0.1`, its model | Grok Build does not document whether a helper of a kit type still loads the global `AGENTS.md`; that file's first rule sends a helper to its brief, so the helper keeps to its role either way |
 
 **Hooks** are small checks the assistant runs by itself: at the start they load the right
 role's rules, when a helper starts they check its brief names a task, and when a turn ends
@@ -299,6 +302,38 @@ the kit's entries under their own hook name, `builder-kit`, beside the user's na
 On Antigravity CLI, a helper of any type other than the kit's two runs the session's
 hooks, so the start text only says: follow the `Role:` line of the first message when
 there is one, and otherwise load the orchestrator's rules.
+
+Grok Build reads the kit's hooks from a file of their own, `~/.grok/hooks/builder-kit.json`.
+Its documentation says it shows the assistant no text from a hook: it ignores what a
+session start hook prints, and only a refusal before a tool stops anything. So on Grok
+Build the hooks refuse a helper start that breaks the rules when `Hooks mode` is `stop`,
+and do nothing visible with `warn`. The role switch, the model check and the integrity
+check come from the instructions and the session-start skill instead, and
+`trail.py check <project>` lists what the warnings would have said. Grok Build runs a
+project's own hooks only after the user trusts the folder with `/hooks-trust`; the kit's
+hooks are personal ones, which need no trust.
+
+**Grok Build beside Claude Code.** Grok Build also reads Claude Code's instruction files,
+skills, role files and hook settings. The kit keeps the two apart:
+
+- **Skills.** Grok Build reads the kit's skills from `~/.agents/skills/`, the copy Codex
+  uses too. Where Claude Code has the kit's skills, the installer adds `skills = false`
+  under `[compat.claude]` in `~/.grok/config.toml`, the switch Grok Build documents, so it
+  lists each skill once. Grok Build then also leaves out the user's own Claude Code
+  skills; the plan says so, and a `skills` line the user already wrote there stays.
+- **Hooks.** Grok Build sets `GROK_HOOK_EVENT` for every hook it runs. The kit's Claude
+  Code hooks see it and do nothing, and the kit's Grok Build hooks run instead.
+- **Instructions.** Grok Build documents its global rules in `~/.grok/` only. A project's
+  `CLAUDE.md` from the kit is a short pointer to the project's `AGENTS.md`, which Grok
+  Build reads anyway. If Grok Build still shows the assistant the Claude Code entry, the
+  Grok Build entry says to follow its own file.
+- **Role files.** Grok Build reads `~/.claude/agents/` too, so two files may be named
+  `builder-helper`. Its documentation does not say which one wins; both carry the same
+  rules, word for word.
+
+What Grok Build does not document, and a first live session must check with
+`grok inspect`: whether it reads `~/.claude/CLAUDE.md` and the hooks in
+`~/.claude/settings.json`, which role file wins, and how it runs a hook command on Windows.
 
 What a run without a window cannot show:
 
@@ -400,8 +435,9 @@ the named folders are offered the move by the assistant at their first session.
 `settings.json` and keeps every other setting. `Projects list: yes` creates
 `~/.builder/projects/projects.md`, names it in each instruction file, adds the projects
 found, and adds one edit permission for that folder only: `Edit(~/.builder/projects/**)`
-for Claude Code, the folder in `writable_roots` of Codex's `config.toml`. Antigravity CLI
-uses its normal permission prompts. The rest of `~/.builder` stays outside every
+for Claude Code, the folder in `writable_roots` of Codex's `config.toml`, and an allow
+rule with the folder's full path in the `[permission]` list of Grok Build's `config.toml`.
+Antigravity CLI uses its normal permission prompts. The rest of `~/.builder` stays outside every
 permission, because it holds the manifest, the answers given in the kit hub and the
 backups, which no assistant should change by itself. An earlier install kept the list in
 `~/.builder/projects.md` and granted all of `~/.builder`: the plan moves the list, changes

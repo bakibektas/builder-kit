@@ -14,7 +14,7 @@ CODES = (
     "tr", "ko", "it", "id", "vi", "ur", "fa", "mr", "te", "ta",
 )
 NOTICE = "Builder Kit language pack, machine-translated. Corrections are welcome."
-PRODUCTS = ("Claude Code", "Codex", "Antigravity CLI", "Builder")
+PRODUCTS = ("Claude Code", "Codex", "Antigravity CLI", "Grok Build", "Builder")
 UNSAFE_NAME = re.compile(r'[/\\:*?"<>|\s]')
 PLACEHOLDER = re.compile(r"`[^`]+`|<[^<>]+>")
 LONG_DASHES = (chr(0x2014), chr(0x2013))

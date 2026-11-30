@@ -23,9 +23,10 @@ mistake; 3 verify or check found differences; 4 apply failed and put every file 
 backup. `check` never fails a session: when it cannot run, it prints one line and exits 0.
 
 The home folder is the user's own. For a test or a scratch profile, give --home, or set
-BUILDER_KIT_HOME (and BUILDER_KIT_CLAUDE_DIR, BUILDER_KIT_CODEX_DIR, BUILDER_KIT_GEMINI_DIR
-for the assistants' folders). With another home, CLAUDE_CONFIG_DIR and CODEX_HOME are
-ignored, so a scratch run can never reach the real profile through them.
+BUILDER_KIT_HOME (and BUILDER_KIT_CLAUDE_DIR, BUILDER_KIT_CODEX_DIR, BUILDER_KIT_GEMINI_DIR,
+BUILDER_KIT_GROK_DIR for the assistants' folders). With another home, CLAUDE_CONFIG_DIR,
+CODEX_HOME and GROK_HOME are ignored, so a scratch run can never reach the real profile
+through them.
 """
 
 import argparse
@@ -41,16 +42,20 @@ import tempfile
 from datetime import date, datetime
 from pathlib import Path
 
-HOSTS = ("claude", "codex", "antigravity")
-HOST_LABEL = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI"}
-ENTRY_NAME = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md"}
+HOSTS = ("claude", "codex", "antigravity", "grok")
+HOST_LABEL = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI", "grok": "Grok Build"}
+ENTRY_NAME = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md", "grok": "AGENTS.md"}
+# The kit's own file each entry comes from: Codex and Grok Build both read an AGENTS.md, in different words.
+KIT_ENTRY = {"claude": "global/CLAUDE.md", "codex": "global/AGENTS.md", "antigravity": "global/GEMINI.md", "grok": "global/GROK.md"}
 ROLE_FILES = {"claude": ("builder-helper.md", "builder-reviewer.md"),
               "codex": ("builder_helper.toml", "builder_reviewer.toml"),
-              "antigravity": ("builder-helper.md", "builder-reviewer.md")}
-HOOK_TEMPLATE = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json"}
+              "antigravity": ("builder-helper.md", "builder-reviewer.md"),
+              "grok": ("builder-helper.md", "builder-reviewer.md")}
+HOOK_TEMPLATE = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json",
+                 "grok": "grok-hooks.json"}
 # The key whose object maps hook events to entries. Antigravity CLI reads each top-level key as a named hook, so the
 # kit's events sit under a name of their own there and the user's named hooks stay apart.
-HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit"}
+HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit", "grok": "hooks"}
 OPTIONAL_SKILLS = ("full-audit", "job-search-research")
 RECORDS = ("STATUS.md", "JOURNAL.md", "DECISIONS.md", "LESSONS.md", "RESEARCH.md")
 ARCHIVE_OF = {"STATUS.md": "journal-archive.md", "JOURNAL.md": "journal-archive.md",
@@ -71,7 +76,7 @@ EXIT_OK, EXIT_REFUSED, EXIT_USAGE, EXIT_DIFFERS, EXIT_ROLLED_BACK = 0, 1, 2, 3, 
 VERSION_RE = re.compile(r"(?m)^Kit version (\d+(?:\.\d+)*)")
 PERSONALIZE_RE = re.compile(r"(<!--\s*PERSONALIZE\b.*?-->)(.*?)(<!--\s*/PERSONALIZE\s*-->)", re.S)
 IMPORT_RE = re.compile(r"(?m)^@(?:\./)?builder-protocol\.md[ \t\r]*$")
-KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity)\b")
+KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity|grok)\b")
 # The projects list is the one kit file the assistants edit by themselves, so it is the only one they get a standing
 # permission for. Earlier versions granted the whole ~/.builder folder, which holds the integrity records too.
 NARROW_GRANT = "Edit(~/.builder/projects/**)"
@@ -414,12 +419,92 @@ def narrow_codex_roots(text, home, add):
     return text[:key.end()] + body + text[close.start():], dropped
 
 
+TOML_TABLE = re.compile(r"(?m)^[ \t]*\[\[?([^\]\n]+)\]\]?[ \t]*(?:#[^\n]*)?$")
+GROK_SKIP_CLAUDE = ("Grok Build skips Claude Code's skills, because the kit puts the same skills where Grok Build reads them; "
+                    "your own Claude Code skills stay visible in Claude Code")
+
+
+def _toml_table(text, name):
+    """Return (start, end) of the body of the TOML table [name], or None when the text has no such table."""
+    for m in TOML_TABLE.finditer(text):
+        if re.sub(r"\s+", "", m.group(1)).replace('"', "") == name and not m.group(0).lstrip().startswith("[["):
+            nxt = TOML_TABLE.search(text, m.end())
+            return m.end(), nxt.start() if nxt else len(text)
+    return None
+
+
+def _toml_mentions(text, table, key):
+    """True when text sets table.key in a form other than a key line inside [table]: a dotted key or an inline table."""
+    last = table.rpartition(".")[2]
+    lines = [ln for ln in text.split("\n") if not ln.lstrip().startswith("#")]
+    return any(re.search(r"\b%s\s*\.\s*%s\b" % (re.escape(last), re.escape(key)), ln) or
+               (re.match(r"^\s*%s\s*=\s*\{" % re.escape(last), ln) and key in ln) for ln in lines)
+
+
+def _toml_set(text, table, line, key):
+    """Return (text, True) with line added to [table], made at the end when missing, or (text, False) unchanged when
+    the table already sets key."""
+    span = _toml_table(text, table)
+    if span is None:
+        return text.rstrip("\n") + ("\n\n" if text.strip() else "") + "[%s]\n%s\n" % (table, line), True
+    body = text[span[0]:span[1]]
+    if re.search(r"(?m)^[ \t]*\"?%s\"?[ \t]*=" % re.escape(key), body):
+        return text, False
+    return text[:span[0]] + "\n" + line + text[span[0]:], True
+
+
+def grok_config(text, skip_claude_skills, grant):
+    """Return (Grok Build config text, the changes made, notes for the owner).
+
+    skip_claude_skills sets `skills = false` in [compat.claude] (docs.x.ai/build/settings/reference) unless the owner
+    already set that key; grant, when given, joins the allow list of [permission]. Every other line, comment and table
+    stays as it was, and a form the kit cannot edit safely is left alone with a note."""
+    crlf = "\r\n" in text
+    text = text.replace("\r\n", "\n")
+    changes, notes = [], []
+    if skip_claude_skills:
+        span = _toml_table(text, "compat.claude")
+        own = span and re.search(r"(?m)^[ \t]*skills[ \t]*=[ \t]*(\S+)", text[span[0]:span[1]])
+        if own:
+            if own.group(1) != "false":
+                notes.append("you set `skills = %s` under [compat.claude], so Grok Build lists Claude Code's skills beside the "
+                             "kit's own; the kit leaves your setting as it is." % own.group(1))
+        elif span is None and (_toml_mentions(text, "compat.claude", "skills") or re.search(r"(?m)^[ \t]*(\[compat\]|compat[ \t]*[.=])", text)):
+            notes.append("the [compat.claude] settings are written in a form the installer does not edit; to stop Grok Build "
+                         "listing the kit's skills twice, add `skills = false` under [compat.claude] yourself.")
+        else:
+            text, _done = _toml_set(text, "compat.claude", "skills = false", "skills")
+            changes.append(GROK_SKIP_CLAUDE)
+    if grant:
+        span = _toml_table(text, "permission")
+        allow = span and re.search(r"(?m)^[ \t]*allow[ \t]*=[ \t]*\[", text[span[0]:span[1]])
+        if span is None and re.search(r"(?m)^[ \t]*permission[ \t]*\.", text):
+            notes.append("the [permission] rules are written in a form the installer does not edit; add %s to their allow "
+                         "list to let Grok Build edit the projects list without asking." % json.dumps(grant))
+        elif not allow:
+            text, _done = _toml_set(text, "permission", "allow = [%s]" % json.dumps(grant), "allow")
+            changes.append("Grok Build may edit the projects list folder, and nothing else of ~/.builder, without asking")
+        else:
+            start = span[0] + allow.end()
+            close = next((m for m in TOML_TOKEN.finditer(text, start) if m.group(0) == "]"), None)
+            values = [_toml_value(m.group(0)) for m in TOML_TOKEN.finditer(text, start, close.start() if close else start)
+                      if not m.group(0).startswith("#") and m.group(0) != "]"] if close else None
+            if close is None:
+                notes.append("the [permission] allow list could not be read, so the installer leaves it alone.")
+            elif grant not in values:
+                inner = text[start:close.start()]
+                sep = "" if not inner.strip() else ("" if inner.rstrip().endswith(",") else ", ")
+                text = text[:start] + inner.rstrip() + sep + json.dumps(grant) + text[close.start():]
+                changes.append("Grok Build may edit the projects list folder, and nothing else of ~/.builder, without asking")
+    return (text.replace("\n", "\r\n") if crlf else text), changes, notes
+
+
 # ---------------------------------------------------------------- where things are
 
 class Profile:
     """The home folder and each assistant's own folder, with the paths the kit installs into."""
 
-    def __init__(self, home=None, claude_dir=None, codex_dir=None, gemini_dir=None, env=None):
+    def __init__(self, home=None, claude_dir=None, codex_dir=None, gemini_dir=None, env=None, grok_dir=None):
         env = os.environ if env is None else env
         given_home = home or env.get("BUILDER_KIT_HOME")
         self.home = Path(given_home or Path.home()).resolve()
@@ -430,15 +515,19 @@ class Profile:
             "codex": Path(codex_dir or env.get("BUILDER_KIT_CODEX_DIR")
                           or (own and env.get("CODEX_HOME")) or self.home / ".codex").resolve(),
             "antigravity": Path(gemini_dir or env.get("BUILDER_KIT_GEMINI_DIR") or self.home / ".gemini").resolve(),
+            "grok": Path(grok_dir or env.get("BUILDER_KIT_GROK_DIR")
+                         or (own and env.get("GROK_HOME")) or self.home / ".grok").resolve(),
         }
 
     @classmethod
     def from_record(cls, rec):
-        return cls(home=rec["home"], claude_dir=rec["claude"], codex_dir=rec["codex"], gemini_dir=rec["antigravity"], env={})
+        # A record written before the kit knew Grok Build has no "grok" key; its default folder is then the right one.
+        return cls(home=rec["home"], claude_dir=rec["claude"], codex_dir=rec["codex"], gemini_dir=rec["antigravity"],
+                   grok_dir=rec.get("grok"), env={})
 
     def record(self):
         return {"home": fwd(self.home), "claude": fwd(self.dirs["claude"]), "codex": fwd(self.dirs["codex"]),
-                "antigravity": fwd(self.dirs["antigravity"])}
+                "antigravity": fwd(self.dirs["antigravity"]), "grok": fwd(self.dirs["grok"])}
 
     @property
     def builder(self):
@@ -463,7 +552,8 @@ class Profile:
     def skills_dir(self, host):
         if host == "claude":
             return self.dirs["claude"] / "skills"
-        if host == "codex":
+        if host in ("codex", "grok"):
+            # Grok Build reads ~/.agents/skills beside its own folder, so with Codex both share one copy, not two.
             return self.home / ".agents" / "skills"
         return self.dirs["antigravity"] / "config" / "skills"
 
@@ -477,6 +567,9 @@ class Profile:
             return self.dirs["claude"] / "settings.json"
         if host == "codex":
             return self.dirs["codex"] / "hooks.json"
+        if host == "grok":
+            # Grok Build reads every JSON file in this folder, so the kit's hooks get a file of their own.
+            return self.dirs["grok"] / "hooks" / "builder-kit.json"
         return self.dirs["antigravity"] / "config" / "hooks.json"
 
     def kit_dir(self, host):
@@ -686,7 +779,7 @@ def map_preferences(block, packs):
 # ---------------------------------------------------------------- the answers file
 
 FIELDS = [
-    ("Assistants", "", "Which assistants to set up: Claude Code, Codex, Antigravity CLI, or several separated by commas. They keep their instructions in different folders."),
+    ("Assistants", "", "Which assistants to set up: Claude Code, Codex, Antigravity CLI, Grok Build, or several separated by commas. They keep their instructions in different folders."),
     ("Name", "", "What the assistant calls you, so it never has to ask again."),
     ("Role", "not given", "What you do, so the assistant pitches its answers at the right level."),
     ("Tone", "direct, sincere, professional; an experienced partner.", "How the assistant talks to you."),
@@ -697,6 +790,7 @@ FIELDS = [
     ("Role models Claude Code", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The model family for each role in Claude Code: `<family> latest`, `auto` or `host default`."),
     ("Role models Codex", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Codex. A model id here goes into the role files; a family name stays a preference."),
     ("Role models Antigravity CLI", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Antigravity CLI, where a role file takes a tier: flash or pro."),
+    ("Role models Grok Build", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Grok Build. A model id here, such as grok-build-0.1, goes into the role files; a family name stays a preference."),
     ("Decision review", "auto", "Every ten decisions the assistant reviews them. `auto` saves `every 10, with a blind reviewer`, or `every 10, no blind reviewer` when you work solo."),
     ("Kit hub", "off", "`on` installs the kit hub: one page on your computer that shows all your projects. It needs Python, which the kit's release package brings on Windows and macOS."),
     ("Role files", "no", "`yes` adds the files that start a helper or reviewer with only its task and its rules. `yes`, `no`, or per assistant like `Claude Code=yes; Codex=no`."),
@@ -710,12 +804,15 @@ FIELDS = [
 ]
 FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
 REQUIRED = ("Assistants", "Name")
+# Lines an answers file written before the kit knew an assistant lacks; their defaults stand in.
+LATER_LINES = ("Role models Grok Build",)
 
 
 def host_from_word(word):
     w = word.strip().lower()
     for h in HOSTS:
-        if w in (h, HOST_LABEL[h].lower()) or (h == "antigravity" and w in ("agy", "antigravity cli", "gemini")):
+        if w in (h, HOST_LABEL[h].lower()) or (h == "antigravity" and w in ("agy", "antigravity cli", "gemini")) or (
+                h == "grok" and w in ("grok cli", "grok build cli")):
             return h
     return None
 
@@ -759,6 +856,9 @@ class Answers:
         unknown = sorted(set(raw) - set(FIELD_DEFAULTS))
         if unknown:
             problems.append("lines I do not know: %s" % ", ".join(unknown))
+        raw = dict(raw)
+        for k in LATER_LINES:
+            raw.setdefault(k, FIELD_DEFAULTS[k])
         missing = [k for k in FIELD_DEFAULTS if k not in raw]
         if missing:
             problems.append("missing lines: %s" % ", ".join(missing))
@@ -773,7 +873,7 @@ class Answers:
                 continue
             h = host_from_word(word)
             if h is None:
-                raise Refused("`Assistants` names something I do not know: %s. Use Claude Code, Codex or Antigravity CLI." % word.strip())
+                raise Refused("`Assistants` names something I do not know: %s. Use Claude Code, Codex, Antigravity CLI or Grok Build." % word.strip())
             if h not in hosts:
                 hosts.append(h)
         self.hosts = [h for h in HOSTS if h in hosts]
@@ -964,6 +1064,7 @@ class Planner:
         self.adapted = set()
         # Kit texts the user changed while the kit's own text stayed the same: left alone, and named in the notes.
         self.yours_kept = []
+        self.planned = set()
 
     # -- kept choices: a conflict the owner settled with "mine" stays settled until either side changes
     def kept(self, path, current, kit_text):
@@ -1014,6 +1115,10 @@ class Planner:
     # -- kit-owned files: copy, update the kit's earlier text freely, ask when the user changed it
     def kit_file(self, target, data, host, kind, rel, label=None):
         target = Path(target)
+        if fwd(target) in self.planned:
+            # Codex and Grok Build share one skills folder; the first assistant that plans a file there owns it.
+            return None
+        self.planned.add(fwd(target))
         cur = read_bytes(target)
         if cur == data:
             return self.same(target)
@@ -1220,7 +1325,7 @@ class Planner:
 
     def entry_text(self, host, old_block=None):
         """Return the kit's entry for this host with the user's preferences, and the user's own bullets kept."""
-        kit_t = self.kit.read("global/" + ENTRY_NAME[host]).decode("utf-8")
+        kit_t = self.kit.read(KIT_ENTRY[host]).decode("utf-8")
         own = []
         if old_block is not None:
             _v, own = map_preferences(old_block, self.kit.packs)
@@ -1234,7 +1339,7 @@ class Planner:
 
     def own_paragraphs(self, text):
         """Return the paragraphs of an installed entry that no kit release wrote: the user's own text."""
-        current = {para_sha12(p) for h in HOSTS for p in paragraphs(self.kit.read("global/" + ENTRY_NAME[h]).decode("utf-8"))}
+        current = {para_sha12(p) for h in HOSTS for p in paragraphs(self.kit.read(KIT_ENTRY[h]).decode("utf-8"))}
         body = PERSONALIZE_RE.sub("", text)
         out = []
         for p in paragraphs(body):
@@ -1294,7 +1399,7 @@ class Planner:
         base_t = decode(base_raw) if base_raw is not None else None
         if base_t is not None and not PERSONALIZE_RE.search(base_t):
             base_t = None
-        kit_same = base_t is not None and sha(base_raw) == sha(self.kit.read("global/" + ENTRY_NAME[host]))
+        kit_same = base_t is not None and sha(base_raw) == sha(self.kit.read(KIT_ENTRY[host]))
         merged, edited, clean = self.entry_merge(text, new, base_t, kit_same)
         if not edited and merged == new:
             if text == new:
@@ -1390,7 +1495,7 @@ class Planner:
                 continue
             kit_paras = {para_sha12(q) for q in paragraphs(self.kit.read("PROTOCOL.md").decode("utf-8"))}
             for h in HOSTS:
-                kit_paras |= {para_sha12(q) for q in paragraphs(self.kit.read("global/" + ENTRY_NAME[h]).decode("utf-8"))}
+                kit_paras |= {para_sha12(q) for q in paragraphs(self.kit.read(KIT_ENTRY[h]).decode("utf-8"))}
             known = sum(1 for q in paras if para_sha12(q) in kit_paras or known_paragraph(q))
             if known * 10 < len(paras) * 3:
                 self.adapted.add(host)
@@ -1415,7 +1520,7 @@ class Planner:
                 self.kit_file(p.skills_dir(host) / rel[len("skills/"):], kit.read(rel), host, "skills", rel)
         if a.roles.get(host):
             for f in ROLE_FILES[host]:
-                rel = "roles/%s/%s" % ({"claude": "claude", "codex": "codex", "antigravity": "antigravity"}[host], f)
+                rel = "roles/%s/%s" % (host, f)
                 text = set_role_model(kit.read(rel).decode("utf-8"), host,
                                       a.role_models[host]["Helper" if "helper" in f else "Reviewer"])
                 self.kit_file(p.agents_dir(host) / f, text.encode("utf-8"), host, "roles", rel)
@@ -1536,6 +1641,31 @@ class Planner:
             reason = "Lets Codex edit the projects list folder, %s, and nothing else beyond its usual folders." % root
         self.add(Action("merge" if cur else "create", target, "codex", "", reason,
                         udiff(cur or None, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
+
+    def kit_skills_for_claude(self):
+        """True when Claude Code's skills folder holds the kit's skills now or will after this plan."""
+        if "claude" in self.a.hosts:
+            return True
+        found = read_text(self.p.skills_dir("claude") / "session-start" / "SKILL.md")
+        return bool(found) and (known_file_version(found) is not None or norm(found) == norm(self.kit.read("skills/session-start/SKILL.md").decode("utf-8")))
+
+    def plan_grok_config(self):
+        """Grok Build's own settings: skip Claude Code's skills where the kit installs them there too, and let Grok
+        Build edit the projects list folder without asking."""
+        if "grok" not in self.a.hosts:
+            return
+        target = self.p.dirs["grok"] / "config.toml"
+        cur = read_text(target)
+        if cur is None and target.exists():
+            self.notes.append("%s is not UTF-8 text, so the installer leaves it alone." % fwd(target))
+            return
+        grant = "Edit(%s/**)" % fwd(self.p.projects_dir) if self.a.projects_list else None
+        new, changes, notes = grok_config(cur or "", self.kit_skills_for_claude(), grant)
+        self.notes.extend("%s: %s" % (fwd(target), n) for n in notes)
+        if new == (cur or ""):
+            return self.same(target) if cur is not None else None
+        self.add(Action("merge" if cur else "create", target, "grok", "", "Changes %s; every other setting stays as it is." % "; ".join(changes),
+                        udiff(cur, new, "config.toml"), {"kit": {target: new.encode("utf-8")}}))
 
     # -- shared, once per computer
     def plan_projects(self):
@@ -1691,6 +1821,7 @@ class Planner:
         for h in self.a.hosts:
             self.plan_host(h)
         self.plan_codex_permission()
+        self.plan_grok_config()
         self.plan_python()
         self.plan_projects()
         self.plan_retired()
@@ -1752,6 +1883,11 @@ def set_role_model(text, host, choice):
         if " " in family or low.endswith("latest"):
             return text
         return re.sub(r'(?m)^# model = ""$', 'model = "%s"' % family, text, count=1)
+    if host == "grok":
+        # Only an exact Grok Build model id goes into the file; a family such as "Grok latest" stays a preference.
+        if not re.match(r"^grok-[a-z0-9.\-]+$", family):
+            return text
+        return re.sub(r"(?m)^# model:.*$", "model: %s" % family, text, count=1)
     tier = "flash_lite" if "lite" in family else "flash" if "flash" in family else "pro" if ("pro" in family or "neon" in family) else "inherit"
     return re.sub(r"(?m)^model: inherit$", "model: %s" % tier, text, count=1)
 
@@ -2532,7 +2668,7 @@ def kit_rel(profile, host, kind, path, form):
     """Return the kit's own file a kit text comes from, as a path inside the kit, or None."""
     path = Path(path)
     if form == "entry":
-        return "global/" + ENTRY_NAME[host]
+        return KIT_ENTRY[host]
     if form == "settings":
         return "hooks/" + HOOK_TEMPLATE[host]
     if form == "role":
@@ -2932,9 +3068,12 @@ def is_own_file(rec):
     return isinstance(rec, dict) and rec.get("source") == "yours" and "yours" not in rec
 
 
-def _own_place(profile, key):
-    """Return (host, kind) for a file of the user's own at a place where the kit installs texts, or None."""
-    for host in HOSTS:
+def _own_place(profile, key, installed=()):
+    """Return (host, kind) for a file of the user's own at a place where the kit installs texts, or None.
+
+    Codex and Grok Build share one skills folder, so an assistant in installed (those the manifest records) is tried
+    first, and a file there goes to the one that is installed."""
+    for host in sorted(HOSTS, key=lambda h: h not in installed):
         if not managed_path(profile, host, key):
             continue
         p = Path(key).resolve()
@@ -2975,7 +3114,8 @@ def record_yours(profile, path, paragraph=None, removed=False, kit=None):
         if removed:
             m["files"].pop(key, None)
         else:
-            place = (rec["host"], rec["kind"]) if rec else _own_place(profile, key)
+            installed = {r.get("host") for r in m["files"].values() if isinstance(r, dict) and not is_own_file(r)}
+            place = (rec["host"], rec["kind"]) if rec else _own_place(profile, key, installed)
             data = read_bytes(key)
             if place is None or data is None:
                 raise Refused("%s is not a file at a place where the kit installs texts, so it is not tracked." % short_path(profile, key))
@@ -3126,7 +3266,8 @@ def make_profile(args):
     if fixed and args.home and fwd(Path(args.home).resolve()) != fwd(Path(fixed).resolve()):
         # A scratch profile set by the environment stays the only home, so a test can never reach a real one.
         raise Refused("BUILDER_KIT_HOME names %s, so --home cannot name another folder." % fwd(Path(fixed).resolve()))
-    return Profile(home=args.home, claude_dir=args.claude_dir, codex_dir=args.codex_dir, gemini_dir=args.gemini_dir)
+    return Profile(home=args.home, claude_dir=args.claude_dir, codex_dir=args.codex_dir, gemini_dir=args.gemini_dir,
+                   grok_dir=args.grok_dir)
 
 
 def today_of(args):
@@ -3620,6 +3761,7 @@ def main(argv=None, out=None):
     ap.add_argument("--claude-dir", help="Claude Code's folder (default ~/.claude, or CLAUDE_CONFIG_DIR)")
     ap.add_argument("--codex-dir", help="Codex's folder (default ~/.codex, or CODEX_HOME)")
     ap.add_argument("--gemini-dir", help="Antigravity CLI's folder (default ~/.gemini)")
+    ap.add_argument("--grok-dir", help="Grok Build's folder (default ~/.grok, or GROK_HOME)")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("answers", help="write the answers file with defaults")
     s.add_argument("--answers", help="where to write it (default ~/.builder/install-answers.md)")

@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook grok SessionStart || exit 0",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(spawn_subagent|task|Task|Agent)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook grok PreToolUse || exit 0",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{PYTHON}\" \"{TRAIL}\" hook grok Stop || exit 0",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

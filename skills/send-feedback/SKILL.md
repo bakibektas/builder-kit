@@ -30,7 +30,7 @@ Screenshots: <n> attached
 type: bug | feature | feedback | question
 title: <short title>
 kit: <kit version>
-assistant: <Claude Code | Codex | Antigravity CLI> <version if known>
+assistant: <Claude Code | Codex | Antigravity CLI | Grok Build> <version if known>
 os: <Windows 11 | macOS 15 | Linux (Ubuntu 24.04)>
 hub-theme: <theme name>
 language: <interface language code>
@@ -69,8 +69,8 @@ guess.
 
 - `kit:` the number in the `Kit version` line of your global instructions file
   (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, or the `builder-kit-entry.md` beside it).
-- `assistant:` the name of the assistant you run in: Claude Code, Codex or Antigravity
-  CLI. Add its version only if you already know it.
+- `assistant:` the name of the assistant you run in: Claude Code, Codex, Antigravity CLI
+  or Grok Build. Add its version only if you already know it.
 - `os:` the operating system you run on, with its version when you know it: `Windows 11`,
   `macOS` with its major version such as `macOS 15`, or `Linux` with its distribution and
   version in brackets such as `Linux (Ubuntu 24.04)`.
