@@ -374,13 +374,27 @@ class TestSources(Installed):
 
     def test_an_update_after_an_outside_edit_asks_and_records_the_owners_choice(self):
         self.skill().write_text("My own checkpoint.\n", encoding="utf-8")
+        # The kit's own text did not change since the install, so the edit stays without a question, still reported.
+        plan = self.install(Hooks="yes", Role_files="yes", Projects_list="yes")
+        self.assertFalse([a for a in plan["actions"] if a["target"].endswith("checkpoint/SKILL.md")])
+        self.assertIn(install.fwd(self.skill()), " ".join(plan["notes"]))
+        self.assertEqual(self.changes(), {"claude:skill:checkpoint": "edited"})
+        # As if the kit had installed an earlier text of this skill: now both changed it, so the kit asks.
+        m = self.manifest()
+        m["files"][install.fwd(self.skill())]["base"] = install.store_text(self.builder, b"An earlier kit text.\n")
+        (self.builder / install.MANIFEST).write_text(json.dumps(m), encoding="utf-8")
         plan = self.install(choices={"checkpoint": "mine"}, Hooks="yes", Role_files="yes", Projects_list="yes")
         act = next(a for a in plan["actions"] if a["target"].endswith("checkpoint/SKILL.md"))
-        self.assertEqual(act["choices"], ["mine", "kit"])
+        self.assertEqual(act["choices"], ["merge", "kit", "mine"])
         self.assertEqual(self.record(self.skill())["source"], "update")
         self.assertEqual(self.record(self.skill())["action"], "keep")
         self.assertEqual(self.changes(), {})
+        # Keeping theirs records the kit's text of the time as the base, so the same kit asks nothing more.
+        self.assertEqual(self.record(self.skill())["base"], install.sha((ROOT / "skills" / "checkpoint" / "SKILL.md").read_bytes()))
         self.skill().write_text("Changed again.\n", encoding="utf-8")
+        m = self.manifest()
+        m["files"][install.fwd(self.skill())]["base"] = install.store_text(self.builder, b"An earlier kit text.\n")
+        (self.builder / install.MANIFEST).write_text(json.dumps(m), encoding="utf-8")
         self.install(choices={"checkpoint": "kit"}, Hooks="yes", Role_files="yes", Projects_list="yes")
         self.assertEqual(self.skill().read_bytes(), (ROOT / "skills" / "checkpoint" / "SKILL.md").read_bytes())
         self.assertEqual(self.changes(), {})

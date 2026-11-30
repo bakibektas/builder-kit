@@ -20,9 +20,10 @@ the assistant's own judgement. Four things worth knowing before you say yes:
 - **You see a plan first.** The program writes a plan that lists every file it would
   create, change or leave alone, with the reason and the exact difference. Nothing is
   written before you have seen it and said yes.
-- **Your own text stays yours.** Where you have instructions, skills or settings of your
-  own, the plan asks you: keep yours, use the kit's, or merge the two. Your assistant
-  passes the question on and never answers it for you.
+- **Your own text stays yours.** Skills, paragraphs, themes and settings of your own are
+  never touched, and a kit text you changed stays as you left it. When the kit's own text
+  changed too, the plan asks you: keep yours, use the kit's, or merge the two. Your
+  assistant passes the question on and never answers it for you.
 - **Everything is backed up and recorded.** Every file the program changes is copied to
   `~/.builder/backups/` first. A record of what you approved, `~/.builder/kit-manifest.json`,
   lets the program check the install later: at the start of each session, and each time
@@ -133,17 +134,19 @@ The installer writes to these places, and nowhere else:
 | All 21 language packs, `languages/<code>.md` | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry |
 | Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
 | The installer itself, `install.py` | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry |
-| Fifteen default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
+| Sixteen default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
 | Role files, `roles/<host>/` (optional) | `~/.claude/agents/` | `$CODEX_HOME/agents/`, default `~/.codex/agents/` | `~/.gemini/config/agents/` |
 | Hooks, `hooks/` (optional) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` |
 | Kit hub and hooks program (optional) | `builder-kit/tracker-<version>/` beside the global entry | the same | the same |
 | Answers, plan, manifest, approved texts, integrity report, backups | `~/.builder/` | `~/.builder/` | `~/.builder/` |
 | Projects list (optional) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
 
-The fifteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
+The sixteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
 log-lesson, next-task, premortem, research-method, review-task, role-helper,
-role-orchestrator, role-reviewer, session-end, session-start, start-helper,
-switch-language and tidy-records. A project you set up gets the template's `AGENTS.md`,
+role-orchestrator, role-reviewer, send-feedback, session-end, session-start, start-helper,
+switch-language and tidy-records. The send-feedback skill writes the user's feedback, bug
+report, feature request or question as an email to feedback-address-removed@example.invalid and sends it only after
+the user has seen it and said yes. A project you set up gets the template's `AGENTS.md`,
 five `docs/` records and `artifacts/` starter, plus `CLAUDE.md` when Claude Code is chosen.
 
 ## 2. Run the installer
@@ -209,11 +212,15 @@ one of these cases:
 |---|---|
 | Nothing | Creates the kit's file. |
 | The kit's file, as any earlier release wrote it | Updates it without a question. |
-| The kit's file as the user changed it | A choice: `mine` keeps it, `kit` uses the kit's. |
+| The user's own file, such as a skill they added | Leaves it alone. |
+| The kit's file as the user changed it, while the kit's own text stayed the same | Leaves it alone; the notes name it. |
+| The kit's file with paragraphs the user only added, while the kit's own text changed | Takes the kit's new text and keeps each of the user's paragraphs after the paragraph it followed, with no question. |
+| The kit's file as the user changed it, while the kit's own text changed too | A choice: `merge` keeps the user's changes and takes the kit's, `kit` uses the kit's, `mine` keeps the user's. Without a record of the kit's earlier text, only `mine` or `kit`. |
+| A theme the user changed in the kit hub's folder | Kept the same way; a new version's folder gets the user's theme. |
 | The user's own instruction file, without the kit | A choice: `merge` keeps it and adds one line that reads the kit's entry, `kit` replaces it, `mine` leaves it and installs no kit for that assistant. |
-| The kit's entry with paragraphs the user added | A choice: `merge` puts the kit's new text first and keeps the user's paragraphs below it. |
+| The kit's entry with paragraphs the user added | Takes the kit's new text and keeps each of the user's paragraphs after the kit paragraph it followed, with no question. |
 | Hook settings with the user's own hooks | Adds the kit's entries and keeps every other entry and setting, with no question. |
-| A file an earlier version wrote that this version no longer uses | A choice: `mine` keeps it, `kit` removes it (a backup is kept). |
+| A file an earlier version wrote that this version no longer uses | A choice: `mine` keeps it, `kit` removes it (a backup is kept). A file the user changed is never offered for removal; the notes name it. |
 
 A choice the user settles with `mine` is remembered, so the next plan does not ask again
 until either side changes. Whatever the user chooses becomes the approved version of that
@@ -345,8 +352,8 @@ candidate data in the user's private campaign workspace.
 `apply`, `verify`, report. The installer recognises every earlier version from 1.4 on,
 moves the old preferences into the current lines (for example `Trail HTML` becomes `Kit
 hub`, `Address` becomes the preferred name), keeps the user's own preference lines and
-paragraphs, updates the kit's own text where the user had not changed it, and asks where
-they had. Files an earlier version wrote that this one no longer uses, such as old hub
+paragraphs, updates the kit's own text where the user had not changed it, and asks only
+where both the user and the kit changed the same file. Files an earlier version wrote that this one no longer uses, such as old hub
 pages, are listed for removal only as a choice.
 
 **A setup the user has translated is left alone.** When the instructions are in the user's

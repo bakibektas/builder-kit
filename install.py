@@ -107,6 +107,114 @@ def para_sha12(p):
     return sha(" ".join(p.split()))[:12]
 
 
+def join_paragraphs(paras, like=""):
+    """Return paragraphs as one text, with the Windows line ends of `like` when it has them."""
+    text = "\n\n".join(paras) + "\n"
+    return text.replace("\n", "\r\n") if "\r\n" in like else text
+
+
+def _matches(a, b):
+    """Return {index in a: index in b} for the paragraph keys the two lists share, in order."""
+    out = {}
+    for blk in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+        for n in range(blk.size):
+            out[blk.a + n] = blk.b + n
+    return out
+
+
+def added_paragraphs(base, mine):
+    """Return the keys of the paragraphs mine added to base, or None when mine also changed or removed one of base's."""
+    kb, km = [para_sha12(p) for p in base], [para_sha12(p) for p in mine]
+    added = []
+    for op, _i1, _i2, j1, j2 in difflib.SequenceMatcher(None, kb, km, autojunk=False).get_opcodes():
+        if op in ("replace", "delete"):
+            return None
+        if op == "insert":
+            added.extend(km[j1:j2])
+    return added
+
+
+def insert_own(old, new, own, end_mark=None):
+    """Return the paragraph list new with each paragraph of old whose key is in own placed after the paragraph that
+    came before it in old.
+
+    When that paragraph is gone from new, the one before it is tried, and so on; a paragraph with none left goes to
+    the end, after end_mark when one is given. A paragraph that followed end_mark in old goes to the end too, so the
+    end group keeps its mark."""
+    new_keys = set(para_sha12(p) for p in new)
+    mark = para_sha12(end_mark) if end_mark else None
+    after, tail, anchors = {}, [], []
+    for p in old:
+        k = para_sha12(p)
+        if k not in own:
+            anchors.append(k)
+            continue
+        spot = None
+        for a in reversed(anchors):
+            if a == mark:
+                break
+            if a in new_keys:
+                spot = a
+                break
+        (after.setdefault(spot, []) if spot else tail).append(p)
+    out, placed = [], set()
+    for p in new:
+        k = para_sha12(p)
+        out.append(p)
+        if k in after and k not in placed:
+            placed.add(k)
+            out.extend(after[k])
+    if tail:
+        out += ([end_mark] if end_mark and end_mark not in out else []) + tail
+    return out
+
+
+PREFS_MARK = "<!-- Builder Kit: the preferences block -->"
+
+
+def _marked(text):
+    """Return an entry with its preferences block as one placeholder paragraph, so paragraphs compare without it."""
+    return PERSONALIZE_RE.sub(lambda _m: "\n\n" + PREFS_MARK + "\n\n", text, count=1)
+
+
+def _unmarked(text, block):
+    return text.replace(PREFS_MARK, block, 1)
+
+
+def merge_paragraphs(base, mine, kit):
+    """Merge the user's changes (base to mine) with the kit's (base to kit), paragraph by paragraph.
+
+    Returns (paragraphs, clean). Where both changed the same paragraphs differently the merge is not clean: the
+    user's paragraphs stay, followed by the kit's that the user's do not already hold, so no word of either is lost."""
+    key = para_sha12
+    kb, km, kk = [key(p) for p in base], [key(p) for p in mine], [key(p) for p in kit]
+    am, ak = _matches(kb, km), _matches(kb, kk)
+    out, clean, i, jm, jk = [], True, 0, 0, 0
+    for x in [x for x in range(len(base)) if x in am and x in ak] + [None]:
+        if x is None:
+            seg = (kb[i:], mine[jm:], kit[jk:])
+        elif am[x] < jm or ak[x] < jk:
+            continue
+        else:
+            seg = (kb[i:x], mine[jm:am[x]], kit[jk:ak[x]])
+        b, m_seg, k_seg = seg
+        m_keys, k_keys = [key(p) for p in m_seg], [key(p) for p in k_seg]
+        if m_keys == b:
+            out += k_seg
+        elif k_keys == b or m_keys == k_keys:
+            out += m_seg
+        elif not b:
+            # Both added text at the same place: the user's comes first, next to the paragraph it followed.
+            out += m_seg + k_seg
+        else:
+            clean = False
+            out += m_seg + [p for p, k in zip(k_seg, k_keys) if k not in m_keys]
+        if x is not None:
+            out.append(mine[am[x]])
+            i, jm, jk = x + 1, am[x] + 1, ak[x] + 1
+    return out, clean
+
+
 def read_bytes(path):
     try:
         return Path(path).read_bytes()
@@ -818,6 +926,10 @@ class Action:
         self.extra = extra or {}
         self.tree = tree
         self.id = ""
+        # {path: the kit's own text offered for it}: the common ancestor of the next update's three-way merge.
+        self.base = {}
+        # {path: bytes to record as approved instead of what is written}, so a change nobody approved stays reported.
+        self.approve = {}
 
     @property
     def conflict(self):
@@ -850,21 +962,48 @@ class Planner:
         self.actions, self.unchanged, self.notes, self.projects = [], [], [], []
         self.from_version = ""
         self.adapted = set()
+        # Kit texts the user changed while the kit's own text stayed the same: left alone, and named in the notes.
+        self.yours_kept = []
 
     # -- kept choices: a conflict the owner settled with "mine" stays settled until either side changes
     def kept(self, path, current, kit_text):
         rec = (self.manifest.get("kept") or {}).get(fwd(path))
         return bool(rec) and rec.get("current") == sha(current or b"") and rec.get("kit") == sha(kit_text or b"")
 
+    def rec(self, path):
+        rec = (self.manifest.get("files") or {}).get(fwd(path))
+        return rec if isinstance(rec, dict) else None
+
     def written_by_kit(self, path, current):
         """True when the manifest says the kit itself wrote this exact text and nobody changed it since.
 
-        This covers a text of a build that matches no release. A text the owner kept, edited in the hub, accepted or
-        had restored from their own approved version is theirs, so it does not count."""
+        This covers a text of a build that matches no release. A text the owner kept, edited in the hub, accepted,
+        merged or had restored from their own approved version is theirs, so it does not count."""
         key = fwd(path)
-        rec = (self.manifest.get("files") or {}).get(key)
-        return (isinstance(rec, dict) and key not in (self.manifest.get("kept") or {}) and rec.get("action") != "keep"
-                and rec.get("source") in ("install", "update", "upgrade", "kit restored") and rec.get("sha256") == sha(current))
+        rec = self.rec(path)
+        return (rec is not None and key not in (self.manifest.get("kept") or {}) and rec.get("action") != "keep"
+                and rec.get("source") in KIT_SOURCES and rec.get("sha256") == sha(current)
+                and rec.get("base", rec.get("sha256")) == rec.get("sha256"))
+
+    def base_of(self, path, kind):
+        """Return (fingerprint, bytes or None) of the kit text this file was last installed from, or (None, None).
+
+        It is the common ancestor of a three-way merge: what the kit gave, before the user and the kit each changed
+        it. Only its fingerprint is known for a file recorded before the kit kept that text."""
+        rec = self.rec(path)
+        if rec is None or is_own_file(rec):
+            return None, None
+        if rec.get("base"):
+            return rec["base"], stored_text(self.p.builder, rec["base"])
+        if rec.get("kit_sha256") and kind in ("skills", "protocol", "language"):
+            return rec["kit_sha256"], stored_text(self.p.builder, rec["kit_sha256"])
+        if kind not in MANAGED and rec.get("source") in KIT_SOURCES and rec.get("action") != "keep" and rec.get("sha256"):
+            return rec["sha256"], None
+        return None, None
+
+    def approved_of(self, path):
+        rec = self.rec(path)
+        return stored_text(self.p.builder, rec.get("sha256")) if rec and rec.get("form") in ("entry", "text", "role") else None
 
     def add(self, act):
         self.actions.append(act)
@@ -879,49 +1018,185 @@ class Planner:
         if cur == data:
             return self.same(target)
         if cur is None:
-            return self.add(Action("create", target, host, kind, "The kit's %s is not installed yet." % (label or rel),
-                                   copy_note(rel, data), {"kit": {target: data}}))
+            act = Action("create", target, host, kind, "The kit's %s is not installed yet." % (label or rel),
+                         copy_note(rel, data), {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
         cur_t, new_t = decode(cur), decode(data)
         if cur_t is not None and new_t is not None and norm(cur_t) == norm(new_t):
             return self.same(target)
         ver = known_file_version(cur_t) if cur_t is not None else None
         if ver and host not in self.adapted:
-            return self.add(Action("update", target, host, kind,
-                                   "Replaces the kit's %s text of version %s, which you had not changed." % (label or rel, ver),
-                                   udiff(cur_t, new_t, Path(rel).name), {"kit": {target: data}}))
+            act = Action("update", target, host, kind,
+                         "Replaces the kit's %s text of version %s, which you had not changed." % (label or rel, ver),
+                         udiff(cur_t, new_t, Path(rel).name), {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
         if self.kept(target, cur, data):
             return self.same(target)
         if self.written_by_kit(target, cur) and host not in self.adapted:
-            return self.add(Action("update", target, host, kind,
-                                   "Replaces the kit's earlier %s text, which you had not changed." % (label or rel),
-                                   udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text.",
-                                   {"kit": {target: data}}))
+            act = Action("update", target, host, kind,
+                         "Replaces the kit's earlier %s text, which you had not changed." % (label or rel),
+                         udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text.",
+                         {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
+        diff = udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text."
+        extra = {"kept": {"current": sha(cur), "kit": sha(data)}}
+        if is_own_file(self.rec(target)):
+            act = Action("update", target, host, kind,
+                         "This is your own text, and the kit now ships a file with the same name. mine keeps yours; kit "
+                         "replaces it with the kit's (yours goes to the backup).", diff, {"mine": {}, "kit": {target: data}},
+                         choices=["mine", "kit"], recommend="mine", extra=extra)
+            act.base = {target: data}
+            return self.add(act)
+        if host not in self.adapted:
+            base_sha, base = self.base_of(target, kind)
+            base_t = decode(base) if base is not None else None
+            if base_sha and (base_sha == sha(data) or (base_t is not None and new_t is not None and norm(base_t) == norm(new_t))):
+                # The kit's own text did not change since it installed this file, so every difference is the user's.
+                self.yours_kept.append(fwd(target))
+                return self.same(target)
+            if base_t is not None and cur_t is not None and new_t is not None:
+                return self.three_way(target, host, kind, rel, cur_t, new_t, base_t, data, label)
         why = ("Your setup is adapted, so your version stays unless you choose the kit's." if host in self.adapted
                else "You changed this file, so the kit asks before replacing it.")
-        diff = udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text."
-        return self.add(Action("update", target, host, kind, why, diff, {"mine": {}, "kit": {target: data}},
-                               choices=["mine", "kit"], recommend="mine" if host in self.adapted else "kit",
-                               extra={"kept": {"current": sha(cur), "kit": sha(data)}}))
+        act = Action("update", target, host, kind, why, diff, {"mine": {}, "kit": {target: data}},
+                     choices=["mine", "kit"], recommend="mine" if host in self.adapted else "kit", extra=extra)
+        act.base = {target: data}
+        return self.add(act)
+
+    def three_way(self, target, host, kind, rel, cur_t, new_t, base_t, data, label=None):
+        """Plan a kit text both the user and the kit changed since the kit installed it.
+
+        Paragraphs the user only added are kept in place without a question. Any other change of theirs makes a
+        choice: merge (their changes and the kit's together), kit, or mine."""
+        name = Path(rel).name
+        old, mine, kit = paragraphs(base_t), paragraphs(cur_t), paragraphs(new_t)
+        added = added_paragraphs(old, mine)
+        if added == []:
+            act = Action("update", target, host, kind,
+                         "Replaces the kit's earlier %s text, which you had not changed." % (label or rel),
+                         udiff(cur_t, new_t, name), {"kit": {target: data}})
+            act.base = {target: data}
+            return self.add(act)
+        if added is not None:
+            merged = join_paragraphs(insert_own(mine, kit, set(added)), cur_t)
+            n = len(added)
+            act = Action("update", target, host, kind,
+                         "Updates the kit's %s text and keeps the %d paragraph%s you added, each after the paragraph it "
+                         "followed." % (label or rel, n, "" if n == 1 else "s"),
+                         udiff(cur_t, merged, name), {"kit": {target: merged.encode("utf-8")}})
+            act.base = {target: data}
+            approved = decode(self.approved_of(target))
+            if approved is not None:
+                ok = added_paragraphs(old, paragraphs(approved))
+                if ok is not None:
+                    act.approve = {target: join_paragraphs(insert_own(paragraphs(approved), kit, set(ok)), approved).encode("utf-8")}
+            return self.add(act)
+        merged_p, clean = merge_paragraphs(old, mine, kit)
+        merged = join_paragraphs(merged_p, cur_t)
+        how = ("Your changes and the kit's touch different paragraphs, so merge keeps both." if clean else
+               "You and the kit changed the same paragraphs, so merge keeps yours, followed by the kit's new wording.")
+        act = Action("update", target, host, kind,
+                     "You changed this text and the kit's own text changed too. %s kit uses the kit's text (yours goes "
+                     "to the backup); mine keeps yours as it is." % how,
+                     udiff(cur_t, new_t, name) + "\n\nWith merge:\n" + udiff(cur_t, merged, name),
+                     {"merge": {target: merged.encode("utf-8")}, "kit": {target: data}, "mine": {}},
+                     choices=["merge", "kit", "mine"], recommend="merge" if clean else "mine",
+                     extra={"kept": {"current": sha(cur_t.encode("utf-8")), "kit": sha(data)}})
+        act.base = {target: data}
+        return self.add(act)
 
     def tree(self, target, sources, host, kind, reason_new):
         """One action for a folder the kit owns as a whole: the tracker copy or the private Python."""
         target = Path(target)
-        changed, files = [], {}
+        changed, files, carried, base = [], {}, [], {}
+        earlier = self.earlier_edits(host, target) if host and target == self.tracker_dir(host) else {}
         for rel_in_tree, src in sources:
             dst = target / rel_in_tree
             data = read_bytes(src)
-            if read_bytes(dst) != data:
-                changed.append(rel_in_tree)
-                files[dst] = data
-        if not changed:
+            cur = read_bytes(dst)
+            if cur == data:
+                continue
+            rec = self.rec(dst)
+            wrote = rec and (rec.get("base") or rec.get("sha256"))
+            if cur is not None and wrote and sha(cur) != wrote:
+                # The user changed the kit's file here: theirs stays unless the kit's own file changed too.
+                if wrote == sha(data) or self.kept(dst, cur, data):
+                    self.yours_kept.append(fwd(dst))
+                else:
+                    self.tree_choice(dst, cur, data, host, stored_text(self.p.builder, rec.get("base")))
+                continue
+            if cur is None and rel_in_tree in earlier:
+                mine, was, was_text = earlier[rel_in_tree]
+                if was == sha(data):
+                    files[dst], base[dst] = mine, data
+                    carried.append(rel_in_tree)
+                else:
+                    self.tree_choice(dst, mine, data, host, was_text)
+                continue
+            changed.append(rel_in_tree)
+            files[dst] = data
+        if not changed and not carried:
             return self.same(target)
         new = not target.exists()
         lines = ["%s %s" % ("New" if read_bytes(target / r) is None else "Changed", r) for r in changed[:60]]
         if len(changed) > 60:
             lines.append("and %d more files" % (len(changed) - 60))
+        lines += ["Yours, kept from the earlier version's folder: %s" % r for r in carried]
         reason = reason_new if new else "Some of the kit's files in this folder differ from the kit; they are copied again."
-        self.add(Action("create" if new else "update", target, host, kind, reason,
-                        "%d files:\n%s" % (len(changed), "\n".join(lines)), {"kit": files}))
+        act = Action("create" if new else "update", target, host, kind, reason,
+                     "%d files:\n%s" % (len(changed) + len(carried), "\n".join(lines)), {"kit": files})
+        act.base = base
+        self.add(act)
+
+    def earlier_edits(self, host, target):
+        """Return {path in the hub's folder: (the user's bytes, fingerprint of what the kit wrote, that text or None)}
+        for each theme file the user changed in the folder of an earlier kit version.
+
+        Themes are made to be changed, so a changed one moves to the new folder; any other changed file stays in
+        the old folder, which the kit no longer uses, and the plan says so."""
+        prefix = fwd(self.p.kit_dir(host)) + "/tracker-"
+        here = fwd(target) + "/"
+        found = {}
+        for key, rec in (self.manifest.get("files") or {}).items():
+            if not key.startswith(prefix) or key.startswith(here) or not isinstance(rec, dict):
+                continue
+            folder, _sep, rel = key[len(prefix):].partition("/")
+            wrote = rec.get("base") or rec.get("sha256")
+            data = read_bytes(key)
+            if not rel or data is None or not wrote or sha(data) == wrote:
+                continue
+            if not rel.startswith("themes/"):
+                self.notes.append("You changed %s, in the kit hub's folder of an earlier version. The new version does "
+                                  "not use that folder, so your change stays there and is not carried over." % key)
+                continue
+            if rel not in found or version_tuple(folder) > version_tuple(found[rel][0]):
+                found[rel] = (folder, data, wrote, stored_text(self.p.builder, rec.get("base")))
+        return {rel: v[1:] for rel, v in found.items()}
+
+    def tree_choice(self, dst, mine, data, host, base):
+        """Plan one file of the kit hub's folder that both the user and the kit changed: merge, kit or mine."""
+        cur_t, new_t, base_t = decode(mine), decode(data), decode(base) if base is not None else None
+        name = Path(dst).name
+        diff = udiff(cur_t, new_t, name) if cur_t is not None and new_t is not None else "A file that is not text."
+        keep = {} if read_bytes(dst) == mine else {dst: mine}
+        outcomes, choices = {"mine": keep, "kit": {dst: data}}, ["mine", "kit"]
+        how = ""
+        if cur_t is not None and new_t is not None and base_t is not None:
+            merged_p, clean = merge_paragraphs(paragraphs(base_t), paragraphs(cur_t), paragraphs(new_t))
+            merged = join_paragraphs(merged_p, cur_t)
+            outcomes["merge"] = {dst: merged.encode("utf-8")}
+            choices = ["merge", "kit", "mine"]
+            diff += "\n\nWith merge:\n" + udiff(cur_t, merged, name)
+            how = " merge keeps your changes and takes the kit's."
+        act = Action("update" if read_bytes(dst) is not None else "create", dst, host, "",
+                     "You changed this file of the kit hub and the kit's own file changed too.%s kit uses the kit's "
+                     "file; mine keeps yours." % how, diff, outcomes, choices=choices, recommend="mine",
+                     extra={"kept": {"current": sha(mine), "kit": sha(data)}})
+        act.base = {dst: data}
+        self.add(act)
 
     # -- the instruction entry
     def personal_block(self, host, own):
@@ -1014,7 +1289,14 @@ class Planner:
                                    udiff(text, new, target.name), {"mine": {}, "kit": {target: new.encode("utf-8")}},
                                    choices=["mine", "kit"], recommend="mine",
                                    extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(new.encode("utf-8"))}}))
-        if not own:
+        rec = self.rec(target) or {}
+        base_raw = stored_text(self.p.builder, rec.get("kit_sha256"))
+        base_t = decode(base_raw) if base_raw is not None else None
+        if base_t is not None and not PERSONALIZE_RE.search(base_t):
+            base_t = None
+        kit_same = base_t is not None and sha(base_raw) == sha(self.kit.read("global/" + ENTRY_NAME[host]))
+        merged, edited, clean = self.entry_merge(text, new, base_t, kit_same)
+        if not edited and merged == new:
             if text == new:
                 return self.same(target)
             why = ("Moves your preferences into the kit's %s instructions; your own preference lines stay as they are." % self.kit.version
@@ -1022,19 +1304,60 @@ class Planner:
                    "Your preferences block changes to match your answers.")
             return self.add(Action("update", target, host, "core", why, udiff(text, new, target.name),
                                    {"kit": {target: new.encode("utf-8")}}))
-        merged = new.rstrip("\n") + "\n\n" + KEPT_MARK + "\n\n" + "\n\n".join(own) + "\n"
-        if text == merged:
+        if merged == text:
+            if edited:
+                self.yours_kept.append(fwd(target))
             return self.same(target)
-        if self.kept(target, text.encode("utf-8"), merged.encode("utf-8")):
+        if self.kept(target, text.encode("utf-8"), (new if edited else merged).encode("utf-8")):
             return self.same(target)
-        self.add(Action("merge", target, host, "core",
-                        "You added text of your own to the kit's instructions (%d paragraph%s). Merge keeps it below the kit's "
-                        "new text; kit leaves it out (your file goes to the backup); mine keeps your file as it is." % (
-                            len(own), "" if len(own) == 1 else "s"),
-                        udiff(text, merged, target.name),
-                        {"merge": {target: merged.encode("utf-8")}, "kit": {target: new.encode("utf-8")}, "mine": {}},
-                        choices=["merge", "kit", "mine"], recommend="merge",
-                        extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(merged.encode("utf-8"))}}))
+        if edited and not kit_same:
+            how = ("Your changes and the kit's touch different paragraphs, so merge keeps both." if clean else
+                   "You and the kit changed the same paragraphs, so merge keeps yours, followed by the kit's new wording.")
+            return self.add(Action("merge", target, host, "core",
+                                   "You changed the kit's instructions and the kit's own text changed too. %s kit uses the "
+                                   "kit's text with your preferences (your file goes to the backup); mine keeps your file "
+                                   "as it is." % how,
+                                   udiff(text, new, target.name) + "\n\nWith merge:\n" + udiff(text, merged, target.name),
+                                   {"merge": {target: merged.encode("utf-8")}, "kit": {target: new.encode("utf-8")}, "mine": {}},
+                                   choices=["merge", "kit", "mine"], recommend="merge" if clean else "mine",
+                                   extra={"kept": {"current": sha(text.encode("utf-8")), "kit": sha(new.encode("utf-8"))}}))
+        if edited:
+            why = ("Your preferences block changes to match your answers. Your changes to the kit's text stay as they "
+                   "are, because the kit's own text did not change.")
+        else:
+            n = len(paragraphs(merged)) - len(paragraphs(new))
+            why = ("Updates the kit's instructions and keeps the %d paragraph%s you added, each after the kit paragraph "
+                   "it followed." % (n, "" if n == 1 else "s"))
+        act = Action("update", target, host, "core", why, udiff(text, merged, target.name),
+                     {"kit": {target: merged.encode("utf-8")}})
+        approved = decode(self.approved_of(target))
+        if approved is not None and PERSONALIZE_RE.search(approved):
+            act.approve = {target: self.entry_merge(approved, new, base_t, kit_same)[0].encode("utf-8")}
+        self.add(act)
+
+    def entry_merge(self, text, new, base_t, kit_same):
+        """Return (text, edited, clean): the kit's new entry with the user's own text of the installed entry kept.
+
+        base_t is the kit's text the entry was installed from, when the manifest kept it. Paragraphs the user added
+        go after the kit paragraph they followed. When the user also changed or removed kit paragraphs (edited), the
+        result is their text with the new preferences block when the kit's text did not change (kit_same), else a
+        paragraph merge of both changes, clean when they touch different paragraphs."""
+        block = PERSONALIZE_RE.search(new).group(0)
+        mine, kit = paragraphs(_marked(text)), paragraphs(_marked(new))
+        if base_t is not None:
+            old = paragraphs(_marked(base_t))
+            added = added_paragraphs(old, mine)
+            if added is None:
+                if kit_same:
+                    return PERSONALIZE_RE.sub(lambda _m: block, text, count=1), True, True
+                merged, clean = merge_paragraphs(old, mine, kit)
+                return _unmarked(join_paragraphs(merged), block), True, clean
+            own = set(added)
+        else:
+            own = {para_sha12(p) for p in self.own_paragraphs(text)}
+        if not own:
+            return new, False, True
+        return _unmarked(join_paragraphs(insert_own(mine, kit, own, KEPT_MARK)), block), False, True
 
     def plan_import_case(self, host, entry, cur, proto):
         """A 1.x install where the user's own instruction file imported a personalised builder-protocol.md."""
@@ -1328,6 +1651,42 @@ class Planner:
                             {"mine": {}, "kit": {f: None}}, choices=["mine", "kit"], recommend="kit",
                             extra={"kept": {"current": sha(cur), "kit": sha(b"")}}))
 
+    def kit_source(self, host, key):
+        """Return the kit file an installed file was copied from, as a path inside the kit, or None for another file."""
+        p = Path(key)
+        for folder, prefix in ((self.p.skills_dir(host), "skills/"), (self.p.entry_dir(host) / "builder-languages", "languages/"),
+                               (self.p.entry_dir(host) / "builder-template", "project-template/")):
+            try:
+                return prefix + p.relative_to(folder).as_posix()
+            except ValueError:
+                continue
+        return None
+
+    def plan_dropped(self):
+        """Kit files an earlier version installed that this kit no longer ships: removed only on the owner's choice,
+        and only when nobody changed them; a changed one stays, and the notes say so."""
+        kept = []
+        for key, rec in sorted((self.manifest.get("files") or {}).items()):
+            if not isinstance(rec, dict) or is_own_file(rec) or rec.get("host") not in self.a.hosts:
+                continue
+            rel = self.kit_source(rec["host"], key)
+            cur = read_bytes(key)
+            if rel is None or cur is None or self.kit.path(rel).exists() or self.kept(key, cur, b""):
+                continue
+            wrote, _text = self.base_of(key, rec.get("kind"))
+            if not wrote or sha(cur) != wrote:
+                kept.append(key)
+                continue
+            self.add(Action("remove", key, rec["host"], rec.get("kind") or "",
+                            "The kit no longer ships this file, and you had not changed it. kit removes it (a backup is "
+                            "kept); mine keeps it.", "Removes %s (%d bytes)." % (Path(key).name, len(cur)),
+                            {"mine": {}, "kit": {Path(key): None}}, choices=["mine", "kit"], recommend="kit",
+                            extra={"kept": {"current": sha(cur), "kit": sha(b"")}}))
+        if kept:
+            self.notes.append("The kit no longer ships %s, but you changed %s, so %s and nothing removes %s." % (
+                ", ".join(kept), "it" if len(kept) == 1 else "them", "it stays" if len(kept) == 1 else "they stay",
+                "it" if len(kept) == 1 else "them"))
+
     def run(self):
         for h in self.a.hosts:
             self.plan_host(h)
@@ -1335,6 +1694,11 @@ class Planner:
         self.plan_python()
         self.plan_projects()
         self.plan_retired()
+        self.plan_dropped()
+        if self.yours_kept:
+            n = len(self.yours_kept)
+            self.notes.append("Your changes stay in %d kit file%s whose kit text did not change since %s installed: %s." % (
+                n, "" if n == 1 else "s", "it was" if n == 1 else "they were", ", ".join(sorted(self.yours_kept))))
         if self.adapted:
             self.notes.append("Your setup has been adapted: it is in your own words, and an update would replace your version "
                               "with the English one. Every file of it is a choice below, and keeping yours is recommended. "
@@ -1850,7 +2214,8 @@ def render_md(data):
     if choices:
         L += ["## Choices to make (%d)" % len(choices), "",
               "Each of these waits for your decision. Write one of the choices after `Choice:`; apply refuses while one is "
-              "empty. `mine` keeps your version, `kit` uses the kit's, `merge` keeps your text and adds the kit's beside it.", ""]
+              "empty. `mine` keeps your version, `kit` uses the kit's, `merge` keeps your text and takes the kit's changes "
+              "too.", ""]
         for a in choices:
             L += _md_block(a, True)
     rest = [a for a in acts if not a["conflict"]]
@@ -2000,7 +2365,7 @@ def save_manifest(builder, m):
     used = set()
     for rec in (m.get("files") or {}).values():
         if isinstance(rec, dict):
-            used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole") and isinstance(v, str))
+            used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole", "base") and isinstance(v, str))
     folder = Path(builder) / TEXTS
     for p in folder.iterdir() if folder.is_dir() else []:
         if re.fullmatch(r"[0-9a-f]{64}", p.name) and p.name not in used:
@@ -2024,8 +2389,12 @@ TEXTS = "kit-texts"
 MANAGED = ("core", "protocol", "skills", "roles", "hooks", "language")
 ROLE_SKILLS = ("role-orchestrator", "role-helper", "role-reviewer")
 # Where an approval came from: the installer's kind of plan, an edit in the hub, an edit the assistant made at the
-# owner's request, or one of the owner's three choices on a reported change.
-SOURCES = ("install", "update", "upgrade", "migrate", "hub edit", "assistant edit", "accepted", "restored", "kit restored")
+# owner's request, one of the owner's three choices on a reported change, or a text of the user's own that the hub
+# wrote (yours).
+SOURCES = ("install", "update", "upgrade", "migrate", "hub edit", "assistant edit", "accepted", "restored", "kit restored",
+           "yours")
+# The approvals that mean the kit wrote its own text; every other source makes the text the owner's.
+KIT_SOURCES = ("install", "update", "upgrade", "kit restored")
 MODEL_LINE = re.compile(r"^\s*#?\s*model(?:_reasoning_effort)?\s*[:=]")
 COMMAND_PATHS = re.compile(r'"([^"]*)" "([^"]*trail\.py)"')
 REPAIRS = ("accept", "approved", "kit")
@@ -2208,6 +2577,11 @@ def approval_record(profile, kit, path, data, host, kind, action, source, when, 
         rec["kit_sha256"] = store_text(builder, raw)
     elif (old or {}).get("kit_sha256"):
         rec["kit_sha256"] = old["kit_sha256"]
+    if (old or {}).get("base"):
+        rec["base"] = old["base"]
+    if (old or {}).get("yours") and data is not None:
+        held = {para_sha12(p) for p in paragraphs(decode(data) or "")}
+        rec["yours"] = [k for k in old["yours"] if k in held]
     return rec
 
 
@@ -2278,10 +2652,16 @@ def kit_text_of(profile, kit, key, rec, current, approved):
     return text.encode("utf-8")
 
 
-def text_title(profile, host, kind, key, form):
-    """Return a plain name for a kit text, as the notice shows it."""
+def text_title(profile, host, kind, key, form, own=False):
+    """Return a plain name for a kit text, or for a file of the user's own (own), as the notice shows it."""
     p = Path(key)
     label = HOST_LABEL.get(host, host)
+    if own:
+        rel = kit_rel(profile, host, kind, key, form) or p.name
+        parts = rel.split("/")
+        if kind == "skills" and len(parts) > 1:
+            return "Your skill %s%s for %s" % (parts[1], "" if parts[2:] == ["SKILL.md"] else ", file %s" % "/".join(parts[2:]), label)
+        return "Your file %s for %s" % (p.name, label)
     if form == "entry":
         return "Builder instructions for %s" % label
     if form == "pointer":
@@ -2396,10 +2776,11 @@ def _as_text(data):
 
 
 def run_check(profile, kit=None, write=True):
-    """Compare every kit text the manifest records with its approved version.
+    """Compare every kit text and every text of the user's own that the manifest records with its approved version.
 
-    Returns the report as it is written to ~/.builder/kit-integrity.json, with "total" (texts checked) and a
-    "key" (the manifest's path) on each item, or None when there is no manifest yet. write=False leaves the file."""
+    Returns the report as it is written to ~/.builder/kit-integrity.json, with "total" (texts checked), a "key"
+    (the manifest's path) and "yours" (a file of the user's own) on each item, and "yours": the user's own files
+    and the kit texts holding paragraphs of theirs. None when there is no manifest yet. write=False leaves the file."""
     m = load_manifest(profile.builder)
     if not m.get("files"):
         return None
@@ -2411,7 +2792,7 @@ def run_check(profile, kit=None, write=True):
                 prev[it["id"]] = it
     except (ValueError, AttributeError):
         prev = {}
-    items, total = [], 0
+    items, total, yours = [], 0, []
     stamp = now_iso()
     for key, rec in sorted(m["files"].items()):
         if not isinstance(rec, dict) or rec.get("kind") not in MANAGED or rec.get("host") not in HOSTS:
@@ -2422,19 +2803,27 @@ def run_check(profile, kit=None, write=True):
         if not managed_path(profile, host, key):
             continue
         total += 1
+        own = is_own_file(rec)
+        iid = text_id(profile, host, rec["kind"], key, rec["form"])
+        if own or rec.get("yours"):
+            yours.append({"id": iid, "host": host, "file": str(Path(key)), "key": key,
+                          "title": text_title(profile, host, rec["kind"], key, rec["form"], own),
+                          "paragraphs": None if own else len(rec["yours"])})
         found = check_text(profile, kit, key, rec)
         if found is None:
             continue
-        iid = text_id(profile, host, rec["kind"], key, rec["form"])
+        if own:
+            # The kit has no text of the user's own file, so restoring "the kit's text" has nothing to put back.
+            found["kit"] = None
         cur_sha = sha(found["current"]) if found["current"] is not None else ""
         seen = prev.get(iid) or {}
         items.append({"id": iid, "host": host, "kind": report_kind(rec["kind"], key),
-                      "title": text_title(profile, host, rec["kind"], key, rec["form"]), "file": str(Path(key)),
-                      "key": key, "change": found["change"],
+                      "title": text_title(profile, host, rec["kind"], key, rec["form"], own), "file": str(Path(key)),
+                      "key": key, "change": found["change"], "yours": own,
                       "when": seen.get("when") if seen.get("current_sha") == cur_sha and seen.get("when") else stamp,
                       "current_sha": cur_sha, "approved": _as_text(found["approved"]), "current": _as_text(found["current"]),
                       "kit": _as_text(found["kit"])})
-    report = {"checked": stamp, "total": total, "items": items}
+    report = {"checked": stamp, "total": total, "items": items, "yours": yours}
     if write:
         write_atomic(profile.builder / INTEGRITY, (json.dumps(report, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     return report
@@ -2534,6 +2923,91 @@ def _keep_hooks(profile, m, key, rec, after, source):
         rec["whole"] = store_text(profile.builder, after)
     m["files"][key] = rec
     save_manifest(profile.builder, m)
+    return key
+
+
+def is_own_file(rec):
+    """True for the record of a whole file the user wrote, such as a skill of their own; a kit text that holds
+    paragraphs of theirs carries the list "yours" instead."""
+    return isinstance(rec, dict) and rec.get("source") == "yours" and "yours" not in rec
+
+
+def _own_place(profile, key):
+    """Return (host, kind) for a file of the user's own at a place where the kit installs texts, or None."""
+    for host in HOSTS:
+        if not managed_path(profile, host, key):
+            continue
+        p = Path(key).resolve()
+        if p.parent == (profile.entry_dir(host) / "builder-languages").resolve():
+            return host, "language"
+        try:
+            p.relative_to(profile.skills_dir(host).resolve())
+            return host, "skills"
+        except ValueError:
+            continue
+    return None
+
+
+def record_yours(profile, path, paragraph=None, removed=False, kit=None):
+    """Record a text the user wrote through the kit hub as theirs, run the check and return its manifest name.
+
+    The kit hub's service calls this right after it saves the user's own text, so a later change made anywhere else
+    is reported like any other, and an update leaves the text alone. With path alone, path is a whole file of the
+    user's own at a place the kit installs texts, such as ~/.claude/skills/<name>/SKILL.md. With paragraph, path is
+    a global file or the protocol the kit installed, and paragraph is the user's paragraph as saved in it: only that
+    paragraph is approved, so another change the file holds stays reported. removed=True, called after the hub
+    deleted the file or the paragraph, forgets it. Returns None while nothing is tracked (no manifest yet).
+
+    Raises:
+        Refused: path is a kit text and no paragraph was given; path is no place the kit installs texts; or the
+            paragraph is not in the file.
+    """
+    m = load_manifest(profile.builder)
+    if not m.get("files"):
+        return None
+    key = manifest_key(m, path) or fwd(Path(path).resolve())
+    rec = m["files"].get(key)
+    when = now_iso()
+    if paragraph is None:
+        if isinstance(rec, dict) and not is_own_file(rec):
+            raise Refused("%s is a kit text, so a change to it is recorded as an edit of the kit's text, not as a text of "
+                          "your own." % short_path(profile, key))
+        if removed:
+            m["files"].pop(key, None)
+        else:
+            place = (rec["host"], rec["kind"]) if rec else _own_place(profile, key)
+            data = read_bytes(key)
+            if place is None or data is None:
+                raise Refused("%s is not a file at a place where the kit installs texts, so it is not tracked." % short_path(profile, key))
+            m["files"][key] = {"host": place[0], "kind": place[1], "form": "text", "action": "yours", "source": "yours",
+                               "when": when, "sha256": store_text(profile.builder, data)}
+        save_manifest(profile.builder, m)
+        run_check(profile, kit)
+        return key
+    if not isinstance(rec, dict) or rec.get("kind") not in ("core", "protocol") or rec.get("form") not in ("entry", "text"):
+        raise Refused("A paragraph of your own is recorded only in a global file or the protocol that the kit installed.")
+    current = decode(read_bytes(key)) or ""
+    approved = decode(stored_text(profile.builder, rec.get("sha256")))
+    approved = current if approved is None else approved
+    k = para_sha12(paragraph)
+    cur_p, app_p = paragraphs(current), paragraphs(approved)
+    if not removed and k not in {para_sha12(p) for p in cur_p}:
+        raise Refused("That paragraph is not in %s. Save it first, then record it." % short_path(profile, key))
+    rest = lambda ps: [para_sha12(p) for p in ps if para_sha12(p) != k]
+    if rest(cur_p) == rest(app_p):
+        # The file differs from its approved text only by this paragraph, so the file as it is becomes the approval.
+        new = current
+    elif removed:
+        new = join_paragraphs([p for p in app_p if para_sha12(p) != k], approved)
+    else:
+        held = {para_sha12(p) for p in app_p}
+        new = join_paragraphs(app_p if k in held else insert_own(cur_p, app_p, {k}), approved)
+    out = approval_record(profile, kit, key, new.encode("utf-8"), rec["host"], rec["kind"], "yours", "yours", when, old=rec)
+    mine = set(out.get("yours", []))
+    out["yours"] = sorted(mine - {k} if removed else mine | {k})
+    m["files"][key] = out
+    save_manifest(profile.builder, m)
+    run_check(profile, kit)
     return key
 
 
@@ -2869,17 +3343,36 @@ def update_manifest(m, data, planner, choices, kit, profile):
     m["last"] = {"action": data["kind"], "version": kit.version, "when": when}
     m["history"].append({"action": data["kind"], "version": kit.version, "when": when,
                          "from": data.get("from_version", ""), "project": data.get("project", "")})
+    def with_base(rec, path):
+        offered = act.base.get(path) if rec is not None else None
+        if offered is not None:
+            rec["base"] = store_text(profile.builder, offered)
+        return rec
+
     for act in planner.actions:
         choice = choices[act.id]
+        act.base = {fwd(p): b for p, b in act.base.items()}
         if choice == "mine" and "kept" in act.extra:
             m["kept"][act.target] = act.extra["kept"]
+            old = m["files"].get(act.target)
             if act.kind in MANAGED and act.host in HOSTS:
-                rec = approval_record(profile, kit, act.target, read_bytes(act.target), act.host, act.kind, "keep", source, when,
-                                      old=m["files"].get(act.target))
+                yours = isinstance(old, dict) and old.get("source") == "yours"
+                rec = approval_record(profile, kit, act.target, read_bytes(act.target), act.host, act.kind,
+                                      "yours" if yours else "keep", "yours" if yours else source, when, old=old)
                 if rec is None:
                     m["files"].pop(act.target, None)
                 else:
-                    m["files"][act.target] = rec
+                    m["files"][act.target] = with_base(rec, act.target)
+            for path, new in act.outcomes.get("mine", {}).items():
+                # The user's own version written to a new place, such as a theme moved to a new version's folder.
+                m["files"][fwd(path)] = with_base({"sha256": sha(new), "host": act.host, "kind": act.kind,
+                                                   "action": "keep", "when": when, "source": source}, fwd(path))
+            if act.kind not in MANAGED and isinstance(old, dict) and act.target in act.base and not act.outcomes.get("mine"):
+                # The owner keeping their version of a file of the hub's folder makes it the recorded one.
+                kept_bytes = read_bytes(act.target)
+                if kept_bytes is not None:
+                    old.update(sha256=sha(kept_bytes), action="keep", when=when, source=source)
+                with_base(old, act.target)
             continue
         m["kept"].pop(act.target, None)
         for path, new in act.outcomes.get(choice, {}).items():
@@ -2888,14 +3381,16 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 m["files"].pop(key, None)
                 continue
             if act.kind in MANAGED and act.host in HOSTS:
-                rec = approval_record(profile, kit, key, new, act.host, act.kind, act.action, source, when,
+                approve = {fwd(p): b for p, b in act.approve.items()}.get(key, new)
+                rec = approval_record(profile, kit, key, approve, act.host, act.kind, act.action, source, when,
                                       old=m["files"].get(key), settings=act.extra.get("settings"))
                 if rec is not None:
-                    m["files"][key] = rec
+                    m["files"][key] = with_base(rec, key)
                 else:
                     m["files"].pop(key, None)
                 continue
-            entry = {"sha256": sha(new), "host": act.host, "kind": act.kind, "action": act.action, "when": when, "source": source}
+            entry = with_base({"sha256": sha(new), "host": act.host, "kind": act.kind, "action": act.action,
+                               "when": when, "source": source}, key)
             if act.extra.get("settings") is not None:
                 entry["form"] = "settings"
                 entry["settings"] = act.extra["settings"]
@@ -2908,6 +3403,15 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 # A set-up project's records and instructions are the project's from then on, written in by every session.
                 entry["form"] = "project"
             m["files"][key] = entry
+    if isinstance(planner, Planner):
+        for h in HOSTS:
+            # The hub's folder of an earlier version is no longer used once this version's is in place, so its files
+            # stop being checked; they stay on disk.
+            here = fwd(planner.tracker_dir(h)) + "/"
+            if any(k.startswith(here) for k in m["files"]):
+                prefix = fwd(profile.kit_dir(h)) + "/tracker-"
+                for k in [k for k in m["files"] if k.startswith(prefix) and not k.startswith(here)]:
+                    del m["files"][k]
     if data["kind"] == "migrate":
         m["projects"][data["project"]] = {"version": kit.version, "when": when, "originals": {
             a.target: {"sha": a.extra["original_sha"], "archive": a.extra["archive"]} for a in planner.actions if "original_sha" in a.extra}}
@@ -3162,151 +3666,157 @@ def main(argv=None, out=None):
 
 # BEGIN EARLIER RELEASES (written by release/earlier_releases.py from the kit's Git history; do not edit by hand)
 EARLIER = json.loads(
-    "{\"files\":{\"00ae92cc8dc3\":\"3.0.0\",\"01fcdb539cf2\":\"3.0.0\",\"02952d4238b8\":\"1.4\",\"02ceaca20169\":\"3.0.0\",\"02f5415f2"
-    "6f4\":\"2.2.0\",\"041475c921d0\":\"3.0.0\",\"041ee433711e\":\"3.0.0\",\"04ec9a6907f6\":\"3.0.0\",\"052f462cbd33\":\"3.0.0\",\"058e"
-    "950276d1\":\"2.2.0\",\"063656d8b19c\":\"2.2.0\",\"069fccddd36e\":\"3.0.0\",\"06fc2bfef6c9\":\"2.0.1\",\"07019fca5640\":\"3.0.0\","
-    "\"07813dbcdfae\":\"3.0.0\",\"07e4a15de403\":\"3.0.0\",\"07ed2e28a493\":\"3.0.0\",\"07ee42fff88c\":\"3.0.0\",\"09eb89384ff7\":\"3."
-    "0.0\",\"0b2bde4c6f47\":\"3.0.0\",\"0bcb923850ee\":\"2.2.0\",\"0d3b1dd0a167\":\"3.0.0\",\"0dd26f22da05\":\"3.0.0\",\"0e137c106a74"
-    "\":\"3.0.0\",\"0e6703a6e9c2\":\"3.0.0\",\"0e9c989139d4\":\"3.0.0\",\"0f27e9cbc2aa\":\"3.0.0\",\"10a631a304cb\":\"3.0.0\",\"10d7ab8"
-    "d87a2\":\"3.0.0\",\"116747df5ad6\":\"2.2.0\",\"128b7db49bdd\":\"3.0.0\",\"137ffba4a84e\":\"3.0.0\",\"13c98ab48d06\":\"3.0.0\",\"14"
-    "386a3e73e5\":\"1.4\",\"146093b7e245\":\"2.1.0\",\"14c79dc6a565\":\"2.2.0\",\"14ebac4146c6\":\"3.0.0\",\"14faa3c65d0b\":\"3.0.0\","
-    "\"14fe7064e026\":\"3.0.0\",\"154dd500fc08\":\"3.0.0\",\"161a2ae5bc1c\":\"3.0.0\",\"172eb3c97da7\":\"2.1.0\",\"1820c98fc36f\":\"3."
-    "0.0\",\"190ce28b32b6\":\"2.2.0\",\"191ae7a6380c\":\"3.0.0\",\"19f405c093bb\":\"3.0.0\",\"1a826cb01fc8\":\"3.0.0\",\"1b4bdbb4b1e5"
-    "\":\"3.0.0\",\"1b71a42d933e\":\"2.1.0\",\"1c58fd4d10e8\":\"3.0.0\",\"1d202c0e8abc\":\"3.0.0\",\"1d36452a55c7\":\"3.0.0\",\"1d6b3fe"
-    "96f15\":\"3.0.0\",\"1d7af8a5bd2b\":\"3.0.0\",\"1e45afbbd30d\":\"3.0.0\",\"1fdead52b23e\":\"2.0.1\",\"2147db6cb5a3\":\"3.0.0\",\"23"
-    "e6d13d63ed\":\"3.0.0\",\"23f13e125658\":\"2.2.0\",\"24799d0bc900\":\"3.0.0\",\"2588359bfaa8\":\"3.0.0\",\"2592007d8b15\":\"3.0.0"
-    "\",\"272240880d39\":\"3.0.0\",\"27638cf5280d\":\"3.0.0\",\"27a09c259860\":\"3.0.0\",\"27c51bd49253\":\"3.0.0\",\"280bb0f682b8\":\""
-    "2.3.1\",\"286d3e5507e3\":\"3.0.0\",\"28da47840317\":\"3.0.0\",\"2a11d6783c0c\":\"3.0.0\",\"2a507d065b15\":\"3.0.0\",\"2ad951d2e5"
-    "96\":\"3.0.0\",\"2b26d88f390e\":\"2.2.0\",\"2c540698c46f\":\"3.0.0\",\"2cb2f9eeceb5\":\"3.0.0\",\"2d89c9e9d8ac\":\"2.1.1\",\"2e379"
-    "9f6d239\":\"2.1.0\",\"2e94ab667e61\":\"2.2.0\",\"2f9c5e730763\":\"2.1.0\",\"3003f0a14e6c\":\"3.0.0\",\"302e466ea684\":\"3.0.0\",\""
-    "30a9cc5725f3\":\"2.2.0\",\"30b84e1eeb14\":\"2.2.0\",\"30d3467cccb2\":\"3.0.0\",\"3167154009ce\":\"2.2.0\",\"32a62f01ffa4\":\"3.0"
-    ".0\",\"32eeb8287de1\":\"2.2.0\",\"331670187346\":\"3.0.0\",\"33863814663f\":\"2.2.0\",\"33ecfaac1b4f\":\"3.0.0\",\"357237d4ebac\""
-    ":\"2.2.0\",\"359396f0bdf4\":\"3.0.0\",\"36133d785df4\":\"3.0.0\",\"3665dff7fbf6\":\"2.1.0\",\"392ae8d4fa52\":\"3.0.0\",\"3a673691"
-    "629f\":\"3.0.0\",\"3d2d260f972e\":\"3.0.0\",\"3d64a102fc4d\":\"2.2.0\",\"3d9a0f287fc4\":\"2.1.0\",\"3da7d46041ba\":\"2.1.0\",\"3dc"
-    "bba8c60e6\":\"3.0.0\",\"3f1cfedf3490\":\"2.1.0\",\"3f2ee872b668\":\"3.0.0\",\"3f5ce889331b\":\"2.2.0\",\"3f85fd3b5e41\":\"3.0.0\""
-    ",\"400586373938\":\"2.2.0\",\"400898dccd25\":\"3.0.0\",\"40a54ef02117\":\"2.0.1\",\"40b93e5db8b5\":\"2.1.0\",\"40e541a8b860\":\"3"
-    ".0.0\",\"418143f03349\":\"2.0.1\",\"42ca6f8d87f8\":\"3.0.0\",\"43393aa8e9bd\":\"1.4\",\"443abbcc3683\":\"3.0.0\",\"4457a9ed8b6b\""
-    ":\"2.0.1\",\"4473164a8e48\":\"3.0.0\",\"447ada6e4c90\":\"2.2.0\",\"44a02ddc49b9\":\"3.0.0\",\"460c22168139\":\"2.3.1\",\"4690f37b"
-    "a0f8\":\"3.0.0\",\"47013a388418\":\"3.0.0\",\"4743dfc93f9b\":\"3.0.0\",\"47978bbe539e\":\"3.0.0\",\"479fb55d51dd\":\"3.0.0\",\"47c"
-    "cefe2d243\":\"3.0.0\",\"48297a853070\":\"1.4\",\"48aa6ee7a449\":\"3.0.0\",\"491871f48de7\":\"3.0.0\",\"49e78ea07344\":\"3.0.0\",\""
-    "4a16261e534b\":\"3.0.0\",\"4a6ec35df425\":\"2.2.0\",\"4b0189abf1fb\":\"2.0.1\",\"4c1821e31791\":\"2.2.0\",\"4dfd5579ce84\":\"2.1"
-    ".1\",\"4e0476f50f09\":\"2.0.1\",\"4e79556ad338\":\"3.0.0\",\"4ea4ca1124da\":\"2.0.1\",\"4ea4e89102e3\":\"2.2.0\",\"4edbf71a90c5\""
-    ":\"3.0.0\",\"4fe15a2ed0b4\":\"3.0.0\",\"522ab5ddde1f\":\"2.2.0\",\"52c91462e91b\":\"3.0.0\",\"5305bd88be48\":\"2.2.0\",\"54c22478"
-    "0200\":\"2.0.1\",\"5594de8b90fb\":\"2.0.1\",\"56e63aacbaca\":\"3.0.0\",\"56ea73ef51b3\":\"2.2.0\",\"5741226d6c00\":\"2.2.0\",\"583"
-    "1ea58fb5f\":\"2.1.0\",\"587dda5f77e9\":\"3.0.0\",\"58cd5aa39330\":\"3.0.0\",\"58f1155cddb6\":\"3.0.0\",\"5917e831a5bf\":\"3.0.0\""
-    ",\"5a1d3ad487f6\":\"3.0.0\",\"5a246a0c018b\":\"3.0.0\",\"5a4e0ca9d40f\":\"2.2.0\",\"5ad3ec528c44\":\"3.0.0\",\"5b7e1ac51cee\":\"3"
-    ".0.0\",\"5ba326d89cd5\":\"3.0.0\",\"5be98d7f5f4a\":\"3.0.0\",\"5cbbbfeb811d\":\"3.0.0\",\"5cc3dc3735a1\":\"3.0.0\",\"5cd861ac9bc"
-    "a\":\"3.0.0\",\"5dd0030ba955\":\"3.0.0\",\"5df73c01de65\":\"2.1.1\",\"5e01ffcb17a5\":\"2.2.0\",\"5e0acfe2c0b7\":\"2.3.0\",\"5e6d8b"
-    "e21ae5\":\"3.0.0\",\"5e831c97d8e3\":\"3.0.0\",\"5eaebedcf33f\":\"3.0.0\",\"5f7d091bf551\":\"3.0.0\",\"60086f6fb5e8\":\"3.0.0\",\"6"
-    "03a3037e871\":\"3.0.0\",\"60585d8d69b2\":\"1.4\",\"6070bc88c03f\":\"2.2.0\",\"618ca4409e94\":\"2.2.0\",\"6249b3bf5e8a\":\"3.0.0\""
-    ",\"6273cb26bf3d\":\"2.2.0\",\"638834b64010\":\"2.2.0\",\"63e62153e0a6\":\"3.0.0\",\"640553b38683\":\"3.0.0\",\"642ecd859bec\":\"3"
-    ".0.0\",\"6505dfd2438e\":\"2.0.1\",\"66b0ee3fe7f8\":\"1.4\",\"66b5ae02ad37\":\"3.0.0\",\"6749a2a33991\":\"3.0.0\",\"679b1dcc2bc0\""
-    ":\"3.0.0\",\"67eb4f529350\":\"3.0.0\",\"68b3dd9d8b85\":\"3.0.0\",\"6a01401d2db6\":\"3.0.0\",\"6a6f72b23a27\":\"3.0.0\",\"6aaa9b7b"
-    "b765\":\"2.2.0\",\"6b02eb5142a3\":\"2.2.0\",\"6b09133a2964\":\"3.0.0\",\"6ba7d047c03e\":\"3.0.0\",\"6c3db9258bd3\":\"3.0.0\",\"6c9"
-    "d69bbe51d\":\"2.2.0\",\"6fad3ca42e6a\":\"3.0.0\",\"71606075e3ed\":\"3.0.0\",\"7203db652d59\":\"2.2.0\",\"720dd3334e6e\":\"3.0.0\""
-    ",\"72a845e66fc6\":\"3.0.0\",\"73f24bf08d14\":\"3.0.0\",\"74d5842307a5\":\"1.4\",\"76201ba235a2\":\"2.3.0\",\"7661c2f83ace\":\"2.2"
-    ".0\",\"7693e3ca5c71\":\"3.0.0\",\"76d2beca698e\":\"3.0.0\",\"787a384f0091\":\"3.0.0\",\"78a691797d2e\":\"3.0.0\",\"7935fb2f0445\""
-    ":\"2.2.0\",\"7960e099b68e\":\"3.0.0\",\"79633f3a0e54\":\"2.2.0\",\"7a131972b01b\":\"3.0.0\",\"7ab452c2d76e\":\"3.0.0\",\"7b561ac7"
-    "52e1\":\"2.0.1\",\"7bb199f3cd61\":\"2.0.1\",\"7cf27582a5f3\":\"2.3.1\",\"7e0db49d7238\":\"2.0.1\",\"7e55d5aa8415\":\"3.0.0\",\"7e9"
-    "0b08f2c59\":\"3.0.0\",\"7eb64cec8fdd\":\"3.0.0\",\"7ee679ad887a\":\"3.0.0\",\"7f5251462225\":\"3.0.0\",\"7f59a516559d\":\"3.0.0\""
-    ",\"7fc78b78241b\":\"3.0.0\",\"80250d5b4afb\":\"1.4\",\"8054c49d26b1\":\"3.0.0\",\"80e26697f21e\":\"1.4\",\"80e76163a333\":\"3.0.0"
-    "\",\"80f732098af6\":\"3.0.0\",\"831670069ce9\":\"3.0.0\",\"832788139dc9\":\"3.0.0\",\"83a8eed27981\":\"2.2.0\",\"83b6489dfaf5\":\""
-    "2.1.0\",\"84511dddcdcc\":\"3.0.0\",\"84ab3d426db6\":\"1.4\",\"84eddc326fbd\":\"3.0.0\",\"8533ef447219\":\"2.0.1\",\"8628c7ecf383"
-    "\":\"3.0.0\",\"86faf488fbb5\":\"2.2.0\",\"873494e34a56\":\"3.0.0\",\"873e482b91ea\":\"3.0.0\",\"87615fc4dec4\":\"3.0.0\",\"88d0a35"
-    "45aea\":\"3.0.0\",\"8a78602d8178\":\"3.0.0\",\"8b2e38540aa8\":\"3.0.0\",\"8c662f83088f\":\"2.0.1\",\"8c66bd352973\":\"2.2.0\",\"8c"
-    "8e3a174edd\":\"3.0.0\",\"8d7937780e48\":\"3.0.0\",\"8d9410814689\":\"3.0.0\",\"8da2f46c285c\":\"3.0.0\",\"8e8da29a4d02\":\"3.0.0"
-    "\",\"8e9a4caa12c8\":\"3.0.0\",\"8f7a75d0619d\":\"3.0.0\",\"8fffd25198d8\":\"2.1.0\",\"9009a9f481f8\":\"3.0.0\",\"905f6987472f\":\""
-    "3.0.0\",\"90c490ad53d7\":\"2.2.0\",\"90e8c0ba00e1\":\"3.0.0\",\"9193e81c9dee\":\"3.0.0\",\"91e3d692489c\":\"2.2.0\",\"933abd2d32"
-    "67\":\"3.0.0\",\"9384828f0961\":\"3.0.0\",\"93cd4cf55121\":\"2.1.0\",\"9421b73781ed\":\"3.0.0\",\"94a26afe0e46\":\"1.4\",\"94b11a3"
-    "95343\":\"3.0.0\",\"94b7103b2c37\":\"3.0.0\",\"959d853dd202\":\"3.0.0\",\"95c8e73904b0\":\"3.0.0\",\"95f0a207afd0\":\"2.2.0\",\"96"
-    "232ebc7b12\":\"3.0.0\",\"968afaf3353e\":\"3.0.0\",\"974bb0d6fd25\":\"2.2.0\",\"97a52293598e\":\"3.0.0\",\"97bbd7cbf9d1\":\"2.2.0"
-    "\",\"97ecb9fd351d\":\"2.3.0\",\"9878db78f1d6\":\"3.0.0\",\"99fa9978d2b9\":\"2.3.1\",\"9a367d307e0f\":\"3.0.0\",\"9aeb56ab3008\":\""
-    "3.0.0\",\"9b8eccefc838\":\"3.0.0\",\"9ce57d1a88a7\":\"2.3.1\",\"9d635c63997b\":\"3.0.0\",\"9e4505cc2151\":\"2.1.0\",\"9eb6be038d"
-    "29\":\"2.2.0\",\"9f2223d9f594\":\"3.0.0\",\"9f9fea0c0460\":\"3.0.0\",\"9fdf3871875e\":\"3.0.0\",\"a24e439c4f08\":\"3.0.0\",\"a2913"
-    "c3c5876\":\"3.0.0\",\"a393b343d895\":\"3.0.0\",\"a3a486210e88\":\"3.0.0\",\"a3a55622895b\":\"2.2.0\",\"a41e766ccb14\":\"2.2.0\",\""
-    "a431fcd37efb\":\"2.2.0\",\"a5293388fc5b\":\"2.1.0\",\"a530708f277c\":\"3.0.0\",\"a58263da536e\":\"3.0.0\",\"a5eddfcbf99f\":\"1.4"
-    "\",\"a682c915f7fc\":\"2.3.0\",\"a68743e04307\":\"3.0.0\",\"a6920cef78bc\":\"2.2.0\",\"a6b91cc7f13e\":\"3.0.0\",\"a6c90d2376cd\":\""
-    "3.0.0\",\"a865fa577213\":\"2.2.0\",\"a872ee560b05\":\"2.2.0\",\"a8df2ad6b2ec\":\"3.0.0\",\"a927216f7575\":\"3.0.0\",\"a95465da3d"
-    "ec\":\"2.1.0\",\"a9a97e6d0a22\":\"2.3.0\",\"a9b8685dd91a\":\"2.0.1\",\"a9edfe6d4369\":\"3.0.0\",\"aad382db2f89\":\"3.0.0\",\"ab1a9"
-    "0398c7c\":\"3.0.0\",\"ac3edbbe6193\":\"3.0.0\",\"acf0e2d2617f\":\"3.0.0\",\"aec5914c26d7\":\"2.3.0\",\"af68a1fe38a2\":\"3.0.0\",\""
-    "af6b3135994f\":\"2.0.1\",\"afa7eea64a10\":\"3.0.0\",\"b08cd6e87a34\":\"3.0.0\",\"b106f9347836\":\"3.0.0\",\"b224b5af8a42\":\"3.0"
-    ".0\",\"b2e96141b5fe\":\"3.0.0\",\"b3323613858b\":\"3.0.0\",\"b409c53e36f8\":\"2.2.0\",\"b42d1e893ecf\":\"2.3.0\",\"b4adbf8550ad\""
-    ":\"2.0.1\",\"b502f88a5881\":\"2.2.0\",\"b51fc9d96911\":\"3.0.0\",\"b561b722025d\":\"3.0.0\",\"b5d9c08a7080\":\"3.0.0\",\"b65deeec"
-    "9bd3\":\"2.1.1\",\"b792bb3f31cd\":\"3.0.0\",\"b858d127f4f8\":\"2.0.1\",\"baf4e69a3161\":\"3.0.0\",\"bb25121fc759\":\"3.0.0\",\"bb8"
-    "82364f2ee\":\"2.2.0\",\"bc40469c3bc2\":\"3.0.0\",\"bcbafea112e3\":\"3.0.0\",\"bced0fba8f13\":\"2.0.1\",\"bd62ae8a8702\":\"2.0.1\""
-    ",\"bd6f226fbf26\":\"3.0.0\",\"bd7d8cc2286e\":\"2.0.1\",\"bda5e725fe00\":\"3.0.0\",\"be422deba473\":\"3.0.0\",\"bea6a667733f\":\"3"
-    ".0.0\",\"bed4a468b3dc\":\"3.0.0\",\"bf046c1d436f\":\"3.0.0\",\"c037f6a117ea\":\"2.1.0\",\"c176b937506c\":\"2.3.1\",\"c21446f1c23"
-    "4\":\"2.2.0\",\"c2346f800edd\":\"3.0.0\",\"c2492f1928f0\":\"2.2.0\",\"c2678591cd94\":\"1.4\",\"c2805d64c4bd\":\"3.0.0\",\"c371762b"
-    "92d8\":\"3.0.0\",\"c3862b3fb3db\":\"3.0.0\",\"c46dd9fe0436\":\"3.0.0\",\"c537419f47dc\":\"3.0.0\",\"c5a0561d0043\":\"2.3.0\",\"c5e"
-    "3d94cdb5e\":\"3.0.0\",\"c633d295d4c9\":\"1.4\",\"c63feed9604c\":\"2.1.0\",\"c8793226d867\":\"3.0.0\",\"c8e7f7fb55cd\":\"3.0.0\",\""
-    "c96ddb10c3fa\":\"3.0.0\",\"c979c75bd5ee\":\"3.0.0\",\"c9a219e84c32\":\"2.1.1\",\"ca4fd17c1616\":\"3.0.0\",\"caf220e72b33\":\"3.0"
-    ".0\",\"cbe659159efa\":\"3.0.0\",\"cc1584623d90\":\"3.0.0\",\"cd663dc3831a\":\"3.0.0\",\"cdcf9d2ee97a\":\"2.2.0\",\"ce31ee496dc3\""
-    ":\"3.0.0\",\"ce7c1078090a\":\"2.0.1\",\"ce83c9975cdb\":\"3.0.0\",\"d0017f737421\":\"3.0.0\",\"d085e351d798\":\"2.2.0\",\"d115f8d9"
-    "e5ff\":\"2.2.0\",\"d126d45596a4\":\"2.3.0\",\"d1e2bfdb20c6\":\"3.0.0\",\"d1f7a337e5ce\":\"2.1.1\",\"d26d7fc632e6\":\"2.2.0\",\"d29"
-    "9a53e8408\":\"3.0.0\",\"d29ca80c68aa\":\"2.2.0\",\"d2eab5695476\":\"3.0.0\",\"d31b6e01470b\":\"2.1.0\",\"d32af6ab3d45\":\"2.3.0\""
-    ",\"d486be799207\":\"2.2.0\",\"d53ef3b320b5\":\"3.0.0\",\"d6a69beabd65\":\"3.0.0\",\"d73aee8ee0b1\":\"3.0.0\",\"d773c3d1c077\":\"2"
-    ".3.1\",\"d7825648de92\":\"3.0.0\",\"d86ff763b1f9\":\"3.0.0\",\"d8f3050e461a\":\"3.0.0\",\"da8c4661d173\":\"3.0.0\",\"daadb184508"
-    "8\":\"3.0.0\",\"dacdf983e346\":\"2.0.1\",\"dc18ac16ca4a\":\"2.2.0\",\"dc44c243880b\":\"2.2.0\",\"dcb9c8d11cbb\":\"3.0.0\",\"dd1e7f"
-    "bc4372\":\"3.0.0\",\"de89571cb53f\":\"3.0.0\",\"df40e6e139f8\":\"3.0.0\",\"dfb66f674b0b\":\"3.0.0\",\"dfea19ce3340\":\"3.0.0\",\"e"
-    "00f84965fc3\":\"3.0.0\",\"e12e84275149\":\"3.0.0\",\"e17846b54857\":\"3.0.0\",\"e1c8b0cb1222\":\"3.0.0\",\"e259c25a12d8\":\"2.2."
-    "0\",\"e2bdebe9336d\":\"3.0.0\",\"e44c30700085\":\"3.0.0\",\"e4b31e269325\":\"3.0.0\",\"e5c80bf801d1\":\"3.0.0\",\"e67d9d1a46c6\":"
-    "\"2.2.0\",\"e6a77939895c\":\"3.0.0\",\"e72988ce485e\":\"3.0.0\",\"e81974a91a13\":\"3.0.0\",\"e874c9ddd6ed\":\"3.0.0\",\"e91eb53d4"
-    "279\":\"3.0.0\",\"e985436e991f\":\"2.0.1\",\"e9a04f1d3769\":\"3.0.0\",\"e9ef990f3415\":\"3.0.0\",\"ea0f974ff35e\":\"3.0.0\",\"ea14"
-    "13244da4\":\"2.2.0\",\"ea1c713b58e6\":\"2.1.0\",\"ea47ef654a8e\":\"2.2.0\",\"eafbb75e451f\":\"3.0.0\",\"ec758b8f3978\":\"1.4\",\"e"
-    "c86f33669fd\":\"2.1.0\",\"ec9006c8fb81\":\"3.0.0\",\"edf425ef1555\":\"3.0.0\",\"ee66917160a6\":\"3.0.0\",\"ee91956c4498\":\"2.1."
-    "0\",\"f05f15ad9df1\":\"3.0.0\",\"f08a987e3c52\":\"3.0.0\",\"f0caed2a8a3f\":\"2.3.1\",\"f1263cf9f4d9\":\"2.2.0\",\"f27c66ecb609\":"
-    "\"3.0.0\",\"f283dcfd3923\":\"3.0.0\",\"f3cb8ac74897\":\"2.2.0\",\"f6987d90539a\":\"2.2.0\",\"f7867a084dbe\":\"3.0.0\",\"f7c37703b"
-    "5cc\":\"2.3.0\",\"f8b93aeaa8bf\":\"3.0.0\",\"f96c3d25ed6d\":\"3.0.0\",\"f9accc682b6d\":\"3.0.0\",\"f9e85fa1985e\":\"3.0.0\",\"fa13"
-    "a8dcde28\":\"2.1.0\",\"fa6a39b62b5e\":\"3.0.0\",\"faae16334428\":\"1.5\",\"fb23cc103b4f\":\"2.2.0\",\"fb3a9b10ddf5\":\"3.0.0\",\"f"
-    "b527c3e90f9\":\"3.0.0\",\"fb72e2ac1b9a\":\"3.0.0\",\"fc5fa225fbe9\":\"2.0.1\",\"fc6b25ed1578\":\"2.1.0\",\"fcd602acb869\":\"3.0."
-    "0\",\"fd2a7e7ebd88\":\"3.0.0\",\"fda458318d18\":\"3.0.0\",\"ffe4693263ac\":\"2.3.1\"},\"paras\":\"00fea2e26a97 0127601b5e21 02"
-    "cdd23584b5 038abcf736a7 039c35a6aa9f 041a4cd45978 04791e196227 04968df86c4c 04b69cb7312b 04e336041e59 05502276"
-    "d5cc 05ceb32a41b7 0622fa7e5774 067ce578a2d8 0681e4913079 06de3d335654 074fd939e86a 07d9d0002c2e 08d77ab49c25 0"
-    "91dcb59ef70 0a4e49a7bc11 0af44497583b 0bcdfc4a62e6 0be51230a127 0c3c65fea15f 0c920d53367f 0ccd0ef4001e 0dcb51d"
-    "d7a08 0dcc337ef3d7 0dd9524e6ce2 0fdcac99351e 11423c3d20aa 119871961cbe 11ba9fc53998 16f9bf5f81d0 174644c15283 "
-    "1892b58e65e8 18a4ceec050d 19317a73a25b 19e40785f983 1ab8aa53b3c2 1b598b7233cd 1beb209bcf4e 1bf70350e66c 1c64e4"
-    "54831a 1d40ce775fc9 1e07d2be010a 1f4b44599ecf 201c3265182f 208f32b750e1 21a35d4855ac 227364bd5031 22e900047562"
-    " 23a80eb128f7 263b8d2a77b3 266ddb310239 269daf0d7d4f 2712c095843f 27d4bea10be2 2913b1fc308e 29a01115f91c 29bbe"
-    "508c087 2a216c9ff9ef 2a53acc5de00 2a748a7fe047 2c98442b9169 2e28c078d196 2f1a60c611f7 2f2cb0825ba6 302d0aa36f1"
-    "0 30805fc641e1 309ac8a39493 3189c12d51f2 31eab9bbd652 33a1505b8a83 345278e5448c 346f8857f6b6 34feaee230a2 352d"
-    "84056328 35ea45a1dd04 35ff901e3bdd 366036149a41 36aee3c30b07 36dd085eb676 3715f7b4bbe9 372cb200738d 37a4f39849"
-    "41 380211a41d35 3834477243cd 387e1dea35db 3bbaeed3049a 3cc5f0a6307e 3d79c0687eaa 3dcd027770be 3ed03030a396 40a"
-    "b48d429f7 41f132520a91 423ce67de839 4246e704e749 425eb005d965 43512d2ef445 4357d4b1e9d0 441e4d98fa02 453eb90ea"
-    "8f4 462ea92f514b 46328e438367 46851102c412 47e9e50a67a0 4814ffe57e46 49113e7e933c 49ba5648e659 4b5403ab7085 4b"
-    "de8c3cfeb2 4dd1c54d61ab 4ddba91509ce 4ee8889a5d00 5066f45f5cc4 50ffb353084a 51c2f08213b7 51dd36f6a6fc 5259afc7"
-    "8c25 52ba04f07525 5341c40de2ed 53ae40a53ce6 53c042a65162 54b3682fe4ff 5520d88a63dd 569149ef41e3 56df7c0bb58a 5"
-    "734c0504287 573de9439652 576f0fcf656d 57af156627ca 57c6e0e45fe6 57cfe13a16d0 57d3190f63ae 583e8dd1e084 5a71521"
-    "9919a 5bb55937145c 5c17968482c4 5c8721d01f0f 5cb6139a581c 5e1ccac42846 5e49c7d3ee99 5ea7ee363037 60edeed1f38c "
-    "615046feaf2b 61825e1dbf5f 61a29d845a09 6257f31f000f 62a0a1590b79 63622ae3634e 63fb4f33259c 666b4262e6bb 679bc5"
-    "978a39 67b87b5d1275 68170aa9c635 68d9d684eeb9 697040f3d293 6baf5b17f873 6c6833d69fba 6c9060c7baab 6ca66b3e19aa"
-    " 6d6d29d2b1c3 6d7ba8f85891 6d94bd84f7ad 6dee0eabbbe2 6e235dbc6450 6f17c2786d32 7076d4388caf 730c16093724 741bc"
-    "2f2fb11 74f80a8c30bf 76453e4eb3e3 76728126e1bb 7896232bd3ad 79d5cff41050 7b6262e3ec5b 7b72ced254d6 7b91355229c"
-    "c 7c7a90832b28 7c981991a058 7e5ec8bf1be5 7e7fcb26eee0 7f67ea4b4596 7f8f99e12b03 8024bf85c9fe 808fb1b35489 80e1"
-    "47deda61 80efbca87a97 8165015df24e 8195b8d0cd4f 8207e0d8456c 850a866e7ef3 8513619e947c 85c2ffe9b198 8730d2788c"
-    "58 876fe690f657 88235cf82370 89d4969c4079 8a0827f5facb 8a7f106d23e7 8a8cd49ec179 8c84181e968b 8e69d44c8226 8fb"
-    "50c2fbfd7 904cda51b10e 907edaf3a6a2 9141225d6077 937e304740ef 93bacdc16851 95b338f12cab 966e4151680b 97e5803b4"
-    "8f3 98bc6a29ba54 98d2e2e40914 996614df94a0 99b42696726f 9a9562dcbe25 9b865b3447de 9bb963faffa7 9bfed98f8067 9c"
-    "005ac9ea05 9c0d78e9fe6d 9c5bc646d252 9ccf99303b41 9d55a3ff9f01 9dfc140ef3e4 9e29bc62d6ca 9e4fd655aba1 9e976fd5"
-    "7b1b 9f8e58ada184 9fe3c0b356c0 a1052208f636 a2066ccff000 a2ba57a8cfed a2ff6140622e a37febf75fa1 a437a772705e a"
-    "4fa3429354b a51edc72e709 a6328822e95e a93338c605ba a9952679ef70 aaf1ba382561 ab5d86478a7e abab42451140 abd2c8e"
-    "4eaaf acde84b656e4 ad2d4141c456 ad5d529c0028 adad4ecbd4d0 ae0adcf7829b ae3c17c12d23 af6e411e417e af9513ed449d "
-    "afa773d01d07 b00794968476 b0421a405065 b05beb462726 b159b23fcd17 b313204b66dc b38f2666658f b3e3dfc4325f b4556e"
-    "aba000 b47d207bcabf b4a68ec7c004 b4ab5c0ebaf7 b5f69f278c1f b608b5d30211 b629c8ec35c7 b62f2dea43ff b6933c81a938"
-    " b77db7ee2160 b88aebed8409 b8d64ffff361 b95d5c61c2f2 ba20d720ab10 ba818db0109b bbcf66b51de0 bc474bd9aa6a bc96b"
-    "aaf1e7a bcdd501a832b be643ea42fb3 be803d43a5b0 bf41d132e57d c0ae21fd5cc3 c10761c15040 c143385b757d c1e4c98dc92"
-    "f c28c653306e8 c457f08a8ed8 c4798f17d904 c4872a60979a c557aef2190f c5b704e88693 c65213d382fc c685d351246c c69e"
-    "a5f7b78a c6cdfed6b3d3 c6e92e425ea6 c7653307d579 c78fb83ee1da c88da7f6bf8e c8c894242e3f c91349c4f3ca c932c30841"
-    "88 c9cd994d0e8b c9fc20aed1ce ca39366247e5 ca41f8738762 ccb2a08c8a45 cea2a0dd87f7 cecf31c5fe69 ced9384b1962 cef"
-    "06829695e cf2de40b7e2f cf5282307706 cf5e0c833e84 cf80a034b9e5 cf8a054500ce cf8c18d13c72 d12e74142583 d159556b4"
-    "842 d19c06355068 d2103f0c0795 d2d1fcae87d0 d2e03cfcb5b8 d3803212809e d46d0a3f4256 d50feb66b817 d5b3733a5048 d5"
-    "f9cf66230d d629dd759e51 d6da9bbc5272 d80d2a55b31e da5292c8727b da92ccd4a805 dab5b0152383 dc6952a2b34b dd691839"
-    "bffe ded4874fe01e df54ccadb61f dfeee3e9e718 e0033f49822d e08dd5ad1586 e08e7102d431 e1217eab2fa0 e1fd59030811 e"
-    "31ffe1d891a e34c0ef27079 e3f5d022201f e461658b42e0 e4b5f293bd7c e53d083d838e e6628f803657 e6b1175485c9 e83e7a9"
-    "82a1d e8874948fcac e9f4184787bd eb8696f7bbd8 eba39264d90d eca81950aac0 ecbef71a86a4 eef2e5c29a9c f1493350d198 "
-    "f26216514964 f368b9dd7504 f37c827d1980 f3c6ce44b6be f45fe130697c f4e3001149e9 f5059eb44149 f57106e0caf9 f5c4ca"
-    "fa08ad f6966d4538e4 f736ca4d8999 f82aca5d29ac f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa1d5f3cb3bf fa2e6c038031"
-    " fa5a26938c14 faed43245357 fb5d1da9f312 fc8c681af93d fe5c497b700a fe72ea01c199 fecef393d4e9 fed92b77487e feff9"
-    "aee7e92 ff254f84e195 ff6ca7c848dd\"}")
+    "{\"files\":{\"002f6ec2dbd7\":\"3.0.0\",\"00ae92cc8dc3\":\"3.0.0\",\"01d3f7763015\":\"3.0.0\",\"01fcdb539cf2\":\"3.0.0\",\"02952d4"
+    "238b8\":\"1.4\",\"02ceaca20169\":\"3.0.0\",\"02f5415f26f4\":\"2.2.0\",\"041475c921d0\":\"3.0.0\",\"041ee433711e\":\"3.0.0\",\"04ec"
+    "9a6907f6\":\"3.0.0\",\"052f462cbd33\":\"3.0.0\",\"058e950276d1\":\"2.2.0\",\"063656d8b19c\":\"2.2.0\",\"069fccddd36e\":\"3.0.0\","
+    "\"06aa9e995259\":\"3.0.0\",\"06fc2bfef6c9\":\"2.0.1\",\"07019fca5640\":\"3.0.0\",\"07813dbcdfae\":\"3.0.0\",\"07e4a15de403\":\"3."
+    "0.0\",\"07ed2e28a493\":\"3.0.0\",\"07ee42fff88c\":\"3.0.0\",\"09eb89384ff7\":\"3.0.0\",\"0b2bde4c6f47\":\"3.0.0\",\"0bcb923850ee"
+    "\":\"2.2.0\",\"0d3b1dd0a167\":\"3.0.0\",\"0dd26f22da05\":\"3.0.0\",\"0e137c106a74\":\"3.0.0\",\"0e6703a6e9c2\":\"3.0.0\",\"0e9c989"
+    "139d4\":\"3.0.0\",\"0f27e9cbc2aa\":\"3.0.0\",\"10a631a304cb\":\"3.0.0\",\"10d7ab8d87a2\":\"3.0.0\",\"116747df5ad6\":\"2.2.0\",\"12"
+    "8b7db49bdd\":\"3.0.0\",\"137ffba4a84e\":\"3.0.0\",\"13c98ab48d06\":\"3.0.0\",\"14386a3e73e5\":\"1.4\",\"146093b7e245\":\"2.1.0\","
+    "\"14c79dc6a565\":\"2.2.0\",\"14ebac4146c6\":\"3.0.0\",\"14faa3c65d0b\":\"3.0.0\",\"14fe7064e026\":\"3.0.0\",\"154dd500fc08\":\"3."
+    "0.0\",\"161a2ae5bc1c\":\"3.0.0\",\"172eb3c97da7\":\"2.1.0\",\"1820c98fc36f\":\"3.0.0\",\"190ce28b32b6\":\"2.2.0\",\"191ae7a6380c"
+    "\":\"3.0.0\",\"19f405c093bb\":\"3.0.0\",\"1a826cb01fc8\":\"3.0.0\",\"1b4bdbb4b1e5\":\"3.0.0\",\"1b71a42d933e\":\"2.1.0\",\"1c58fd4"
+    "d10e8\":\"3.0.0\",\"1d202c0e8abc\":\"3.0.0\",\"1d36452a55c7\":\"3.0.0\",\"1d6b3fe96f15\":\"3.0.0\",\"1d7af8a5bd2b\":\"3.0.0\",\"1e"
+    "45afbbd30d\":\"3.0.0\",\"1fdead52b23e\":\"2.0.1\",\"2147db6cb5a3\":\"3.0.0\",\"23e6d13d63ed\":\"3.0.0\",\"23f13e125658\":\"2.2.0"
+    "\",\"24799d0bc900\":\"3.0.0\",\"2588359bfaa8\":\"3.0.0\",\"2592007d8b15\":\"3.0.0\",\"26387949aa1b\":\"3.0.0\",\"272240880d39\":\""
+    "3.0.0\",\"27638cf5280d\":\"3.0.0\",\"27a09c259860\":\"3.0.0\",\"27c51bd49253\":\"3.0.0\",\"280bb0f682b8\":\"2.3.1\",\"286d3e5507"
+    "e3\":\"3.0.0\",\"28da47840317\":\"3.0.0\",\"2a11d6783c0c\":\"3.0.0\",\"2a507d065b15\":\"3.0.0\",\"2ad951d2e596\":\"3.0.0\",\"2b26d"
+    "88f390e\":\"2.2.0\",\"2c540698c46f\":\"3.0.0\",\"2cb2f9eeceb5\":\"3.0.0\",\"2d89c9e9d8ac\":\"2.1.1\",\"2e3799f6d239\":\"2.1.0\",\""
+    "2e7cca19e76c\":\"3.0.0\",\"2e94ab667e61\":\"2.2.0\",\"2f9c5e730763\":\"2.1.0\",\"3003f0a14e6c\":\"3.0.0\",\"302e466ea684\":\"3.0"
+    ".0\",\"30a9cc5725f3\":\"2.2.0\",\"30b84e1eeb14\":\"2.2.0\",\"30d3467cccb2\":\"3.0.0\",\"3167154009ce\":\"2.2.0\",\"32a62f01ffa4\""
+    ":\"3.0.0\",\"32eeb8287de1\":\"2.2.0\",\"331670187346\":\"3.0.0\",\"33863814663f\":\"2.2.0\",\"33ecfaac1b4f\":\"3.0.0\",\"357237d4"
+    "ebac\":\"2.2.0\",\"359396f0bdf4\":\"3.0.0\",\"36133d785df4\":\"3.0.0\",\"3665dff7fbf6\":\"2.1.0\",\"37ad5f47e117\":\"3.0.0\",\"392"
+    "ae8d4fa52\":\"3.0.0\",\"3a673691629f\":\"3.0.0\",\"3d2d260f972e\":\"3.0.0\",\"3d64a102fc4d\":\"2.2.0\",\"3d9a0f287fc4\":\"2.1.0\""
+    ",\"3da7d46041ba\":\"2.1.0\",\"3dcbba8c60e6\":\"3.0.0\",\"3f1cfedf3490\":\"2.1.0\",\"3f2ee872b668\":\"3.0.0\",\"3f5ce889331b\":\"2"
+    ".2.0\",\"3f85fd3b5e41\":\"3.0.0\",\"400586373938\":\"2.2.0\",\"400898dccd25\":\"3.0.0\",\"40a54ef02117\":\"2.0.1\",\"40b93e5db8b"
+    "5\":\"2.1.0\",\"40e541a8b860\":\"3.0.0\",\"418143f03349\":\"2.0.1\",\"42ca6f8d87f8\":\"3.0.0\",\"43393aa8e9bd\":\"1.4\",\"443abbcc"
+    "3683\":\"3.0.0\",\"4457a9ed8b6b\":\"2.0.1\",\"4473164a8e48\":\"3.0.0\",\"447ada6e4c90\":\"2.2.0\",\"44a02ddc49b9\":\"3.0.0\",\"460"
+    "c22168139\":\"2.3.1\",\"4690f37ba0f8\":\"3.0.0\",\"47013a388418\":\"3.0.0\",\"4743dfc93f9b\":\"3.0.0\",\"47978bbe539e\":\"3.0.0\""
+    ",\"479fb55d51dd\":\"3.0.0\",\"47ccefe2d243\":\"3.0.0\",\"48297a853070\":\"1.4\",\"48aa6ee7a449\":\"3.0.0\",\"491871f48de7\":\"3.0"
+    ".0\",\"49e78ea07344\":\"3.0.0\",\"4a16261e534b\":\"3.0.0\",\"4a6ec35df425\":\"2.2.0\",\"4b0189abf1fb\":\"2.0.1\",\"4c1821e31791\""
+    ":\"2.2.0\",\"4dfd5579ce84\":\"2.1.1\",\"4e0476f50f09\":\"2.0.1\",\"4e79556ad338\":\"3.0.0\",\"4ea4ca1124da\":\"2.0.1\",\"4ea4e891"
+    "02e3\":\"2.2.0\",\"4edbf71a90c5\":\"3.0.0\",\"4fe15a2ed0b4\":\"3.0.0\",\"515021243c4a\":\"3.0.0\",\"522ab5ddde1f\":\"2.2.0\",\"52c"
+    "91462e91b\":\"3.0.0\",\"5305bd88be48\":\"2.2.0\",\"53bf3ad6792a\":\"3.0.0\",\"54c224780200\":\"2.0.1\",\"5594de8b90fb\":\"2.0.1\""
+    ",\"56e63aacbaca\":\"3.0.0\",\"56ea73ef51b3\":\"2.2.0\",\"5741226d6c00\":\"2.2.0\",\"5831ea58fb5f\":\"2.1.0\",\"587dda5f77e9\":\"3"
+    ".0.0\",\"58cd5aa39330\":\"3.0.0\",\"58f1155cddb6\":\"3.0.0\",\"5917e831a5bf\":\"3.0.0\",\"5a1d3ad487f6\":\"3.0.0\",\"5a246a0c018"
+    "b\":\"3.0.0\",\"5a4e0ca9d40f\":\"2.2.0\",\"5ad3ec528c44\":\"3.0.0\",\"5b7e1ac51cee\":\"3.0.0\",\"5ba326d89cd5\":\"3.0.0\",\"5be98d"
+    "7f5f4a\":\"3.0.0\",\"5cbbbfeb811d\":\"3.0.0\",\"5cbd924094c9\":\"3.0.0\",\"5cc3dc3735a1\":\"3.0.0\",\"5cd861ac9bca\":\"3.0.0\",\"5"
+    "dd0030ba955\":\"3.0.0\",\"5df73c01de65\":\"2.1.1\",\"5e01ffcb17a5\":\"2.2.0\",\"5e0acfe2c0b7\":\"2.3.0\",\"5e6d8be21ae5\":\"3.0."
+    "0\",\"5e831c97d8e3\":\"3.0.0\",\"5eaebedcf33f\":\"3.0.0\",\"5f7d091bf551\":\"3.0.0\",\"60086f6fb5e8\":\"3.0.0\",\"603a3037e871\":"
+    "\"3.0.0\",\"60585d8d69b2\":\"1.4\",\"6070bc88c03f\":\"2.2.0\",\"618ca4409e94\":\"2.2.0\",\"6249b3bf5e8a\":\"3.0.0\",\"6273cb26bf3"
+    "d\":\"2.2.0\",\"638834b64010\":\"2.2.0\",\"63e62153e0a6\":\"3.0.0\",\"640553b38683\":\"3.0.0\",\"6411437af8cb\":\"3.0.0\",\"642ecd"
+    "859bec\":\"3.0.0\",\"6505dfd2438e\":\"2.0.1\",\"66b0ee3fe7f8\":\"1.4\",\"66b5ae02ad37\":\"3.0.0\",\"6749a2a33991\":\"3.0.0\",\"679"
+    "b1dcc2bc0\":\"3.0.0\",\"67eb4f529350\":\"3.0.0\",\"68b3dd9d8b85\":\"3.0.0\",\"6a01401d2db6\":\"3.0.0\",\"6a6f72b23a27\":\"3.0.0\""
+    ",\"6aaa9b7bb765\":\"2.2.0\",\"6b02eb5142a3\":\"2.2.0\",\"6b09133a2964\":\"3.0.0\",\"6ba7d047c03e\":\"3.0.0\",\"6c3db9258bd3\":\"3"
+    ".0.0\",\"6c9d69bbe51d\":\"2.2.0\",\"6f9f0083a9b4\":\"3.0.0\",\"6fad3ca42e6a\":\"3.0.0\",\"711e6da4abc2\":\"3.0.0\",\"71606075e3e"
+    "d\":\"3.0.0\",\"7203db652d59\":\"2.2.0\",\"720dd3334e6e\":\"3.0.0\",\"72a845e66fc6\":\"3.0.0\",\"72d665c7b286\":\"3.0.0\",\"731f18"
+    "2d5ecf\":\"3.0.0\",\"73f24bf08d14\":\"3.0.0\",\"748de7d1a866\":\"3.0.0\",\"74d5842307a5\":\"1.4\",\"76201ba235a2\":\"2.3.0\",\"766"
+    "1c2f83ace\":\"2.2.0\",\"7693e3ca5c71\":\"3.0.0\",\"76d2beca698e\":\"3.0.0\",\"787a384f0091\":\"3.0.0\",\"78a691797d2e\":\"3.0.0\""
+    ",\"7935fb2f0445\":\"2.2.0\",\"7960e099b68e\":\"3.0.0\",\"79633f3a0e54\":\"2.2.0\",\"7a131972b01b\":\"3.0.0\",\"7ab452c2d76e\":\"3"
+    ".0.0\",\"7b561ac752e1\":\"2.0.1\",\"7bb199f3cd61\":\"2.0.1\",\"7c14318113e1\":\"3.0.0\",\"7cf27582a5f3\":\"2.3.1\",\"7e0db49d723"
+    "8\":\"2.0.1\",\"7e55d5aa8415\":\"3.0.0\",\"7e90b08f2c59\":\"3.0.0\",\"7eb64cec8fdd\":\"3.0.0\",\"7ee679ad887a\":\"3.0.0\",\"7f5251"
+    "462225\":\"3.0.0\",\"7f59a516559d\":\"3.0.0\",\"7fc78b78241b\":\"3.0.0\",\"80250d5b4afb\":\"1.4\",\"8054c49d26b1\":\"3.0.0\",\"80e"
+    "26697f21e\":\"1.4\",\"80e76163a333\":\"3.0.0\",\"80f732098af6\":\"3.0.0\",\"831670069ce9\":\"3.0.0\",\"832788139dc9\":\"3.0.0\",\""
+    "83a8eed27981\":\"2.2.0\",\"83b6489dfaf5\":\"2.1.0\",\"84511dddcdcc\":\"3.0.0\",\"84ab3d426db6\":\"1.4\",\"84eddc326fbd\":\"3.0.0"
+    "\",\"8533ef447219\":\"2.0.1\",\"8628c7ecf383\":\"3.0.0\",\"86faf488fbb5\":\"2.2.0\",\"873494e34a56\":\"3.0.0\",\"873e482b91ea\":\""
+    "3.0.0\",\"8752fa597a21\":\"3.0.0\",\"87615fc4dec4\":\"3.0.0\",\"88d0a3545aea\":\"3.0.0\",\"8a78602d8178\":\"3.0.0\",\"8b2e38540a"
+    "a8\":\"3.0.0\",\"8c662f83088f\":\"2.0.1\",\"8c66bd352973\":\"2.2.0\",\"8c8e3a174edd\":\"3.0.0\",\"8d7937780e48\":\"3.0.0\",\"8d941"
+    "0814689\":\"3.0.0\",\"8da2f46c285c\":\"3.0.0\",\"8e8da29a4d02\":\"3.0.0\",\"8e9a4caa12c8\":\"3.0.0\",\"8f7a75d0619d\":\"3.0.0\",\""
+    "8fffd25198d8\":\"2.1.0\",\"9009a9f481f8\":\"3.0.0\",\"905f6987472f\":\"3.0.0\",\"90c490ad53d7\":\"2.2.0\",\"90e8c0ba00e1\":\"3.0"
+    ".0\",\"9193e81c9dee\":\"3.0.0\",\"91e3d692489c\":\"2.2.0\",\"93111574a8c3\":\"3.0.0\",\"933abd2d3267\":\"3.0.0\",\"9384828f0961\""
+    ":\"3.0.0\",\"93cd4cf55121\":\"2.1.0\",\"9421b73781ed\":\"3.0.0\",\"94a26afe0e46\":\"1.4\",\"94b11a395343\":\"3.0.0\",\"94b7103b2c"
+    "37\":\"3.0.0\",\"959d853dd202\":\"3.0.0\",\"95c8e73904b0\":\"3.0.0\",\"95f0a207afd0\":\"2.2.0\",\"96232ebc7b12\":\"3.0.0\",\"968af"
+    "af3353e\":\"3.0.0\",\"974bb0d6fd25\":\"2.2.0\",\"97a52293598e\":\"3.0.0\",\"97bbd7cbf9d1\":\"2.2.0\",\"97ecb9fd351d\":\"2.3.0\",\""
+    "9878db78f1d6\":\"3.0.0\",\"99fa9978d2b9\":\"2.3.1\",\"9a367d307e0f\":\"3.0.0\",\"9aeb56ab3008\":\"3.0.0\",\"9b8eccefc838\":\"3.0"
+    ".0\",\"9ce57d1a88a7\":\"2.3.1\",\"9d635c63997b\":\"3.0.0\",\"9e4505cc2151\":\"2.1.0\",\"9eb6be038d29\":\"2.2.0\",\"9f2223d9f594\""
+    ":\"3.0.0\",\"9f9fea0c0460\":\"3.0.0\",\"9fdf3871875e\":\"3.0.0\",\"a24e439c4f08\":\"3.0.0\",\"a2913c3c5876\":\"3.0.0\",\"a393b343"
+    "d895\":\"3.0.0\",\"a3a486210e88\":\"3.0.0\",\"a3a55622895b\":\"2.2.0\",\"a41e766ccb14\":\"2.2.0\",\"a431fcd37efb\":\"2.2.0\",\"a52"
+    "93388fc5b\":\"2.1.0\",\"a530708f277c\":\"3.0.0\",\"a58263da536e\":\"3.0.0\",\"a5eddfcbf99f\":\"1.4\",\"a682c915f7fc\":\"2.3.0\",\""
+    "a68743e04307\":\"3.0.0\",\"a6920cef78bc\":\"2.2.0\",\"a6b91cc7f13e\":\"3.0.0\",\"a6c90d2376cd\":\"3.0.0\",\"a865fa577213\":\"2.2"
+    ".0\",\"a872ee560b05\":\"2.2.0\",\"a8df2ad6b2ec\":\"3.0.0\",\"a927216f7575\":\"3.0.0\",\"a95465da3dec\":\"2.1.0\",\"a9a97e6d0a22\""
+    ":\"2.3.0\",\"a9b8685dd91a\":\"2.0.1\",\"a9edfe6d4369\":\"3.0.0\",\"aad382db2f89\":\"3.0.0\",\"ab1a90398c7c\":\"3.0.0\",\"ac3edbbe"
+    "6193\":\"3.0.0\",\"acf0e2d2617f\":\"3.0.0\",\"aec5914c26d7\":\"2.3.0\",\"af68a1fe38a2\":\"3.0.0\",\"af6b3135994f\":\"2.0.1\",\"afa"
+    "7eea64a10\":\"3.0.0\",\"b08cd6e87a34\":\"3.0.0\",\"b106f9347836\":\"3.0.0\",\"b224b5af8a42\":\"3.0.0\",\"b2e96141b5fe\":\"3.0.0\""
+    ",\"b3323613858b\":\"3.0.0\",\"b409c53e36f8\":\"2.2.0\",\"b42d1e893ecf\":\"2.3.0\",\"b4adbf8550ad\":\"2.0.1\",\"b502f88a5881\":\"2"
+    ".2.0\",\"b51fc9d96911\":\"3.0.0\",\"b561b722025d\":\"3.0.0\",\"b5d9c08a7080\":\"3.0.0\",\"b65deeec9bd3\":\"2.1.1\",\"b792bb3f31c"
+    "d\":\"3.0.0\",\"b858d127f4f8\":\"2.0.1\",\"baf4e69a3161\":\"3.0.0\",\"bb25121fc759\":\"3.0.0\",\"bb882364f2ee\":\"2.2.0\",\"bc4046"
+    "9c3bc2\":\"3.0.0\",\"bcbafea112e3\":\"3.0.0\",\"bced0fba8f13\":\"2.0.1\",\"bd62ae8a8702\":\"2.0.1\",\"bd6f226fbf26\":\"3.0.0\",\"b"
+    "d7d8cc2286e\":\"2.0.1\",\"bda5e725fe00\":\"3.0.0\",\"be422deba473\":\"3.0.0\",\"bea6a667733f\":\"3.0.0\",\"bed4a468b3dc\":\"3.0."
+    "0\",\"bf046c1d436f\":\"3.0.0\",\"c037f6a117ea\":\"2.1.0\",\"c176b937506c\":\"2.3.1\",\"c1bfd725497b\":\"3.0.0\",\"c21446f1c234\":"
+    "\"2.2.0\",\"c2346f800edd\":\"3.0.0\",\"c2492f1928f0\":\"2.2.0\",\"c2678591cd94\":\"1.4\",\"c2805d64c4bd\":\"3.0.0\",\"c371762b92d"
+    "8\":\"3.0.0\",\"c3862b3fb3db\":\"3.0.0\",\"c46dd9fe0436\":\"3.0.0\",\"c537419f47dc\":\"3.0.0\",\"c5a0561d0043\":\"2.3.0\",\"c5e3d9"
+    "4cdb5e\":\"3.0.0\",\"c633d295d4c9\":\"1.4\",\"c63feed9604c\":\"2.1.0\",\"c8793226d867\":\"3.0.0\",\"c8e7f7fb55cd\":\"3.0.0\",\"c96"
+    "ddb10c3fa\":\"3.0.0\",\"c979c75bd5ee\":\"3.0.0\",\"c9a219e84c32\":\"2.1.1\",\"ca4fd17c1616\":\"3.0.0\",\"caf220e72b33\":\"3.0.0\""
+    ",\"cbe659159efa\":\"3.0.0\",\"cc1584623d90\":\"3.0.0\",\"cd663dc3831a\":\"3.0.0\",\"cdcf9d2ee97a\":\"2.2.0\",\"ce31ee496dc3\":\"3"
+    ".0.0\",\"ce7c1078090a\":\"2.0.1\",\"ce83c9975cdb\":\"3.0.0\",\"d0017f737421\":\"3.0.0\",\"d085e351d798\":\"2.2.0\",\"d115f8d9e5f"
+    "f\":\"2.2.0\",\"d126d45596a4\":\"2.3.0\",\"d1e2bfdb20c6\":\"3.0.0\",\"d1f7a337e5ce\":\"2.1.1\",\"d26d7fc632e6\":\"2.2.0\",\"d299a5"
+    "3e8408\":\"3.0.0\",\"d29ca80c68aa\":\"2.2.0\",\"d2eab5695476\":\"3.0.0\",\"d31b6e01470b\":\"2.1.0\",\"d32af6ab3d45\":\"2.3.0\",\"d"
+    "486be799207\":\"2.2.0\",\"d53ef3b320b5\":\"3.0.0\",\"d6a69beabd65\":\"3.0.0\",\"d73aee8ee0b1\":\"3.0.0\",\"d773c3d1c077\":\"2.3."
+    "1\",\"d7825648de92\":\"3.0.0\",\"d86ff763b1f9\":\"3.0.0\",\"d8f3050e461a\":\"3.0.0\",\"da8c4661d173\":\"3.0.0\",\"daadb1845088\":"
+    "\"3.0.0\",\"dacdf983e346\":\"2.0.1\",\"dc18ac16ca4a\":\"2.2.0\",\"dc44c243880b\":\"2.2.0\",\"dcb9c8d11cbb\":\"3.0.0\",\"dd1e7fbc4"
+    "372\":\"3.0.0\",\"de51c0b6846c\":\"3.0.0\",\"de89571cb53f\":\"3.0.0\",\"df3ca4fde8bb\":\"3.0.0\",\"df40e6e139f8\":\"3.0.0\",\"dfb6"
+    "6f674b0b\":\"3.0.0\",\"dfea19ce3340\":\"3.0.0\",\"dfecbb90f4bc\":\"3.0.0\",\"e00f84965fc3\":\"3.0.0\",\"e12e84275149\":\"3.0.0\","
+    "\"e17846b54857\":\"3.0.0\",\"e1c092a4b918\":\"3.0.0\",\"e1c8b0cb1222\":\"3.0.0\",\"e259c25a12d8\":\"2.2.0\",\"e2bdebe9336d\":\"3."
+    "0.0\",\"e2f237943b01\":\"3.0.0\",\"e30567b7eb06\":\"3.0.0\",\"e44c30700085\":\"3.0.0\",\"e4b31e269325\":\"3.0.0\",\"e5c80bf801d1"
+    "\":\"3.0.0\",\"e67d9d1a46c6\":\"2.2.0\",\"e6a77939895c\":\"3.0.0\",\"e72988ce485e\":\"3.0.0\",\"e73d6a1a2e16\":\"3.0.0\",\"e81974a"
+    "91a13\":\"3.0.0\",\"e874c9ddd6ed\":\"3.0.0\",\"e91eb53d4279\":\"3.0.0\",\"e985436e991f\":\"2.0.1\",\"e9a04f1d3769\":\"3.0.0\",\"e9"
+    "ef990f3415\":\"3.0.0\",\"ea0f974ff35e\":\"3.0.0\",\"ea1413244da4\":\"2.2.0\",\"ea1c713b58e6\":\"2.1.0\",\"ea47ef654a8e\":\"2.2.0"
+    "\",\"eafbb75e451f\":\"3.0.0\",\"ec758b8f3978\":\"1.4\",\"ec86f33669fd\":\"2.1.0\",\"ec9006c8fb81\":\"3.0.0\",\"edf425ef1555\":\"3."
+    "0.0\",\"ee2ff3e641ac\":\"3.0.0\",\"ee66917160a6\":\"3.0.0\",\"ee91956c4498\":\"2.1.0\",\"ef62017a146d\":\"3.0.0\",\"f05f15ad9df1"
+    "\":\"3.0.0\",\"f08a987e3c52\":\"3.0.0\",\"f0caed2a8a3f\":\"2.3.1\",\"f1263cf9f4d9\":\"2.2.0\",\"f27c66ecb609\":\"3.0.0\",\"f283dcf"
+    "d3923\":\"3.0.0\",\"f3cb8ac74897\":\"2.2.0\",\"f6987d90539a\":\"2.2.0\",\"f7867a084dbe\":\"3.0.0\",\"f7c37703b5cc\":\"2.3.0\",\"f8"
+    "b93aeaa8bf\":\"3.0.0\",\"f96c3d25ed6d\":\"3.0.0\",\"f9accc682b6d\":\"3.0.0\",\"f9e85fa1985e\":\"3.0.0\",\"fa13a8dcde28\":\"2.1.0"
+    "\",\"fa6a39b62b5e\":\"3.0.0\",\"faae16334428\":\"1.5\",\"fb23cc103b4f\":\"2.2.0\",\"fb3a9b10ddf5\":\"3.0.0\",\"fb527c3e90f9\":\"3."
+    "0.0\",\"fb72e2ac1b9a\":\"3.0.0\",\"fc5fa225fbe9\":\"2.0.1\",\"fc6b25ed1578\":\"2.1.0\",\"fcd602acb869\":\"3.0.0\",\"fd2a7e7ebd88"
+    "\":\"3.0.0\",\"fda458318d18\":\"3.0.0\",\"ffe4693263ac\":\"2.3.1\"},\"paras\":\"00fea2e26a97 0127601b5e21 02cdd23584b5 038ab"
+    "cf736a7 039c35a6aa9f 041a4cd45978 04791e196227 04968df86c4c 04b69cb7312b 04e336041e59 05502276d5cc 05ceb32a41b"
+    "7 0622fa7e5774 067ce578a2d8 0681e4913079 06de3d335654 074fd939e86a 07d9d0002c2e 08d77ab49c25 091dcb59ef70 0a4e"
+    "49a7bc11 0af44497583b 0bcdfc4a62e6 0be51230a127 0c3c65fea15f 0c920d53367f 0ccd0ef4001e 0dcb51dd7a08 0dcc337ef3"
+    "d7 0dd9524e6ce2 0fdcac99351e 11423c3d20aa 119871961cbe 11ba9fc53998 16f9bf5f81d0 174644c15283 1892b58e65e8 18a"
+    "4ceec050d 19317a73a25b 19e40785f983 1ab8aa53b3c2 1b598b7233cd 1beb209bcf4e 1bf70350e66c 1c64e454831a 1d40ce775"
+    "fc9 1e07d2be010a 1f4b44599ecf 201c3265182f 208f32b750e1 21a35d4855ac 227364bd5031 22e900047562 23a80eb128f7 26"
+    "3b8d2a77b3 266ddb310239 269daf0d7d4f 2712c095843f 27d4bea10be2 2913b1fc308e 29a01115f91c 29bbe508c087 2a216c9f"
+    "f9ef 2a53acc5de00 2a748a7fe047 2c98442b9169 2e28c078d196 2f1a60c611f7 2f2cb0825ba6 302d0aa36f10 30805fc641e1 3"
+    "09ac8a39493 3189c12d51f2 31eab9bbd652 33a1505b8a83 345278e5448c 346f8857f6b6 34feaee230a2 352d84056328 35ea45a"
+    "1dd04 35ff901e3bdd 366036149a41 36aee3c30b07 36dd085eb676 3715f7b4bbe9 372cb200738d 37a4f3984941 380211a41d35 "
+    "3834477243cd 387e1dea35db 3bbaeed3049a 3cc5f0a6307e 3d79c0687eaa 3dcd027770be 3ed03030a396 40ab48d429f7 41f132"
+    "520a91 423ce67de839 4246e704e749 425eb005d965 43512d2ef445 4357d4b1e9d0 441e4d98fa02 453eb90ea8f4 462ea92f514b"
+    " 46328e438367 46851102c412 47e9e50a67a0 4814ffe57e46 49113e7e933c 49ba5648e659 4b5403ab7085 4bde8c3cfeb2 4dd1c"
+    "54d61ab 4ddba91509ce 4ee8889a5d00 5066f45f5cc4 50ffb353084a 51c2f08213b7 51dd36f6a6fc 5259afc78c25 52ba04f0752"
+    "5 5341c40de2ed 53ae40a53ce6 53c042a65162 54b3682fe4ff 5520d88a63dd 569149ef41e3 56df7c0bb58a 5734c0504287 573d"
+    "e9439652 576f0fcf656d 57af156627ca 57c6e0e45fe6 57cfe13a16d0 57d3190f63ae 583e8dd1e084 5a715219919a 5bb5593714"
+    "5c 5c17968482c4 5c8721d01f0f 5cb6139a581c 5e1ccac42846 5e49c7d3ee99 5ea7ee363037 60edeed1f38c 615046feaf2b 618"
+    "25e1dbf5f 61a29d845a09 6257f31f000f 62a0a1590b79 63622ae3634e 63fb4f33259c 666b4262e6bb 679bc5978a39 67b87b5d1"
+    "275 68170aa9c635 68d9d684eeb9 697040f3d293 6baf5b17f873 6c6833d69fba 6c9060c7baab 6ca66b3e19aa 6d6d29d2b1c3 6d"
+    "7ba8f85891 6d94bd84f7ad 6dee0eabbbe2 6e235dbc6450 6f17c2786d32 7076d4388caf 730c16093724 741bc2f2fb11 74f80a8c"
+    "30bf 76453e4eb3e3 76728126e1bb 7896232bd3ad 79d5cff41050 7b6262e3ec5b 7b72ced254d6 7b91355229cc 7c7a90832b28 7"
+    "c981991a058 7e5ec8bf1be5 7e7fcb26eee0 7f67ea4b4596 7f8f99e12b03 8024bf85c9fe 808fb1b35489 80e147deda61 80efbca"
+    "87a97 8165015df24e 8195b8d0cd4f 8207e0d8456c 850a866e7ef3 8513619e947c 85c2ffe9b198 8730d2788c58 876fe690f657 "
+    "88235cf82370 89d4969c4079 8a0827f5facb 8a7f106d23e7 8a8cd49ec179 8c29c82e9200 8c84181e968b 8e69d44c8226 8fb50c"
+    "2fbfd7 904cda51b10e 907edaf3a6a2 9141225d6077 937e304740ef 93bacdc16851 95b338f12cab 966e4151680b 97e5803b48f3"
+    " 98bc6a29ba54 98d2e2e40914 996614df94a0 99b42696726f 9a9562dcbe25 9b865b3447de 9bb963faffa7 9bfed98f8067 9c005"
+    "ac9ea05 9c0d78e9fe6d 9c5bc646d252 9ccf99303b41 9d55a3ff9f01 9dfc140ef3e4 9e29bc62d6ca 9e4fd655aba1 9e976fd57b1"
+    "b 9f8e58ada184 9fe3c0b356c0 a1052208f636 a2066ccff000 a2ba57a8cfed a2ff6140622e a37febf75fa1 a437a772705e a4fa"
+    "3429354b a51edc72e709 a6328822e95e a93338c605ba a9952679ef70 aaf1ba382561 ab5d86478a7e abab42451140 abd2c8e4ea"
+    "af acde84b656e4 ad2d4141c456 ad5d529c0028 adad4ecbd4d0 ae0adcf7829b ae3c17c12d23 af6e411e417e af9513ed449d afa"
+    "773d01d07 b00794968476 b0421a405065 b05beb462726 b159b23fcd17 b313204b66dc b38f2666658f b3e3dfc4325f b4556eaba"
+    "000 b47d207bcabf b4a68ec7c004 b4ab5c0ebaf7 b5f69f278c1f b608b5d30211 b629c8ec35c7 b62f2dea43ff b6933c81a938 b7"
+    "7db7ee2160 b88aebed8409 b8d64ffff361 b95d5c61c2f2 ba20d720ab10 ba818db0109b bbcf66b51de0 bc474bd9aa6a bc96baaf"
+    "1e7a bcdd501a832b be643ea42fb3 be803d43a5b0 bf41d132e57d c0ae21fd5cc3 c10761c15040 c143385b757d c1e4c98dc92f c"
+    "28c653306e8 c2d6c11252ce c457f08a8ed8 c4798f17d904 c4872a60979a c557aef2190f c5b704e88693 c65213d382fc c685d35"
+    "1246c c69ea5f7b78a c6cdfed6b3d3 c6e92e425ea6 c7653307d579 c78fb83ee1da c88da7f6bf8e c8c894242e3f c91349c4f3ca "
+    "c932c3084188 c9cd994d0e8b c9fc20aed1ce ca05e09868a2 ca39366247e5 ca41f8738762 ccb2a08c8a45 cea2a0dd87f7 cecf31"
+    "c5fe69 ced9384b1962 cef06829695e cf2de40b7e2f cf5282307706 cf5e0c833e84 cf80a034b9e5 cf8a054500ce cf8c18d13c72"
+    " d12e74142583 d159556b4842 d19c06355068 d2103f0c0795 d2d1fcae87d0 d2e03cfcb5b8 d3803212809e d46d0a3f4256 d50fe"
+    "b66b817 d5b3733a5048 d5f9cf66230d d629dd759e51 d6da9bbc5272 d80d2a55b31e da5292c8727b da92ccd4a805 dab5b015238"
+    "3 dc6952a2b34b dd691839bffe ded4874fe01e df54ccadb61f dfeee3e9e718 e0033f49822d e08dd5ad1586 e08e7102d431 e121"
+    "7eab2fa0 e1fd59030811 e31ffe1d891a e34c0ef27079 e3f5d022201f e461658b42e0 e4b5f293bd7c e53d083d838e e6628f8036"
+    "57 e6b1175485c9 e83e7a982a1d e8874948fcac e9f4184787bd eb8696f7bbd8 eba39264d90d eca81950aac0 ecbef71a86a4 eef"
+    "2e5c29a9c f1493350d198 f26216514964 f368b9dd7504 f37c827d1980 f3c6ce44b6be f45fe130697c f4e3001149e9 f5059eb44"
+    "149 f57106e0caf9 f5c4cafa08ad f6966d4538e4 f736ca4d8999 f82aca5d29ac f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa"
+    "1d5f3cb3bf fa2e6c038031 fa5a26938c14 faed43245357 fb5d1da9f312 fc8c681af93d fe5c497b700a fe72ea01c199 fecef393"
+    "d4e9 fed92b77487e feff9aee7e92 ff254f84e195 ff6ca7c848dd\"}")
 # END EARLIER RELEASES
 EARLIER_PARAS = frozenset(EARLIER["paras"].split())
 

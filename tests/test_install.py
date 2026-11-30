@@ -145,7 +145,7 @@ class TestFreshInstall(Scratch):
         packs = [t for t in targets if "/builder-languages/" in t]
         self.assertEqual(len(packs), 21)
         skills = {t.split("/skills/")[1].split("/")[0] for t in targets if "/.claude/skills/" in t}
-        self.assertEqual(len(skills), 15)
+        self.assertEqual(len(skills), 16)
         self.assertNotIn("full-audit", skills)
         self.assertTrue(any("/builder-template/docs/STATUS.md" in t for t in targets))
         self.assertFalse(any(a["conflict"] for a in data["actions"]))
@@ -259,16 +259,20 @@ class TestFreshInstall(Scratch):
         skill.write_bytes(older)
         m = json.loads(manifest_path.read_text(encoding="utf-8"))
         rec = m["files"][install.fwd(skill)]
-        rec["sha256"] = install.store_text(self.builder, older)
+        rec["sha256"] = rec["base"] = install.store_text(self.builder, older)
         manifest_path.write_text(json.dumps(m), encoding="utf-8")
         act = next(a for a in self.plan()["actions"] if a["target"] == install.fwd(skill))
         self.assertFalse(act["conflict"])
         self.assertIn("had not changed", act["reason"])
-        # The same text approved as the owner's own edit is the owner's: the kit asks.
+        # A text the owner changed from that build's, approved as their own edit, is theirs: the kit asks.
+        edited = older.replace(b"Old steps.", b"My own steps.")
+        skill.write_bytes(edited)
+        rec["sha256"] = install.store_text(self.builder, edited)
         rec["source"] = "hub edit"
         manifest_path.write_text(json.dumps(m), encoding="utf-8")
         act = next(a for a in self.plan()["actions"] if a["target"] == install.fwd(skill))
         self.assertTrue(act["conflict"])
+        self.assertEqual(act["choices"], ["merge", "kit", "mine"])
 
     def test_a_set_up_projects_records_are_its_own_to_change(self):
         proj = self.box / "Meals"
