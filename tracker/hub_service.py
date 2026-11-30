@@ -410,9 +410,14 @@ class Paths:
         return os.path.join(self.builder, ANSWERS_NAME)
 
     def host_home(self, host):
-        if host == "antigravity":
-            return os.path.join(self.home, ".gemini")
-        return os.path.abspath(os.path.expanduser(self.env.get(HOME_VARS[host]) or os.path.join(self.home, "." + host)))
+        """Return the assistant's settings folder: its environment variable's folder, else the one the owner pointed
+        the kit to (hub_kit.recorded_settings), else ~/.<host> (~/.gemini for Antigravity CLI)."""
+        if self.env.get(HOME_VARS.get(host, "")):
+            return os.path.abspath(os.path.expanduser(self.env[HOME_VARS[host]]))
+        recorded = hub_kit.recorded_settings(self.builder).get(host)
+        if recorded:
+            return recorded
+        return os.path.join(self.home, ".gemini" if host == "antigravity" else "." + host)
 
     @property
     def builder(self):
@@ -1050,6 +1055,8 @@ def state(paths, version=""):
                 texts[ref] = it["text"]
                 it.update(text="", tref=ref)
     return {
+        "assistants": hub_kit.assistants(paths, [(k, lab) for k, lab, _f in HOSTS]),
+        "copies": hub_kit.copies(hosts),
         "version": version,
         "home": paths.home,
         "texts": texts,
@@ -1587,6 +1594,8 @@ class Writer:
                 return self.own_skill(change, {} if info is None else info)
             if change.get("kind") == "feedback-images":
                 return self.feedback_images(change, {} if info is None else info)
+            if change.get("kind") in hub_kit.ASSISTANT_CHANGES:
+                return self.assistant(change, {} if info is None else info)
             plan = plan_change(self.paths, change, info)
             files = self.paths.files()
             allowed = {os.path.normcase(os.path.realpath(p)) for p in files.values()}
@@ -1660,6 +1669,17 @@ class Writer:
             out["skill:" + host] = file_hash(path)
         info["own_skill"] = {"name": name, "deleted": bool(change.get("delete"))}
         return out
+
+    def assistant(self, change, info):
+        """Detect an assistant, record where it is installed, or turn it on or off (see hub_kit.assistant_change).
+
+        The installer backs up and writes the files itself and checks them first, so no file hash is asked for. info
+        receives {"assistant": the installer's result}; the page reads the state again to show the new files."""
+        try:
+            info["assistant"] = hub_kit.assistant_change(self.paths, change)
+        except hub_kit.Refusal as exc:
+            raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
+        return {}
 
     def feedback_images(self, change, info):
         """Save the images of a feedback email into ~/.builder/feedback/<date>-<title>/ and open that folder.

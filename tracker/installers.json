@@ -1,0 +1,66 @@
+{
+  "about": "Where each assistant is installed and how to get it, as its maker's own pages state on the day checked. install.py's detect_host reads it; nothing here is run. null means the maker's pages do not document it.",
+  "checked": "2026-11-30",
+  "hosts": {
+    "claude": {
+      "command": "claude",
+      "settings": "~/.claude",
+      "settings_env": "CLAUDE_CONFIG_DIR",
+      "markers": ["settings.json", "CLAUDE.md", ".credentials.json", "projects"],
+      "folders": {"windows": ["~/.local/bin"], "macos": ["~/.local/bin"], "linux": ["~/.local/bin"]},
+      "version": ["claude", "--version"],
+      "download": {
+        "page": "https://code.claude.com/docs/en/setup",
+        "windows": "irm https://claude.ai/install.ps1 | iex",
+        "macos": "curl -fsSL https://claude.ai/install.sh | bash",
+        "linux": "curl -fsSL https://claude.ai/install.sh | bash"
+      },
+      "sources": ["https://code.claude.com/docs/en/setup", "https://code.claude.com/docs/en/troubleshoot-install"]
+    },
+    "codex": {
+      "command": "codex",
+      "settings": "~/.codex",
+      "settings_env": "CODEX_HOME",
+      "markers": ["config.toml", "auth.json", "history.jsonl"],
+      "folders": {"windows": [], "macos": [], "linux": []},
+      "version": null,
+      "download": {
+        "page": "https://developers.openai.com/codex/cli",
+        "windows": "powershell -ExecutionPolicy ByPass -c \"irm https://chatgpt.com/codex/install.ps1 | iex\"",
+        "macos": "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+        "linux": "curl -fsSL https://chatgpt.com/codex/install.sh | sh"
+      },
+      "sources": ["https://developers.openai.com/codex/cli", "https://developers.openai.com/codex/config-advanced"]
+    },
+    "antigravity": {
+      "command": "agy",
+      "settings": "~/.gemini",
+      "settings_env": null,
+      "markers": ["config", "GEMINI.md", "antigravity-cli"],
+      "folders": {"windows": ["~/AppData/Local/agy/bin"], "macos": ["~/.local/bin"], "linux": ["~/.local/bin"]},
+      "version": ["agy", "--version"],
+      "download": {
+        "page": "https://antigravity.google/docs/getting-started?tab=cli",
+        "windows": "irm https://antigravity.google/cli/install.ps1 | iex",
+        "macos": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        "linux": "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+      },
+      "sources": ["https://antigravity.google/docs/getting-started?tab=cli", "https://antigravity.google/docs/customization-discovery"]
+    },
+    "grok": {
+      "command": "grok",
+      "settings": "~/.grok",
+      "settings_env": "GROK_HOME",
+      "markers": ["config.toml", "sessions", "hooks"],
+      "folders": {"windows": [], "macos": [], "linux": []},
+      "version": ["grok", "version"],
+      "download": {
+        "page": "https://docs.x.ai/build/overview",
+        "windows": "irm https://x.ai/cli/install.ps1 | iex",
+        "macos": "curl -fsSL https://x.ai/cli/install.sh | bash",
+        "linux": "curl -fsSL https://x.ai/cli/install.sh | bash"
+      },
+      "sources": ["https://docs.x.ai/build/overview", "https://docs.x.ai/build/cli/reference", "https://docs.x.ai/build/settings/reference"]
+    }
+  }
+}

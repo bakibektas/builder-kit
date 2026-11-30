@@ -483,7 +483,7 @@ class TestShippedFiles(unittest.TestCase):
         self.assertIn("start-helper", skill_text("next-task"))
 
     def test_the_global_files_are_a_small_core_led_by_the_role_switch(self):
-        for name in ("CLAUDE.md", "AGENTS.md", "GEMINI.md"):
+        for name in ("CLAUDE.md", "AGENTS.md", "GEMINI.md", "GROK.md"):
             with self.subTest(file=name):
                 text = (ROOT / "global" / name).read_text(encoding="utf-8")
                 core = text.split("<!-- /PERSONALIZE -->", 1)[1]

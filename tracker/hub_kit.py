@@ -1,5 +1,5 @@
 # ABOUTME: Every kit-managed text the hub's Instructions settings can edit beyond the global files' paragraphs.
-# ABOUTME: Also reads what the integrity notice and the Kit setup page show: change reports, the install plan, the last install.
+# ABOUTME: Also serves the integrity notice, the Kit setup page and the assistants' on and off switches through the installer.
 """The kit's texts per assistant, and the data of the integrity notice and the Kit setup page.
 
 A kit text is one file the kit installs for an assistant: the protocol (one item per section), each skill, each role
@@ -46,7 +46,12 @@ class Refusal(ValueError):
 
     def __init__(self, message, status=400, key=None, args=None, **extra):
         super().__init__(message)
+        self.message = message
         self.status, self.key, self.args, self.extra = status, key, args or {}, extra
+
+    def __str__(self):
+        # self.args holds the interface string's arguments, which replaced the exception's own message tuple.
+        return self.message
 
 
 def read_text(path):
@@ -751,6 +756,131 @@ def _approval_facts(paths, items):
                 it["approved_when"] = _s(rec.get("when"), 40)
     except Exception:  # noqa: BLE001  the names are a courtesy; the notice works without them
         pass
+
+
+# ---------------------------------------------------------------- assistants on and off, and copies side by side
+ANSWERS_NAME = "install-answers.md"
+LOCATIONS_LINE = re.compile(r"(?m)^-\s+Assistant locations:[ \t]*(.*?)\s*$")
+# The words the installer's answers use for each assistant, lower case.
+HOST_WORDS = {"claude": ("claude", "claude code"), "codex": ("codex",), "antigravity": ("antigravity", "antigravity cli", "agy", "gemini"),
+              "grok": ("grok", "grok build", "grok cli", "grok build cli")}
+ASSISTANT_CHANGES = ("assistant-detect", "assistant-location", "assistant-on", "assistant-off")
+_LOCATIONS = {}
+
+
+def recorded_settings(builder):
+    """Return {host: settings folder} from the `Assistant locations` answer in ~/.builder/install-answers.md.
+
+    Only folders count: a recorded program does not move the assistant's settings. Read again when the file changes."""
+    path = os.path.join(builder, ANSWERS_NAME)
+    try:
+        stamp = os.stat(path).st_mtime_ns
+    except OSError:
+        return {}
+    got = _LOCATIONS.get(path)
+    if got and got[0] == stamp:
+        return got[1]
+    m = LOCATIONS_LINE.search(read_text(path) or "")
+    out = {}
+    for part in (m.group(1) if m else "").split(";"):
+        word, _eq, folder = part.partition("=")
+        host = next((h for h, words in HOST_WORDS.items() if word.strip().lower() in words), None)
+        folder = os.path.expanduser(folder.strip())
+        if host and folder and os.path.isdir(folder):
+            out[host] = os.path.abspath(folder)
+    _LOCATIONS[path] = (stamp, out)
+    return out
+
+
+def assistants(paths, hosts):
+    """Return one row per assistant the kit knows, for the page's on and off switches.
+
+    hosts is [(key, label)]. Each row is {"key", "label", "state": "on", "off" or "never", "first_time": never turned on,
+    "detect": install.detect_host's result or None}. Without an installer that has detect_host, state comes from the
+    instruction files alone and detect is None."""
+    mod = installer(paths)
+    states, rows = {}, []
+    if mod is not None and hasattr(mod, "detect_host"):
+        profile = installer_profile(paths, mod)
+        try:
+            states = mod.host_states(profile)
+        except Exception:  # noqa: BLE001  the switches still show from the instruction files
+            states = {}
+    enabled = {k for k, _l, _p in paths.enabled_hosts()}
+    for key, label in hosts:
+        detect = None
+        if mod is not None and hasattr(mod, "detect_host"):
+            try:
+                detect = mod.detect_host(profile, key)
+            except Exception:  # noqa: BLE001  one assistant's odd folder must not hide the others
+                detect = None
+        state = states.get(key) or ("on" if key in enabled else "never")
+        rows.append({"key": key, "label": label, "state": state, "first_time": state == "never", "detect": detect})
+    return rows
+
+
+def assistant_change(paths, change):
+    """Carry out one of the page's assistant requests through the installer and return what it says.
+
+    change is {"kind": "assistant-detect" | "assistant-location" | "assistant-on" | "assistant-off", "host", and
+    "path" for a location, "confirm" and "keep_yours" for off}. Turning off asks for confirm first (Refusal 428, so the
+    page asks "are you sure"). Raises Refusal 501 without an installer that can do it, 409 with the installer's own words
+    when it refuses."""
+    kind, host = str(change.get("kind") or ""), str(change.get("host") or "")
+    mod = installer(paths)
+    if mod is None or not hasattr(mod, "enable_host"):
+        raise Refusal("Turning assistants on and off arrives with the installer.", 501, key="assistants not ready")
+    if kind == "assistant-off" and not change.get("confirm"):
+        raise Refusal("Turning an assistant off removes every kit text it has. Confirm first.", 428, key="confirm assistant off",
+                      args={"host": host})
+    profile, kit = installer_profile(paths, mod), installer_kit(paths, mod)
+    try:
+        if kind == "assistant-detect":
+            return mod.detect_host(profile, host)
+        if kind == "assistant-location":
+            return mod.set_host_location(profile, host, str(change.get("path") or ""))
+        if kit is None:
+            raise Refusal("The kit's own copies are not here, so nothing can be installed.", 501, key="assistants not ready")
+        if kind == "assistant-on":
+            return mod.enable_host(profile, kit, host)
+        if kind == "assistant-off":
+            return mod.disable_host(profile, kit, host, keep_yours=change.get("keep_yours") is not False)
+    except mod.Refused as exc:
+        raise Refusal(str(exc), 409)
+    raise Refusal("Unknown assistant request: %s" % kind)
+
+
+def _copy_name(fid):
+    """Return the part of a kit file id that names the same text in every assistant: "skill:checkpoint", "protocol",
+    "hooks", "language:en", or "role:builder-helper" for every assistant's helper role file whatever its format."""
+    rest = str(fid).split(":", 2)[2] if str(fid).count(":") >= 2 else str(fid)
+    if rest.startswith("role:"):
+        return "role:" + os.path.splitext(rest[5:])[0].replace("_", "-")
+    return rest
+
+
+def copies(hosts):
+    """Return every instruction once, with each enabled assistant's copy of it side by side.
+
+    hosts is hub_service.state()'s "hosts" list. Each entry is {"id", "kind", "key", "title", "tkey", "item", "rail",
+    "hosts": the assistants that have it active, "differs": whether those copies differ, "copies": {host: {"path",
+    "status", "text", "tref"}}}. A long text travels as "tref", the key of the state's shared "texts", as in "hosts"."""
+    out, index = [], {}
+    for h in hosts:
+        rows = [("core:" + it["key"], "core", it, h["file"]) for it in h.get("items") or []]
+        rows += [("kit:%s:%s" % (_copy_name(it["file"]), it["key"]), it["kind"], it, it["path"]) for it in h.get("kit") or []]
+        for gid, kind, it, path in rows:
+            if gid not in index:
+                index[gid] = {"id": gid, "kind": kind, "key": it["key"], "title": it.get("title") or "", "tkey": it.get("tkey") or "",
+                              "item": it.get("item") or "", "rail": it.get("rail") or "", "copies": {}}
+                out.append(index[gid])
+            index[gid]["copies"][h["key"]] = {"path": path, "status": it.get("status") or "", "text": it.get("text") or "",
+                                             "tref": it.get("tref") or ""}
+    for c in out:
+        active = {k: v for k, v in c["copies"].items() if v["status"] != "removed"}
+        c["hosts"] = list(active)
+        c["differs"] = len({v["tref"] or _norm(v["text"]) for v in active.values()}) > 1
+    return out
 
 
 def _plan(data):

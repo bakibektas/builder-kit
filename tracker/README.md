@@ -285,7 +285,7 @@ The gear at the top right of the hub opens its settings. The categories are on t
 | Language | the [Language](#languages) of the hub and of your assistant's replies, and the records language for new projects | `~/.builder/hub-settings.md` and the PERSONALIZE block of each enabled assistant's global file |
 | Dashboard | what the hub opens on, the default time window (7, 30 or 90 days, any number of days, or all time), visible columns, sort order, whether inactive projects are listed | `~/.builder/hub-settings.md` |
 | You | your name, role and the tone of replies | the PERSONALIZE block of each enabled assistant's global file |
-| Assistants | for each enabled assistant: its plan, the model for each role, helpers or work solo | that assistant's global file |
+| Assistants | a switch for each assistant that turns it on or off, with the installation check the first time ([Assistants on and off](#assistants-on-and-off-and-each-instruction-side-by-side)); for each enabled assistant: its plan, the model for each role, helpers or work solo | that assistant's global file; the installer writes what a switch turns on or off |
 | Instructions | every text the kit installed for each enabled assistant, in six groups: core and safety rails, roles, skills, protocol, hooks and language. Each has a title, a one-line summary and an Edit button; only changed texts are marked, with their difference and a reset to the kit's text. [Kit texts](#kit-texts-change-notices-and-kit-setup) | that assistant's global file, protocol, skills, role files, hook settings and language packs |
 | Decisions | the decision reviewer: a blind reviewer or self review | the PERSONALIZE block of each enabled assistant's global file |
 | Projects | the entries of your projects list, and whether the hub shows each project | `~/.builder/projects/projects.md` |
@@ -293,7 +293,7 @@ The gear at the top right of the hub opens its settings. The categories are on t
 | Kit setup | what the kit installed for each enabled assistant, the last install or update, what the latest check of the kit texts found, and the installer's plan with a choice for each conflict, Apply and Verify. [Kit setup](#kit-texts-change-notices-and-kit-setup) | the installer writes the plan, the manifest and the backups |
 | About | the kit version, how many language packs are installed, and the files the settings use | nothing; it only shows |
 
-An enabled assistant is one whose global instruction file holds the Builder entry: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.gemini/GEMINI.md`, or `builder-kit-entry.md` beside it. The Instructions category compares each paragraph with the same file in the kit's `global/` folder that you copied beside the tracker. Four safety rails ask you to confirm before a change is saved: the folder check, which stops work in the wrong project; the write rules, which keep the records up to date; the reply opening, which shows that the instructions loaded; and the task rules, which tie each piece of work to a task and its review.
+An enabled assistant is one whose global instruction file holds the Builder entry: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` or `~/.grok/AGENTS.md`, or `builder-kit-entry.md` beside it. The Instructions category compares each paragraph with the same file in the kit's `global/` folder that you copied beside the tracker. Four safety rails ask you to confirm before a change is saved: the folder check, which stops work in the wrong project; the write rules, which keep the records up to date; the reply opening, which shows that the instructions loaded; and the task rules, which tie each piece of work to a task and its review.
 
 Each project's own settings are behind the **Project settings** button on its page: its records language and whether the hub shows it. They are saved in `~/.builder/hub-settings.md` and `~/.builder/projects/projects.md`. An install from before the projects list had its own folder keeps it in `~/.builder/projects.md`; the hub reads and writes that file until the installer moves it.
 
@@ -384,6 +384,52 @@ The plan is `~/.builder/install-plan.json`, written beside `install-plan.md` by 
 
 The hub leaves out an action with another `action` or without a `target`, and shows at most 2,000. Choices to make come first, each with Keep mine, Use the kit's and Merge as the plan offers them; then every other action, each with its target, reason and Show the difference. **Apply the plan** stays off while a choice is missing. Through the service, a choice sends `{"kind": "plan-choice", "id": "a1", "choice": "kit"}`, Apply sends `{"kind": "setup", "action": "apply"}` and Verify sends `{"kind": "setup", "action": "verify"}`; opened as a file, each becomes a line to paste. The service runs `install.py choose`, `apply` or `verify` from the folder that holds the kit's copies, against the hub's home, and when the installer refuses, or verify finds a difference, the page shows the installer's own words. The plan may hold more fields than the table names, such as `recommend`, the choice the installer suggests; the hub may ignore them.
 
+### Assistants on and off, and each instruction side by side
+
+**The switches.** `state()["assistants"]` has one row for each assistant the kit knows, on or not:
+
+| Field | Meaning |
+| --- | --- |
+| `key`, `label` | `claude`, `codex`, `antigravity` or `grok`, and its name |
+| `state` | `on` (its global file holds the kit's entry), `off` (turned off, its texts are in a backup) or `never` |
+| `first_time` | `true` when it was never on, so turning it on starts with the installation check |
+| `detect` | What `detect_host` found, below, or `null` without an installer that has it |
+
+The page sends one of four requests, each with `"host"`. None needs file hashes, because the installer reads each file just before it writes it and keeps a backup:
+
+| Request | What happens | `info["assistant"]` |
+| --- | --- | --- |
+| `{"kind": "assistant-detect", "host"}` | Looks again, writes nothing | the `detect_host` result |
+| `{"kind": "assistant-location", "host", "path"}` | Records the program or the settings folder the owner pointed to | `{"host", "kind": "command" or "settings", "path"}` |
+| `{"kind": "assistant-on", "host"}` | Turns the assistant on | `{"host", "summary", "written", "backup", "choices", "restored", "notes"}` |
+| `{"kind": "assistant-off", "host", "confirm": true, "keep_yours": true}` | Turns it off; `keep_yours: false` removes the owner's own skills and paragraphs too | `{"host", "summary", "removed", "changed", "kept", "backup", "notes"}` |
+
+Without `"confirm": true`, turning off is refused with status 428 and the key `confirm assistant off` (argument `host`), so the page asks "Are you sure?" and sends it again. When the installer refuses, for example an assistant that is not installed or a folder that is not the assistant's, the status is 409 and the message is the installer's own words, which say what to do. Without an installer that can do this, the status is 501 and the key `assistants not ready`. After a request, read the state again: the files and the instruction lists change.
+
+The installer's functions behind them, for the hub and for tests (`profile` and `kit` are the installer's `Profile` and `Kit`, as for `record_yours`):
+
+| Function | Contract |
+| --- | --- |
+| `detect_host(profile, host, search_path=None, system=None)` | Never runs the assistant. Looks at the recorded location, the program on `search_path` (default `PATH`), the folders its maker's installer uses on `system` (`windows`, `macos` or `linux`, default this computer's) and its settings folder. Returns `{"host", "installed", "command", "version_command", "settings_dir", "found_by", "download": {"page", "command", "system", "checked"}}`. `found_by` is `location`, `path`, `folder`, `settings` or `null`; `version_command` is a list, or `null` where the maker documents none. |
+| `set_host_location(profile, host, path)` | `path` is the program, a folder holding it, or the settings folder. Refuses, writing nothing, a missing path, another program, another assistant's folder and a folder with none of the assistant's files. Records it in the `Assistant locations` answer. |
+| `enable_host(profile, kit, host, today=None, choices=None, search_path=None)` | Refuses an assistant that is not installed, naming the maker's page and command. Puts back the texts of the last turn off, plans that assistant alone with the installer's rules, takes the recommended choice where the plan would ask (or `choices[target]`), applies with backups, updates the manifest (`hosts.<host>.state` is `on`), the integrity report and the `Assistants` answer. |
+| `disable_host(profile, kit, host, keep_yours=True)` | Refuses an assistant that is not on. Backs up and removes the kit's texts, as INSTALL.md's [Turn one assistant on or off](../INSTALL.md#turn-one-assistant-on-or-off) lists, into `~/.builder/backups/<date>-<host>/`. Moves the manifest records into `hosts.<host>.files`, so the check skips them and turning on puts them back. |
+| `host_states(profile)` | `{host: "on", "off" or "never"}` |
+
+A settings folder the owner pointed to becomes that assistant's folder for the hub too: `Paths.host_home` uses its environment variable's folder first, then the recorded folder, then `~/.<host>`. The facts behind detection are in `installers.json` beside the tracker: per assistant its program, settings folder and the files in it, the folders of its maker's installer, its version command and its download page and commands, with the date they were checked on the makers' pages.
+
+**Each instruction side by side.** `state()["copies"]` lists every instruction once, with the copy of each enabled assistant beside the others, for an edit view with one column per assistant:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `core:<paragraph key>` for a paragraph of the global files; `kit:<name>:<key>` for a kit text, where `<name>` is `skill:<skill>`, `protocol`, `hooks`, `language:<code>` or `role:builder-helper` and `role:builder-reviewer` whatever the role file's format |
+| `kind`, `key`, `title`, `tkey`, `item`, `rail` | As on the items in `hosts` |
+| `hosts` | The enabled assistants that have the instruction active, that is not removed |
+| `differs` | `true` when their copies differ |
+| `copies` | `{host: {"path", "status", "text", "tref"}}`: where the copy is, its status as in `hosts`, and its text, or for a long text `tref`, the key of its text in `state()["texts"]` |
+
+Every assistant's global file holds the same instruction text, so a paragraph's copies match until the owner edits one. A change to an instruction is saved in every enabled assistant's copy that holds the same text, as before.
+
 ### Themes
 
 The hub's look comes from a theme: a folder of design tokens, the named colours, sizes and type of every element on the page. The kit has two, Default and High contrast, in the tracker's `themes/` folder; your own go in `~/.builder/themes/`, and one with a kit theme's name takes its place. Choose one under Appearance, Theme. Ask your assistant to make one for you, for example "make my kit hub look like my brand": it follows the create-theme skill. You can also run the commands yourself:
@@ -413,7 +459,7 @@ Run the `serve` command in the same terminal as the install:
 
 The command starts a small service on your own computer and opens the hub in your browser. The service listens only on `127.0.0.1`, on a free port. To connect, the browser opens a launcher page in `~/.builder` that only you can read; it hands the service a one-time key, and the browser gets a cookie that the page's scripts cannot read and no other website can send. The service refuses any request without that cookie, and any change that does not come from the hub page itself. It stops after 30 minutes without use, when you choose **Stop the service** under Settings, About, or when you press Ctrl+C in the terminal. Use `--idle` with a number of minutes to change the wait, and `--no-open` to print the launcher page's location without opening a browser; open that file in your browser yourself, and run `serve` again if it has been used.
 
-The service writes only these files: the enabled assistants' global instruction files, the other texts the kit installed for them (the protocol, the kit's skills, the role files, the kit's entries in their hook settings and the language packs they use), `~/.builder/hub-settings.md`, the projects list, `~/.builder/hub-answers.md`, the change tracking's own files (`kit-manifest.json`, `kit-integrity.json` and `kit-texts/` in `~/.builder`, which the installer's code writes for it), the `cleanupPeriodDays` key in Claude Code's `settings.json`, leaving every other key in that file as it was, and in a rendered, registered project only these things: an answer added to its decisions record, or taken out again or withdrawn there when you undo it, and a task added to its status record. It never follows a link, so a record reached through one is left alone. Before its first change to a file, it copies the file into `~/.builder/backups/<date and time>/`. Just before writing, it reads the file again and refuses the change when the file changed since the page read it, for example because an assistant edited it meanwhile; reload the settings and make the change again. Each file is written whole through a temporary file, so a reader never sees half of it.
+The service writes only these files: the enabled assistants' global instruction files, the other texts the kit installed for them (the protocol, the kit's skills, the role files, the kit's entries in their hook settings and the language packs they use), `~/.builder/hub-settings.md`, the projects list, `~/.builder/hub-answers.md`, the change tracking's own files (`kit-manifest.json`, `kit-integrity.json` and `kit-texts/` in `~/.builder`, which the installer's code writes for it), the `cleanupPeriodDays` key in Claude Code's `settings.json`, leaving every other key in that file as it was, the files the installer writes when you turn an assistant on or off, and in a rendered, registered project only these things: an answer added to its decisions record, or taken out again or withdrawn there when you undo it, and a task added to its status record. It never follows a link, so a record reached through one is left alone. Before its first change to a file, it copies the file into `~/.builder/backups/<date and time>/`. Just before writing, it reads the file again and refuses the change when the file changed since the page read it, for example because an assistant edited it meanwhile; reload the settings and make the change again. Each file is written whole through a temporary file, so a reader never sees half of it.
 
 ## Desktop shortcut
 
