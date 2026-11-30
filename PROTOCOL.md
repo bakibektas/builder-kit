@@ -444,14 +444,17 @@ cross-references, summaries and review lines never add to the count. Previously 
 IDs are permanent, including ones evidenced by old completed reviews whose original
 lines are missing. Preserve unnumbered legacy entries as written.
 
-**Tidy records by itself.** Run the tidy-records skill after each batch review line, after
-every ten user rulings since the last consistency check, and when `docs/DECISIONS.md` or
-`docs/LESSONS.md` passes 1,000 lines. Start it in a helper with a fresh context where the
-host can start one, so its reading stays out of your context; otherwise save a checkpoint
-and run it yourself. Never ask the user to start it. It tags entries, checks new user
-rulings for conflicts and asks the user about each one, shortens and merges entries where
-that reads better, and keeps word-for-word originals in the archives. Numbers, reasons and
-which decision is in force always survive.
+**Compact the records by itself.** Run the tidy-records skill when ten decisions or user
+rulings have been added since the last `Tidy` line, when ten lessons have been added since
+the last tidy mark, after each batch review line, after every ten user rulings since the
+last consistency check, when `docs/DECISIONS.md` or `docs/LESSONS.md` passes 1,000 lines,
+or when the user asks from the kit hub. Write or take the task in the Maintenance plan and
+start it in a helper with a fresh context where the host can start one, so its reading
+stays out of your context; otherwise save a checkpoint and run it yourself. Never ask the
+user to start it. The skill defines a good compaction as eight checks and the helper's
+report proves each one: nothing is lost, every number survives, each subject has one line
+with the rule in force, meaning and user rulings are unchanged, open work is untouched,
+tags are few, and the format still reads.
 
 Serialize ID assignment, ledger edits and batch claims across concurrent sessions. Use
 an existing project lock if available, or designate a single writer and route decisions
