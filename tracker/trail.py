@@ -3,7 +3,7 @@
 # ABOUTME: Runs as manual commands on every host and as Claude Code hooks that never interrupt a session.
 """Builder trail: logs token use per reply / helper / task and renders the kit hub, ~/.builder/kit-hub.html.
 
-Run with --help to see the commands. Manual rendering works with Claude Code, Codex and Antigravity CLI.
+Run with --help to see the commands. Manual rendering works with Claude Code, Codex, Antigravity CLI and Grok Build.
 Hook failures never interrupt a Claude Code session.
 The hub's home view shows the totals, one table row per project, the questions waiting for the user and the tokens per
 day; a project's view shows its name, folder, focus and next action and the tabs Tasks, Questions, Decisions, Lessons,
@@ -40,14 +40,15 @@ HOME = os.path.expanduser("~")
 SOURCE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = SOURCE_DIR / "templates"
 HOST, HOST_HOME, BASE, STATE = None, None, None, None
-HOST_INSTRUCTIONS = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md"}
+HOST_INSTRUCTIONS = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md", "grok": "AGENTS.md"}
+# The variable that moves each assistant's folder away from ~/.<host>; Antigravity CLI has none.
+HOME_VARS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
 
 
 def host_home(host):
     if host == "antigravity":
         return os.path.realpath(os.path.join(HOME, ".gemini"))
-    env = "CODEX_HOME" if host == "codex" else "CLAUDE_CONFIG_DIR"
-    return os.path.realpath(os.path.expanduser(os.environ.get(env) or os.path.join(HOME, "." + host)))
+    return os.path.realpath(os.path.expanduser(os.environ.get(HOME_VARS[host]) or os.path.join(HOME, "." + host)))
 
 
 def configure_host(host):
@@ -1429,9 +1430,10 @@ def total_tokens(agg):
 
 
 # ---------------------------------------------------------------- assistant logs
-LOG_ASSISTANTS = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity CLI"))
+LOG_ASSISTANTS = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity CLI"), ("grok", "Grok Build"))
 # The colour mark class of each assistant (base.css); the theme sets its colour.
-LOG_COLORS = {"claude": "sw-assistant-claude", "codex": "sw-assistant-codex", "antigravity": "sw-assistant-antigravity"}
+LOG_COLORS = {"claude": "sw-assistant-claude", "codex": "sw-assistant-codex", "antigravity": "sw-assistant-antigravity",
+              "grok": "sw-assistant-grok"}
 LOG_CACHE_FILE = "log-tokens.json"
 LOG_CACHE_V = 4  # 2: usage in segments between checkpoints; 3: a forked Codex helper's copied turns left out; 4: Antigravity brief read after its envelope header and hook steps
 LOG_HOOK_BUDGET_S = 8.0  # a hook has 30 seconds in all; logs not reached in time are read at the next render
@@ -2002,7 +2004,152 @@ def _ag_step(e, raw):
         _seg_close(e, marks[-1])
 
 
-def _log_sources(root, reading=("claude", "codex", "antigravity")):
+GROK_TS_FRACTION = re.compile(r"(\.\d{6})\d+")
+
+
+def _grok_ts(ts):
+    """A Grok Build time with its nanoseconds cut to microseconds, which Python before 3.11 cannot parse."""
+    return GROK_TS_FRACTION.sub(r"\1", ts) if isinstance(ts, str) else ""
+
+
+def _grok_sessions(root):
+    """Yield (usage file, helper record or None) for each Grok Build session whose working folder may belong to root.
+
+    Grok Build documents only that it keeps each session under ~/.grok/sessions, keyed by working folder. The layout
+    read here is a local sample's: a folder per working folder (its path URL-encoded) holding a folder per session,
+    with usage.json, summary.json and chat_history.jsonl; a session that started helpers keeps, under subagents/, one
+    meta.json per helper with its type, its brief and its own session id. Anything else is skipped."""
+    from urllib.parse import unquote
+    base = os.path.join(host_home("grok"), "sessions")
+    try:
+        folders = sorted(d.path for d in os.scandir(base) if d.is_dir() and _inside(unquote(d.name), root))
+    except OSError:
+        return
+    sessions, helpers = [], {}
+    for folder in folders:
+        try:
+            names = sorted(d.name for d in os.scandir(folder) if d.is_dir())
+        except OSError:
+            continue
+        for sid in names:
+            sessions.append(os.path.join(folder, sid))
+            sub = os.path.join(folder, sid, "subagents")
+            try:
+                kids = sorted(os.listdir(sub))
+            except OSError:
+                continue
+            for kid in kids:
+                meta = read_json(os.path.join(sub, kid, "meta.json"))
+                if isinstance(meta, dict):
+                    helpers[str(meta.get("child_session_id") or kid)] = dict(meta, parent_session_id=meta.get("parent_session_id") or sid)
+    for folder in sessions:
+        usage = os.path.join(folder, "usage.json")
+        if os.path.isfile(usage):
+            yield usage, helpers.get(os.path.basename(folder))
+
+
+def _grok_meta(usage_path):
+    """Return (working folder, session id) from a Grok Build session's summary, else from its folder names."""
+    from urllib.parse import unquote
+    folder = os.path.dirname(usage_path)
+    info = (read_json(os.path.join(folder, "summary.json")) or {}).get("info")
+    info = info if isinstance(info, dict) else {}
+    return str(info.get("cwd") or unquote(os.path.basename(os.path.dirname(folder)))), str(info.get("id") or os.path.basename(folder))
+
+
+def _grok_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(str(c.get("text") or "") for c in content if isinstance(c, dict))
+    return ""
+
+
+def _read_grok(path, e, helper=None):
+    """Count a Grok Build session into its cache entry e, from its folder, read whole each time it changes.
+
+    Usage comes per turn from usage.json, where input counts the cached input too; tool calls, checkpoints, the
+    codename and a helper's report come from chat_history.jsonl, in turns that each user message opens."""
+    folder = os.path.dirname(path)
+    usage = read_json(path) or {}
+    summary = read_json(os.path.join(folder, "summary.json")) or {}
+    e.update(sg=[_seg_new()], k={}, d={})
+    for k in ("h", "par", "b", "at", "ds", "cn", "echo"):
+        e.pop(k, None)
+    if helper or summary.get("session_kind") == "subagent":
+        e["h"] = 1
+        helper = helper or {}
+        e["par"] = str(helper.get("parent_session_id") or "")
+        e["at"] = str(helper.get("subagent_type") or summary.get("agent_name") or "")
+        e["ds"] = str(helper.get("description") or "")
+        if helper.get("prompt"):
+            e["b"] = _brief_head(str(helper["prompt"])) or {"task": "", "role": ""}
+    turn_tools, turn_marks, last_said, spoke = [[]], [[]], "", False
+    try:
+        with open(os.path.join(folder, "chat_history.jsonl"), "rb") as f:
+            for raw, _pos in _complete_lines(f, 0):
+                try:
+                    o = json.loads(raw)
+                except ValueError:
+                    continue
+                kind = o.get("type") if isinstance(o, dict) else None
+                if kind == "user":
+                    text = _grok_text(o.get("content"))
+                    if e.get("h") and "b" not in e:
+                        # The brief follows the reminders Grok Build puts at the head of the first message.
+                        e["b"] = _brief_head(re.sub(r"(?s)<system-reminder>.*?</system-reminder>", "", text).strip()) or {"task": "", "role": ""}
+                    if spoke:
+                        turn_tools.append([])
+                        turn_marks.append([])
+                        spoke = False
+                elif kind == "assistant":
+                    text = _grok_text(o.get("content"))
+                    cm = CODENAME_OPENING.match(text)
+                    if cm and "cn" not in e:
+                        e["cn"] = cm.group(1)
+                    last_said, spoke = text or last_said, True
+                    for c in o.get("tool_calls") or []:
+                        if not isinstance(c, dict):
+                            continue
+                        fn = c.get("function") if isinstance(c.get("function"), dict) else c
+                        turn_tools[-1].append(str(fn.get("name") or "tool"))
+                        turn_marks[-1] += marks_in(fn.get("arguments"), "")
+    except OSError:
+        pass
+    if e.get("h"):
+        echo = _echo_tail(last_said)
+        if echo:
+            e["echo"] = echo
+    turns = [x for x in usage.get("turns") or [] if isinstance(x, dict)]
+    if not turns and isinstance(usage.get("session"), dict):
+        turns = [dict(usage["session"], endedAt=usage.get("updatedAt") or "")]
+    if len(turn_tools) != len(turns):
+        # Turns that do not line up with the messages: every tool call and checkpoint goes to the last turn.
+        turn_tools = [[]] * max(len(turns) - 1, 0) + [[n for x in turn_tools for n in x]]
+        turn_marks = [[]] * max(len(turns) - 1, 0) + [[m for x in turn_marks for m in x]]
+    fallback = str(summary.get("current_model_id") or "grok")
+    for i, tu in enumerate(turns):
+        ts = _grok_ts(tu.get("endedAt") or "")
+        per_model = tu.get("modelUsage") if isinstance(tu.get("modelUsage"), dict) and tu.get("modelUsage") else {
+            str(tu.get("primaryModelId") or fallback): tu}
+        seg = e["sg"][-1]
+        for model, u in per_model.items():
+            if not isinstance(u, dict):
+                continue
+            inp, cached = int(u.get("inputTokens") or 0), int(u.get("cachedReadTokens") or 0)
+            _seg_add(seg, model, max(0, inp - cached), int(u.get("outputTokens") or 0), int(u.get("cacheCreationTokens") or 0),
+                     cached, ts, calls=int(u.get("modelCalls") or 1))
+        for name in (turn_tools[i] if i < len(turn_tools) else []):
+            seg["tl"][name] = seg["tl"].get(name, 0) + 1
+        marks = turn_marks[i] if i < len(turn_marks) else []
+        if parse_ts(ts):
+            e["t"] = max(e.get("t") or "", ts)
+        if marks:
+            _seg_close(e, dict(marks[-1], t=ts))
+    _seg_totals(e, e["sg"])
+
+
+def _log_sources(root, reading=("claude", "codex", "antigravity", "grok")):
     """Yield (assistant, path, session key, reader, folder lookup, starts a session) for every log that may belong
     to root, from the assistants named in reading. The reader is None for a compressed Codex log this Python cannot open."""
     for path, helper in (_claude_files(root) if "claude" in reading else ()):
@@ -2014,6 +2161,9 @@ def _log_sources(root, reading=("claude", "codex", "antigravity")):
             yield "codex", path, None, None, None, True
             continue
         yield "codex", path, None, _read_codex, (lambda p=path: _codex_meta(p)), True
+    if "grok" in reading:
+        for path, helper in _grok_sessions(root):
+            yield "grok", path, None, (lambda p, e, h=helper: _read_grok(p, e, h)), (lambda p=path: _grok_meta(p)), not helper
     if "antigravity" not in reading:
         return
     try:
@@ -2187,7 +2337,7 @@ def merge_assistant_summary(sm, rows, alog):
     daily = {}
     for i in range(14):
         k = _day_key(time.time() - 86400 * i)
-        n = max(int((sm.get("daily") or {}).get(k) or 0), int(days("claude").get(k) or 0)) + int(days("codex").get(k) or 0) + int(days("antigravity").get(k) or 0)
+        n = max(int((sm.get("daily") or {}).get(k) or 0), int(days("claude").get(k) or 0)) + sum(int(days(a).get(k) or 0) for a, _l in LOG_ASSISTANTS[1:])
         if n:
             daily[k] = n
     sm["daily"] = daily
@@ -3418,6 +3568,9 @@ def instruction_names(project_scope):
     """Instruction files the host loads by itself: Antigravity reads both names in a project folder."""
     if HOST == "antigravity":
         return ["GEMINI.md", "AGENTS.md"] if project_scope else ["GEMINI.md"]
+    if HOST == "grok" and project_scope:
+        # Grok Build reads both in every folder from the repository root down (docs.x.ai/build/features/project-rules).
+        return ["AGENTS.md", "CLAUDE.md"]
     return [HOST_INSTRUCTIONS[HOST]]
 
 
@@ -6240,7 +6393,7 @@ def ctx_estimate(root, instructions):
     protocol = read_text(os.path.join(root, "builder-protocol.md")) or read_text(os.path.join(HOST_HOME, "builder-protocol.md"))
     if protocol:
         setup["builder-protocol.md"] = protocol
-    roots = {"codex": [os.path.join(HOME, ".agents"), HOST_HOME],
+    roots = {"codex": [os.path.join(HOME, ".agents"), HOST_HOME], "grok": [os.path.join(HOME, ".agents"), HOST_HOME],
              "antigravity": [os.path.join(HOST_HOME, "config")]}.get(HOST, [HOST_HOME])
     skill_name = os.path.join("skills", "session-start", "SKILL.md")
     for location in roots:
@@ -10060,8 +10213,10 @@ CHECK_CLEAN, CHECK_FAILED, CHECK_PROBLEMS = 0, 1, 3
 CODEX_CONTEXT_CHARS = 9000
 KIT_ROLES = {"claude": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
              "codex": {"builder_helper": "helper", "builder_reviewer": "reviewer"},
-             "antigravity": {"builder-helper": "helper", "builder-reviewer": "reviewer"}}
-PROJECT_SKILL_DIRS = {"claude": (".claude/skills",), "codex": (".agents/skills",), "antigravity": (".agents/skills",)}
+             "antigravity": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
+             "grok": {"builder-helper": "helper", "builder-reviewer": "reviewer"}}
+PROJECT_SKILL_DIRS = {"claude": (".claude/skills",), "codex": (".agents/skills",), "antigravity": (".agents/skills",),
+                      "grok": (".grok/skills",)}
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
@@ -10389,6 +10544,9 @@ def user_skill_dirs(host):
         return [os.path.join(HOST_HOME, "skills")]
     if host == "codex":
         return [os.path.join(HOME, ".agents", "skills")]
+    if host == "grok":
+        # The kit installs Grok Build's skills into ~/.agents/skills, which Grok Build reads beside its own folder.
+        return [os.path.join(HOME, ".agents", "skills"), os.path.join(HOST_HOME, "skills")]
     return [os.path.join(HOME, ".gemini", "config", "skills"), os.path.join(HOME, ".gemini", "skills"),
             os.path.join(HOME, ".agents", "skills")]
 
@@ -10455,6 +10613,14 @@ def spawn_problems(host, tool, args, root):
             out.append("`agent_type` is not `builder_helper` or `builder_reviewer`")
         if not args.get("task_name"):
             out.append("it has no `task_name` naming the task")
+    elif host == "grok":
+        # Grok Build documents only toolName and toolInput; the argument names are those of a local session's
+        # spawn_subagent call (subagent_type, prompt, description), so a call without a prompt is of a shape the kit
+        # does not know and is not judged, while a prompt without a kit type is a helper of the wrong type.
+        if "prompt" in args:
+            if args.get("subagent_type") not in kit:
+                out.append("its `subagent_type` is not `builder-helper` or `builder-reviewer`")
+            out += brief_problems(args.get("prompt"), root)
     else:
         # Antigravity writes both a list of helpers and a single flat one.
         for sub in (args.get("Subagents") if isinstance(args.get("Subagents"), list) else [args]):
@@ -10485,7 +10651,7 @@ def reviewer_edit_problem(host, data, root):
 
 
 def hook_root(data):
-    cwd = data.get("cwd") or (data.get("workspacePaths") or [None])[0]
+    cwd = data.get("cwd") or data.get("workspaceRoot") or (data.get("workspacePaths") or [None])[0]
     return find_root_up(cwd) if cwd else None
 
 
@@ -10524,7 +10690,7 @@ def integrity_line():
         if mod is None:
             return ""
         profile = mod.Profile(home=HOME, claude_dir=host_home("claude"), codex_dir=host_home("codex"),
-                              gemini_dir=host_home("antigravity"), env={})
+                              gemini_dir=host_home("antigravity"), grok_dir=host_home("grok"), env={})
         try:
             kit = mod.Kit(cand.parent)
         except mod.Refused:
@@ -10557,11 +10723,11 @@ def with_integrity(text, line):
 
 
 ROLE_MODELS = re.compile(r"^\s*[-*]\s+Role models\s*%s\s*(.+)$" % CO, re.I)
-HOST_LABELS = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI"}
+HOST_LABELS = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI", "grok": "Grok Build"}
 # A host's model ids share a prefix; a pinned name without it is not one the host knows.
 MODEL_ID = {"claude": re.compile(r"^claude-[a-z0-9.\-]+$"), "codex": re.compile(r"^(?:gpt|o\d|codex)[a-z0-9.\-]*$"),
-            "antigravity": re.compile(r"^gemini-[a-z0-9.\-]+$")}
-MODEL_ID_START = {"claude": "claude-", "codex": "gpt-", "antigravity": "gemini-"}
+            "antigravity": re.compile(r"^gemini-[a-z0-9.\-]+$"), "grok": re.compile(r"^grok-[a-z0-9.\-]+$")}
+MODEL_ID_START = {"claude": "claude-", "codex": "gpt-", "antigravity": "gemini-", "grok": "grok-"}
 
 
 def orchestrator_setting(root):
@@ -10620,10 +10786,55 @@ AGY_START = ("Builder Kit: if the first message of this conversation opens with 
              "role-orchestrator skill now and follow it.")
 
 
+# Grok Build documents that it ignores what a session start hook prints, and it starts its helpers as sessions of
+# their own, so the text it may still read (a Claude Code compatible answer) cannot assume the orchestrator.
+GROK_START = ("Builder Kit: if the first message of this conversation opens with a `Task:` line and a `Role:` line, "
+              "another assistant started you: take the role that `Role:` line names, follow your brief and ignore the "
+              "rest of this message. Otherwise a person started this session and you are the orchestrator: load the "
+              "role-orchestrator skill now and follow it, and run the kit's integrity check yourself as the "
+              "session-start skill says.")
+GROK_SPAWN_TOOLS = ("spawn_subagent", "task", "Task", "Agent")
+
+
+def grok_reply(event, data, block, st, root):
+    """The answer of a kit hook in Grok Build, or None.
+
+    Grok Build reads an answer only before a tool, where a refusal blocks the call. The session start answer is for a
+    Grok Build that reads Claude Code's form, and the Stop answer asks for one more step, at most once per session,
+    in case it honours that; where it does not, both are ignored."""
+    if event == "SessionStart":
+        context = with_integrity(GROK_START, integrity_line())
+        # Grok Build documents no model in a hook's input; the check runs only if a later version passes one.
+        model = model_notice("grok", data.get("model"), root, st)
+        return claude_like(event, context=context + ("\n\n" + model if model else ""))
+    if event == "PreToolUse":
+        tool = str(data.get("toolName") or "")
+        if tool not in GROK_SPAWN_TOOLS:
+            return None
+        bad = spawn_problems("grok", tool, data.get("toolInput") or {}, root)
+        if not bad:
+            return None
+        reason = "Builder Kit: this helper start breaks the task rules: %s." % "; ".join(bad)
+        if not block:
+            # A hook cannot ask the person here, and allowing prints nothing; the warning stays in the hook state.
+            st.setdefault("spawn_warnings", []).append(reason)
+            return None
+        return {"decision": "deny", "reason": reason}
+    if event == "Stop" and block and root and not st.get("stop_asked"):
+        problems = task_problems(root)
+        if problems:
+            st["stop_asked"] = True
+            return {"decision": "block", "reason": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
+                    + " Put this right before you finish, or tell the user why it cannot be."}
+    return None
+
+
 def hook_reply(host, event, data, block, st):
     """The answer of a kit hook as the host expects it on standard output, or None for no answer. The hooks warn; with
     block they also refuse a bad helper start and keep a turn going once while task rules are broken."""
     root = hook_root(data)
+    if host == "grok":
+        return grok_reply(event, data, block, st, root)
     # Skills installed in an unregistered folder still count, so the role packs come from the working folder too.
     skills_root = root or data.get("cwd") or (data.get("workspacePaths") or [None])[0]
     kit = KIT_ROLES[host]
@@ -10712,10 +10923,13 @@ def hook_reply(host, event, data, block, st):
 
 def mode_hook(host, event, block):
     """Run one kit hook. It fails open: on any error it prints one line to standard error and lets the host go on."""
+    if host != "grok" and grok_runs_this():
+        return 0
     try:
         data = read_stdin()
         data = data if isinstance(data, dict) else {}
-        sid = data.get("session_id") or data.get("conversationId") or ""
+        sid = data.get("session_id") or data.get("conversationId") or data.get("sessionId") or (
+            os.environ.get("GROK_SESSION_ID", "") if host == "grok" else "")
         sp = state_path("hooks-" + host + "-" + sid) if sid else None
         st = read_json(sp) if sp else {}
         out = hook_reply(host, event, data, block, st)
@@ -10730,6 +10944,12 @@ def mode_hook(host, event, block):
         if host == "antigravity" and event != "PreToolUse":
             sys.stdout.write("{}")
     return 0
+
+
+def grok_runs_this():
+    """True when Grok Build runs this hook: it sets GROK_HOOK_EVENT for every hook process, also for the hooks it reads
+    from Claude Code's settings, and the kit's own Grok hooks cover that session."""
+    return bool(os.environ.get("GROK_HOOK_EVENT"))
 
 
 HOOKS = {"stop": mode_stop, "subagent": mode_subagent, "statusline": mode_statusline, "notify": mode_notify}
@@ -10792,7 +11012,7 @@ def main(argv=None):
         configure_host(args.host_name)
         return mode_hook(args.host_name, args.event, args.block)
     if mode in HOOKS:
-        if HOST == "claude":
+        if HOST == "claude" and not grok_runs_this():
             try:
                 migrate_state()
                 HOOKS[mode](read_stdin())

@@ -34,8 +34,17 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import hub_kit
 import hub_theme
 
-HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"))
+HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"),
+         ("grok", "Grok Build", "AGENTS.md"))
 HOST_LABEL = {k: lab for k, lab, _f in HOSTS}
+# The variable that moves an assistant's folder away from ~/.<host>; Antigravity CLI has none.
+HOME_VARS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
+
+
+def default_global_name(host):
+    """The name of the kit's own copy of an assistant's entry in global/: Grok Build's AGENTS.md is GROK.md there,
+    because Codex's AGENTS.md has that name."""
+    return "GROK.md" if host == "grok" else dict((h, f) for h, _l, f in HOSTS)[host]
 ENTRY_FILE = "builder-kit-entry.md"
 LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$")
 PROJECT_LANGUAGES = "Project languages"
@@ -92,7 +101,8 @@ HUB_FIELDS = {
     "Dashboard": [("Time window", "30", "window"), ("Columns", ", ".join(COLUMNS), "columns"), ("Sort", "last active", SORTS),
                   ("Projects to show", "all", ("all", "active")), ("Last view", "home", "view")],
     "Data and privacy": [("Read tokens from Claude Code", "on", ("on", "off")), ("Read tokens from Codex", "on", ("on", "off")),
-                         ("Read tokens from Antigravity CLI", "on", ("on", "off")), ("Clear token cache", "never", "stamp")],
+                         ("Read tokens from Antigravity CLI", "on", ("on", "off")), ("Read tokens from Grok Build", "on", ("on", "off")),
+                         ("Clear token cache", "never", "stamp")],
 }
 # Settings that only change how the page looks. The page applies them at once and keeps them in hub-settings.md, or in
 # the browser without the service; they never become text for an assistant, because no assistant is needed for them.
@@ -402,8 +412,7 @@ class Paths:
     def host_home(self, host):
         if host == "antigravity":
             return os.path.join(self.home, ".gemini")
-        var = "CODEX_HOME" if host == "codex" else "CLAUDE_CONFIG_DIR"
-        return os.path.abspath(os.path.expanduser(self.env.get(var) or os.path.join(self.home, "." + host)))
+        return os.path.abspath(os.path.expanduser(self.env.get(HOME_VARS[host]) or os.path.join(self.home, "." + host)))
 
     @property
     def builder(self):
@@ -1072,8 +1081,7 @@ def state_hosts(paths):
     for k, lab, path in paths.enabled_hosts():
         text = read_text(path) or ""
         p = personalize_values(text)
-        default_name = dict((h, f) for h, _l, f in HOSTS)[k]
-        default_text = read_text(os.path.join(paths.defaults_dir, default_name)) if paths.defaults_dir else None
+        default_text = read_text(os.path.join(paths.defaults_dir, default_global_name(k))) if paths.defaults_dir else None
         ver = re.search(r"^Kit version\s+(\S+)", text, re.M)
         hosts.append({"key": k, "label": lab, "file": path, "id": "global:" + k, "you": you_values(p),
                       "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
@@ -1392,7 +1400,8 @@ def installer_request(paths, change, info):
     else:
         raise Refused("Kit setup can apply the plan or verify the install.", 400)
     cmd = [sys.executable, "-B", script, "--home", paths.home, "--claude-dir", paths.host_home("claude"),
-           "--codex-dir", paths.host_home("codex"), "--gemini-dir", paths.host_home("antigravity")] + args
+           "--codex-dir", paths.host_home("codex"), "--gemini-dir", paths.host_home("antigravity"),
+           "--grok-dir", paths.host_home("grok")] + args
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -1477,8 +1486,7 @@ def plan_change(paths, change, info=None):
             raise Refused("No enabled assistant file for %s." % host, key="no assistant file", args={"host": str(host)})
         key = change.get("key") or ""
         text = read_text(files[fid]) or ""
-        default_name = dict((h, f) for h, _l, f in HOSTS)[host]
-        default_text = read_text(os.path.join(paths.defaults_dir, default_name)) if paths.defaults_dir else None
+        default_text = read_text(os.path.join(paths.defaults_dir, default_global_name(host))) if paths.defaults_dir else None
         item = next((it for it in instruction_items(text, default_text) if it["key"] == key), None)
         if item is None:
             raise Refused("No instruction named '%s' in %s." % (key, files[fid]), 404)
@@ -1492,7 +1500,7 @@ def plan_change(paths, change, info=None):
         # The same paragraph in every assistant's file that holds it, each laid on that file's own kit default.
         for target in shared_targets(paths, change, files):
             t_host = target.split(":", 1)[1]
-            t_default = read_text(os.path.join(paths.defaults_dir, dict((h, f) for h, _l, f in HOSTS)[t_host])) if paths.defaults_dir else None
+            t_default = read_text(os.path.join(paths.defaults_dir, default_global_name(t_host))) if paths.defaults_dir else None
             plan[target] = (lambda old, d=t_default: set_paragraph(old or "", key, new, d))
         return plan
     if kind == "own-paragraph":

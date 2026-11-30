@@ -1,6 +1,6 @@
 # Kit hub
 
-The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code or Antigravity CLI.
+The kit hub is an optional, off-by-default addition to Builder Kit 3.0.0. It is one web page on your computer, `~/.builder/kit-hub.html`, that shows every Builder project you render with Codex, Claude Code, Antigravity CLI or Grok Build.
 
 The home view fits on one laptop screen. A line of totals at the top says how many questions wait for you, how many tasks are open, how many of those are in progress or blocked, and how many decisions, lessons and tokens the time window brought. Under the totals, in the same panel, a chart shows the tokens used per day, split by assistant; rest the pointer on a day to see its figures, or choose **Show as table**. A window longer than 120 days shows one bar per week. A blocked task is one whose state in `docs/STATUS.md` starts with `blocked`, such as `(blocked: waiting for the supplier)`; it is still open, and it shows in amber.
 
@@ -16,7 +16,7 @@ Select a project's row to open its view. Its header gives the project's name, it
 
 The project's tabs are Plans, Questions, Decisions, Lessons, Research, Journal, Ledger and Files, and Plans opens first. Every task belongs to a plan. A plan is a block in the `## Plans` list of the status record, with its goal, what done looks like, its area tags, its state, its owner and its dates, and a task names its plan with `[plan: <name>]`. A record without that list, whose tasks only name a plan with `[plan: <name>]` or the older `[epic: <name>]`, still shows each plan they name. The status record's next action stays on top of the Plans tab as one line. Each plan is a row with its goal under its name and its progress, such as 2 of 5 done, and its tasks in progress, in review or blocked. Select it to see its facts, the [work](#work-ledger) on it so far and its tasks in one table. The chips above the table show all open tasks, which is where the table starts, or only those in progress, blocked, to do or done; when a task of the plan is in review or has a review line, a Needs review chip and a Review column join them. A task is in review when its status is `review` or its Review line reads `requested`: the work is finished and waits for its review. Type in the filter box to find a task by any word, select a column heading to sort by it, and select a task to see why it matters, what it waits for when it is blocked, what it is accepted on, its review, the findings of each review the journal holds for it, with a link to that journal entry, who worked on it and when, its owner and its dates, and its figures and work log from the [work ledger](#work-ledger). Tasks that name no plan wait in the last row, **Needs a plan**, drawn as a warning, until the assistant files each one under a plan. On a phone each task folds into two lines. Decisions, Lessons, Research and Journal are compact tables with a filter; select a row to see the rest of the entry, such as a decision's reasons and options. The Journal tab also lists each session, with the work of the orchestrator and its helpers. An answer given in the hub reads as "Q-7 answered: Free above 50 euros". A [search box](#search) at the top of the page finds entries in every project, and the gear beside it opens the [settings](#settings).
 
-The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code and Antigravity CLI support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
+The core install leaves the hub to your explicit choice. When it is on, you run a manual render to add a project's records and deliverables to the hub. Codex, Claude Code, Antigravity CLI and Grok Build support manual rendering. Claude Code can also collect usage and refresh the hub through separately enabled hooks.
 
 ## Python
 
@@ -98,7 +98,7 @@ The private Windows Python ignores the `PYTHONPATH` and `PYTHONHOME` settings, s
 
 ## Copy the tracker
 
-Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, or `antigravity` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py`, `hub_kit.py`, `hub_theme.py`, `templates/` and `themes/` together. The commands also copy the kit's `global/`, `skills/`, `roles/` and `hooks/` folders and its `PROTOCOL.md` into the tracker folder, so the settings can tell which of your instructions still match the kit's own text, and its `languages/` folder, so the hub can read records and show its interface in every [language](#languages). The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
+Download and extract the Builder Kit 3.0.0 release or open its checkout. Run the commands below from the kit folder containing `tracker/`. Select `codex`, `claude`, `antigravity` or `grok` for the assistant you will render with. Each assistant uses its own copy of the tracker, and every copy writes to the same hub. Keep `trail.py`, `hub_service.py`, `hub_kit.py`, `hub_theme.py`, `templates/` and `themes/` together. The commands also copy the kit's `global/`, `skills/`, `roles/` and `hooks/` folders and its `PROTOCOL.md` into the tracker folder, so the settings can tell which of your instructions still match the kit's own text, and its `languages/` folder, so the hub can read records and show its interface in every [language](#languages). The versioned destination keeps earlier tracker code available for rollback. The first lines choose the private Python when `~/.builder/python` holds it, and the system's Python otherwise.
 
 **macOS and Linux**
 
@@ -145,7 +145,7 @@ if (Test-Path -LiteralPath $BuilderTracker) {
 
 Expect `3.0.0`. If the destination already exists and you need to replace its contents, move it to a backup name first and repeat the copy. If you already run another tracker in Claude Code, review the upgrade notes before your first render with `claude`.
 
-These examples use the default host directories. With a custom `CODEX_HOME` or `CLAUDE_CONFIG_DIR`, put `builder-kit/tracker-3.0.0` under that directory and adjust the example paths. Antigravity CLI keeps its files in `.gemini`, so its tracker goes in `~/.gemini/builder-kit/tracker-3.0.0`.
+These examples use the default host directories. With a custom `CODEX_HOME`, `CLAUDE_CONFIG_DIR` or `GROK_HOME`, put `builder-kit/tracker-3.0.0` under that directory and adjust the example paths. Antigravity CLI keeps its files in `.gemini`, so its tracker goes in `~/.gemini/builder-kit/tracker-3.0.0`.
 
 ## Render a project
 
@@ -164,7 +164,7 @@ $BuilderProject = 'C:\Projects\My Builder Project'
 
 Open `~/.builder/kit-hub.html` in your browser. On Windows, `~` means your user profile, so the page is in `C:\Users\<your name>\.builder\`. Rerun `render` after changing the records or deliverables.
 
-Each render saves the project's view in `~/.builder/kit-hub/`, one file per project folder, and then rebuilds the hub from all of those files. Any of the three assistants can render a project. The hub shows each project folder once, from its most recent render. A copied folder that still carries the original's Project id appears as a project of its own until you resolve its identity. The `~/.builder` folder sits beside `.claude`, `.codex` and `.gemini` and also holds the optional projects list, `projects/projects.md`.
+Each render saves the project's view in `~/.builder/kit-hub/`, one file per project folder, and then rebuilds the hub from all of those files. Any of the four assistants can render a project. The hub shows each project folder once, from its most recent render. A copied folder that still carries the original's Project id appears as a project of its own until you resolve its identity. The `~/.builder` folder sits beside `.claude`, `.codex`, `.gemini` and `.grok` and also holds the optional projects list, `projects/projects.md`.
 
 The tracker also stores deliverable previews under `artifacts/.dashboard/` and writes `artifacts/task-history.md` when it has task history to report. It reads project records, deliverables, any existing `artifacts/usage-log.jsonl` for charts, and the assistants' own logs for [token counts](#token-counts). Manual rendering leaves the records and usage log as they are.
 
@@ -175,13 +175,13 @@ The hub shows HTML artifacts as source text, so open trusted standalone pages su
 The kit's instructions say that no task is done before its review passed, and that every helper works on a task named in its brief. The tracker checks what it can see in the records and logs, and warns about two things:
 
 - **A task marked done without a passed review.** Its row in the Plans tab is marked, its plan's row and the home page count it, and a note at the top of the Plans tab names the count. The check applies only to a status record that uses review lines, where at least one task carries an `Accept:` or `Review:` line. An older record from before the review rule is not flagged.
-- **A helper that worked without a task.** The tracker reads the `Task:` and `Role:` lines at the start of each Claude Code helper's brief, from the helper's own log beside the session. A helper whose brief has no `Task:` line is counted in the same note. Helpers recorded by an older tracker are not counted. Codex hides a helper's brief in its log, and Antigravity CLI keeps no helper hook, so this check covers Claude Code helpers only.
+- **A helper that worked without a task.** The tracker reads the `Task:` and `Role:` lines at the start of each Claude Code helper's brief, from the helper's own log beside the session. A helper whose brief has no `Task:` line is counted in the same note. Helpers recorded by an older tracker are not counted. Codex hides a helper's brief in its log, Antigravity CLI keeps no helper hook, and Grok Build's hooks pass no text on, so this check covers Claude Code helpers only.
 
 The `render` command prints each warning after the paths, as a line that starts with `Warning:`. With the optional Claude Code hooks below, the Stop hook shows a warning at the end of a turn, once, when it first appears.
 
 `trail.py check <project>` checks the same rules without rendering, and one more: a task in progress, or in review, with no `Accept:` line. It prints one line per problem, starting with `Problem:`, or `No task rule problems.`. Add `--json` for the problems as JSON. It exits with 0 when no rule is broken, 3 when some are, and 1 when it cannot check, for example because the folder is not a registered project.
 
-`trail.py hook <host> <event>` is the kit's role and task hook for Claude Code (`claude`), Codex (`codex`) and Antigravity CLI (`antigravity`). It reads the event's JSON on standard input and answers in the host's own format: at session start it adds the `role-orchestrator` skill's text, at a helper's start it checks the brief and adds the helper's rules where no kit role file carries them, and at the end of a turn it warns about the problems above, once. `--block` refuses a helper start that breaks the rules and keeps a turn going once while a rule is broken. It never stops the host on its own error: it prints one line to standard error and lets the host carry on. The install guide sets these hooks up. [Roles and hooks](../INSTALL.md#roles-and-hooks)
+`trail.py hook <host> <event>` is the kit's role and task hook for Claude Code (`claude`), Codex (`codex`), Antigravity CLI (`antigravity`) and Grok Build (`grok`). It reads the event's JSON on standard input and answers in the host's own format: at session start it adds the `role-orchestrator` skill's text, at a helper's start it checks the brief and adds the helper's rules where no kit role file carries them, and at the end of a turn it warns about the problems above, once. `--block` refuses a helper start that breaks the rules and keeps a turn going once while a rule is broken. It never stops the host on its own error: it prints one line to standard error and lets the host carry on. Grok Build reads only a refusal before a tool, so there `--block` refuses a bad helper start and the rest is left to the instructions. A Claude Code hook that Grok Build runs, which it marks with `GROK_HOOK_EVENT`, does nothing, because the kit's Grok Build hooks cover that session. The install guide sets these hooks up. [Roles and hooks](../INSTALL.md#roles-and-hooks)
 
 The tracker runs locally. Generated files can contain text from project records and deliverables, full local paths, task and session details, and historical usage data embedded in the HTML. Review the pages and their sources before sharing them.
 
@@ -226,7 +226,7 @@ Open **Decisions → Ledger** to see the configured review mode, next decision I
 
 The tracker reads the active `Decision review` bullet in the `PERSONALIZE` block for the selected host. Review every ten decisions is always on, so the value only says who reviews: `every 10, with a blind reviewer` or `every 10, no blind reviewer`. An absent or unrecognized value, including an older `off`, `per decision` or translated value, is shown as `every 10, with a blind reviewer`. An older project `Batch review at` line is ignored.
 
-A project's own entry takes precedence over the user-wide one. The renderer checks the selected host's user configuration and the registered project's root. It supports Codex's same-directory `AGENTS.override.md`, Claude Code's import of the shared `AGENTS.md`, and the `GEMINI.md` and `AGENTS.md` files Antigravity CLI reads by itself. It reads a separate `builder-kit-entry.md` when the active file loads it using the Builder setup instructions. Conflicting entries at the same scope fall back to `every 10, with a blind reviewer`. [Codex instruction files](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+A project's own entry takes precedence over the user-wide one. The renderer checks the selected host's user configuration and the registered project's root. It supports Codex's same-directory `AGENTS.override.md`, Claude Code's import of the shared `AGENTS.md`, the `GEMINI.md` and `AGENTS.md` files Antigravity CLI reads by itself, and the `AGENTS.md` and `CLAUDE.md` files Grok Build reads in a project. It reads a separate `builder-kit-entry.md` when the active file loads it using the Builder setup instructions. Conflicting entries at the same scope fall back to `every 10, with a blind reviewer`. [Codex instruction files](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 
 Manual renders display whether a batch is due. A Claude Code Stop hook can add a reminder for the oldest complete, conflict-free range when it is due. Reviewers and completion are handled in the Builder conversation and recorded in the decision files. The review procedure works without the kit hub. [Decision review protocol](../PROTOCOL.md#decisions-and-review)
 
@@ -234,13 +234,14 @@ To exercise the same installation and render path with example records in a temp
 
 ## Token counts
 
-Every render counts the tokens Claude Code, Codex and Antigravity CLI used on the project. It reads them from each assistant's own logs on this computer, so no hooks are needed. A conversation belongs to the project when it worked in the project's folder, or in a folder inside it that no other project holds. The hub shows the total on each project, a split by assistant in the home view's chart, and each assistant's sessions and tokens in each project's line of figures.
+Every render counts the tokens Claude Code, Codex, Antigravity CLI and Grok Build used on the project. It reads them from each assistant's own logs on this computer, so no hooks are needed. A conversation belongs to the project when it worked in the project's folder, or in a folder inside it that no other project holds. The hub shows the total on each project, a split by assistant in the home view's chart, and each assistant's sessions and tokens in each project's line of figures.
 
 | Assistant | Logs it reads | Folder of each conversation |
 | --- | --- | --- |
 | Claude Code | `~/.claude/projects/` (or `CLAUDE_CONFIG_DIR`), including helper transcripts | The working folder recorded in the transcript |
 | Codex | `~/.codex/sessions/` (or `CODEX_HOME`); each session counts once, from its last running total | The working folder in the session's first line |
 | Antigravity CLI | `~/.gemini/antigravity-cli/brain/`, one folder per conversation | The workspace in Antigravity's conversation index, `conversation_summaries.db`, opened read-only |
+| Grok Build | `~/.grok/sessions/` (or `GROK_HOME`), one folder per working folder holding one folder per session; its `usage.json` per turn, `chat_history.jsonl` for tools and checkpoints, and a helper's `meta.json` in its parent's `subagents/` folder | The working folder in the session's `summary.json`, else the folder name. xAI documents only the `sessions` folder; the files inside follow a local Grok Build session, and a session that does not match them is skipped |
 
 The tracker keeps what it counted in `log-tokens.json` in its `state` folder, with each log's size and time. A render reads only new or grown logs, and counts stay after an assistant deletes its logs. Claude Code deletes chats after 30 days unless its `cleanupPeriodDays` setting keeps them longer. For Claude Code the hub shows the larger of its logs and the usage the hooks recorded, because both count the same sessions. A hook render stops reading new logs after a few seconds and the next render reads the rest.
 
@@ -250,11 +251,11 @@ Codex stores its older sessions compressed. Python 3.14 or later reads them, and
 
 The work ledger counts, for every task, the agents that worked on it and their roles, its sessions, its tokens (input, output, read from the cache and written to the cache) and estimated cost, its tool uses by tool, the decisions made on it, its reviews, its first and last activity, and a log of who did what when. A plan's figures add up its tasks, and the project's figures add up its plans and the work not tied to any task. The project's line of figures and its row on the home page show the same totals. Counts of agents and sessions count each one once, so a session that worked on two tasks of a plan counts once in that plan.
 
-The tracker reads it from the logs each assistant already keeps and from the project's records, so it needs no hooks and no command from you. It works with the helpers each assistant starts by itself: Claude Code's subagents, Codex's subagents and Antigravity CLI's agents.
+The tracker reads it from the logs each assistant already keeps and from the project's records, so it needs no hooks and no command from you. It works with the helpers each assistant starts by itself: Claude Code's subagents, Codex's subagents, Antigravity CLI's agents and Grok Build's subagents.
 
 | Work | How it is tied to a task |
 | --- | --- |
-| A helper's session (a Claude Code helper transcript beside its session, a Codex sub-session, an Antigravity CLI helper conversation) | The `Task:` line at the start of its brief, with its role from the `Role:` line. Codex hides a helper's brief in its log, so there the `Task:` line its report ends with counts, and then its task name (the task title in lowercase words joined by `_`, as the start-helper skill names it) |
+| A helper's session (a Claude Code helper transcript beside its session, a Codex sub-session, an Antigravity CLI helper conversation, a Grok Build subagent session) | The `Task:` line at the start of its brief, with its role from the `Role:` line. Codex hides a helper's brief in its log, so there the `Task:` line its report ends with counts, and then its task name (the task title in lowercase words joined by `_`, as the start-helper skill names it) |
 | An orchestrator's session | Each checkpoint it writes: the journal entry's `- **Task:**` line in the file edit, with its time from the log. The work up to a checkpoint belongs to the task that checkpoint names. A session whose log shows no checkpoint is tied by the journal, when that codename's orchestrator entries of that day name one task |
 | A Claude Code session the optional hooks recorded | The task the hooks recorded for each reply. Log usage beyond what the hooks recorded stays not tied |
 | Worked lines, journal entries with a Task line, review entries, and decisions with a `TASK:` field | The task they name |
@@ -270,6 +271,7 @@ The home page shows, for each assistant that exposes it on this computer, how mu
 | Claude Code | Claude Code gives its plan's five-hour and weekly use only to a status line command. The tracker's optional `statusline` (see [Optional Claude Code automation](#optional-claude-code-automation)) saves the latest reading, so it shows only where that status line is installed and has run |
 | Codex | The latest plan limits Codex writes into its own session logs, read from its newest sessions |
 | Antigravity CLI | Not shown: it keeps no such figure in its files on this computer |
+| Grok Build | Not shown: xAI documents no such figure in its files on this computer |
 
 A window whose reset time has passed is left out, because its reading is no longer true.
 
@@ -343,7 +345,7 @@ It writes the manifest, runs the check and returns the file's name in the manife
 | --- | --- |
 | `checked` | When the check ran, as an ISO 8601 date and time |
 | `id` | A name for the change that stays the same until it is repaired; the hub sends it back with the owner's choice |
-| `host` | `claude`, `codex` or `antigravity` |
+| `host` | `claude`, `codex`, `antigravity` or `grok` |
 | `kind` | The group of the text: `core`, `roles`, `skills`, `protocol`, `hooks` or `language` |
 | `title` | A plain name for the text; without it the hub shows the file name |
 | `file` | The file's absolute path |
@@ -429,7 +431,7 @@ The shortcut starts the service with the private Python, or the system's Python 
 
 ## Optional Claude Code automation
 
-Use the Claude installation of the tracker. The hooks read the JSON Claude Code supplies to them. Usage hooks use local Claude transcripts to record session and subagent usage. The Stop hook also shows the [task rules warnings](#task-rules-warnings) as a message at the end of a turn; it only warns and never stops the assistant. The status line is optional. Codex and Antigravity CLI use the manual command above.
+Use the Claude installation of the tracker. The hooks read the JSON Claude Code supplies to them. Usage hooks use local Claude transcripts to record session and subagent usage. The Stop hook also shows the [task rules warnings](#task-rules-warnings) as a message at the end of a turn; it only warns and never stops the assistant. The status line is optional. Codex, Antigravity CLI and Grok Build use the manual command above.
 
 The hooks follow the `Kit hub` line in the `PERSONALIZE` block of your Claude instruction file. With `Kit hub: off` they still record usage, but they leave the hub as it is. An older `Trail HTML: on` or `Trail HTML: off` line counts as the same setting. A manual render always updates the hub, because you asked for it.
 

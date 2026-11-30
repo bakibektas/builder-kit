@@ -316,7 +316,7 @@ class TestFailOpen(Base):
                               encoding="utf-8", env=env, timeout=120)
 
     def test_bad_input_never_blocks(self):
-        for host in ("claude", "codex", "antigravity"):
+        for host in ("claude", "codex", "antigravity", "grok"):
             with self.subTest(host=host):
                 out = self.run_hook(host, "Stop", "--block", stdin="not json at all")
                 self.assertEqual(out.returncode, 0, out.stderr)
@@ -347,8 +347,10 @@ def skill_text(name):
 CLAUDE_TOOLS = {"Read", "Glob", "Grep", "Edit", "Write", "Bash", "Skill", "TodoWrite", "WebFetch", "WebSearch", "NotebookEdit"}
 HOOK_EVENTS = {"claude": {"SessionStart", "UserPromptSubmit", "SubagentStart", "PreToolUse", "SubagentStop", "Stop"},
                "codex": {"SessionStart", "UserPromptSubmit", "SubagentStart", "PreToolUse", "SubagentStop", "Stop"},
-               "antigravity": {"SessionStart", "PreToolUse", "PreInvocation", "Stop"}}
-HOOK_FILES = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json"}
+               "antigravity": {"SessionStart", "PreToolUse", "PreInvocation", "Stop"},
+               "grok": {"SessionStart", "PreToolUse", "Stop"}}
+HOOK_FILES = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json",
+              "grok": "grok-hooks.json"}
 
 
 class TestShippedFiles(unittest.TestCase):
@@ -409,8 +411,9 @@ class TestShippedFiles(unittest.TestCase):
                         self.assertEqual(h["type"], "command")
                         self.assertIn("hook %s %s " % (host, event), h["command"] + " ")
                         # Without Python the shell prints one line, or nothing where any answer counts, and the host carries on.
-                        if event == "UserPromptSubmit":
-                            # Every turn runs it; the session start already says once that Python is missing.
+                        if event == "UserPromptSubmit" or host == "grok":
+                            # Every turn runs it; the session start already says once that Python is missing. Grok Build
+                            # shows no hook output to anyone, and reads text before a tool as a malformed answer.
                             self.assertTrue(h["command"].endswith("|| exit 0"), h["command"])
                         elif not (host == "antigravity" and event == "PreToolUse"):
                             self.assertIn("|| echo ", h["command"])

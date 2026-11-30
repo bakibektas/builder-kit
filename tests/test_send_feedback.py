@@ -29,7 +29,7 @@ Screenshots: <n> attached
 type: bug | feature | feedback | question
 title: <short title>
 kit: <kit version>
-assistant: <Claude Code | Codex | Antigravity CLI> <version if known>
+assistant: <Claude Code | Codex | Antigravity CLI | Grok Build> <version if known>
 os: <Windows 11 | macOS 15 | Linux (Ubuntu 24.04)>
 hub-theme: <theme name>
 language: <interface language code>

@@ -8,6 +8,9 @@ What changed in each release, and why. Newest first.
   Claude Code and Codex, because Google moved individual accounts from Gemini CLI to it.
   It reads its instructions from `GEMINI.md`, the project's shared `AGENTS.md` and records,
   and the same skills. Select models separately for each host. [Installation targets](INSTALL.md#1-establish-the-target)
+- **Grok Build.** The kit also works with xAI's Grok Build (`grok`), with its own entry,
+  role files, hooks and token reading, set up so that it does not load the kit twice
+  beside Claude Code. [Roles and hooks](INSTALL.md#roles-and-hooks)
 - **Installed for all your projects.** The kit is always installed user-wide, so every
   project gets it. The install first checks that it runs in Claude Code, Codex or
   Antigravity CLI on your computer, because a chat window in a browser cannot install it.

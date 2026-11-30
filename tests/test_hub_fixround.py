@@ -306,7 +306,7 @@ class TestSharedTexts(Home):
 class TestModelLists(Home):
     def test_each_assistant_offers_families_and_plans_from_the_kit_files(self):
         models = hs.state(self.paths)["models"]
-        self.assertEqual(sorted(models), ["antigravity", "claude", "codex"])
+        self.assertEqual(sorted(models), ["antigravity", "claude", "codex", "grok"])
         claude = models["claude"]
         self.assertIn("fable", [f["id"] for f in claude["families"]])
         self.assertIn("Ultra", [p["name"] for p in claude["plans"]])

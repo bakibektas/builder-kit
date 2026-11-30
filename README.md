@@ -155,9 +155,10 @@ helper with only its role's rules and, where the assistant allows, on the model 
 for that role. Hooks are small
 checks your assistant runs by itself: they load the right role's rules at the start, check
 that a helper's brief names a task, and warn when a task is closed without a review. They
-only warn, unless you ask them to stop the work. The three assistants support this to
-different degrees: Codex cannot keep your main instructions away from a helper, and
-Antigravity CLI has no hook for the moment a helper starts.
+only warn, unless you ask them to stop the work. The four assistants support this to
+different degrees: Codex cannot keep your main instructions away from a helper,
+Antigravity CLI has no hook for the moment a helper starts, and Grok Build shows the
+assistant no text from a hook, so there a hook can only refuse a helper start.
 [Roles and hooks](INSTALL.md#roles-and-hooks)
 
 ---
@@ -250,7 +251,7 @@ Builder project. It is off by default; you can turn it on at install.
   of it is read from each assistant's own logs on your computer.
 - **Plan usage:** how much of your subscription's usage limits is used, and when they
   reset, for Codex, and for Claude Code where the kit's optional status line runs.
-  Antigravity CLI keeps no such figure on your computer.
+  The kit reads no such figure for Antigravity CLI or Grok Build.
 - **Answers and settings:** opened from its desktop shortcut, the hub saves. You can
   answer a question, and requests for your assistant become tasks in the project. In its
   settings you can edit every kit text, see how it differs from the kit's own and reset
@@ -260,8 +261,8 @@ Builder project. It is off by default; you can turn it on at install.
   language, reads notes in all 21 languages, and runs right to left for Arabic, Urdu and
   Persian.
 
-Your assistant adds a project to the hub when it renders it, in Claude Code, Codex or
-Antigravity CLI. In Claude Code you can also turn on hooks that refresh the hub by
+Your assistant adds a project to the hub when it renders it, in Claude Code, Codex,
+Antigravity CLI or Grok Build. In Claude Code you can also turn on hooks that refresh the hub by
 themselves. The install offers a shortcut on your desktop that opens the hub in one
 click. Memory and decision reviews work with the hub off.
 [Installation choice](INSTALL.md#kit-hub) · [Kit hub guide](tracker/README.md)
@@ -305,9 +306,9 @@ where it can pay back.
 
 ## Requirements
 
-- **Claude Code, OpenAI Codex, or Antigravity CLI on your computer.** The host needs
-  access to the project folder. Antigravity CLI is Google's `agy` command, which replaced
-  Gemini CLI for individual Google accounts.
+- **Claude Code, OpenAI Codex, Antigravity CLI or Grok Build on your computer.** The host
+  needs access to the project folder. Antigravity CLI is Google's `agy` command, which
+  replaced Gemini CLI for individual Google accounts. Grok Build is xAI's `grok` command.
 - **Not sure you are in the right place?** Ask your assistant: *Can you see the folders on
   my computer?* If it lists them or offers to open one, you are. If it says it has no
   access to your files, open one of the supported coding assistants with the project folder.
@@ -327,9 +328,9 @@ where it can pay back.
 
 ## How to install
 
-Open Claude Code, Codex or Antigravity CLI on your computer. A chat window in a browser
-or phone app cannot install the kit, because the kit is files on your computer. Then
-type:
+Open Claude Code, Codex, Antigravity CLI or Grok Build on your computer. A chat window in
+a browser or phone app cannot install the kit, because the kit is files on your computer.
+Then type:
 
 > **Learn about the Builder Kit at https://github.com/bakibektas/builder-kit and tell me
 > what it would do if we installed it.**
@@ -482,14 +483,14 @@ a mark, not covered by that licence: see [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Files in this kit
 
-Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**, and **Antigravity CLI**.
+Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**, **Antigravity CLI** and **Grok Build**.
 
 | File | What's inside |
 |---|---|
 | [INSTALL.md](INSTALL.md) | What the installer asks, where it writes, and how it keeps your files |
 | [install.py](install.py) | The installer: answers, plan, apply, verify, project moves and the checks of the kit's texts |
 | [ETHOS.md](ETHOS.md) | Why this discipline exists, and the kind of collaborator it's aiming to be |
-| [PROTOCOL.md](PROTOCOL.md) | The shared working rules all three hosts follow |
+| [PROTOCOL.md](PROTOCOL.md) | The shared working rules all four hosts follow |
 | [global/](global/CLAUDE.md) | The short instruction file each assistant loads first |
 | [skills/](skills/session-start/SKILL.md) | Sixteen default routines, plus optional Full audit and Job-search research |
 | [roles/](roles/claude/builder-helper.md) and [hooks/](hooks/claude-settings.json) | Helper and reviewer role files and optional hooks for each assistant |

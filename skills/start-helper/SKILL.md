@@ -37,6 +37,10 @@ do the work yourself instead and say so.
      `inherit`, and the brief as the prompt. Use only these two types, never `self` or a
      type you define: any other type runs your session's hooks and starts out told it is
      the orchestrator. Without the kit's role files, do the work yourself and say so.
+   - **Grok Build:** `spawn_subagent` (Grok Build's subagent tool) with `subagent_type`
+     `builder-helper` or `builder-reviewer`, a short `description` naming the task, and the
+     brief as the `prompt`. Use only these two types: their files carry only the helper's
+     rules. Without the kit's role files, do the work yourself and say so.
 4. **Record it.** Add `- Worked: <date> <helper's codename or "helper"> (helper)` under the
    task (`(reviewer)` for a reviewer). When the report comes back, check the result
    against the Accept lines before you use it: a report is evidence, not proof.
