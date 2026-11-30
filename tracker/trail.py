@@ -4524,7 +4524,11 @@ def day_tag(datestr):
 
 
 def find_old_decision(rev, cands):
-    """rev = text after REVISES: '<YYYY-MM-DD> <first words>'; cands = [(dec, node)] earlier decisions, oldest first."""
+    """rev = text after REVISES: 'D<n>' or '<YYYY-MM-DD> <first words>'; cands = [(dec, node)] earlier decisions,
+    oldest first."""
+    dm = re.match(r"\s*D(\d+)\s*$", rev or "")
+    if dm:
+        return next((c for c in reversed(cands) if re.match(r"D%s\b" % dm.group(1), c[0]["text"])), None)
     m = re.match(r"\s*(\d{4}-\d{2}-\d{2})\s*(.*)$", rev or "")
     if not m:
         return None
