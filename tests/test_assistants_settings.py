@@ -77,7 +77,8 @@ class TestModelsFiles(unittest.TestCase):
         self.assertEqual(self.families("claude"), [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")])
         self.assertEqual(self.families("codex"), [("astra", "Astra"), ("sol", "Sol"), ("terra", "Terra"), ("luna", "Luna")])
         self.assertEqual(self.families("antigravity"), [("argon", "Argon"), ("neon", "Neon"), ("hydrogen", "Hydrogen"), ("flash", "Flash")])
-        self.assertEqual(self.families("grok"), [("grok", "Grok"), ("grok-build", "Grok Build"), ("composer", "Composer")])
+        # Grok Build is the app; xAI lists Grok and Composer as the models it offers.
+        self.assertEqual(self.families("grok"), [("grok", "Grok"), ("composer", "Composer")])
         for host, data in self.models.items():
             self.assertEqual(sorted(data), ["families", "plans", "recommend"], host)
         raw = "".join(p.read_text(encoding="utf-8") for p in (TRACKER / "models").glob("*.json"))
