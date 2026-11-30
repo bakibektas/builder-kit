@@ -49,6 +49,19 @@ class TestModelsFiles(unittest.TestCase):
         self.assertIn("Max 20x", claude["Ultra"]["aliases"])
         self.assertEqual(claude["Free"]["label"], "Free")
 
+    def test_a_plan_without_the_coding_assistant_or_with_a_small_allowance_is_marked(self):
+        access = {h: {p["name"]: p["access"] for p in self.models[h]["plans"]} for h in ("claude", "codex", "antigravity")}
+        # From the makers' pages on 30 November 2026: Claude Code needs a paid plan; Codex and Antigravity include a
+        # small allowance on Free.
+        self.assertEqual(access["claude"]["Free"], "none")
+        self.assertEqual(access["codex"]["Free"], "limited")
+        self.assertEqual(access["antigravity"]["Free"], "limited")
+        self.assertEqual(access["claude"]["Pro"], "")
+        src = (TRACKER / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")
+        self.assertIn('kitT("plan access "+k', src)
+        en = (TRACKER.parent / "languages" / "en.md").read_text(encoding="utf-8")
+        self.assertIn("- plan access none = {assistant} is not included in the {plan} plan", en)
+
     def test_only_families_top_first_and_no_versions_or_patterns(self):
         self.assertEqual(self.families("claude"), [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")])
         self.assertEqual(self.families("codex"), [("astra", "Astra"), ("sol", "Sol"), ("terra", "Terra"), ("luna", "Luna")])

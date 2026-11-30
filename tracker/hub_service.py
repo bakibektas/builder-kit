@@ -1157,7 +1157,7 @@ PLAN_TIERS = ("base", "high")
 def model_lists():
     """Return what Settings > Assistants offers per host, read from the kit's models/ folder.
 
-    Each host maps to {"families": [{id, name}] from the top model down, "plans": [{name, label, tier, aliases}], "recommend":
+    Each host maps to {"families": [{id, name}] from the top model down, "plans": [{name, label, tier, aliases, access}], "recommend":
     {role: {tier: [family id]}}}, with roles as in ROLES and tiers as in PLAN_TIERS. A host whose file is missing or
     malformed, including a recommendation naming a family the file does not list, offers nothing."""
     out = {}
@@ -1167,8 +1167,13 @@ def model_lists():
             fams = [{"id": str(f["id"]), "name": str(f["name"])} for f in data.get("families") or []]
             # label is what the list shows (name, price, allowance); name is what the Plans line stores; aliases are
             # earlier names of the same plan, so a file written before a maker renamed it still selects it.
+            # access says what the maker's own pages state about the coding assistant on that plan: "none" (not
+            # included, the kit cannot run) or "limited" (included with a small allowance); absent means included.
             plans = [{"name": str(p["name"]), "label": str(p.get("label") or p["name"]), "tier": str(p["tier"]),
-                      "aliases": [str(a) for a in p.get("aliases") or []]} for p in data.get("plans") or []]
+                      "aliases": [str(a) for a in p.get("aliases") or []], "access": str(p.get("access") or "")}
+                     for p in data.get("plans") or []]
+            if any(p["access"] not in ("", "none", "limited") for p in plans):
+                raise ValueError(host)
             ids = {f["id"] for f in fams}
             rec = {}
             for role, tiers in (data.get("recommend") or {}).items():
@@ -2053,6 +2058,8 @@ UI_EN = {}
 # Keys every pack carries with the English text until a translation arrives. While a pack's string for such a key is
 # still the English one, the page marks it as English; remove a key once every pack has its own words for it.
 UI_PENDING = frozenset((
+    'plan access limited',
+    'plan access none',
     'act says create',
     'act says keep',
     'act says merge',

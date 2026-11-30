@@ -1066,6 +1066,8 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - projects active only = Active only
 - subscription plan = Subscription plan
 - subscription plan help = Your plan with this assistant's maker. It helps the assistant judge how much it may use, and the model lists below mark the families recommended on it.
+- plan access none = {assistant} is not included in the {plan} plan, so the Builder Kit cannot run with it. Choose a paid plan that includes {assistant}.
+- plan access limited = The {plan} plan includes {assistant} with a small allowance. The Builder Kit reads and writes project records as it works, so you will reach the limit quickly; a paid plan is recommended.
 - not set = Not set
 - model own setting = Use the assistant's own setting
 - model assistant chooses = Let the assistant choose

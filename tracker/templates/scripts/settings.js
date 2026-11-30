@@ -571,8 +571,8 @@ assistants:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat assistants"),
 if(noHosts(p))return;var h=hs.filter(function(x){return x.key===asHost})[0]||hs[0],a=h.assistant;
 if(hs.length>1)p.appendChild(row(kitT("assistant"),subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){asHost=v;draw()},kitT("assistant")),kitT("assistant tab help")));
 p.appendChild(row(kitT("saved in"),files([h.file])));
-var picks=[],plan=needs(planPick(h.key,a.plan,function(v){a.plan=v;picks.forEach(function(x){x.recommend(v)});send({kind:"assistant",host:h.key,field:"plan",value:v})}));
-p.appendChild(row(kitT("subscription plan"),plan,kitT("subscription plan help")));
+var picks=[],plan=needs(planPick(h.key,a.plan,function(v){a.plan=v;planAccess(v);picks.forEach(function(x){x.recommend(v)});send({kind:"assistant",host:h.key,field:"plan",value:v})}));
+var planRow=row(kitT("subscription plan"),plan,kitT("subscription plan help"));p.appendChild(planRow);/* A plan whose maker does not include the coding assistant, or includes it with a small allowance, gets a warning line. */function planAccess(v){var M=(st.models||{})[h.key]||{plans:[]},c=kitPlanChoice(v,M),pl=(M.plans||[]).filter(function(x){return x.name===c.name})[0],k=pl&&pl.access;planRow.help(k?kitT("plan access "+k,{assistant:h.label,plan:pl.name}):"","warn",1)}planAccess(a.plan);
 var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo";send({kind:"assistant",host:h.key,field:"helpers",value:a.helpers})}));
 p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")));
 function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
