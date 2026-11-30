@@ -1,15 +1,21 @@
 {
   "host": "antigravity",
-  "about": "Model choices the kit hub offers for Antigravity CLI. A family follows its newest version; a version is a pin. Update with each kit release.",
-  "pattern": "^gemini-[0-9]+([.][0-9]+)?(-[a-z0-9]+)*$",
-  "families": [
-    {"id": "gemini", "name": "Gemini"},
-    {"id": "gemini flash", "name": "Gemini Flash"}
+  "about": "What Settings > Assistants offers for Antigravity CLI: the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
+  "plans": [
+    {"name": "Free", "tier": "base"},
+    {"name": "Google AI Pro", "tier": "base"},
+    {"name": "Google AI Ultra", "tier": "high"}
   ],
-  "versions": [
-    {"id": "gemini-4-argon", "name": "Gemini 4 Argon", "family": "gemini"},
-    {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "family": "gemini"},
-    {"id": "gemini-4-hydrogen", "name": "Gemini 4 Hydrogen", "family": "gemini"},
-    {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "family": "gemini flash"}
-  ]
+  "families": [
+    {"id": "argon", "name": "Argon"},
+    {"id": "neon", "name": "Neon"},
+    {"id": "hydrogen", "name": "Hydrogen"},
+    {"id": "flash", "name": "Flash"}
+  ],
+  "recommend": {
+    "Orchestrator": {"base": ["argon", "neon"], "high": ["argon", "neon"]},
+    "Helper": {"base": ["hydrogen"], "high": ["argon"]},
+    "Reviewer": {"base": ["argon"], "high": ["argon"]},
+    "Decision audit": {"base": ["argon"], "high": ["argon"]}
+  }
 }

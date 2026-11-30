@@ -1,0 +1,154 @@
+# ABOUTME: Checks the choices Settings > Assistants offers: subscription plans, model families and recommendations.
+# ABOUTME: Reads the kit's models files through the hub service and runs the page's choice code in Node.
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TRACKER = ROOT / "tracker"
+TEMPLATES = TRACKER / "templates"
+NODE = shutil.which("node")
+sys.path.insert(0, str(TRACKER))
+
+import hub_service as hs  # noqa: E402
+
+ROLES = ["Orchestrator", "Helper", "Reviewer", "Decision audit"]
+
+
+class TestModelsFiles(unittest.TestCase):
+    """The owner's lists, 30 November 2026: plans per maker, families top first, no versions and no other names."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.models = hs.model_lists()
+
+    def plans(self, host):
+        return [(p["name"], p["tier"]) for p in self.models[host]["plans"]]
+
+    def families(self, host):
+        return [(f["id"], f["name"]) for f in self.models[host]["families"]]
+
+    def test_each_assistant_has_its_makers_plans_with_a_tier(self):
+        self.assertEqual(self.plans("claude"), [("Free", "base"), ("Pro", "base"), ("Max 5x", "high"), ("Max 20x", "high"),
+                                                ("Team", "high"), ("Enterprise", "high")])
+        self.assertEqual(self.plans("codex"), [("Free", "base"), ("Plus", "base"), ("Pro", "high"), ("Business", "high"),
+                                               ("Enterprise", "high")])
+        self.assertEqual(self.plans("antigravity"), [("Free", "base"), ("Google AI Pro", "base"), ("Google AI Ultra", "high")])
+
+    def test_only_families_top_first_and_no_versions_or_patterns(self):
+        self.assertEqual(self.families("claude"), [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")])
+        self.assertEqual(self.families("codex"), [("astra", "Astra"), ("sol", "Sol"), ("terra", "Terra"), ("luna", "Luna")])
+        self.assertEqual(self.families("antigravity"), [("argon", "Argon"), ("neon", "Neon"), ("hydrogen", "Hydrogen"), ("flash", "Flash")])
+        for host, data in self.models.items():
+            self.assertEqual(sorted(data), ["families", "plans", "recommend"], host)
+        raw = "".join(p.read_text(encoding="utf-8") for p in (TRACKER / "models").glob("*.json"))
+        self.assertNotIn("gpt", raw.lower())
+        self.assertNotIn('"versions"', raw)
+
+    def test_recommendations_per_role_and_tier(self):
+        want = {
+            "claude": {"Orchestrator": (["fable", "opus"], ["fable", "opus"]), "Helper": (["sonnet"], ["opus"]),
+                       "Reviewer": (["opus"], ["opus"]), "Decision audit": (["opus"], ["opus"])},
+            "codex": {"Orchestrator": (["astra", "sol"], ["astra", "sol"]), "Helper": (["terra"], ["sol"]),
+                      "Reviewer": (["astra"], ["astra"]), "Decision audit": (["astra"], ["astra"])},
+            "antigravity": {"Orchestrator": (["argon", "neon"], ["argon", "neon"]), "Helper": (["hydrogen"], ["argon"]),
+                            "Reviewer": (["argon"], ["argon"]), "Decision audit": (["argon"], ["argon"])},
+        }
+        for host, roles in want.items():
+            rec = self.models[host]["recommend"]
+            self.assertEqual(sorted(rec), sorted(ROLES), host)
+            for role, (base, high) in roles.items():
+                self.assertEqual((rec[role]["base"], rec[role]["high"]), (base, high), "%s %s" % (host, role))
+
+    def test_a_malformed_file_offers_nothing(self):
+        with tempfile.TemporaryDirectory(prefix="builder-models-") as tmp:
+            folder = Path(tmp)
+            for host in ("claude", "codex", "antigravity"):
+                shutil.copy(TRACKER / "models" / (host + ".json"), folder / (host + ".json"))
+            data = json.loads((folder / "codex.json").read_text(encoding="utf-8"))
+            # A recommendation must name a listed family, or the page would mark nothing and hide the mistake.
+            data["recommend"]["Helper"]["high"] = ["gpt"]
+            (folder / "codex.json").write_text(json.dumps(data), encoding="utf-8")
+            old = hs.MODELS_DIR
+            hs.MODELS_DIR = folder
+            try:
+                models = hs.model_lists()
+            finally:
+                hs.MODELS_DIR = old
+        self.assertEqual(models["codex"], {"families": [], "plans": [], "recommend": {}})
+        self.assertEqual(len(models["claude"]["families"]), 4)
+
+
+class TestStoredLines(unittest.TestCase):
+    """The page renames a role; the file keeps the key older files and the installer read."""
+
+    def test_the_role_models_line_keeps_the_decision_audit_key(self):
+        label, value = hs.assistant_lines("claude", "roles", {"Orchestrator": "fable latest", "Helper": "sonnet latest",
+                                                             "Reviewer": "opus latest", "Decision audit": "opus latest"})
+        self.assertEqual(label, "Role models")
+        self.assertEqual(value, "Claude Code (Orchestrator=fable latest, Helper=sonnet latest, Reviewer=opus latest, Decision audit=opus latest)")
+        back = hs.assistant_values("claude", {"Role models": value})["roles"]
+        self.assertEqual(back["Decision audit"], "opus latest")
+
+    def test_the_plan_is_written_by_name_and_not_set_as_unknown(self):
+        self.assertEqual(hs.assistant_lines("codex", "plan", "Business"), ("Plans", "Codex=Business"))
+        self.assertEqual(hs.assistant_lines("antigravity", "plan", "Google AI Ultra"), ("Plans", "Antigravity CLI=Google AI Ultra"))
+        self.assertEqual(hs.assistant_lines("claude", "plan", ""), ("Plans", "Claude Code=unknown"))
+
+    def test_the_english_pack_names_the_role_and_has_no_newest_suffix(self):
+        en = (ROOT / "languages" / "en.md").read_text(encoding="utf-8")
+        self.assertIn("- role decision audit = Decision and lesson audit\n", en)
+        self.assertNotIn("(newest)", en)
+        for gone in ("other model", "model newest", "model a version", "model follows newest", "model unknown"):
+            self.assertNotIn("\n- %s = " % gone, en)
+
+
+class TestPageChoices(unittest.TestCase):
+    """The page's own choice code, run in Node with the real models files."""
+
+    def run_page(self, code):
+        if not NODE:
+            self.skipTest("Node.js is not installed; the page's settings code runs only in a browser here")
+        script = (TEMPLATES / "scripts" / "settings.js").read_text(encoding="utf-8")
+        core = re.search(r"/\*prefs-core\*/(.*?)/\*/prefs-core\*/", script, re.S).group(1)
+        with tempfile.TemporaryDirectory(prefix="builder-page-") as tmp:
+            runner = Path(tmp) / "page.js"
+            runner.write_text("var MODELS=%s;\n%s\n%s" % (json.dumps(hs.model_lists()), core, code), encoding="utf-8")
+            out = subprocess.run([NODE, str(runner)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_a_value_is_the_own_setting_a_choice_a_family_or_from_the_file(self):
+        page = self.run_page("""process.stdout.write(JSON.stringify(["","host default","auto","Opus latest","claude-opus-5-5","gpt-6.2-sol"]
+.map(v=>kitModelChoice(v,MODELS.claude))))""")
+        self.assertEqual([c["type"] for c in page], ["host", "host", "auto", "family", "file", "file"])
+        self.assertEqual(page[3]["id"], "opus")
+        # A pinned id or an old name stays as it was written, so the page can show it and never rewrite it.
+        self.assertEqual(page[4]["name"], "claude-opus-5-5")
+
+    def test_a_plan_is_not_set_listed_or_from_the_file(self):
+        page = self.run_page("""process.stdout.write(JSON.stringify(["","unknown","max 20x","Pro","Ultra lifetime"]
+.map(v=>kitPlanChoice(v,MODELS.claude))))""")
+        self.assertEqual([(c["type"], c["tier"]) for c in page],
+                         [("none", "base"), ("none", "base"), ("plan", "high"), ("plan", "base"), ("file", "base")])
+        self.assertEqual(page[2]["name"], "Max 20x")
+        self.assertEqual(page[4]["name"], "Ultra lifetime")
+
+    def test_recommendations_follow_the_plan(self):
+        cases = [["claude", "Orchestrator", ""], ["claude", "Helper", "Max 5x"], ["claude", "Helper", "Pro"], ["claude", "Helper", ""],
+                 ["claude", "Helper", "Ultra lifetime"], ["claude", "Reviewer", "Free"], ["claude", "Decision audit", "Enterprise"],
+                 ["codex", "Helper", "Pro"], ["codex", "Helper", "Plus"], ["antigravity", "Helper", "Google AI Ultra"],
+                 ["antigravity", "Orchestrator", "Free"]]
+        page = self.run_page("process.stdout.write(JSON.stringify(%s.map(c=>kitRecommended(MODELS[c[0]],c[1],c[2]))))" % json.dumps(cases))
+        self.assertEqual(page, [["fable", "opus"], ["opus"], ["sonnet"], ["sonnet"], ["sonnet"], ["opus"], ["opus"],
+                                ["sol"], ["terra"], ["argon"], ["argon", "neon"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -316,11 +316,10 @@ kit:kitPrefRoute("Data and privacy","Read tokens from Codex",false),paste:typeof
             self.skipTest("Node.js is not installed; the page's settings code runs only in a browser here")
         models = hs.model_lists()["claude"]
         page = self.run_page("""var M=%s;
-process.stdout.write(JSON.stringify({c:["","host default","auto","opus latest","claude-fable-5-2","claude-opus-9-1","gpt-6"].map(v=>kitModelChoice(v,M)),
+process.stdout.write(JSON.stringify({c:["","host default","auto","opus latest","claude-fable-5-2"].map(v=>kitModelChoice(v,M)),
 d:kitDiffCount([[" ","a"],["-","b"],["+","B"],["+","new"],[" ","c"],["-","gone"]])}))""" % json.dumps(models))
-        types = [(c["type"], c.get("known")) for c in page["c"]]
-        # The assistant's own setting, its own choice, a family, a pin, then two other names: one of Claude's form, one not.
-        self.assertEqual(types, [("host", None), ("host", None), ("auto", None), ("family", None), ("pin", None), ("other", True), ("other", False)])
+        # The assistant's own setting, its own choice, a family, then a pinned id the file holds.
+        self.assertEqual([c["type"] for c in page["c"]], ["host", "host", "auto", "family", "file"])
         self.assertEqual(page["c"][3]["name"], "Opus")
         self.assertEqual(page["d"], {"added": 1, "removed": 1, "changed": 1})
 

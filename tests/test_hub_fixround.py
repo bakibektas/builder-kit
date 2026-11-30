@@ -304,16 +304,12 @@ class TestSharedTexts(Home):
 
 
 class TestModelLists(Home):
-    def test_each_assistant_offers_families_and_pinned_versions_from_the_kit_files(self):
+    def test_each_assistant_offers_families_and_plans_from_the_kit_files(self):
         models = hs.state(self.paths)["models"]
         self.assertEqual(sorted(models), ["antigravity", "claude", "codex"])
         claude = models["claude"]
         self.assertIn("fable", [f["id"] for f in claude["families"]])
-        self.assertIn("claude-opus-5-5", [v["id"] for v in claude["versions"]])
-        import re
-        for host, data in models.items():
-            for v in data["versions"]:
-                self.assertRegex(v["id"], data["pattern"], host)
+        self.assertIn("Max 20x", [p["name"] for p in claude["plans"]])
 
     def test_theme_adjustments_list_plain_groups_and_the_right_control(self):
         tokens = {t[0]: t for t in hs.state(self.paths)["tokens"]}

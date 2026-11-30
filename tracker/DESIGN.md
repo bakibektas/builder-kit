@@ -70,6 +70,31 @@ was nearest. In the code, `row()` and `pair()` in `templates/scripts/settings.js
 a label of its own, or leaves a text field narrower than its column. It also renders the hub in a browser and checks
 every row it draws.
 
+## Editing a kit text
+
+Every text that has a kit original (the paragraphs of the global files, the skills, role files and the other kit
+texts in Settings > Instructions) is edited in one view. Source: owner's rulings, 30 November 2026.
+
+- **Marks.** A kit text carries the "Kit" pill. When any assistant's copy differs from the kit's original, a
+  "Customized" pill stands next to it, in the same pill style.
+- **Top to bottom**, under the text's name and description: the difference against the kit's original, open as the
+  view opens (removed lines red, added lines green, a summary line, unchanged lines folded); then two buttons, "Edit
+  the text" (it opens the text box below and becomes "Hide the text") and "Restore to default"; then the text box
+  when it is open; then "Cancel" at the bottom left and "Save" at the bottom right. Save stays off until the text
+  changed.
+- **Copies that differ.** When the assistants' copies differ from each other, the difference shows each copy under
+  its assistant's name. Once the box holds a change, the box is compared instead, because Save writes that text to
+  every copy.
+- **Restore to default** asks once, naming the copies it replaces, then puts the kit's original back in every
+  enabled assistant's copy. Like every save of the hub, it keeps a backup of each file and records the write, so the
+  check for changed kit texts stays right. There is no way to copy one assistant's text over another's.
+
+A paragraph the user wrote has no kit original, so its view opens with the text box and the same action row. The
+user's own skills keep their two fields (when to use it, its steps), and the change review keeps its own choices and
+offers no edit. In the code, `instRow()` in
+`templates/scripts/settings.js` builds this view, and `tests/test_settings_rows.py` fails when another function
+builds its parts or when the difference hides behind a toggle.
+
 ## One look per kind of control
 
 Each kind of control has one look, set by its own design tokens, and is used the same way everywhere. Source: owner's

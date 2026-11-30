@@ -9,17 +9,20 @@ var KIT_VIEW=["Appearance|Theme","Appearance|Mode","Appearance|Accent","Appearan
    this browser and any other setting cannot be changed ("off"). Nothing ever becomes text to paste. */
 function kitPrefRoute(sec,lab,live){return live?"service":KIT_VIEW.indexOf(sec+"|"+lab)>=0?"browser":"off"}
 /* What a Role models value means, against the assistant's model list (hub_service.model_lists): the assistant's own
-   setting, the assistant's choice, a family that follows its newest version, a pinned version, or another name. */
-function kitModelChoice(v,m){v=String(v||"").trim();m=m||{families:[],versions:[]};var low=v.toLowerCase(),i;
+   setting, the assistant's choice, a family, or a value from the file that is none of these (a pinned id, an old
+   name), which the page shows as it is and never rewrites unless the user picks another. */
+function kitModelChoice(v,m){v=String(v||"").trim();var fs=(m&&m.families)||[],low=v.toLowerCase(),i;
 if(!v||low==="host default")return{type:"host"};if(low==="auto")return{type:"auto"};
-for(i=0;i<m.families.length;i++)if(low===m.families[i].id+" latest")return{type:"family",id:m.families[i].id,name:m.families[i].name};
-for(i=0;i<m.versions.length;i++)if(low===m.versions[i].id.toLowerCase())return{type:"pin",id:m.versions[i].id,name:m.versions[i].name};
-return{type:"other",name:v,known:kitModelKnown(v,m)}}
-/* A name the assistant will most likely accept: a family, a family's newest, a listed version or the host's id form. */
-function kitModelKnown(v,m){v=String(v||"").trim().toLowerCase();if(!v)return false;var i;
-for(i=0;i<m.families.length;i++)if(v===m.families[i].id||v===m.families[i].id+" latest")return true;
-for(i=0;i<m.versions.length;i++)if(v===m.versions[i].id.toLowerCase())return true;
-try{return!!m.pattern&&new RegExp(m.pattern).test(v)}catch(x){return false}}
+for(i=0;i<fs.length;i++)if(low===fs[i].id+" latest")return{type:"family",id:fs[i].id,name:fs[i].name};
+return{type:"file",name:v}}
+/* What a Plans value means: not set (the file writes "unknown"), a listed plan, or a value from the file. A plan the
+   list does not know counts as the base tier, so the recommendations never assume more allowance than is sure. */
+function kitPlanChoice(v,m){v=String(v||"").trim();var ps=(m&&m.plans)||[],low=v.toLowerCase(),i;
+if(!v||low==="unknown")return{type:"none",tier:"base"};
+for(i=0;i<ps.length;i++)if(low===ps[i].name.toLowerCase())return{type:"plan",name:ps[i].name,tier:ps[i].tier};
+return{type:"file",name:v,tier:"base"}}
+/* The family ids marked recommended for a role on a plan. */
+function kitRecommended(m,role,plan){var r=((m&&m.recommend)||{})[role]||{};return(r[kitPlanChoice(plan,m).tier]||[]).slice()}
 /* How many lines a difference adds and removes; a removed line next to an added one counts as one changed line. */
 function kitDiffCount(rows){var add=0,del=0,chg=0,i=0;while(i<rows.length){var a=0,d=0;while(i<rows.length&&rows[i][0]==="-"){d++;i++}
 while(i<rows.length&&rows[i][0]==="+"){a++;i++}if(a||d){var c=Math.min(a,d);chg+=c;add+=a-c;del+=d-c}else i++}return{added:add,removed:del,changed:chg}}
@@ -255,36 +258,60 @@ function itemSummary(it){return it.summary_key?kitT(it.summary_key):it.summary||
 
 /* ---- Instructions: one kit text with its editor */
 var KINDS=["core","roles","skills","protocol","hooks","language"];
+/* Whether any assistant's copy of a kit text differs from the kit's original. Copies that differ from each other share
+   one kit original (hub_service.mark_shared), so at least one of them has changed. */
+function customized(it){return it.status==="changed"||!!(it.differs&&(it.hosts||[]).length>1)}
+/* The mark the filter sorts a text by: the user's own, a kit text that was customized or removed, or the kit's as shipped. */
+function markOf(it){return it.status==="added"?"yours":it.status==="removed"||customized(it)?"edited":"kit"}
+/* Another assistant's copy of the same text, or null when that assistant has none. */
+function copyOf(it,core,hk){var hh=(st.hosts||[]).filter(function(x){return x.key===hk})[0],x;if(!hh)return null;
+if(core){x=(hh.items||[]).filter(function(y){return y.key===it.key})[0];return x?(textOf(x)||x.default||""):null}
+var f="kit:"+hk+":"+String(it.file).split(":").slice(2).join(":");x=(hh.kit||[]).filter(function(y){return y.file===f&&y.key===it.key})[0];return x?textOf(x):null}
+function sameText(a,b){return String(a||"").replace(/\r\n/g,"\n")===String(b||"").replace(/\r\n/g,"\n")}
+/* A kit text: its name, marks and summary, then its edit view, the one pattern of every text with a kit original
+   (tracker/DESIGN.md, "Editing a kit text"): the difference against the original, open; Edit the text and Restore
+   to default; the text box when opened; Cancel at the bottom left and Save at the bottom right. */
 function instRow(e,h){var it=e.it,core=e.src==="core",li=el("li","sp-inst"+(it.status!=="default"?" "+it.status:"")),head=el("div","sp-ihead");
 var title=el("span","sp-ititle",core?(it.item?kitT("instr "+it.item):firstSentence(it.text||it.default)):itemTitle(it));if(core?!it.item:!it.tkey)title.dir="auto";head.appendChild(title);
 if(it.rail){var rm=el("span","sp-railmark",kitT("rail mark"));rm.title=kitT("rail "+it.rail);head.appendChild(rm)}
-var MK={"default":["kit","mark kit"],changed:["edited","mark edited"],added:["yours","mark yours"],removed:["edited","badge removed"]}[it.status]||["kit","mark kit"];
-li.setAttribute("data-mark",MK[0]);head.appendChild(el("span","imark "+MK[0],kitT(MK[1])));
-var hosts=it.hosts||[h.key],many=(st.hosts||[]).length>1;
+li.setAttribute("data-mark",markOf(it));
+if(it.status==="added")head.appendChild(el("span","imark yours",kitT("mark yours")));
+else{head.appendChild(el("span","imark kit",kitT("mark kit")));if(it.status==="removed"||customized(it))head.appendChild(el("span","imark edited",kitT(it.status==="removed"?"badge removed":"mark customized")))}
+var hosts=it.hosts||[h.key],many=(st.hosts||[]).length>1,orig=it.status!=="added"&&it.default?it.default:null,cur=textOf(it)||it.default||"";
 var ed=el("div","sp-ibody");ed.hidden=true;
-var eb=button(kitT(it.status==="removed"?"put back":"edit"),function(){if(it.status==="removed"){go(true,false);return}ed.hidden=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!ed.hidden)ta.focus()},"sp-edit");
-eb.setAttribute("aria-expanded","false");needs(eb);if(!it.too_long)head.appendChild(eb);li.appendChild(head);
+/* Opening the view only shows texts, so it works in a file copy too; what saves is off there. */
+var eb=button(kitT(it.status==="removed"?"put back":"edit"),function(){if(it.status==="removed"){go(true,false);return}ed.hidden=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!ed.hidden)showDiff()},"sp-edit");
+eb.setAttribute("aria-expanded","false");if(it.status==="removed")needs(eb);if(!it.too_long)head.appendChild(eb);li.appendChild(head);
 var sum=el("p","sp-isum",core?(it.item?kitT("instr "+it.item+" summary"):kitT("own instruction")):itemSummary(it));if(!core&&!it.summary_key)sum.dir="auto";li.appendChild(sum);
 if(many)li.appendChild(el("p","sp-applies"+(hosts.length<2?" own":""),hosts.length<2?kitT("only for",{name:hostLabel(hosts[0])}):kitT("applies to",{names:names(hosts)})));
-if(it.differs&&hosts.length>1){var dd=el("p","sp-differs");dd.appendChild(document.createTextNode(kitT("copies differ",{name:h.label})+" "));
-dd.appendChild(needs(button(kitT("make them the same"),function(){curRow=li;var c=core?{kind:"item",host:h.key,key:it.key,text:textOf(it)||it.default,confirm:true}:{kind:"kit",file:it.file,key:it.key,text:textOf(it),confirm:true};
-send(c,function(ok){if(ok)draw()},li)},"quiet")));li.appendChild(dd)}
 if(it.too_long)li.appendChild(el("p","sp-hint",kitT("kit text too long",{file:tilde(it.path)})));
 if(!core&&!it.key)li.appendChild(files([it.path]));
-var ta=area(textOf(it)||it.default);ta.dir="auto";ta.rows=Math.min(18,Math.max(5,(ta.value.match(/\n/g)||[]).length+1));
+var ta=area(cur);ta.dir="auto";ta.rows=Math.min(18,Math.max(5,(ta.value.match(/\n/g)||[]).length+1));
 if(it.kind==="hooks"){ta.classList.add("kcode");ta.dir="ltr";ta.spellcheck=false}ta.setAttribute("aria-label",kitT("instruction text"));
-if(many)ed.appendChild(el("p","sp-applies"+(hosts.length<2?" own":""),hosts.length<2?kitT("saves only for",{name:hostLabel(hosts[0])}):kitT("saves for",{names:names(hosts)})));
-ed.appendChild(ta);
-/* Changed text compares with the kit's own; while editing, the comparison is with what is in the box now. */
-if(it.default&&it.status!=="removed")ed.appendChild(expander(kitT("show difference"),function(){return diffBox(diffLines(it.default,ta.value),kitT("diff kit original"),kitT("diff in the box"))}));
-var acts=el("div","sp-actions"),conf=el("div","sp-confirm");conf.hidden=true;
+/* The difference against the kit's original. While the copies differ, each assistant's copy shows its own; once the
+   box holds a change, the box is compared instead, because saving writes that text to every copy. */
+var dv=el("div","sp-idiff");
+function showDiff(){if(!orig)return;dv.textContent="";
+if(!sameText(ta.value,cur)){dv.appendChild(diffBox(diffLines(orig,ta.value),kitT("diff kit original"),kitT("diff in the box")));return}
+var copies=it.differs&&hosts.length>1?hosts.map(function(k){return[k,copyOf(it,core,k)]}).filter(function(c){return c[1]!=null}):[];
+if(copies.length>1)copies.forEach(function(c){dv.appendChild(el("p","sp-idiff-host",hostLabel(c[0])));dv.appendChild(diffBox(diffLines(orig,c[1]),kitT("diff kit original"),kitT("diff copy of",{name:hostLabel(c[0])})))});
+else dv.appendChild(diffBox(diffLines(orig,cur),kitT("diff kit original"),kitT("text now")))}
+var tools=el("div","sp-itools"),ask=el("div","sp-confirm"),tx=el("div","sp-itext");ask.hidden=true;tx.hidden=!!orig;tx.appendChild(ta);
+function textBtn(){tb.textContent=kitT(tx.hidden?"edit the text":"hide the text");tb.setAttribute("aria-expanded",tx.hidden?"false":"true")}
+var tb=button("",function(){tx.hidden=!tx.hidden;textBtn();if(!tx.hidden)ta.focus()});textBtn();tools.appendChild(tb);
+if(orig&&customized(it))tools.appendChild(needs(button(kitT("restore to default"),function(){ask.textContent="";
+ask.appendChild(el("span",null,kitT("restore confirm",{names:names(hosts)})+" "));ask.appendChild(button(kitT("restore yes"),function(){ask.hidden=true;go(true,true)},"primary"));
+ask.appendChild(document.createTextNode(" "));ask.appendChild(button(kitT("cancel"),function(){ask.hidden=true}));ask.hidden=false})));
+var conf=el("div","sp-confirm");conf.hidden=true;
 function go(reset,ok){if(it.rail&&!ok){conf.textContent="";conf.appendChild(el("span",null,kitT("rail confirm",{rail:kitT("rail "+it.rail)})+" "));
 conf.appendChild(button(kitT("save anyway"),function(){conf.hidden=true;go(reset,true)},"primary"));conf.appendChild(document.createTextNode(" "));conf.appendChild(button(kitT("cancel"),function(){conf.hidden=true}));conf.hidden=false;return}
 curRow=li;var change=core?{kind:"item",host:h.key,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok}:{kind:"kit",file:it.file,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok};
 send(change,function(saved){if(saved)draw()},li)}
-acts.appendChild(needs(button(kitT("save"),function(){go(false,false)},"primary")));
-acts.appendChild(button(kitT("cancel"),function(){ta.value=textOf(it)||it.default;ed.hidden=true;eb.setAttribute("aria-expanded","false")}));
-if(it.default&&it.status==="changed")acts.appendChild(needs(button(kitT("reset to kit"),function(){ta.value=it.default;go(true,false)})));
+var acts=el("div","sp-actions sp-iacts"),save=button(kitT("save"),function(){go(false,false)},"primary");save.disabled=true;
+acts.appendChild(button(kitT("cancel"),function(){ta.value=cur;tx.hidden=!!orig;textBtn();ask.hidden=true;save.disabled=true;ed.hidden=true;eb.setAttribute("aria-expanded","false")}));acts.appendChild(save);
+var wait=0;ta.addEventListener("input",function(){save.disabled=!live||sameText(ta.value,cur);clearTimeout(wait);wait=setTimeout(showDiff,200)});
+if(orig){ed.appendChild(dv);ed.appendChild(tools);ed.appendChild(ask)}ed.appendChild(tx);
+if(many)ed.appendChild(el("p","sp-applies"+(hosts.length<2?" own":""),hosts.length<2?kitT("saves only for",{name:hostLabel(hosts[0])}):kitT("saves for",{names:names(hosts)})));
 ed.appendChild(acts);li.appendChild(conf);li.appendChild(ed);return li}
 
 /* An own skill read back into its parts: when to use it (the description) and its steps (the text after its title). */
@@ -471,23 +498,27 @@ fi.addEventListener("change",function(){take(fi.files&&fi.files[0])});
 ["dragleave","drop"].forEach(function(n){drop.addEventListener(n,function(){drop.classList.remove("on")})});
 drop.addEventListener("drop",function(ev){if(!live)return;ev.preventDefault();take(ev.dataTransfer&&ev.dataTransfer.files[0])});needs(sec);return sec}
 
-/* ---- Assistants: one tab per assistant, the subscription plan, model choices per role and Orchestrator mode */
+/* ---- Assistants: one tab per assistant, the subscription plan, Orchestrator mode and the model for each role */
 var ROLE_KEYS=["Orchestrator","Helper","Reviewer","Decision audit"];
-/* The model a role uses. What the choice means is said in the help line of the row the picker is put in (attach). */
-function modelPick(host,role,cur,fn){var w=el("div","sp-model"),M=(st.models||{})[host]||{families:[],versions:[]},s=el("select"),c=kitModelChoice(cur||(role==="Orchestrator"?"host default":"auto"),M),r=null;s.id=nid();
-function opt(parent,v,label){var o=el("option",null,label);o.value=v;parent.appendChild(o);return o}
-opt(s,"host default",kitT("model own setting"));opt(s,"auto",kitT("model assistant chooses"));
-if(M.families.length){var g1=el("optgroup");g1.label=kitT("model follows newest");M.families.forEach(function(f){opt(g1,f.id+" latest",kitT("model newest",{name:f.name}))});s.appendChild(g1)}
-if(M.versions.length){var g2=el("optgroup");g2.label=kitT("model a version");M.versions.forEach(function(v){opt(g2,v.id,v.name)});s.appendChild(g2)}
-opt(s,"",kitT("other model"));
-s.value=c.type==="host"?"host default":c.type==="auto"?"auto":c.type==="family"?c.id+" latest":c.type==="pin"?c.id:"";
-var t=input(c.type==="other"?c.name:"");t.classList.add("sp-other");t.hidden=c.type!=="other";t.setAttribute("aria-label",kitT("model name",{role:kitT("role "+role.toLowerCase())}));t.setAttribute("translate","no");t.spellcheck=false;
-function explain(){if(!r)return;var ch=kitModelChoice(s.value||t.value,M);
-r.help(ch.type==="host"?kitT("model host help"):ch.type==="auto"?kitT("model auto help"):ch.type==="family"?kitT("model family help",{name:ch.name}):ch.type==="pin"?kitT("model pin help",{name:ch.name}):
-!t.value.trim()?kitT("model other help"):ch.known?kitT("model other known"):kitT("model unknown",{host:hostLabel(host)}),ch.type==="other"&&t.value.trim()&&!ch.known?"warn":null)}
-s.addEventListener("change",function(){t.hidden=s.value!=="";explain();if(s.value)fn(s.value);else t.focus()});
-t.addEventListener("input",explain);t.addEventListener("change",function(){if(t.value.trim())fn(t.value.trim())});
-w.appendChild(s);w.appendChild(t);w.select=s;w.attach=function(rw){r=rw;explain();return rw};return w}
+/* The model a role uses: the assistant's own setting, its own choice, or a family. A value from the file that is none
+   of these stays the selected choice until the user picks another. What the choice means is said in the help line of
+   the row the picker is put in (attach); recommend(plan) marks the families recommended for the role on that plan. */
+function modelPick(host,role,cur,plan,fn){var M=(st.models||{})[host]||{families:[]},s=el("select"),c=kitModelChoice(cur||(role==="Orchestrator"?"host default":"auto"),M),r=null,fams=[];s.id=nid();
+function opt(v,label){var o=el("option",null,label);o.value=v;s.appendChild(o);return o}
+opt("host default",kitT("model own setting"));opt("auto",kitT("model assistant chooses"));
+M.families.forEach(function(f){fams.push([f,opt(f.id+" latest",f.name)])});
+if(c.type==="file"){var fo=opt(c.name,kitT("from your file",{name:c.name}));fo.setAttribute("translate","no")}
+s.value=c.type==="host"?"host default":c.type==="auto"?"auto":c.type==="family"?c.id+" latest":c.name;
+function explain(){if(!r)return;var ch=kitModelChoice(s.value,M);
+r.help(ch.type==="host"?kitT("model host help"):ch.type==="auto"?kitT("model auto help"):ch.type==="family"?kitT("model family help",{name:ch.name}):kitT("model from file help"))}
+s.addEventListener("change",function(){explain();fn(s.value)});
+s.recommend=function(pl){var rec=kitRecommended(M,role,pl);fams.forEach(function(x){x[1].textContent=rec.indexOf(x[0].id)>=0?kitT("model recommended",{name:x[0].name}):x[0].name})};
+s.recommend(plan);s.attach=function(rw){r=rw;explain();return rw};return s}
+/* The subscription plan: Not set, the maker's plans, or a value from the file that the list does not hold. */
+function planPick(host,cur,fn){var M=(st.models||{})[host]||{plans:[]},c=kitPlanChoice(cur,M),
+vals=[["",kitT("not set")]].concat((M.plans||[]).map(function(p){return[p.name,p.name]}));
+if(c.type==="file")vals.push([c.name,kitT("from your file",{name:c.name})]);
+return select(vals,c.type==="none"?"":c.name,fn)}
 var asHost=null,instHost=null;
 
 /* Every section follows the one layout of row(): its heading, one intro line, then its rows. Groups of rows inside a
@@ -540,12 +571,12 @@ assistants:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat assistants"),
 if(noHosts(p))return;var h=hs.filter(function(x){return x.key===asHost})[0]||hs[0],a=h.assistant;
 if(hs.length>1)p.appendChild(row(kitT("assistant"),subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){asHost=v;draw()},kitT("assistant")),kitT("assistant tab help")));
 p.appendChild(row(kitT("saved in"),files([h.file])));
-var plan=needs(input(a.plan));plan.placeholder=kitT("not set");plan.addEventListener("change",function(){if(plan.value===a.plan)return;a.plan=plan.value.trim();send({kind:"assistant",host:h.key,field:"plan",value:a.plan})});
+var picks=[],plan=needs(planPick(h.key,a.plan,function(v){a.plan=v;picks.forEach(function(x){x.recommend(v)});send({kind:"assistant",host:h.key,field:"plan",value:v})}));
 p.appendChild(row(kitT("subscription plan"),plan,kitT("subscription plan help")));
-function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
-ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],function(v){a.roles[r]=v;saveRoles()}));p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp)))});
 var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo";send({kind:"assistant",host:h.key,field:"helpers",value:a.helpers})}));
-p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")))},
+p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")));
+function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
+ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],a.plan,function(v){a.roles[r]=v;saveRoles()}));picks.push(mp);p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp)))})},
 /* Instructions: every text the kit installed, grouped by kind, viewed per assistant. A shared text saves for every
    assistant that has it. Whether the texts match the kit is said once, under the filter; only changed texts are marked. */
 instructions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat instructions"),kitT("instructions lede"));
@@ -553,17 +584,16 @@ if(noHosts(p))return;
 var h=hs.filter(function(x){return x.key===instHost})[0]||hs[0],open=PAGES._open||(PAGES._open={});
 if(hs.length>1)p.appendChild(row(kitT("assistant"),subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){instHost=v;draw()},kitT("assistant")),kitT("assistant tab help")));
 var all=(h.items||[]).map(function(it){return{src:"core",kind:"core",it:it}}).concat((h.kit||[]).map(function(it){return{src:"kit",kind:it.kind,it:it}}));
-var kept=all.filter(function(e){return e.it.status==="default"}).length,diff=all.filter(function(e){return e.it.differs}).length,status=[];
+var kept=all.filter(function(e){return e.it.status==="default"}).length,status=[];
 status.push(!h.has_defaults?kitT("no kit copy"):kept===all.length?kitT("all match kit",{n:kitNum(all.length)}):kitT("some match kit",{n:kitNum(kept),m:kitNum(all.length)}));
 if(h.has_defaults&&h.version&&st.version&&h.version!==st.version)status.push(kitT("version differs",{v:h.version,kit:st.version}));
-if(diff)status.push({t:kitT("n copies differ",{n:kitNum(diff),name:h.label}),cls:"warn"});
 if(all.some(function(e){return e.it.rail})){var rh=el("span");rh.appendChild(el("span","sp-railmark",kitT("rail mark")));rh.appendChild(document.createTextNode(" "+kitT("rail explained")));status.push(rh)}
-var mf=PAGES._mark||"all",fl=seg([["all",kitT("all")],["edited",kitT("mark edited")],["yours",kitT("mark yours")]],mf,function(v){PAGES._mark=v;draw()},kitT("show texts"));
+var mf=PAGES._mark||"all",fl=seg([["all",kitT("all")],["edited",kitT("mark customized")],["yours",kitT("mark yours")]],mf,function(v){PAGES._mark=v;draw()},kitT("show texts"));
 p.appendChild(row(kitT("show texts"),fl,status));ownForm(p);
-if(mf!=="all"&&!all.some(function(e){return(e.it.status==="changed"||e.it.status==="removed"?"edited":e.it.status==="added"?"yours":"kit")===mf})&&!(mf==="yours"&&(h.own_skills||[]).length))p.appendChild(el("p","empty",kitT("no texts of mark")));
+if(mf!=="all"&&!all.some(function(e){return markOf(e.it)===mf})&&!(mf==="yours"&&(h.own_skills||[]).length))p.appendChild(el("p","empty",kitT("no texts of mark")));
 if((h.own_skills||[]).length&&mf!=="edited"){var od=el("details","sp-kind");od.open=true;var os=el("summary");os.appendChild(el("span","sp-kname",kitT("kind own skills")));os.appendChild(el("span","sp-kcount",kitNum(h.own_skills.length)));od.appendChild(os);
 var ol=el("ul","sp-ilist");h.own_skills.forEach(function(sk){ol.appendChild(ownSkillRow(sk))});od.appendChild(ol);p.appendChild(od)}
-KINDS.forEach(function(k){var es=all.filter(function(e){if(e.kind!==k)return false;if(mf==="all")return true;var m=e.it.status==="changed"||e.it.status==="removed"?"edited":e.it.status==="added"?"yours":"kit";return m===mf});if(!es.length)return;var ch=es.filter(function(e){return e.it.status!=="default"}).length;
+KINDS.forEach(function(k){var es=all.filter(function(e){if(e.kind!==k)return false;if(mf==="all")return true;return markOf(e.it)===mf});if(!es.length)return;var ch=es.filter(function(e){return markOf(e.it)!=="kit"}).length;
 var d=el("details","sp-kind");d.open=open[k]!=null?open[k]:ch>0;d.addEventListener("toggle",function(){open[k]=d.open});
 var sm=el("summary");sm.appendChild(el("span","sp-kname",kitT("kind "+k)));sm.appendChild(el("span","sp-kcount",kitNum(es.length)));
 if(ch)sm.appendChild(el("span","sp-badge changed",kitT("kind changed",{n:kitNum(ch)})));d.appendChild(sm);

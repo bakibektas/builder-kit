@@ -1151,19 +1151,30 @@ def os_name():
     return system or "unknown"
 
 
+PLAN_TIERS = ("base", "high")
+
+
 def model_lists():
-    """Return {host: {"families": [{id, name}], "versions": [{id, name, family}], "pattern"}} from the kit's models/
-    folder: the model choices Settings > Assistants offers. A host whose file is missing or malformed offers none."""
+    """Return what Settings > Assistants offers per host, read from the kit's models/ folder.
+
+    Each host maps to {"families": [{id, name}] from the top model down, "plans": [{name, tier}], "recommend":
+    {role: {tier: [family id]}}}, with roles as in ROLES and tiers as in PLAN_TIERS. A host whose file is missing or
+    malformed, including a recommendation naming a family the file does not list, offers nothing."""
     out = {}
     for host, _lab, _f in HOSTS:
         try:
             data = json.loads((MODELS_DIR / (host + ".json")).read_text(encoding="utf-8"))
             fams = [{"id": str(f["id"]), "name": str(f["name"])} for f in data.get("families") or []]
-            vers = [{"id": str(v["id"]), "name": str(v["name"]), "family": str(v.get("family") or "")} for v in data.get("versions") or []]
-            re.compile(str(data.get("pattern") or ""))
-            out[host] = {"families": fams, "versions": vers, "pattern": str(data.get("pattern") or "")}
-        except (OSError, ValueError, KeyError, TypeError, re.error):
-            out[host] = {"families": [], "versions": [], "pattern": ""}
+            plans = [{"name": str(p["name"]), "tier": str(p["tier"])} for p in data.get("plans") or []]
+            ids = {f["id"] for f in fams}
+            rec = {}
+            for role, tiers in (data.get("recommend") or {}).items():
+                rec[str(role)] = {t: [str(i) for i in tiers.get(t) or []] for t in PLAN_TIERS}
+            if any(p["tier"] not in PLAN_TIERS for p in plans) or any(i not in ids for r in rec.values() for v in r.values() for i in v):
+                raise ValueError(host)
+            out[host] = {"families": fams, "plans": plans, "recommend": rec}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            out[host] = {"families": [], "plans": [], "recommend": {}}
     return out
 
 
@@ -2076,7 +2087,6 @@ UI_PENDING = frozenset((
     'compacted from',
     'compacted mark',
     'compare with side',
-    'copies differ',
     'delete own',
     'diff added',
     'diff changed',
@@ -2127,29 +2137,19 @@ UI_PENDING = frozenset((
     'logo shown',
     'logo too large',
     'logo wrong type',
-    'make them the same',
     'map replaced',
     'map replaced label',
     'map replaced on',
     'map review mark',
-    'mark edited',
     'mark kit',
     'mark yours',
     'merged from',
-    'model a version',
     'model assistant chooses',
     'model auto help',
     'model family help',
-    'model follows newest',
     'model host help',
-    'model newest',
-    'model other help',
-    'model other known',
     'model own setting',
-    'model pin help',
-    'model unknown',
     'more tags',
-    'n copies differ',
     'n new',
     'new mark',
     'no preview for type',
@@ -2250,4 +2250,15 @@ UI_PENDING = frozenset((
     'fb send',
     'fb send needs',
     'fb send ready',
+    'role decision audit',
+    'model recommended',
+    'from your file',
+    'model from file help',
+    'diff copy of',
+    'edit the text',
+    'hide the text',
+    'restore to default',
+    'restore confirm',
+    'restore yes',
+    'mark customized',
 ))

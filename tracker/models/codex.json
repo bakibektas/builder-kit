@@ -1,14 +1,23 @@
 {
   "host": "codex",
-  "about": "Model choices the kit hub offers for Codex. A family follows its newest version; a version is a pin. Update with each kit release.",
-  "pattern": "^gpt-[0-9]+([.][0-9]+)?(-[a-z0-9]+)*$",
-  "families": [
-    {"id": "gpt", "name": "GPT"}
+  "about": "What Settings > Assistants offers for Codex: the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
+  "plans": [
+    {"name": "Free", "tier": "base"},
+    {"name": "Plus", "tier": "base"},
+    {"name": "Pro", "tier": "high"},
+    {"name": "Business", "tier": "high"},
+    {"name": "Enterprise", "tier": "high"}
   ],
-  "versions": [
-    {"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol", "family": "gpt"},
-    {"id": "gpt-6.2-astra", "name": "GPT-6.2 Astra", "family": "gpt"},
-    {"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra", "family": "gpt"},
-    {"id": "gpt-6-luna", "name": "GPT-6 Luna", "family": "gpt"}
-  ]
+  "families": [
+    {"id": "astra", "name": "Astra"},
+    {"id": "sol", "name": "Sol"},
+    {"id": "terra", "name": "Terra"},
+    {"id": "luna", "name": "Luna"}
+  ],
+  "recommend": {
+    "Orchestrator": {"base": ["astra", "sol"], "high": ["astra", "sol"]},
+    "Helper": {"base": ["terra"], "high": ["sol"]},
+    "Reviewer": {"base": ["astra"], "high": ["astra"]},
+    "Decision audit": {"base": ["astra"], "high": ["astra"]}
+  }
 }

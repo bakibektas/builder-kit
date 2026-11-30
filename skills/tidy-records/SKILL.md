@@ -52,8 +52,8 @@ session and after it writes a decision or a lesson:
 
 When one is true, the orchestrator does not ask the user. It writes or takes the task
 `Compact decisions` or `Compact lessons` in the Maintenance plan at P1, with the Accept lines
-below, and hands it to a helper with a fresh context, on the light model the `Role models`
-preference names for helpers. The main work goes on beside it. When the host has no helper
+below, and hands it to a helper with a fresh context, on the model the `Role models`
+preference names for `Decision audit`. The main work goes on beside it. When the host has no helper
 tool, the orchestrator saves a checkpoint and runs the steps itself.
 
 Accept lines for the task, copied as they are:

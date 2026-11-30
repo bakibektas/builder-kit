@@ -1,17 +1,24 @@
 {
   "host": "claude",
-  "about": "Model choices the kit hub offers for Claude Code. A family follows its newest version; a version is a pin. Update with each kit release.",
-  "pattern": "^claude-[a-z]+(-[0-9]+)+(.1m.)?$",
+  "about": "What Settings > Assistants offers for Claude Code: the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
+  "plans": [
+    {"name": "Free", "tier": "base"},
+    {"name": "Pro", "tier": "base"},
+    {"name": "Max 5x", "tier": "high"},
+    {"name": "Max 20x", "tier": "high"},
+    {"name": "Team", "tier": "high"},
+    {"name": "Enterprise", "tier": "high"}
+  ],
   "families": [
     {"id": "fable", "name": "Fable"},
     {"id": "opus", "name": "Opus"},
     {"id": "sonnet", "name": "Sonnet"},
     {"id": "haiku", "name": "Haiku"}
   ],
-  "versions": [
-    {"id": "claude-fable-5-2", "name": "Fable 5.2", "family": "fable"},
-    {"id": "claude-opus-5-5", "name": "Opus 5.5", "family": "opus"},
-    {"id": "claude-sonnet-5-5", "name": "Sonnet 5.5", "family": "sonnet"},
-    {"id": "claude-haiku-5-5", "name": "Haiku 5.5", "family": "haiku"}
-  ]
+  "recommend": {
+    "Orchestrator": {"base": ["fable", "opus"], "high": ["fable", "opus"]},
+    "Helper": {"base": ["sonnet"], "high": ["opus"]},
+    "Reviewer": {"base": ["opus"], "high": ["opus"]},
+    "Decision audit": {"base": ["opus"], "high": ["opus"]}
+  }
 }

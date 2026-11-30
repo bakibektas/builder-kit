@@ -141,6 +141,15 @@ class TestSettingsSource(unittest.TestCase):
     def test_no_line_per_control_about_the_file_copy(self):
         self.assertNotIn('"open from shortcut to change"', self.js)
 
+    def test_a_kit_text_is_edited_only_in_the_one_edit_view(self):
+        # tracker/DESIGN.md, "Editing a kit text": instRow() builds the only edit view of a text with a kit original.
+        rest = self.outside(("instRow",))
+        found = sorted(set(re.findall(r'"[^"]*\b(sp-(?:idiff|itools|itext|iacts))\b', rest)))
+        self.assertEqual(found, [], "build the edit view of a kit text in instRow()")
+        a, b = function_span(self.js, "instRow")
+        self.assertNotIn("show difference", self.js[a:b], "the difference is open in the edit view, with no toggle")
+        self.assertNotIn("reset to kit", self.js, "Restore to default is the one way back to the kit's original")
+
 
 def find_browser():
     for name in ("chrome", "google-chrome", "chromium", "chromium-browser", "msedge"):
@@ -184,6 +193,14 @@ else out.dialog=["no project settings button"];
 if(!cats.length&&window.kitSettings){window.kitSettings.show("appearance");[].forEach.call(document.querySelectorAll("#kit-settings .sp-nav a[data-cat]"),function(a){cats.push(a.getAttribute("data-cat"))})}
 cats.forEach(function(c){window.kitSettings.show(c);var page=document.querySelector("#kit-settings .sp-page");
 out.sections[c]=head(page,c).concat(rows(page,c));out.count[c]=page.querySelectorAll(".sp-row").length;out.copy[c]=document.querySelectorAll("#kit-settings .sp-copy").length;
+if(c==="assistants"){out.assistants={rows:[].map.call(page.querySelectorAll(".sp-row>:first-child"),txt),selects:[].map.call(page.querySelectorAll(".sp-row select"),function(s){
+return{value:s.value,options:[].map.call(s.options,function(o){return o.textContent}),groups:s.querySelectorAll("optgroup").length}})}}
+if(c==="instructions"){var li=page.querySelector('li.sp-inst[data-mark="edited"]'),ins={pills:[],differs:page.querySelectorAll(".sp-differs").length,same:/make them the same/i.test(page.textContent)};
+if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
+if(ed&&!ed.hidden){ins.order=[].map.call(ed.children,function(k){return k.hidden?"":k.classList.contains("sp-idiff")?"diff":k.classList.contains("sp-itools")?"tools":k.classList.contains("sp-itext")?"text":k.classList.contains("sp-iacts")?"actions":k.className}).filter(Boolean);
+var dk=ed.querySelector(".sp-idiff .kdiff");ins.diff=dk?{del:dk.querySelectorAll(".kd-del.kd").length,add:dk.querySelectorAll(".kd-add.kd").length,sum:txt(dk.querySelector(".kdiff-sum")),toggle:!!ed.querySelector(".sp-idiff .kx-btn")}:null;
+ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
+var tb=ed.querySelector(".sp-itools button");if(tb){tb.disabled=false;tb.click();ins.opened=[txt(tb),!ed.querySelector(".sp-itext").hidden]}}}out.instructions=ins}
 if(c==="feedback"){out.kind=page.querySelectorAll('.seg button[aria-pressed="true"]').length;var m=page.querySelector("button.primary");out.mail=m?m.disabled:null}});
 var res=document.createElement("pre");res.id="rows-check";res.textContent=JSON.stringify(out);document.body.appendChild(res)})();
 """
@@ -203,9 +220,15 @@ class TestRenderedRows(unittest.TestCase):
         profile = sandbox / "profile"
         (profile / ".builder").mkdir(parents=True)
         (profile / ".claude").mkdir()
-        shutil.copy(KIT_GLOBAL / "CLAUDE.md", profile / ".claude" / "CLAUDE.md")
+        # A plan above the base tier and a pinned model id that is no longer a choice, as an older file may hold.
+        own = (KIT_GLOBAL / "CLAUDE.md").read_text(encoding="utf-8").replace("Plans: Claude Code=unknown", "Plans: Claude Code=Max 20x")
+        own = own.replace("Reviewer=auto", "Reviewer=claude-opus-5-5")
+        own = own.replace("skip the rest of this file,", "skip the rest of this file at once,")
+        (profile / ".claude" / "CLAUDE.md").write_text(own, encoding="utf-8")
         installed = profile / ".claude" / "builder-kit" / "tracker-3.0.0"
         install_tracker(installed)
+        # The kit's original texts beside the tracker, as the install puts them, so a changed paragraph shows as changed.
+        shutil.copytree(KIT_GLOBAL, installed / "global")
         root = sandbox / "kiln"
         write_project(root, {})
         env = {k: v for k, v in os.environ.items() if k not in ("BUILDER_NO_STATUS_WRITE", "TRAIL_DISPLAY_ROOT", "XDG_CONFIG_HOME", "XDG_DESKTOP_DIR")}
@@ -239,6 +262,44 @@ class TestRenderedRows(unittest.TestCase):
 
     def test_a_file_copy_says_once_that_it_cannot_save(self):
         self.assertEqual(set(self.out["copy"].values()), {1})
+
+    def test_assistant_rows_in_the_owners_order(self):
+        self.assertEqual(self.out["assistants"]["rows"], ["Saved in", "Subscription plan", "Orchestrator mode", "Orchestrator model",
+                                                          "Helper model", "Reviewer model", "Decision and lesson audit model"])
+
+    def test_plan_is_a_dropdown_and_models_are_families_with_recommendations(self):
+        plan, orch, helper, reviewer, audit = self.out["assistants"]["selects"]
+        self.assertEqual(plan["options"], ["Not set", "Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"])
+        self.assertEqual(plan["value"], "Max 20x")
+        own = ["Use the assistant's own setting", "Let the assistant choose"]
+        self.assertEqual(orch["options"], own + ["Fable (recommended)", "Opus (recommended)", "Sonnet", "Haiku"])
+        # On a plan above the base tier the helper is recommended Opus.
+        self.assertEqual(helper["options"], own + ["Fable", "Opus (recommended)", "Sonnet", "Haiku"])
+        self.assertEqual(audit["options"], own + ["Fable", "Opus (recommended)", "Sonnet", "Haiku"])
+        self.assertEqual([s["groups"] for s in (orch, helper, reviewer, audit)], [0, 0, 0, 0])
+
+    def test_a_value_that_is_no_choice_stays_shown_from_the_file(self):
+        reviewer = self.out["assistants"]["selects"][3]
+        self.assertEqual(reviewer["value"], "claude-opus-5-5")
+        self.assertEqual(reviewer["options"][-1], "claude-opus-5-5 (from your file)")
+
+    def test_a_changed_kit_text_is_marked_customized_beside_kit(self):
+        ins = self.out["instructions"]
+        self.assertEqual(ins["pills"], ["Kit", "Customized"])
+        self.assertEqual((ins["differs"], ins["same"]), (0, False))
+
+    def test_the_edit_view_shows_the_difference_then_the_tools_then_the_actions(self):
+        ins = self.out["instructions"]
+        self.assertEqual(ins["order"], ["diff", "tools", "actions"])
+        # Open by default, with no toggle to show it: a summary line and the changed line in red and green.
+        self.assertEqual(ins["diff"]["toggle"], False)
+        self.assertGreaterEqual(ins["diff"]["del"], 1)
+        self.assertGreaterEqual(ins["diff"]["add"], 1)
+        self.assertEqual(ins["diff"]["sum"], "1 line changed")
+        self.assertEqual(ins["tools"], ["Edit the text", "Restore to default"])
+        # Cancel at the bottom left, Save at the bottom right, off until the text changed.
+        self.assertEqual(ins["acts"], [["Cancel", False], ["Save", True]])
+        self.assertEqual(ins["opened"], ["Hide the text", True])
 
     def test_feedback_kind_starts_unchosen_and_the_email_waits_for_it(self):
         self.assertEqual(self.out["kind"], 0)

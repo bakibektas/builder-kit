@@ -845,7 +845,6 @@ line-height:var(--kh-settings-row-leading);letter-spacing:var(--kh-settings-row-
 .sp-st{display:inline-block;font-size:var(--kh-meta-size);color:var(--kh-meta-text);font-weight:var(--kh-meta-weight);margin-inline-start:var(--kh-space-5)}
 .sp-st.ok{color:var(--kh-settings-row-status-ok)}.sp-st.err{color:var(--kh-settings-row-status-error)}
 .sp-row>label .sp-st,.sp-row>.sp-lab .sp-st{display:block;margin:var(--kh-space-1) 0 0}
-.sp-other{margin-top:var(--kh-space-2)}
 .sp-checks{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-6)}.sp-checks label{white-space:nowrap}
 .sp-actions{display:flex;flex-wrap:wrap;gap:var(--kh-space-4);align-items:center;padding:var(--kh-space-5) 0 0}
 .sp-inline{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-6);align-items:center}
@@ -896,7 +895,11 @@ min-height:var(--kh-button-height);border:0;border-radius:var(--kh-radius-small)
 .sp-adv{margin:var(--kh-space-5) 0 0}.sp-adv>summary{cursor:pointer;color:var(--kh-link-text)}
 /* Projects in Settings: name, folder and About, with the switch that shows them in the hub. */
 /* Instructions: kit texts by kind, each opening its editor; a shared text says which assistants it saves for. */
-.sp-differs{margin:var(--kh-space-2) 0;color:var(--kh-state-warning)}
+/* The edit view of a kit text: the difference first, then its two tools, the text box, and Cancel left with Save right. */
+.sp-idiff-host{margin:var(--kh-space-4) 0 0;font-weight:var(--kh-label-weight);color:var(--kh-settings-row-label)}
+.sp-itools{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-4);margin:var(--kh-space-4) 0 0}
+.sp-itools+.sp-confirm{margin-top:var(--kh-space-3)}
+.sp-iacts{justify-content:space-between}
 .sp-applies{margin:var(--kh-space-1) 0 0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}.sp-applies.own{color:var(--kh-state-needs-you)}
 .sp-ilist{list-style:none;margin:0;padding:0}
 .sp-inst{border-top:var(--kh-border-width) solid var(--kh-settings-row-border);padding:var(--kh-space-4) 0}

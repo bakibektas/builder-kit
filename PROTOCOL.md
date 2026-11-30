@@ -547,7 +547,8 @@ Never claim to switch your own model if the host has not actually switched it.
 Read the active host's `Role models` entry in `PERSONALIZE`, using the same project
 override rule as for `Decision review`. Use `Orchestrator` for the
 main session, `Helper` for bounded execution, `Reviewer` for ordinary verification, and
-`Decision audit` for the blind decision batch. These are assignments, and a model can
+`Decision audit` for the blind decision batch. The `Decision audit` model also runs the
+compaction of decisions and lessons (the `tidy-records` skill). These are assignments, and a model can
 serve more than one role when the user chooses it. `auto` lets you pick a permitted model
 suited to the task. `host default` leaves selection with the host. An explicit model choice
 takes precedence over the usual lighter-helper heuristic.
