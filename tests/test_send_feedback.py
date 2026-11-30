@@ -30,7 +30,7 @@ type: bug | feature | feedback | question
 title: <short title>
 kit: <kit version>
 assistant: <Claude Code | Codex | Antigravity CLI> <version if known>
-system: <Windows 11 | macOS 15 | Linux>
+os: <Windows 11 | macOS 15 | Linux (Ubuntu 24.04)>
 hub-theme: <theme name>
 language: <interface language code>
 records-language: <code>

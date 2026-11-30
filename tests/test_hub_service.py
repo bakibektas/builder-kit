@@ -386,5 +386,28 @@ class TestServeCommand(Home):
         self.assertFalse(os.path.exists(seen["launcher"]))
 
 
+class TestOperatingSystem(unittest.TestCase):
+    """The feedback email's os line names the operating system and its version, as the send-feedback skill does."""
+
+    def test_os_names_the_system_and_its_version(self):
+        import contextlib
+        from unittest import mock
+        cases = [("Windows", {"release": "11"}, "Windows 11"), ("Darwin", {"mac_ver": ("15.1.2", ("", "", ""), "")}, "macOS 15"),
+                 ("Linux", {"freedesktop_os_release": {"NAME": "Ubuntu", "VERSION_ID": "24.04"}}, "Linux (Ubuntu 24.04)"),
+                 ("Linux", {"freedesktop_os_release": OSError("no os-release")}, "Linux"), ("", {}, "unknown")]
+        for system, calls, want in cases:
+            with self.subTest(want=want), contextlib.ExitStack() as stack:
+                stack.enter_context(mock.patch.object(hs.platform, "system", return_value=system))
+                for name, value in calls.items():
+                    how = {"side_effect": value} if isinstance(value, Exception) else {"return_value": value}
+                    stack.enter_context(mock.patch.object(hs.platform, name, **how))
+                self.assertEqual(hs.os_name(), want)
+
+    def test_the_state_carries_it(self):
+        home = Path(tempfile.mkdtemp(prefix="builder-hub-os-"))
+        self.addCleanup(shutil.rmtree, home, True)
+        self.assertEqual(hs.state(hs.Paths(str(home), {"HOME": str(home)}, str(KIT_GLOBAL)))["os"], hs.os_name())
+
+
 if __name__ == "__main__":
     unittest.main()

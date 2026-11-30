@@ -31,7 +31,7 @@ type: bug | feature | feedback | question
 title: <short title>
 kit: <kit version>
 assistant: <Claude Code | Codex | Antigravity CLI> <version if known>
-system: <Windows 11 | macOS 15 | Linux>
+os: <Windows 11 | macOS 15 | Linux (Ubuntu 24.04)>
 hub-theme: <theme name>
 language: <interface language code>
 records-language: <code>
@@ -71,8 +71,9 @@ guess.
   (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, or the `builder-kit-entry.md` beside it).
 - `assistant:` the name of the assistant you run in: Claude Code, Codex or Antigravity
   CLI. Add its version only if you already know it.
-- `system:` the operating system you run on: `Windows 11`, `macOS` with its major version
-  such as `macOS 15`, or `Linux`.
+- `os:` the operating system you run on, with its version when you know it: `Windows 11`,
+  `macOS` with its major version such as `macOS 15`, or `Linux` with its distribution and
+  version in brackets such as `Linux (Ubuntu 24.04)`.
 - `hub-theme:` the `Theme:` line under `## Appearance` in `~/.builder/hub-settings.md`.
   When the file or the line is missing, write `default`.
 - `language:` the `Interface language:` line in the same section of that file. When it is

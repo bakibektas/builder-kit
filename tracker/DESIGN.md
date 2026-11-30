@@ -10,9 +10,13 @@ or accessibility needs.
 ## The hub saves things itself
 
 - **No text to copy into a chat.** Every control either saves at once through the hub's own service, or adds a task
-  to the project, which the assistant picks up. A file copy of the hub (opened without its service) cannot save, so
-  such a control is off and one plain line says: "Open the hub from its shortcut to change this." Source: owner's
-  review, 30 November 2026.
+  to the project, which the assistant picks up. Source: owner's review, 30 November 2026.
+- **A saved copy says once that it cannot save.** A file copy of the hub (opened without its service) cannot save, so
+  the controls that would save are off, and one notice at the top of the Settings page, of the project settings and
+  of a project page with such controls says so in plain words: "This is a saved copy of the hub, so it cannot save
+  changes. To change settings, open the Kit hub from its desktop shortcut (or run trail.py serve)." On the Settings
+  page a second line says that the settings which only change the look still work in that browser. There is no line
+  under each control. Source: owner's review, 30 November 2026.
 - **Settings that only change the look** (theme, light or dark, accent, text size, density, motion, name and logo,
   dashboard layout) apply at once. Through the service they are kept in `~/.builder/hub-settings.md`; in a file copy
   they stay in that browser. Source: an earlier review round.
@@ -40,6 +44,31 @@ or accessibility needs.
   kit's original". Source: owner's review, 29 November 2026.
 - No line that only repeats how saving works ("Each setting is saved when you change it."): a control shows "Saved" or
   what went wrong beside itself. Source: owner's review, 30 November 2026.
+
+## Settings rows
+
+Every Settings section, and the project settings, is laid out the same way. Source: owner's ruling, 30 November 2026:
+"Decide on one design and apply it everywhere."
+
+- **A section** opens with its heading and one intro line under it. Nothing else comes before its first row.
+- **A row** has its label on the left, on one line, in a label column of fixed width, and the control on the right.
+  What the setting does is a help line directly under the control, in the control column, always in the same style.
+  A help line is never beside a control, under the label or above the control.
+- **The control fills its column.** Text fields, text areas, drop areas, the email preview and similar blocks take the
+  whole width of the control column. Every select shares one width.
+- **A switch stands alone** in the control column, and its help line says what it does, like every other row. Two
+  related switches in one row (show the logo, show the name) are a labelled pair, in the one pair style.
+- **A choice without a sensible default starts with nothing chosen.** The fields that depend on it follow the pick.
+  In Send feedback no kind is chosen until the person picks one, and "Open in my email app" stays off until there is
+  a kind and a title, with a help line that says so.
+- **A group of rows inside a section** (such as "Name and logo") has one sub-heading style and its own intro line.
+
+Why one layout: the meaning of a setting is always in one place, so a person learns where to look once; labels in
+one column can be scanned down the page; and a shared builder stops each new section from copying whatever layout
+was nearest. In the code, `row()` and `pair()` in `templates/scripts/settings.js` are the only builders of a row, and
+`tests/test_settings_rows.py` fails when a section builds a row, a help line or a label column by hand, gives a switch
+a label of its own, or leaves a text field narrower than its column. It also renders the hub in a browser and checks
+every row it draws.
 
 ## One look per kind of control
 

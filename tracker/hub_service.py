@@ -16,6 +16,7 @@ import hmac
 import json
 import mimetypes
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -1053,6 +1054,7 @@ def state(paths, version=""):
         "settings_exists": hub_text is not None,
         "hosts": hosts,
         "models": model_lists(),
+        "os": os_name(),
         "tokens": token_choices(),
         "projects": project_entries(proj_text),
         "retention": retention_days(read_text(paths.claude_settings)),
@@ -1126,6 +1128,27 @@ def open_folder(path):
 
 
 MODELS_DIR = Path(__file__).resolve().parent / "models"
+
+
+def os_name():
+    """Return the operating system and its version as the feedback email names it.
+
+    Windows 11, macOS 15 or Linux with its distribution when known (Linux (Ubuntu 24.04)); "unknown" when Python
+    cannot tell."""
+    system = platform.system()
+    if system == "Windows":
+        return ("Windows " + platform.release()).strip()
+    if system == "Darwin":
+        return ("macOS " + (platform.mac_ver()[0] or "").split(".")[0]).strip()
+    if system == "Linux":
+        # Python before 3.10 has no freedesktop_os_release, and a system without an os-release file raises OSError.
+        try:
+            info = platform.freedesktop_os_release()
+        except (OSError, AttributeError):
+            return "Linux"
+        name = " ".join(v for v in (info.get("NAME", ""), info.get("VERSION_ID", "")) if v)
+        return "Linux (%s)" % name if name else "Linux"
+    return system or "unknown"
 
 
 def model_lists():
@@ -2070,7 +2093,6 @@ UI_PENDING = frozenset((
     'fb images choose',
     'fb images paste',
     'fb images rule',
-    'fb needs title',
     'fb open mail',
     'fb preview',
     'fb steps',
@@ -2084,7 +2106,6 @@ UI_PENDING = frozenset((
     'fb type feedback',
     'fb type question',
     'feedback link',
-    'file mode settings',
     'find a part',
     'font now',
     'header shows',
@@ -2138,9 +2159,6 @@ UI_PENDING = frozenset((
     'one stays on',
     'only for',
     'open file',
-    'open from shortcut to add task',
-    'open from shortcut to answer',
-    'open from shortcut to change',
     'orchestrator mode',
     'orchestrator mode help',
     'own a paragraph',
@@ -2194,4 +2212,42 @@ UI_PENDING = frozenset((
     'tkind text help',
     'waiting for compaction',
     'your saved version',
+    'saved copy chip',
+    'copy cannot save',
+    'copy view works',
+    'copy cannot save project',
+    'copy cannot save short',
+    'appearance lede',
+    'mode help',
+    'text size help',
+    'density help',
+    'motion help',
+    'language lede',
+    'language row help',
+    'records language row help',
+    'dashboard lede',
+    'sort help',
+    'you lede',
+    'saved in',
+    'you saved help',
+    'assistant tab help',
+    'instructions lede',
+    'decisions lede',
+    'projects lede',
+    'projects saved help',
+    'show project help',
+    'data lede',
+    'installed lede',
+    'about lede',
+    'file kit version',
+    'service',
+    'service help',
+    'command',
+    'command help',
+    'fb type help',
+    'fb message',
+    'fb kind missing',
+    'fb send',
+    'fb send needs',
+    'fb send ready',
 ))

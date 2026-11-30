@@ -1,0 +1,249 @@
+# ABOUTME: Keeps every Settings row in the one layout of tracker/DESIGN.md ("Settings rows"), so sections cannot drift.
+# ABOUTME: Reads settings.js for rows built by hand, then renders the hub in a browser and checks each row it draws.
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_language_tracker import install_tracker, write_project
+
+ROOT = Path(__file__).resolve().parents[1]
+TRACKER = ROOT / "tracker"
+SETTINGS_JS = TRACKER / "templates" / "scripts" / "settings.js"
+KIT_GLOBAL = ROOT / "global"
+
+# The only helpers allowed to build the parts of a row: the row itself and the labelled pair of switches.
+ROW_BUILDERS = ("row", "pair")
+# Text fields come only from these helpers, which give them the full-width class.
+FIELD_BUILDERS = ("input", "area")
+# Inputs that are not text fields: a hidden file picker, a check box, a choice button, a colour swatch, a number of
+# days, which keeps the width of a number.
+NOT_TEXT = ("file", "checkbox", "radio", "color", "number")
+
+
+def strip_comments(js):
+    """The script without its /* */ comments, which may name classes they do not create."""
+    return re.sub(r"/\*.*?\*/", "", js, flags=re.S)
+
+
+def matching(js, start, open_ch, close_ch):
+    """The index just after the bracket that closes the one at `start`, skipping string literals."""
+    depth, i, quote = 0, start, None
+    while i < len(js):
+        ch = js[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    raise AssertionError("unbalanced %s at %d" % (open_ch, start))
+
+
+def function_span(js, name):
+    """(start, end) of `function name(...){...}` in the script."""
+    m = re.search(r"function %s\(" % re.escape(name), js)
+    if not m:
+        raise AssertionError("settings.js has no function %s" % name)
+    body = js.index("{", matching(js, m.end() - 1, "(", ")"))
+    return m.start(), matching(js, body, "{", "}")
+
+
+def call_args(js, open_paren):
+    """The top-level arguments of the call whose ( is at `open_paren`."""
+    end = matching(js, open_paren, "(", ")")
+    inner, args, depth, quote, cur = js[open_paren + 1:end - 1], [], 0, None, ""
+    for i, ch in enumerate(inner):
+        if quote:
+            cur += ch
+            if ch == quote and inner[i - 1] != "\\":
+                quote = None
+            continue
+        if ch in "\"'":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            args.append(cur)
+            cur = ""
+            continue
+        cur += ch
+    if cur.strip():
+        args.append(cur)
+    return args
+
+
+class TestSettingsSource(unittest.TestCase):
+    """settings.js builds rows only through row() and pair(), so a section cannot place a help line its own way."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = strip_comments(SETTINGS_JS.read_text(encoding="utf-8"))
+
+    def outside(self, names):
+        """The script with the named helpers cut out."""
+        spans = sorted(function_span(self.js, n) for n in names)
+        out, last = "", 0
+        for a, b in spans:
+            out += self.js[last:a]
+            last = b
+        return out + self.js[last:]
+
+    def test_only_row_and_pair_create_row_parts(self):
+        rest = self.outside(ROW_BUILDERS)
+        creates = re.compile(r"""(?:\bel\(\s*"[a-z0-9]+"\s*,\s*"|className\s*=\s*"|classList\.add\(\s*")[^"]*\b(sp-(?:help|row|lab|ctl))\b""")
+        found = sorted({m.group(1) + " at char %d" % m.start() for m in creates.finditer(rest)})
+        self.assertEqual(found, [], "build these through row() or pair() instead")
+
+    def test_toggle_takes_no_label(self):
+        start, _end = function_span(self.js, "toggle")
+        params = call_args(self.js, self.js.index("(", start))
+        self.assertEqual(len(params), 2, "toggle(on, fn): what a switch does goes in its row's help line")
+        bad = []
+        for m in re.finditer(r"(?<![\w.])toggle\(", self.js):
+            if self.js[max(0, m.start() - 9):m.start()] == "function ":
+                continue
+            args = call_args(self.js, m.end() - 1)
+            if len(args) > 2:
+                bad.append(self.js[m.start():m.start() + 80])
+        self.assertEqual(bad, [])
+
+    def test_text_fields_are_full_width(self):
+        for name in FIELD_BUILDERS:
+            a, b = function_span(self.js, name)
+            self.assertIn("sp-full", self.js[a:b], "%s() gives its field the full-width class" % name)
+        a, b = function_span(self.js, "area")
+        rest = self.js[:a] + self.js[b:]
+        self.assertNotIn('el("textarea"', rest, "every text area comes from area()")
+        rest = self.outside(FIELD_BUILDERS + ("toggle", "colourCtl"))
+        bad = []
+        for m in re.finditer(r'el\("input"[,)]', rest):
+            near = rest[m.end():m.end() + 160]
+            if not re.search(r'\.type\s*=\s*"(%s)"' % "|".join(NOT_TEXT), near):
+                bad.append(rest[max(0, m.start() - 40):m.end() + 60])
+        self.assertEqual(bad, [], "a text field comes from input() or area()")
+
+    def test_no_line_per_control_about_the_file_copy(self):
+        self.assertNotIn('"open from shortcut to change"', self.js)
+
+
+def find_browser():
+    for name in ("chrome", "google-chrome", "chromium", "chromium-browser", "msedge"):
+        path = shutil.which(name)
+        if path:
+            return path
+    for path in (r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                 r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"):
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+# Runs inside the rendered hub: opens the project's settings dialog and every Settings section, checks each row
+# and writes what it found into the page, where the dumped page carries it back.
+CHECKER = r"""
+(function(){var out={sections:{},count:{},dialog:[],copy:{},kind:null,mail:null},cats=[];
+function txt(n){return(n&&n.textContent||"").replace(/\s+/g," ").trim().slice(0,50)}
+function rows(scope,where){var bad=[];
+[].forEach.call(scope.querySelectorAll(".sp-row"),function(r,i){var k=[].slice.call(r.children),name=where+" row "+(i+1)+" "+txt(k[0]);
+var labs=k.filter(function(c){return c.tagName==="LABEL"||c.classList.contains("sp-lab")}),ctls=k.filter(function(c){return c.classList.contains("sp-ctl")});
+if(k.length!==2||labs.length!==1||ctls.length!==1||k[0]!==labs[0]){bad.push(name+": not a label then a control column");return}
+var kids=[].slice.call(ctls[0].children),seen=false;if(!kids.length||kids[0].classList.contains("sp-help"))bad.push(name+": the control does not come first");
+kids.forEach(function(x){if(x.classList.contains("sp-help"))seen=true;else if(seen)bad.push(name+": a help line above part of the control")})});
+[].forEach.call(scope.querySelectorAll(".sp-help"),function(h){if(!h.parentNode.classList.contains("sp-ctl"))bad.push(where+": a help line outside a control column: "+txt(h))});
+[].forEach.call(scope.querySelectorAll("textarea,input"),function(f){var t=(f.getAttribute("type")||"text").toLowerCase();
+if((f.tagName==="TEXTAREA"||["text","search","email","url"].indexOf(t)>=0)&&!f.closest(".kh-colour")&&!f.classList.contains("sp-full"))bad.push(where+": a text field that is not full width")});
+[].forEach.call(scope.querySelectorAll("input.kh-switch"),function(s){var p=s.parentNode;if(!p.classList.contains("sp-ctl")&&!p.classList.contains("sp-pair-item"))bad.push(where+": a switch with a label of its own")});
+[].forEach.call(scope.querySelectorAll(".sp-sub"),function(h){var n=h.nextElementSibling;if(!n||!n.classList.contains("sp-lede"))bad.push(where+": sub-heading without its intro line: "+txt(h))});
+return bad}
+function head(page,where){var k=[].slice.call(page.children),bad=[];
+if(!k[0]||k[0].tagName!=="H2")bad.push(where+": does not start with its heading");
+if(!k[1]||!k[1].classList.contains("sp-lede"))bad.push(where+": no intro line under the heading");
+else if(page.querySelector(".sp-row")&&!(k[2]&&k[2].classList.contains("sp-row")))bad.push(where+": something other than a row under the intro: "+(k[2]?k[2].className||k[2].tagName:"nothing"));
+return bad}
+var pv=document.getElementById("pview"),b=pv&&pv.querySelector("[data-psettings]");
+if(b){b.click();var pg=document.querySelector("#kit-psettings .sp-page");if(pg){out.dialog=rows(pg,"project settings");out.copy.dialog=document.querySelectorAll("#kit-psettings .sp-copy").length}
+else out.dialog=["the project settings dialog did not open"];document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))}
+else out.dialog=["no project settings button"];
+[].forEach.call(document.querySelectorAll("#kit-settings .sp-nav a[data-cat]"),function(a){cats.push(a.getAttribute("data-cat"))});
+if(!cats.length&&window.kitSettings){window.kitSettings.show("appearance");[].forEach.call(document.querySelectorAll("#kit-settings .sp-nav a[data-cat]"),function(a){cats.push(a.getAttribute("data-cat"))})}
+cats.forEach(function(c){window.kitSettings.show(c);var page=document.querySelector("#kit-settings .sp-page");
+out.sections[c]=head(page,c).concat(rows(page,c));out.count[c]=page.querySelectorAll(".sp-row").length;out.copy[c]=document.querySelectorAll("#kit-settings .sp-copy").length;
+if(c==="feedback"){out.kind=page.querySelectorAll('.seg button[aria-pressed="true"]').length;var m=page.querySelector("button.primary");out.mail=m?m.disabled:null}});
+var res=document.createElement("pre");res.id="rows-check";res.textContent=JSON.stringify(out);document.body.appendChild(res)})();
+"""
+
+
+class TestRenderedRows(unittest.TestCase):
+    """The hub as a person sees it: every row a label, then a control column whose help lines come after the control."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.browser = find_browser()
+        if not cls.browser:
+            raise unittest.SkipTest("no Chrome, Chromium or Edge here to render the hub")
+        tmp = tempfile.TemporaryDirectory(prefix="builder-settings-rows-")
+        cls.addClassCleanup(tmp.cleanup)
+        sandbox = Path(tmp.name).resolve()
+        profile = sandbox / "profile"
+        (profile / ".builder").mkdir(parents=True)
+        (profile / ".claude").mkdir()
+        shutil.copy(KIT_GLOBAL / "CLAUDE.md", profile / ".claude" / "CLAUDE.md")
+        installed = profile / ".claude" / "builder-kit" / "tracker-3.0.0"
+        install_tracker(installed)
+        root = sandbox / "kiln"
+        write_project(root, {})
+        env = {k: v for k, v in os.environ.items() if k not in ("BUILDER_NO_STATUS_WRITE", "TRAIL_DISPLAY_ROOT", "XDG_CONFIG_HOME", "XDG_DESKTOP_DIR")}
+        env.update(HOME=str(profile), USERPROFILE=str(profile), CODEX_HOME=str(profile / ".codex"), CLAUDE_CONFIG_DIR=str(profile / ".claude"),
+                   BUILDER_PROJECTS_LIST=str(profile / ".builder" / "projects.md"), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+        import sys
+        done = subprocess.run([sys.executable, str(installed / "trail.py"), "--host", "claude", "render", str(root)], cwd=sandbox, env=env,
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        if done.returncode:
+            raise AssertionError(done.stdout + done.stderr)
+        html = (profile / ".builder" / "kit-hub.html").read_text(encoding="utf-8")
+        key = re.search(r'<template data-project="([^"]+)"', html).group(1)
+        end = html.rindex("</script>")
+        page = sandbox / "hub-check.html"
+        page.write_text(html[:end] + CHECKER + html[end:], encoding="utf-8")
+        shot = subprocess.run([cls.browser, "--headless=new", "--no-first-run", "--disable-extensions", "--user-data-dir=" + str(sandbox / "browser"),
+                               "--dump-dom", page.as_uri() + "#project/" + key], capture_output=True, text=True, encoding="utf-8", timeout=120)
+        m = re.search(r'<pre id="rows-check">(.*?)</pre>', shot.stdout, re.S)
+        if not m:
+            raise AssertionError("the checker did not run: " + shot.stderr[-2000:])
+        cls.out = json.loads(m.group(1).replace("&quot;", '"').replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+
+    def test_every_section_has_heading_intro_and_rows_in_the_one_layout(self):
+        self.assertGreaterEqual(len(self.out["sections"]), 10)
+        self.assertEqual([c for c, n in self.out["count"].items() if not n], [], "every section has rows to check")
+        problems = [p for c in self.out["sections"].values() for p in c]
+        self.assertEqual(problems, [])
+
+    def test_project_settings_use_the_same_rows(self):
+        self.assertEqual(self.out["dialog"], [])
+
+    def test_a_file_copy_says_once_that_it_cannot_save(self):
+        self.assertEqual(set(self.out["copy"].values()), {1})
+
+    def test_feedback_kind_starts_unchosen_and_the_email_waits_for_it(self):
+        self.assertEqual(self.out["kind"], 0)
+        self.assertIs(self.out["mail"], True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,9 +16,9 @@ main{max-width:var(--kh-layout-max-width);margin:0 auto;padding:var(--kh-space-6
 .chart svg,.svgwrap{direction:ltr}
 /* The hub's own words are English. In a right-to-left page each English phrase keeps its own order, so "6 days ago"
    and a closing full stop stay where English puts them, while the phrase sits where the right-to-left layout puts it. */
-:root[dir=rtl] :is(time,.kupd,.fsub,.empty,.note,.muted,.kcount,.fcount,.cnt,.pupd,.ameta3,.asnote,.cmpnote,.sp-help,.sp-msg,.sp-st,.ptable th button,.ptable td.c-waiting span){unicode-bidi:plaintext}
+:root[dir=rtl] :is(time,.kupd,.fsub,.empty,.note,.muted,.kcount,.fcount,.cnt,.pupd,.ameta3,.asnote,.cmpnote,.sp-help,.sp-lede,.sp-hint,.sp-msg,.sp-st,.ptable th button,.ptable td.c-waiting span){unicode-bidi:plaintext}
 /* plaintext would align an English sentence by its own direction; it stays on the page's start edge instead. */
-:root[dir=rtl] :is(.empty,.note,.muted,.kcount,.ameta3,.sp-help,.sp-msg){text-align:right}
+:root[dir=rtl] :is(.empty,.note,.muted,.kcount,.ameta3,.sp-help,.sp-lede,.sp-hint,.sp-msg){text-align:right}
 /* Numbers keep to the right in right-to-left pages too: digits are written left to right in every pack language, and
    the right edge keeps ones under ones. */
 .n,td.n,th.n{text-align:right;font-variant-numeric:var(--kh-table-number-figures);white-space:nowrap}
@@ -37,7 +37,7 @@ h1{color:var(--kh-page-title-text);font-family:var(--kh-page-title-family),var(-
 line-height:var(--kh-page-title-leading);letter-spacing:var(--kh-page-title-tracking);text-transform:var(--kh-page-title-case);overflow-wrap:anywhere}
 h2{color:var(--kh-section-title-text);font-family:var(--kh-section-title-family),var(--kh-font-script);font-size:var(--kh-section-title-size);font-weight:var(--kh-section-title-weight);
 line-height:var(--kh-section-title-leading);letter-spacing:var(--kh-section-title-tracking);text-transform:var(--kh-section-title-case);margin:0 0 var(--kh-space-5)}
-h3,h4,.ph{color:var(--kh-subsection-title-text);font-family:var(--kh-subsection-title-family),var(--kh-font-script);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight);
+h3,h4,.ph,.sp-sub{color:var(--kh-subsection-title-text);font-family:var(--kh-subsection-title-family),var(--kh-font-script);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight);
 line-height:var(--kh-subsection-title-leading);letter-spacing:var(--kh-subsection-title-tracking);text-transform:var(--kh-subsection-title-case)}
 h3{margin:0 0 var(--kh-space-3)}h4{margin:var(--kh-space-5) 0 var(--kh-space-2)}
 .muted,.sub,.kupd,.fsub,.pfolder,.pupd,.kfile{color:var(--kh-meta-text);font-family:var(--kh-meta-family),var(--kh-font-script);font-size:var(--kh-meta-size);font-weight:var(--kh-meta-weight);
@@ -176,10 +176,12 @@ input[type=checkbox].kh-switch:checked::before{background:var(--kh-switch-thumb-
 :root[dir=rtl] input[type=checkbox].kh-switch:checked::before{transform:translateX(calc(var(--kh-switch-height) - var(--kh-switch-width)))}
 input[type=checkbox].kh-switch:disabled{background:var(--kh-switch-track-disabled);border-color:var(--kh-switch-border-disabled)}
 input[type=checkbox].kh-switch:disabled::before{background:var(--kh-switch-thumb-disabled)}
-.kh-switch-label{display:inline-flex;align-items:center;gap:var(--kh-space-4);cursor:pointer;
+/* Two related switches in one settings row, each named beside its switch. */
+.sp-pair{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-7);padding-top:var(--kh-space-1)}
+.sp-pair-item{display:inline-flex;align-items:center;gap:var(--kh-space-4);cursor:pointer;
 font-family:var(--kh-switch-family),var(--kh-font-script);font-size:var(--kh-switch-size);font-weight:var(--kh-switch-weight);
 line-height:var(--kh-switch-leading);letter-spacing:var(--kh-switch-tracking);text-transform:var(--kh-switch-case)}
-.sp-checks label,.sp-proj label{display:inline-flex;align-items:center;gap:var(--kh-space-3);cursor:pointer;
+.sp-checks label{display:inline-flex;align-items:center;gap:var(--kh-space-3);cursor:pointer;
 font-family:var(--kh-checkbox-family),var(--kh-font-script);font-size:var(--kh-checkbox-size);font-weight:var(--kh-checkbox-weight);
 line-height:var(--kh-checkbox-leading);letter-spacing:var(--kh-checkbox-tracking);text-transform:var(--kh-checkbox-case)}
 .kh-radio-label{display:inline-flex;align-items:center;gap:var(--kh-space-3);
@@ -806,59 +808,75 @@ font-size:var(--kh-notify-size);font-weight:var(--kh-notify-weight);line-height:
 .sp-page h3{margin:var(--kh-space-7) 0 var(--kh-space-2);color:var(--kh-subsection-title-text);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight)}
 .sp-page h4{margin:0 0 var(--kh-space-2);color:var(--kh-subsection-title-text);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight)}
 .sp-page h5{margin:var(--kh-space-6) 0 var(--kh-space-2);color:var(--kh-label-text);font-size:var(--kh-label-size);font-weight:var(--kh-label-weight)}
-.sp-help{color:var(--kh-help-text);margin:var(--kh-space-1) 0 var(--kh-space-5);max-width:76ch;
+.sp-help,.sp-lede,.sp-hint{color:var(--kh-help-text);margin:var(--kh-space-1) 0 var(--kh-space-5);max-width:76ch;
 font-family:var(--kh-help-family),var(--kh-font-script);font-size:var(--kh-help-size);font-weight:var(--kh-help-weight);
 line-height:var(--kh-help-leading);letter-spacing:var(--kh-help-tracking);text-transform:var(--kh-help-case)}
 .sp-help.warn{color:var(--kh-state-warning)}
+/* The one intro line under a section's heading or a group's sub-heading, and a short explanation inside a list item. */
+.sp-lede{margin:0 0 var(--kh-space-5)}.sp-hint{margin:0}.sp-actions+.sp-hint{margin-top:var(--kh-space-3)}
 /* A file path or several: the readable code style, one per line. */
 .sp-files{display:flex;flex-direction:column;align-items:flex-start;gap:var(--kh-space-1);margin:0 0 var(--kh-space-5)}
-.sp-files code,.krow-meta code,.sp-pinfo code,.sp-facts dd[translate=no]{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-code-text);
+.sp-files code,.krow-meta code,.sp-help code,.sp-facts dd[translate=no]{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-code-text);
 background:var(--kh-code-bg);border:var(--kh-border-width) solid var(--kh-code-border);border-radius:var(--kh-code-radius);padding:0 var(--kh-space-2);overflow-wrap:anywhere}
 .sp-facts dd[translate=no]{justify-self:start}
-/* A file copy of the hub cannot save: one plain line says so, at the top of what it would change. */
-.sp-off{margin:0 0 var(--kh-space-5);padding:var(--kh-space-3) var(--kh-space-5);background:var(--kh-note-bg);color:var(--kh-note-text);border:var(--kh-border-width) solid var(--kh-note-border);
-border-radius:var(--kh-radius-medium);font-size:var(--kh-note-size)}
-.ahelp.sp-off{margin:var(--kh-space-2) 0}
+/* A file copy of the hub cannot save: one notice says so, at the top of the page, in place of a line per control. */
+.sp-copy{align-self:stretch;margin:0 0 var(--kh-space-5);padding:var(--kh-space-3) var(--kh-space-5);background:var(--kh-note-bg);color:var(--kh-note-text);
+border:var(--kh-border-width) solid var(--kh-note-border);border-radius:var(--kh-radius-medium);font-size:var(--kh-note-size);max-width:76ch}
+.sp-copy p{margin:0}.sp-copy p+p{margin-top:var(--kh-space-2)}
+.spage-head .sp-copy{margin:0}
 .sp-ok{margin:0 0 var(--kh-space-5);color:var(--kh-state-good)}
 .sp-row{display:grid;grid-template-columns:var(--kh-settings-label-width) minmax(0,1fr);gap:var(--kh-space-3) var(--kh-space-6);align-items:start;padding:var(--kh-space-4) 0;
 border-top:var(--kh-border-width) solid var(--kh-settings-row-border);
 font-family:var(--kh-settings-row-family),var(--kh-font-script);font-size:var(--kh-settings-row-size);font-weight:var(--kh-settings-row-weight);
 line-height:var(--kh-settings-row-leading);letter-spacing:var(--kh-settings-row-tracking);text-transform:var(--kh-settings-row-case)}
-.sp-row>label,.sp-row>.sp-lab{color:var(--kh-settings-row-label);padding-top:var(--kh-space-2)}
+.sp-row>label,.sp-row>.sp-lab{color:var(--kh-settings-row-label);padding-top:var(--kh-space-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The control column: every text field, text area, drop area and preview fills it; every select shares one width. */
 .sp-ctl{min-width:0}
-.sp-row input[type=text],.sp-row input:not([type]),.sp-row select{max-width:26rem;width:100%}.sp-row input[type=number]{width:calc(var(--kh-number-input-width) * 1.5)}.sp-row .wnum input{width:var(--kh-number-input-width)}
+.sp-full,.sp-ctl .sp-drop,.sp-ctl .fb-preview,.sp-ctl .sp-cmd{box-sizing:border-box;width:100%;max-width:none}
+.sp-ctl select{width:100%;max-width:26rem}
+.sp-row input[type=number]{width:calc(var(--kh-number-input-width) * 1.5)}.sp-row .wnum input{width:var(--kh-number-input-width)}
+.sp-ctl>.kh-switch{margin-top:var(--kh-space-1)}
+.sp-value{display:inline-block;padding-top:var(--kh-space-2);overflow-wrap:anywhere}
+.sp-value[translate=no]{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-code-text)}
 .sp-row .sp-help{margin:var(--kh-space-2) 0 0}
+/* A path in a help line wraps as a whole onto its own line before it breaks inside. */
+.sp-help code{display:inline-block;max-width:100%}
+.sp-ctl .sp-files{margin:0;padding-top:var(--kh-space-1)}
 .sp-st{display:inline-block;font-size:var(--kh-meta-size);color:var(--kh-meta-text);font-weight:var(--kh-meta-weight);margin-inline-start:var(--kh-space-5)}
 .sp-st.ok{color:var(--kh-settings-row-status-ok)}.sp-st.err{color:var(--kh-settings-row-status-error)}
 .sp-row>label .sp-st,.sp-row>.sp-lab .sp-st{display:block;margin:var(--kh-space-1) 0 0}
-.sp-other{margin-top:var(--kh-space-2);max-width:26rem}
+.sp-other{margin-top:var(--kh-space-2)}
 .sp-checks{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-6)}.sp-checks label{white-space:nowrap}
 .sp-actions{display:flex;flex-wrap:wrap;gap:var(--kh-space-4);align-items:center;padding:var(--kh-space-5) 0 0}
 .sp-inline{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-6);align-items:center}
 .sp-msg{min-height:1.2em;margin:var(--kh-space-3) 0 0}.sp-msg.ok{color:var(--kh-state-good)}.sp-msg.err{color:var(--kh-state-bad)}
-.sp-block{margin:var(--kh-space-6) 0 0;padding:var(--kh-space-5) 0 0;border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
-.sp-block>.sp-help:last-child{margin-bottom:0}
+/* A group of rows inside a section: one sub-heading style, its intro line, then its rows or list. */
+.sp-group{margin:var(--kh-space-7) 0 0}
+.sp-page .sp-sub{margin:0 0 var(--kh-space-2);color:var(--kh-subsection-title-text);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight)}
+details.sp-group>summary.sp-sub{display:flex;align-items:baseline;gap:var(--kh-space-3);cursor:pointer;list-style:none}
+details.sp-group>summary.sp-sub::-webkit-details-marker{display:none}
+details.sp-group>summary.sp-sub::before{content:"";flex:none;width:.45em;height:.45em;border-inline-end:2px solid var(--kh-meta-text);border-bottom:2px solid var(--kh-meta-text);transform:translateY(-.15em) rotate(-45deg)}
+[dir=rtl] details.sp-group>summary.sp-sub::before{transform:translateY(-.15em) rotate(45deg)}
+details.sp-group[open]>summary.sp-sub::before{transform:translateY(-.3em) rotate(45deg)}
 .tablist.sub{margin:var(--kh-space-2) 0 var(--kh-space-4)}
-.sp-host .sp-files{margin-bottom:var(--kh-space-3)}
-.sp-model select{max-width:26rem;width:100%}
 /* The one colour control: a swatch and its code side by side; a code that is not a colour gets a red edge. */
 .kh-colour{display:inline-flex;align-items:center;gap:var(--kh-space-3)}
 .kh-colour input[type=color]{width:var(--kh-colour-swatch-size);height:var(--kh-colour-swatch-size);padding:var(--kh-space-1);border:var(--kh-border-width) solid var(--kh-colour-swatch-border);
 border-radius:var(--kh-colour-swatch-radius);background:var(--kh-input-bg);cursor:pointer}
 .kh-colour input[type=text]{width:11ch;font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size)}
 .kh-colour.bad input[type=text]{border-color:var(--kh-colour-invalid)}
-/* Your logo: a preview, a drop area that opens the file picker, and Remove. */
-.sp-logo{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-4)}
+/* An upload: a drop area across the control column that opens the file picker, then what is there now. */
+.sp-upload{display:flex;flex-direction:column;align-items:stretch;gap:var(--kh-space-3)}
+.sp-upload-now{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-4)}.sp-upload-now[hidden]{display:none}
 .sp-logo-prev{display:inline-flex;align-items:center;justify-content:center;min-width:var(--kh-control-height);height:var(--kh-control-height);padding:0 var(--kh-space-3);
 background:var(--kh-header-bg);color:var(--kh-logo-text);border:var(--kh-border-width) solid var(--kh-border-subtle);border-radius:var(--kh-radius-medium)}
 .sp-logo-prev[hidden]{display:none}.sp-logo-prev svg,.sp-logo-prev img{height:calc(var(--kh-control-height) - 10px);width:auto}
 .sp-drop{display:flex;flex-direction:column;gap:var(--kh-space-1);padding:var(--kh-space-4) var(--kh-space-5);border:var(--kh-border-width) dashed var(--kh-border-control);
 border-radius:var(--kh-radius-medium);cursor:pointer;color:var(--kh-link-text)}
-.sp-drop .sp-help{margin:0}
 .sp-drop:hover,.sp-drop.on{background:var(--kh-interaction-hover);border-color:var(--kh-accent)}
-.sp-logo input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
-.sp-logo:focus-within .sp-drop{outline:var(--kh-focus-width) solid var(--kh-focus-color);outline-offset:var(--kh-focus-offset)}
-.sp-logo:has(input:disabled) .sp-drop{cursor:not-allowed;color:var(--kh-text-muted)}
+.sp-upload input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.sp-upload:focus-within .sp-drop{outline:var(--kh-focus-width) solid var(--kh-focus-color);outline-offset:var(--kh-focus-offset)}
+.sp-upload:has(input:disabled) .sp-drop{cursor:not-allowed;color:var(--kh-text-muted)}
 /* Adjust the theme: saved changes as a list, then the picker with its search, groups and live preview. */
 .sp-tokens{list-style:none;margin:var(--kh-space-3) 0;padding:0}
 .sp-token{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:var(--kh-space-2) var(--kh-space-5);align-items:center;padding:var(--kh-space-3) 0;border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
@@ -877,10 +895,7 @@ min-height:var(--kh-button-height);border:0;border-radius:var(--kh-radius-small)
 .sp-len{display:inline-flex;gap:var(--kh-space-3)}
 .sp-adv{margin:var(--kh-space-5) 0 0}.sp-adv>summary{cursor:pointer;color:var(--kh-link-text)}
 /* Projects in Settings: name, folder and About, with the switch that shows them in the hub. */
-.sp-projects{list-style:none;margin:0;padding:0}
-.sp-proj{grid-template-columns:minmax(0,1fr) auto}.sp-pinfo{display:flex;flex-direction:column;align-items:flex-start;gap:var(--kh-space-1)}.sp-pinfo .sp-help{margin:0}
 /* Instructions: kit texts by kind, each opening its editor; a shared text says which assistants it saves for. */
-.sp-match{margin:var(--kh-space-2) 0 var(--kh-space-3)}
 .sp-differs{margin:var(--kh-space-2) 0;color:var(--kh-state-warning)}
 .sp-applies{margin:var(--kh-space-1) 0 0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}.sp-applies.own{color:var(--kh-state-needs-you)}
 .sp-ilist{list-style:none;margin:0;padding:0}
@@ -893,14 +908,14 @@ min-height:var(--kh-button-height);border:0;border-radius:var(--kh-radius-small)
 .sp-inst textarea.kcode{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size)}
 .sp-kind{border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
 .sp-kind:last-of-type{border-bottom:var(--kh-border-width) solid var(--kh-settings-row-border)}
-.sp-kind>summary,.sp-installed>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-4);padding:var(--kh-space-4) 0;cursor:pointer;list-style:none}
-.sp-kind>summary::-webkit-details-marker,.sp-installed>summary::-webkit-details-marker{display:none}
-.sp-kind>summary::before,.sp-installed>summary::before{content:"";flex:none;width:.45em;height:.45em;border-inline-end:2px solid var(--kh-meta-text);border-bottom:2px solid var(--kh-meta-text);transform:translateY(-.15em) rotate(-45deg)}
-[dir=rtl] .sp-kind>summary::before,[dir=rtl] .sp-installed>summary::before{transform:translateY(-.15em) rotate(45deg)}
-.sp-kind[open]>summary::before,.sp-installed[open]>summary::before{transform:translateY(-.3em) rotate(45deg)}
+.sp-kind>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-4);padding:var(--kh-space-4) 0;cursor:pointer;list-style:none}
+.sp-kind>summary::-webkit-details-marker{display:none}
+.sp-kind>summary::before{content:"";flex:none;width:.45em;height:.45em;border-inline-end:2px solid var(--kh-meta-text);border-bottom:2px solid var(--kh-meta-text);transform:translateY(-.15em) rotate(-45deg)}
+[dir=rtl] .sp-kind>summary::before{transform:translateY(-.15em) rotate(45deg)}
+.sp-kind[open]>summary::before{transform:translateY(-.3em) rotate(45deg)}
 .sp-kname{color:var(--kh-section-title-text);font-weight:var(--kh-section-title-weight)}
 .sp-kcount{color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
-.sp-kind>.sp-help{margin-top:0}.sp-kind .sp-ilist{margin:0 0 var(--kh-space-5)}
+.sp-kind>.sp-lede{margin-top:0}.sp-kind .sp-ilist{margin:0 0 var(--kh-space-5)}
 /* A difference between two texts: a summary, removed lines on the bad surface, added lines on the good one, unchanged runs folded. */
 .kx{margin:var(--kh-space-3) 0 0}
 .kx-btn::after,.krow-toggle::after{content:"";width:.4em;height:.4em;margin-inline-start:var(--kh-space-3);border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-.15em) rotate(45deg)}
@@ -935,20 +950,13 @@ button.kd-gap:hover{background:var(--kh-interaction-hover);text-decoration:under
 .krow-sides dt{color:var(--kh-label-text);font-weight:var(--kh-label-weight)}.krow-sides dd{margin:0;color:var(--kh-help-text)}
 .krow-choices{display:flex;flex-direction:column;gap:var(--kh-space-3);margin:var(--kh-space-5) 0 0}
 .krow-choice{display:grid;grid-template-columns:minmax(16rem,max-content) minmax(0,1fr);gap:var(--kh-space-2) var(--kh-space-5);align-items:center}
-.krow-choice .sp-help{margin:0}
 .krow-reason{margin:var(--kh-space-2) 0 0;color:var(--kh-help-text);max-width:72ch}
 .krow-pick{margin:var(--kh-space-4) 0 0;padding:0;border:0;display:flex;flex-direction:column;gap:var(--kh-space-2)}
 .krow-pick legend{padding:0;margin:0 0 var(--kh-space-2);color:var(--kh-label-text);font-weight:var(--kh-label-weight)}
 .krow-opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--kh-space-3);align-items:start;cursor:pointer}
-.krow-opt>span{display:flex;flex-direction:column}.krow-opt .sp-help{margin:0}
+.krow-opt>span{display:flex;flex-direction:column}
 .krow.conflict{border-inline-start:var(--kh-border-width-strong) solid var(--kh-state-warning)}
 /* Kit setup: the versions first, the changes to review, the plan, then one action that applies it. */
-.kset-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--kh-space-4) var(--kh-space-7)}
-.kset-versions{display:flex;flex-wrap:wrap;gap:var(--kh-space-4) var(--kh-space-7);margin:0}
-.kset-versions>div{display:flex;flex-direction:column}
-.kset-versions dt{color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
-.kset-versions dd{margin:0;color:var(--kh-body-text);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-label-weight)}
-.kset-versions .planned dd{color:var(--kh-state-needs-you)}
 .kplan-sub{margin:var(--kh-space-6) 0 var(--kh-space-2)}
 .kplan-go{margin:var(--kh-space-6) 0 0;padding:var(--kh-space-5) 0 0;border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
 .krun{margin:var(--kh-space-4) 0 0;padding:var(--kh-space-4) var(--kh-space-5);border:var(--kh-border-width) solid var(--kh-krow-border);border-radius:var(--kh-krow-radius);background:var(--kh-krow-bg)}
@@ -1091,12 +1099,10 @@ table.xtable td.x{overflow-wrap:anywhere}
 .imark{display:inline-block;padding:0 var(--kh-space-2);border-radius:var(--kh-mark-radius);font-size:var(--kh-badge-size);line-height:var(--kh-badge-leading);white-space:nowrap}
 .imark.kit{background:var(--kh-mark-kit-bg);color:var(--kh-mark-kit-text)}.imark.edited{background:var(--kh-mark-edited-bg);color:var(--kh-mark-edited-text)}
 .imark.yours{background:var(--kh-mark-yours-bg);color:var(--kh-mark-yours-text)}
-.sp-own>summary{cursor:pointer;color:var(--kh-link-text);font-weight:var(--kh-label-weight)}
-.sp-own textarea,.sp-ibody .sp-row textarea{width:100%}
 /* Send feedback: the email as it will be sent, and the images that go with it. */
 .fb-preview{margin:0;padding:var(--kh-space-4) var(--kh-space-5);max-height:24rem;overflow:auto;white-space:pre-wrap;background:var(--kh-code-bg);border:var(--kh-border-width) solid var(--kh-code-border);
 border-radius:var(--kh-code-radius);font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-code-text)}
-.fb-images{list-style:none;margin:var(--kh-space-2) 0 0;padding:0}.fb-images li{display:flex;gap:var(--kh-space-3);align-items:center}
+.fb-images{list-style:none;margin:0;padding:0}.fb-images:empty{display:none}.fb-images li{display:flex;gap:var(--kh-space-3);align-items:center}
 .kfeed{margin-inline-start:var(--kh-space-4);font-size:var(--kh-label-size);color:var(--kh-header-text)}
 @media (max-width:640px){.kfeed{display:none}}
 .sp-tcode,.sp-pcur{background:none;border:0;padding:0;align-self:flex-start}

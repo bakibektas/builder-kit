@@ -26,7 +26,8 @@ while(i<rows.length&&rows[i][0]==="+"){a++;i++}if(a||d){var c=Math.min(a,d);chg+
 /*/prefs-core*/
 /* Settings is a page of the hub (#settings/<section>): sections on the left, the chosen section on the right. A view
    preference changes the page at once and is kept in hub-settings.md through the service, or in this browser without
-   it. Every other change is saved through the service; opened as a file, those controls are off with one line. */
+   it. Every other change is saved through the service; opened as a file, those controls are off and one notice at the
+   top of the page says why. */
 (function(){
 var box=document.getElementById("kit-settings"),gear=document.getElementById("kit-gear"),svc=window.kitService,st=svc.state();
 var live=svc.live,el=kitEl,curRow=null,cat="appearance",root=document.documentElement;
@@ -57,20 +58,20 @@ var page,nav,conn,msgEl,built=false;
 function build(){built=true;box.textContent="";var head=el("div","spage-head");
 var back=el("a","backlink",kitT("all projects"));back.href="#home";head.appendChild(back);
 var tl=el("div","spage-title"),h=el("h1",null,kitT("settings"));h.id="sp-title";tl.appendChild(h);
-conn=el("p","sp-conn"+(live?" on":""),kitT(live?"saving to files":"file mode settings"));tl.appendChild(conn);head.appendChild(tl);box.appendChild(head);
+conn=el("p","sp-conn on",kitT("saving to files"));conn.hidden=!live;tl.appendChild(conn);head.appendChild(tl);
+if(!live)head.appendChild(copyNotice("copy cannot save","copy view works"));box.appendChild(head);
 var body=el("div","spage-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label",kitT("settings categories"));
 CATS.forEach(function(c){var a=el("a",null,kitT(c[1]));a.href="#settings/"+c[0];a.setAttribute("data-cat",c[0]);if(c[0]==="setup"){var b=el("span","nbadge");b.hidden=true;a.appendChild(b)}nav.appendChild(a)});
 page=el("section","sp-page");page.tabIndex=-1;page.setAttribute("aria-labelledby","sp-title");
 /* The row the user last touched is where a save reports "Saved" or what went wrong. */
-function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst,.krow,.sp-block"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);
+function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst,.krow,.sp-group"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);
 body.appendChild(nav);body.appendChild(page);box.appendChild(body);badge()}
 /* Shown by the router for #settings and #settings/<section>; hidden when another view opens. */
 function show(c,focus){if(!built)build();if(!PAGES[c])c="appearance";cat=c;box.hidden=false;
 var as=nav.querySelectorAll("a");for(var i=0;i<as.length;i++){if(as[i].getAttribute("data-cat")===c)as[i].setAttribute("aria-current","page");else as[i].removeAttribute("aria-current")}
 draw();if(focus)page.focus({preventScroll:true});
 if(live&&!svc.fresh())svc.load().then(function(r){if(r.ok){sync();if(!box.hidden)draw()}})}
-function draw(){var keep=window.scrollY;page.textContent="";if(!live&&OFF_PAGES[cat])page.appendChild(el("p","sp-off",kitT("open from shortcut to change")));
-PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep)}
+function draw(){var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep)}
 function hide(){box.hidden=true}
 window.kitSettings={show:show,hide:hide,section:function(){return cat}};
 /* The gear opens Settings; its yellow badge counts the kit text changes waiting for a review. */
@@ -89,14 +90,14 @@ function say(t,cls){if(msgEl){msgEl.textContent=t;msgEl.className="sp-msg"+(cls?
 function rowSay(where,t,cls){if(!where)return;var m=where.querySelector(".sp-st");if(!m){m=el("span","sp-st");m.setAttribute("aria-live","polite");var l=where.querySelector(".sp-row>label,.sp-row>.sp-lab,.sp-ititle,.krow-title,label,h4");if(l)l.appendChild(m);else where.insertBefore(m,where.firstChild)}
 m.textContent=t;m.className="sp-st"+(cls?" "+cls:"")}
 /* One change, saved through the service at once. where is the row that reports the result. */
-function send(change,done,where){where=where||curRow;if(!live){rowSay(where,kitT("open from shortcut to change"),"err");if(done)done(false);return}
+function send(change,done,where){where=where||curRow;if(!live){rowSay(where,kitT("copy cannot save short"),"err");if(done)done(false);return}
 rowSay(where,kitT("saving"));svc.change(change).then(function(r){sync();
 if(r.ok){rowSay(where,kitT("saved"),"ok");say("");if(done)done(true,r.body);return}
 rowSay(where,svc.err(r.body),"err");if(done)done(false,r.body)})}
 /* A view preference: shown at once by the caller, then kept. */
 function hub(sec,lab,val){S()[sec][lab]=val;var where=curRow;if(sec==="Appearance")applyLook();
 var route=kitPrefRoute(sec,lab,live);
-if(route==="off"){rowSay(where,kitT("open from shortcut to change"),"err");return}
+if(route==="off"){rowSay(where,kitT("copy cannot save short"),"err");return}
 if(route==="service"&&!isView(sec,lab)){send({kind:"hub",values:[[sec,lab,val]]},null,where);return}
 keepView(sec,lab,val);
 if(route==="browser"){rowSay(where,kitT("saved in browser"),"ok");return}
@@ -104,7 +105,32 @@ if(route==="browser"){rowSay(where,kitT("saved in browser"),"ok");return}
 rowSay(where,kitT("saving"));svc.project({kind:"hub",values:[[sec,lab,val]]}).then(function(r){sync();rowSay(where,r.ok?kitT("saved"):svc.err(r.body),r.ok?"ok":"err")})}
 /* A control that saves through the service is off in a file copy of the hub; the page says why once, at its top. */
 function needs(ctl){if(!live){var all=ctl.querySelectorAll?ctl.querySelectorAll("input,select,textarea,button"):[];ctl.disabled=true;for(var i=0;i<all.length;i++)all[i].disabled=true}return ctl}
-function row(label,ctl,help){var r=el("div","sp-row"),l=el("label",null,label),tg=ctl.id?ctl:ctl.querySelector?ctl.querySelector("select,input,textarea"):null;if(tg&&tg.id)l.htmlFor=tg.id;else{l=el("span","sp-lab",label)}r.appendChild(l);var w=el("div","sp-ctl");w.appendChild(ctl);if(help){var hp=el("p","sp-help");if(typeof help==="string")hp.textContent=help;else hp.appendChild(help);w.appendChild(hp)}r.appendChild(w);return r}
+/* A file copy of the hub cannot save: one notice at the top of a page says so, in place of a line under each control. */
+function copyNotice(main,second){var n=el("div","sp-copy");n.setAttribute("role","note");n.appendChild(el("p",null,kitT(main)));
+if(second)n.appendChild(el("p",null,kitT(second)));return n}
+/* Settings rows, the one layout of every section (tracker/DESIGN.md, "Settings rows"; owner's ruling, 30 November
+   2026): the label on one line in the fixed label column, then the control column with the control first, filling it,
+   and its help lines under it. Only row() and pair() build these parts; tests/test_settings_rows.py fails otherwise.
+   help is a line or a list of lines, each a string, a node, or {t, cls} for a marked line such as a warning. */
+function row(label,ctl,help){var r=el("div","sp-row"),pairs=ctl.classList&&ctl.classList.contains("sp-pair"),
+tg=pairs?null:ctl.id?ctl:ctl.querySelector?ctl.querySelector("select,input,textarea"):null,l;
+if(tg&&tg.id){l=el("label");l.htmlFor=tg.id}else l=el("span","sp-lab");
+if(typeof label==="string")l.textContent=label;else l.appendChild(label);l.title=l.textContent;r.appendChild(l);
+var w=el("div","sp-ctl");w.appendChild(ctl);r.appendChild(w);
+/* Sets help line i (0 when left out), adding it under the others when there are fewer; an empty text hides it. */
+r.help=function(t,cls,i){var hs=w.querySelectorAll(":scope>.sp-help"),hp=hs[i||0];if(!hp){hp=el("p","sp-help");w.appendChild(hp)}
+hp.textContent="";if(t&&typeof t==="object")hp.appendChild(t);else hp.textContent=t||"";hp.className="sp-help"+(cls?" "+cls:"");hp.hidden=!t;return hp};
+var n=0;[].concat(help==null?[]:help).forEach(function(h){if(!h)return;if(h.t!=null)r.help(h.t,h.cls,n++);else r.help(h,null,n++)});return r}
+/* Two related switches in one row, each named beside its switch: the one shared pair style. */
+function pair(label,items,help){var g=el("div","sp-pair");g.setAttribute("role","group");g.setAttribute("aria-label",label);
+items.forEach(function(it){var l=el("label","sp-pair-item");l.appendChild(it[1]);l.appendChild(el("span",null,it[0]));g.appendChild(l)});return row(label,g,help)}
+/* A section opens with its heading and one intro line; its first row follows directly. */
+function sectionHead(p,title,lede){p.appendChild(el("h2",null,title));p.appendChild(el("p","sp-lede",lede))}
+/* A group inside a section: one sub-heading style and its own intro line. A folded group opens when asked. */
+function group(p,title,lede,folded){var g=el(folded?"details":"section","sp-group");g.appendChild(el(folded?"summary":"h3","sp-sub",title));
+g.appendChild(el("p","sp-lede",lede));p.appendChild(g);return g}
+/* A value to read, not to change, such as a version; a path keeps its own spelling. */
+function shown(text,literal){return literal?lit("span","sp-value",text):el("span","sp-value",text)}
 var uid=0;function nid(){return"sp-f"+(++uid)}
 function seg(vals,cur,fn,label){var g=el("div","seg");g.setAttribute("role","group");g.setAttribute("aria-label",label);
 for(var i=0;i<vals.length;i++)(function(v){var b=el("button",null,v[1]);b.type="button";b.setAttribute("aria-pressed",v[0]===cur?"true":"false");
@@ -115,10 +141,12 @@ vals.forEach(function(v){var b=el("button",null,v[1]);b.type="button";b.setAttri
 if(v[2]){var c=el("span","cnt",v[2]);b.appendChild(document.createTextNode(" "));b.appendChild(c)}
 b.addEventListener("click",function(){var bs=t.querySelectorAll("[role=tab]");for(var k=0;k<bs.length;k++){bs[k].setAttribute("aria-selected",bs[k]===b?"true":"false");bs[k].tabIndex=bs[k]===b?0:-1}fn(v[0])});b.addEventListener("keydown",function(ev){var bs=[].slice.call(t.querySelectorAll("[role=tab]")),i=bs.indexOf(b),d=ev.key==="ArrowRight"?1:ev.key==="ArrowLeft"?-1:0;if(!d)return;ev.preventDefault();var n=bs[(i+d+bs.length)%bs.length];n.focus();n.click()});t.appendChild(b)});return t}
 function select(vals,cur,fn){var s=el("select");s.id=nid();for(var i=0;i<vals.length;i++){var o=el("option",null,vals[i][1]);o.value=vals[i][0];if(vals[i][2])o.lang=vals[i][2];if(vals[i][0]===cur)o.selected=true;s.appendChild(o)}s.addEventListener("change",function(){fn(s.value)});return s}
-function input(val,type){var i=el("input");i.type=type||"text";i.id=nid();i.value=val==null?"":val;return i}
+/* A text field fills its control column; a number field keeps the width of a number. */
+function input(val,type){var i=el("input");i.type=type||"text";i.id=nid();i.value=val==null?"":val;if(i.type!=="number")i.className="sp-full";return i}
+function area(val,rows){var t=el("textarea","sp-full");t.id=nid();t.value=val==null?"":val;t.rows=rows||4;return t}
 function button(t,fn,cls){var b=el("button",cls||null,t);b.type="button";b.addEventListener("click",fn);return b}
-/* A setting that is on or off, drawn as a switch with its own label beside it. */
-function toggle(on,fn,label){var w=el("label","kh-switch-label"),c=el("input","kh-switch");c.type="checkbox";c.id=nid();c.checked=!!on;c.addEventListener("change",function(){fn(c.checked,c)});w.appendChild(c);if(label)w.appendChild(el("span",null,label));w.input=c;return w}
+/* A setting that is on or off: the switch alone. What it does is the help line of its row. */
+function toggle(on,fn){var c=el("input","kh-switch");c.type="checkbox";c.id=nid();c.checked=!!on;c.addEventListener("change",function(){fn(c.checked,c)});return c}
 /* The one colour control of the hub: a swatch and its code, kept in step both ways. A code that is not a colour is
    marked and not used; fn receives each valid colour. */
 function colourCtl(val,fn,label){var w=el("div","kh-colour"),sw=el("input"),tx=el("input");sw.type="color";tx.type="text";tx.id=nid();tx.spellcheck=false;tx.setAttribute("translate","no");
@@ -175,7 +203,7 @@ function applyDash(){var d=S()["Dashboard"],K=window.kitHome;if(!K)return;K.setD
 K.setColumns(String(d["Columns"]||"").split(",").map(function(x){return x.trim()}));K.setShow(d["Projects to show"]==="active"?"active":"all");K.sort(d["Sort"])}
 /* The accent on screen: the theme's own for the mode shown when Accent follows the theme. */
 function themeAccent(){var v=getComputedStyle(root).getPropertyValue("--kh-accent").trim();return toHex(v)||"#1b5fcc"}
-function noHosts(p,key){if((st.hosts||[]).length)return false;p.appendChild(el("p","sp-help",kitT(key||"no global file")));return true}
+function noHosts(p,key){if((st.hosts||[]).length)return false;p.appendChild(el("p","empty",kitT(key||"no global file")));return true}
 function firstSentence(t){t=String(t||"").replace(/\*\*/g,"").replace(/`/g,"").replace(/\s+/g," ").trim();var m=/^.*?[.!?:](?=\s|$)/.exec(t);
 var f=m?m[0]:t;return f.length>140?f.slice(0,139)+"…":f}
 /* The same time window control as by the figures, for the default the hub opens with. */
@@ -241,10 +269,10 @@ if(many)li.appendChild(el("p","sp-applies"+(hosts.length<2?" own":""),hosts.leng
 if(it.differs&&hosts.length>1){var dd=el("p","sp-differs");dd.appendChild(document.createTextNode(kitT("copies differ",{name:h.label})+" "));
 dd.appendChild(needs(button(kitT("make them the same"),function(){curRow=li;var c=core?{kind:"item",host:h.key,key:it.key,text:textOf(it)||it.default,confirm:true}:{kind:"kit",file:it.file,key:it.key,text:textOf(it),confirm:true};
 send(c,function(ok){if(ok)draw()},li)},"quiet")));li.appendChild(dd)}
-if(it.too_long)li.appendChild(el("p","sp-help",kitT("kit text too long",{file:tilde(it.path)})));
+if(it.too_long)li.appendChild(el("p","sp-hint",kitT("kit text too long",{file:tilde(it.path)})));
 if(!core&&!it.key)li.appendChild(files([it.path]));
-var ta=el("textarea");ta.value=textOf(it)||it.default;ta.dir="auto";ta.rows=Math.min(18,Math.max(5,(ta.value.match(/\n/g)||[]).length+1));
-if(it.kind==="hooks"){ta.className="kcode";ta.dir="ltr";ta.spellcheck=false}ta.setAttribute("aria-label",kitT("instruction text"));
+var ta=area(textOf(it)||it.default);ta.dir="auto";ta.rows=Math.min(18,Math.max(5,(ta.value.match(/\n/g)||[]).length+1));
+if(it.kind==="hooks"){ta.classList.add("kcode");ta.dir="ltr";ta.spellcheck=false}ta.setAttribute("aria-label",kitT("instruction text"));
 if(many)ed.appendChild(el("p","sp-applies"+(hosts.length<2?" own":""),hosts.length<2?kitT("saves only for",{name:hostLabel(hosts[0])}):kitT("saves for",{names:names(hosts)})));
 ed.appendChild(ta);
 /* Changed text compares with the kit's own; while editing, the comparison is with what is in the box now. */
@@ -265,54 +293,62 @@ function ownSkillRow(sk){var li=el("li","sp-inst yours"),head=el("div","sp-ihead
 head.appendChild(lit("span","sp-ititle",sk.name));head.appendChild(el("span","imark yours",kitT("mark yours")));
 var ed=el("div","sp-ibody");ed.hidden=true;var eb=needs(button(kitT("edit"),function(){ed.hidden=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true")},"sp-edit"));head.appendChild(eb);li.appendChild(head);
 li.appendChild(el("p","sp-isum",pt.when));li.appendChild(files([sk.path]));
-var wi=input(pt.when),ta=el("textarea");ta.value=pt.steps;ta.rows=8;ed.appendChild(row(kitT("own skill when"),wi));ed.appendChild(row(kitT("own skill steps"),ta));
+var wi=input(pt.when),ta=area(pt.steps,8);ed.appendChild(row(kitT("own skill when"),wi));ed.appendChild(row(kitT("own skill steps"),ta));
 var acts=el("div","sp-actions");acts.appendChild(needs(button(kitT("save"),function(){send({kind:"own-skill",name:sk.name,when:wi.value,steps:ta.value},function(ok){if(ok)draw()},li)},"primary")));
 acts.appendChild(needs(button(kitT("delete own"),function(){send({kind:"own-skill",name:sk.name,"delete":true},function(ok){if(ok)draw()},li)},"danger")));ed.appendChild(acts);li.appendChild(ed);return li}
 /* Add your own instruction: a skill of your own, or a paragraph in every assistant's instructions. */
-function ownForm(h){var d=el("details","sp-block sp-own");d.appendChild(el("summary",null,kitT("add own instruction")));
-d.appendChild(el("p","sp-help",kitT("add own help",{names:names((st.hosts||[]).map(function(x){return x.key}))})));
+function ownForm(p){var d=group(p,kitT("add own instruction"),kitT("add own help",{names:names((st.hosts||[]).map(function(x){return x.key}))}),true);d.classList.add("sp-own");
 var what="skill",box=el("div");d.appendChild(row(kitT("own what"),seg([["skill",kitT("own a skill")],["paragraph",kitT("own a paragraph")]],what,function(v){what=v;fill()},kitT("own what"))));d.appendChild(box);
-function fill(){box.textContent="";if(what==="skill"){var nm=input(""),wi=input(""),ta=el("textarea");nm.placeholder="release-notes";nm.setAttribute("translate","no");ta.rows=6;
+function add(fn){var bar=el("div","sp-actions");bar.appendChild(needs(button(kitT("add own"),fn,"primary")));box.appendChild(bar)}
+function fill(){box.textContent="";if(what==="skill"){var nm=input(""),wi=input(""),ta=area("",6);nm.placeholder="release-notes";nm.setAttribute("translate","no");
 box.appendChild(row(kitT("own skill name"),nm,kitT("own skill name help")));box.appendChild(row(kitT("own skill when"),wi,kitT("own skill when help")));box.appendChild(row(kitT("own skill steps"),ta));
-box.appendChild(needs(button(kitT("add own"),function(){send({kind:"own-skill",name:nm.value.trim(),when:wi.value,steps:ta.value},function(ok){if(ok)draw()},d)},"primary")))}
-else{var tp=el("textarea");tp.rows=4;box.appendChild(row(kitT("own paragraph text"),tp,kitT("own paragraph help")));
-box.appendChild(needs(button(kitT("add own"),function(){send({kind:"own-paragraph",text:tp.value},function(ok){if(ok)draw()},d)},"primary")))}}
+add(function(){send({kind:"own-skill",name:nm.value.trim(),when:wi.value,steps:ta.value},function(ok){if(ok)draw()},d)})}
+else{var tp=area("",4);box.appendChild(row(kitT("own paragraph text"),tp,kitT("own paragraph help")));
+add(function(){send({kind:"own-paragraph",text:tp.value},function(ok){if(ok)draw()},d)})}}
 fill();return d}
 
 /* ---- Send feedback: an email in the format the kit's automation reads, opened in the owner's own email app */
-var FB={type:"bug",title:"",text:"",steps:"",expected:"",tech:true,images:[]};
+/* No kind is chosen until the person picks one: a guess would send a question as a bug report. */
+var FB={type:null,title:"",text:"",steps:"",expected:"",tech:true,images:[]};
 var FB_TYPES=[["bug","Bug report","fb type bug"],["feature","Feature request","fb type feature"],["feedback","Feedback","fb type feedback"],["question","Question","fb type question"]];
-function systemName(){var u=navigator.userAgent||"";return/Windows/.test(u)?"Windows":/Mac OS X|Macintosh/.test(u)?"macOS":/Linux/.test(u)?"Linux":"unknown"}
+/* The operating system and its version: the service reads it from the computer; without the service the browser's
+   own name for it is the best guess, without a version. */
+function osName(){if(st.os)return st.os;var u=navigator.userAgent||"";return/Windows/.test(u)?"Windows":/Mac OS X|Macintosh/.test(u)?"macOS":/Linux/.test(u)?"Linux":"unknown"}
+/* The email in the format both helpers send (skills/send-feedback/SKILL.md); the automation that reads it relies on
+   every line of the technical block, so its keys and order never change here alone. */
 function feedbackMail(){var t=FB_TYPES.filter(function(x){return x[0]===FB.type})[0],h=(st.hosts||[])[0],L=st.languages||{},lines=[FB.text.trim(),""];
 if(FB.type==="bug"){lines.push("Steps to reproduce: "+FB.steps.trim());lines.push("What I expected: "+FB.expected.trim())}
 lines.push("Screenshots: "+FB.images.length+" attached");
-if(FB.tech)lines.push("","--- builder-kit-feedback v1 ---","type: "+FB.type,"title: "+FB.title.trim(),"kit: "+(st.version||"unknown"),
-"assistant: "+(h?h.label+(h.version?" "+h.version:""):"unknown"),"system: "+systemName(),"hub-theme: "+themeName(),"language: "+(L.interface||"en"),
+if(FB.tech)lines.push("","--- builder-kit-feedback v1 ---","type: "+(FB.type||""),"title: "+FB.title.trim(),"kit: "+(st.version||"unknown"),
+"assistant: "+(h?h.label+(h.version?" "+h.version:""):"unknown"),"os: "+osName(),"hub-theme: "+themeName(),"language: "+(L.interface||"en"),
 "records-language: "+(L.records||"en"),"sent-by: hub","--- end ---");
-return{to:"feedback-address-removed@example.invalid",subject:"[Builder Kit] "+t[1]+": "+FB.title.trim(),body:lines.join("\n")}}
-function feedbackPage(p){p.appendChild(el("h2",null,kitT("cat feedback")));p.appendChild(el("p","sp-help",kitT("fb address")));
-var pre=lit("pre","fb-preview",""),note=el("p","sp-help");
-function upd(){var m=feedbackMail();pre.textContent="To: "+m.to+"\nSubject: "+m.subject+"\n\n"+m.body}
-p.appendChild(row(kitT("fb type"),seg(FB_TYPES.map(function(x){return[x[0],kitT(x[2])]}),FB.type,function(v){FB.type=v;draw()},kitT("fb type"))));
+return{to:"feedback-address-removed@example.invalid",subject:"[Builder Kit] "+(t?t[1]:kitT("fb kind missing"))+": "+FB.title.trim(),body:lines.join("\n")}}
+function feedbackPage(p){sectionHead(p,kitT("cat feedback"),kitT("fb address"));
+var pre=lit("pre","fb-preview sp-full",""),go,sendRow;
+/* The email opens only once it has a kind and a title; the help line under the button says what is missing. */
+function upd(){var m=feedbackMail(),ok=!!FB.type&&!!FB.title.trim();pre.textContent="To: "+m.to+"\nSubject: "+m.subject+"\n\n"+m.body;
+if(go){go.disabled=!ok;sendRow.help(kitT(ok?"fb send ready":"fb send needs"))}}
+p.appendChild(row(kitT("fb type"),seg(FB_TYPES.map(function(x){return[x[0],kitT(x[2])]}),FB.type,function(v){FB.type=v;draw()},kitT("fb type")),kitT("fb type help")));
 var ti=input(FB.title);ti.maxLength=120;ti.addEventListener("input",function(){FB.title=ti.value;upd()});p.appendChild(row(kitT("fb title"),ti));
-var tx=el("textarea");tx.rows=6;tx.id=nid();tx.value=FB.text;tx.addEventListener("input",function(){FB.text=tx.value;upd()});p.appendChild(row(kitT("fb text"),tx));
-if(FB.type==="bug"){var s1=el("textarea"),s2=el("textarea");s1.rows=3;s2.rows=2;s1.value=FB.steps;s2.value=FB.expected;s1.addEventListener("input",function(){FB.steps=s1.value;upd()});s2.addEventListener("input",function(){FB.expected=s2.value;upd()});
+var tx=area(FB.text,6);tx.addEventListener("input",function(){FB.text=tx.value;upd()});p.appendChild(row(kitT("fb message"),tx,kitT("fb text")));
+if(FB.type==="bug"){var s1=area(FB.steps,3),s2=area(FB.expected,2);s1.addEventListener("input",function(){FB.steps=s1.value;upd()});s2.addEventListener("input",function(){FB.expected=s2.value;upd()});
 p.appendChild(row(kitT("fb steps"),s1));p.appendChild(row(kitT("fb expected"),s2))}
 /* Images: choose files, drop them, or paste a screenshot; the service keeps them for the email. */
-var drop=el("label","sp-drop"),fi=el("input"),list=el("ul","fb-images");fi.type="file";fi.multiple=true;fi.accept="image/png,image/jpeg,image/gif,image/webp";fi.id=nid();drop.htmlFor=fi.id;
-drop.appendChild(el("span",null,kitT("fb images choose")));drop.appendChild(el("span","sp-help",kitT("fb images rule")));
+var up=el("div","sp-upload"),drop=el("label","sp-drop"),fi=el("input"),list=el("ul","fb-images");fi.type="file";fi.multiple=true;fi.accept="image/png,image/jpeg,image/gif,image/webp";fi.id=nid();drop.htmlFor=fi.id;
+drop.appendChild(el("span",null,kitT("fb images choose")));
 function listImgs(){list.textContent="";FB.images.forEach(function(im,i){var li=el("li");li.appendChild(lit("span",null,im.name));li.appendChild(button(kitT("remove"),function(){FB.images.splice(i,1);listImgs();upd()},"quiet"));list.appendChild(li)})}
 function add(files){[].slice.call(files||[]).forEach(function(f){if(!/^image\//.test(f.type)||f.size>5*1024*1024)return;var rd=new FileReader();rd.onload=function(){FB.images.push({name:f.name||"screenshot.png",data:String(rd.result).split(",")[1]||""});listImgs();upd()};rd.readAsDataURL(f)})}
-fi.addEventListener("change",function(){add(fi.files)});drop.addEventListener("dragover",function(ev){ev.preventDefault()});drop.addEventListener("drop",function(ev){ev.preventDefault();add(ev.dataTransfer.files)});
-p.addEventListener("paste",function(ev){var fs=[].slice.call((ev.clipboardData||{}).files||[]);if(fs.length){ev.preventDefault();add(fs)}});
-var iw=el("div","sp-logo");iw.appendChild(drop);iw.appendChild(fi);var irow=row(kitT("fb images"),iw,live?kitT("fb images paste"):kitT("open from shortcut to change"));irow.lastChild.appendChild(list);if(!live)needs(iw);p.appendChild(irow);listImgs();
-p.appendChild(row(kitT("fb tech"),toggle(FB.tech,function(on){FB.tech=on;upd()},kitT("fb tech help"))));
-p.appendChild(el("h3",null,kitT("fb preview")));p.appendChild(pre);upd();
-var go=button(kitT("fb open mail"),function(){var m=feedbackMail();if(!FB.title.trim()||!FB.text.trim()){say(kitT("fb needs title"),"err");return}
+fi.addEventListener("change",function(){add(fi.files)});drop.addEventListener("dragover",function(ev){ev.preventDefault()});drop.addEventListener("drop",function(ev){ev.preventDefault();if(live)add(ev.dataTransfer.files)});
+if(live)p.addEventListener("paste",function(ev){var fs=[].slice.call((ev.clipboardData||{}).files||[]);if(fs.length){ev.preventDefault();add(fs)}});
+up.appendChild(drop);up.appendChild(fi);up.appendChild(list);if(!live)needs(up);
+p.appendChild(row(kitT("fb images"),up,live?[kitT("fb images rule"),kitT("fb images paste")]:kitT("fb images rule")));listImgs();
+p.appendChild(row(kitT("fb tech"),toggle(FB.tech,function(on){FB.tech=on;upd()}),kitT("fb tech help")));
+p.appendChild(row(kitT("fb preview"),pre));
+go=button(kitT("fb open mail"),function(){var m=feedbackMail();if(!FB.type||!FB.title.trim())return;
 location.href="mailto:"+m.to+"?subject="+encodeURIComponent(m.subject)+"&body="+encodeURIComponent(m.body);
 if(FB.images.length&&live){svc.change({kind:"feedback-images",title:FB.title,files:FB.images}).then(function(r){var f=((r.body||{}).info||{}).feedback||{};
-note.textContent=r.ok&&f.files&&f.files.length?kitT("fb attach",{n:kitNum(f.files.length)})+" "+tilde(f.folder):svc.err(r.body)})}},"primary");
-var bar=el("div","sp-actions");bar.appendChild(go);p.appendChild(bar);p.appendChild(note)}
+sendRow.help(r.ok&&f.files&&f.files.length?kitT("fb attach",{n:kitNum(f.files.length)})+" "+tilde(f.folder):svc.err(r.body),r.ok?null:"warn",1)})}},"primary");
+sendRow=row(kitT("fb send"),go);p.appendChild(sendRow);upd()}
 
 /* ---- change notices: kit texts changed outside the hub, each opening in place with its difference and choices */
 var SAVED_BY={install:"saved installer","update":"saved installer",upgrade:"saved installer",migrate:"saved installer","hub edit":"saved hub",
@@ -335,18 +371,18 @@ var names_=el("dl","krow-sides");sides.forEach(function(s){var d=el("div");d.app
 if(same){var d=el("div");d.appendChild(el("dt",null,kitT("your saved version")));d.appendChild(el("dd",null,(savedWho(it)?savedWho(it)+". ":"")+kitT("saved is original")));names_.textContent="";names_.appendChild(d)}
 body.appendChild(names_);var against=sides.length?sides[0][0]:"kit",at=el("div","krow-diff");
 if(sides.length>1)body.appendChild(subTabs(sides.map(function(s){return[s[0],kitT("compare with side",{side:s[1]})]}),against,function(v){against=v;draw_()},kitT("compare with")));
-function draw_(){at.textContent="";if(it.current==null){at.appendChild(el("p","sp-help",kitT("text missing")));return}
+function draw_(){at.textContent="";if(it.current==null){at.appendChild(el("p","sp-hint",kitT("text missing")));return}
 var base=against==="approved"?it.approved:it.kit;if(base==null)return;at.appendChild(diffBox(diffLines(base,it.current),against==="approved"?kitT("your saved version"):kitT("kit original"),kitT("text now")))}
 draw_();body.appendChild(at);var choices=el("div","krow-choices"),msg=el("p","sp-msg");msg.setAttribute("aria-live","polite");
 [["accept",true,"primary"],["approved",it.approved!=null&&!same,null],["kit",it.kit!=null,null]].forEach(function(c){if(!c[1])return;var w=el("div","krow-choice");
 var b=needs(button(kitT(c[0]==="kit"&&same?"back to kit same":REPAIR[c[0]]),function(){msg.textContent=kitT("saving");msg.className="sp-msg";
 svc.change({kind:"repair",item:it.id,action:c[0]}).then(function(res){sync();msg.textContent=res.ok?kitT("saved"):svc.err(res.body);msg.className="sp-msg"+(res.ok?" ok":" err");if(res.ok){delete noticeOpen[it.id];setTimeout(draw,600)}})},c[2]));
-w.appendChild(b);w.appendChild(el("p","sp-help",kitT(REPAIR[c[0]]+" help")));choices.appendChild(w)});body.appendChild(choices);body.appendChild(msg)}
+w.appendChild(b);w.appendChild(el("p","sp-hint",kitT(REPAIR[c[0]]+" help")));choices.appendChild(w)});body.appendChild(choices);body.appendChild(msg)}
 if(noticeOpen[it.id]){tg.setAttribute("aria-expanded","true");body.hidden=false;fill()}
 return li}
-function noticesBlock(p){var its=(st.integrity||{}).items||[];if(!its.length)return;var sec=el("section","sp-block knotices");
-var h=el("h4",null,kitT(its.length===1?"integrity title one":"integrity title",{n:kitNum(its.length)}));sec.appendChild(h);
-sec.appendChild(el("p","sp-help",kitT("integrity help")));var ul=el("ul","krows");its.forEach(function(it){ul.appendChild(noticeRow(it))});sec.appendChild(ul);p.appendChild(sec)}
+function noticesBlock(p){var its=(st.integrity||{}).items||[];if(!its.length)return;
+var sec=group(p,kitT(its.length===1?"integrity title one":"integrity title",{n:kitNum(its.length)}),kitT("integrity help"));sec.classList.add("knotices");
+var ul=el("ul","krows");its.forEach(function(it){ul.appendChild(noticeRow(it))});sec.appendChild(ul)}
 
 /* ---- Kit setup: the plan's choices as rows like the notices, then one action that applies them */
 function actSentence(a){return kitT("act says "+a.action)}
@@ -357,7 +393,7 @@ if(a.reason){var r=el("p","krow-reason",a.reason);r.dir="auto";li.appendChild(r)
 if(a.conflict){var g=el("fieldset","krow-pick");g.appendChild(el("legend",null,kitT("choose what happens")));
 a.choices.forEach(function(c){var l=el("label","krow-opt"),rb=el("input");rb.type="radio";rb.name="pc-"+a.id;rb.value=c;rb.checked=choices[a.id]===c;needs(rb);
 rb.addEventListener("change",function(){if(!rb.checked)return;choices[a.id]=c;ready();curRow=li;send({kind:"plan-choice",id:a.id,choice:c},null,li)});
-var tx=el("span");tx.appendChild(el("b",null,kitT("choice "+c)));tx.appendChild(el("span","sp-help",kitT("choice "+c+" means")));l.appendChild(rb);l.appendChild(tx);g.appendChild(l)});li.appendChild(g)}
+var tx=el("span");tx.appendChild(el("b",null,kitT("choice "+c)));tx.appendChild(el("span","sp-hint",kitT("choice "+c+" means")));l.appendChild(rb);l.appendChild(tx);g.appendChild(l)});li.appendChild(g)}
 if(a.diff)li.appendChild(expander(kitT("show difference"),function(){return diffBox(unifiedRows(a.diff),kitT("diff now"),kitT("diff after"))}));return li}
 /* The installer runs inside the service; its own words come back and stay on the page, a refusal as it wrote it. */
 var lastRun=null;
@@ -370,9 +406,8 @@ if(lastRun.out)box.appendChild(lit("pre","krun-out",lastRun.out))}
 function planView(p,P,S_){var acts=P.actions||[],conf=acts.filter(function(a){return a.conflict}),rest=acts.filter(function(a){return!a.conflict});
 var choices={},apply,need;conf.forEach(function(a){choices[a.id]=a.choice});
 function ready(){var open=conf.filter(function(a){return!choices[a.id]}).length;if(apply)apply.disabled=!live||open>0;if(need){need.hidden=!open;need.textContent=kitT("apply needs choices n",{n:kitNum(open)})}}
-var intro=el("p","sp-help",kitT("plan made",{kind:kitT("plan kind "+P.kind),when:P.created?kitDay(P.created,true):kitT("unknown")}));p.appendChild(intro);
-if(P.project){var pp=el("p","sp-help");pp.appendChild(document.createTextNode(kitT("plan project")+" "));pp.appendChild(lit("code",null,tilde(P.project)));p.appendChild(pp)}
-if(conf.length){p.appendChild(el("h5","kplan-sub",kitT("plan conflicts",{n:kitNum(conf.length)})));p.appendChild(el("p","sp-help",kitT("conflict help")));
+if(P.project){var pp=el("p","sp-hint");pp.appendChild(document.createTextNode(kitT("plan project")+" "));pp.appendChild(lit("code",null,tilde(P.project)));p.appendChild(pp)}
+if(conf.length){p.appendChild(el("h5","kplan-sub",kitT("plan conflicts",{n:kitNum(conf.length)})));p.appendChild(el("p","sp-hint",kitT("conflict help")));
 var cl=el("ul","krows");conf.forEach(function(a){cl.appendChild(planRow(a,choices,ready))});p.appendChild(cl)}
 p.appendChild(el("h5","kplan-sub",kitT("plan actions",{n:kitNum(rest.length)})));
 if(!rest.length)p.appendChild(el("p","empty",kitT("no actions")));
@@ -381,13 +416,13 @@ var bar=el("div","sp-actions kplan-go");
 /* The installer runs inside the service and its own words come back; a refusal shows as it wrote it. */
 function run(action,btn){runInstaller(action,btn,ready)}
 apply=needs(button(kitT("apply plan"),function(){run("apply",apply)},"primary"));var verify=needs(button(kitT("check setup"),function(){run("verify",verify)}));
-need=el("span","sp-help");bar.appendChild(apply);bar.appendChild(verify);bar.appendChild(need);p.appendChild(bar);
-p.appendChild(el("p","sp-help",kitT("apply help")));ready()}
+need=el("span","sp-hint");bar.appendChild(apply);bar.appendChild(verify);bar.appendChild(need);p.appendChild(bar);
+p.appendChild(el("p","sp-hint",kitT("apply help")));ready()}
 
 /* ---- Appearance > Adjust the theme: a searchable list of plain names, a control that fits the value, a live preview */
 var TKIND={colour:"tkind colour",length:"tkind length",font:"tkind font",text:"tkind text"};
 function tokenName(t){return t[1]+": "+t[2].replace(/\.$/,"")}
-function adjustBlock(p){var sec=el("section","sp-block");sec.appendChild(el("h4",null,kitT("adjust theme")));sec.appendChild(el("p","sp-help",kitT("adjust theme help")));
+function adjustBlock(p){var sec=group(p,kitT("adjust theme"),kitT("adjust theme help"));
 var ov=S()["Token overrides"]||{},list=el("ul","sp-tokens"),MODES=[["all",kitT("both modes")],["light",kitT("light")],["dark",kitT("dark")]],any=false,info={};
 (st.tokens||[]).forEach(function(t){info[t[0]]=t});
 MODES.forEach(function(m){var o=ov[m[0]]||{};Object.keys(o).sort().forEach(function(k){any=true;var li=el("li","sp-token"),t=info[k]||[k,k,k,"text"],w=el("div","sp-tname");
@@ -396,8 +431,8 @@ var v=el("span","sp-tval");if(t[3]==="colour"){var sw=el("i","sp-swatch");sw.sty
 li.appendChild(needs(button(kitT("remove"),function(){send({kind:"token",mode:m[0],token:k,value:""},function(ok){if(ok){applyLook();draw()}},li)},"quiet")));list.appendChild(li)})});
 if(!any)list.appendChild(el("li","empty",kitT("no theme changes")));sec.appendChild(list);
 var add=needs(button(kitT("add a change"),function(){add.hidden=true;sec.appendChild(picker(function(){add.hidden=false}))},"primary"));sec.appendChild(add);
-var adv=el("details","sp-adv");adv.appendChild(el("summary",null,kitT("advanced")));adv.appendChild(el("p","sp-help",kitT("adjust advanced",{file:hubFile()})));sec.appendChild(adv);p.appendChild(sec)}
-function picker(closed){var w=el("div","sp-picker"),q=el("input"),res=el("div","sp-plist"),edit=el("div","sp-pedit"),chosen=null;q.type="search";q.placeholder=kitT("find a part");q.setAttribute("aria-label",kitT("find a part"));
+var adv=el("details","sp-adv");adv.appendChild(el("summary",null,kitT("advanced")));adv.appendChild(el("p","sp-hint",kitT("adjust advanced",{file:hubFile()})));sec.appendChild(adv)}
+function picker(closed){var w=el("div","sp-picker"),q=input("","search"),res=el("div","sp-plist"),edit=el("div","sp-pedit"),chosen=null;q.placeholder=kitT("find a part");q.setAttribute("aria-label",kitT("find a part"));
 var groups={};(st.tokens||[]).forEach(function(t){var k=t[3]==="colour"?"colour":/-size$|-weight$|-leading$|-family$|-tracking$/.test(t[0])?"type":/-radius$/.test(t[0])?"corners":/^--kh-chart|^--kh-diagram|^--kh-legend/.test(t[0])?"charts":"spacing";(groups[k]=groups[k]||[]).push(t)});
 var ORDER=["colour","type","spacing","corners","charts"];
 function list(){var s=(window.kitFold?kitFold(q.value):q.value.toLowerCase()).trim(),n=0;res.textContent="";
@@ -423,10 +458,11 @@ send({kind:"token",mode:mode,token:t[0],value:val},function(ok){if(ok){preview=n
 q.addEventListener("input",list);w.appendChild(q);w.appendChild(res);w.appendChild(edit);var cancel=button(kitT("cancel"),stop,"quiet");w.appendChild(cancel);list();setTimeout(function(){q.focus()},0);return w}
 
 /* ---- Appearance > Your logo: choose or drop a file; the service checks it, cleans it and renders the hub again */
-function logoBlock(p,ap){var sec=el("div","sp-logo"),prev=el("span","sp-logo-prev"),drop=el("label","sp-drop"),fi=el("input");fi.type="file";fi.accept=".svg,.png,image/svg+xml,image/png";fi.id=nid();
-drop.htmlFor=fi.id;drop.appendChild(el("span",null,kitT("logo choose")));drop.appendChild(el("span","sp-help",kitT("logo rule")));
-setLogo(prev,TH.brand_logo||"");prev.hidden=!TH.brand_logo;sec.appendChild(prev);sec.appendChild(drop);sec.appendChild(fi);
-var rm=button(kitT("logo remove"),function(){curRow=sec;send({kind:"logo",remove:true},function(ok){if(ok){TH.brand_logo="";ap["Logo"]="theme";applyLook();draw()}},sec)},"quiet");rm.hidden=!TH.brand_logo;sec.appendChild(rm);
+function logoBlock(p,ap){var sec=el("div","sp-upload"),now=el("div","sp-upload-now"),prev=el("span","sp-logo-prev"),drop=el("label","sp-drop"),fi=el("input");fi.type="file";fi.accept=".svg,.png,image/svg+xml,image/png";fi.id=nid();
+drop.htmlFor=fi.id;drop.appendChild(el("span",null,kitT("logo choose")));
+setLogo(prev,TH.brand_logo||"");prev.hidden=!TH.brand_logo;sec.appendChild(drop);sec.appendChild(fi);now.appendChild(prev);
+var rm=button(kitT("logo remove"),function(){curRow=sec;send({kind:"logo",remove:true},function(ok){if(ok){TH.brand_logo="";ap["Logo"]="theme";applyLook();draw()}},sec)},"quiet");rm.hidden=!TH.brand_logo;now.appendChild(rm);
+now.hidden=!TH.brand_logo;sec.appendChild(now);
 function take(f){if(!f)return;if(f.size>200*1024){rowSay(sec,kitT("logo too large",{kb:200}),"err");return}var rd=new FileReader();
 rd.onload=function(){var b64=String(rd.result).split(",")[1]||"";curRow=sec;send({kind:"logo",name:f.name,data:b64},function(ok,body){if(!ok)return;var lg=((body||{}).info||{}).logo||{};
 TH.brand_logo=lg.markup||"";ap["Logo"]="brand";applyLook();draw()},sec)};rd.readAsDataURL(f)}
@@ -437,93 +473,93 @@ drop.addEventListener("drop",function(ev){if(!live)return;ev.preventDefault();ta
 
 /* ---- Assistants: one tab per assistant, the subscription plan, model choices per role and Orchestrator mode */
 var ROLE_KEYS=["Orchestrator","Helper","Reviewer","Decision audit"];
-function modelPick(host,role,cur,fn){var w=el("div","sp-model"),M=(st.models||{})[host]||{families:[],versions:[]},s=el("select"),c=kitModelChoice(cur||(role==="Orchestrator"?"host default":"auto"),M);s.id=nid();
+/* The model a role uses. What the choice means is said in the help line of the row the picker is put in (attach). */
+function modelPick(host,role,cur,fn){var w=el("div","sp-model"),M=(st.models||{})[host]||{families:[],versions:[]},s=el("select"),c=kitModelChoice(cur||(role==="Orchestrator"?"host default":"auto"),M),r=null;s.id=nid();
 function opt(parent,v,label){var o=el("option",null,label);o.value=v;parent.appendChild(o);return o}
 opt(s,"host default",kitT("model own setting"));opt(s,"auto",kitT("model assistant chooses"));
 if(M.families.length){var g1=el("optgroup");g1.label=kitT("model follows newest");M.families.forEach(function(f){opt(g1,f.id+" latest",kitT("model newest",{name:f.name}))});s.appendChild(g1)}
 if(M.versions.length){var g2=el("optgroup");g2.label=kitT("model a version");M.versions.forEach(function(v){opt(g2,v.id,v.name)});s.appendChild(g2)}
 opt(s,"",kitT("other model"));
 s.value=c.type==="host"?"host default":c.type==="auto"?"auto":c.type==="family"?c.id+" latest":c.type==="pin"?c.id:"";
-var t=input(c.type==="other"?c.name:"");t.className="sp-other";t.hidden=c.type!=="other";t.setAttribute("aria-label",kitT("model name",{role:kitT("role "+role.toLowerCase())}));t.setAttribute("translate","no");t.spellcheck=false;
-var help=el("p","sp-help");function explain(){var ch=kitModelChoice(s.value||t.value,M);help.className="sp-help";
-help.textContent=ch.type==="host"?kitT("model host help"):ch.type==="auto"?kitT("model auto help"):ch.type==="family"?kitT("model family help",{name:ch.name}):ch.type==="pin"?kitT("model pin help",{name:ch.name}):
-!t.value.trim()?kitT("model other help"):ch.known?kitT("model other known"):kitT("model unknown",{host:hostLabel(host)});if(ch.type==="other"&&t.value.trim()&&!ch.known)help.className="sp-help warn"}
+var t=input(c.type==="other"?c.name:"");t.classList.add("sp-other");t.hidden=c.type!=="other";t.setAttribute("aria-label",kitT("model name",{role:kitT("role "+role.toLowerCase())}));t.setAttribute("translate","no");t.spellcheck=false;
+function explain(){if(!r)return;var ch=kitModelChoice(s.value||t.value,M);
+r.help(ch.type==="host"?kitT("model host help"):ch.type==="auto"?kitT("model auto help"):ch.type==="family"?kitT("model family help",{name:ch.name}):ch.type==="pin"?kitT("model pin help",{name:ch.name}):
+!t.value.trim()?kitT("model other help"):ch.known?kitT("model other known"):kitT("model unknown",{host:hostLabel(host)}),ch.type==="other"&&t.value.trim()&&!ch.known?"warn":null)}
 s.addEventListener("change",function(){t.hidden=s.value!=="";explain();if(s.value)fn(s.value);else t.focus()});
 t.addEventListener("input",explain);t.addEventListener("change",function(){if(t.value.trim())fn(t.value.trim())});
-w.appendChild(s);w.appendChild(t);w.appendChild(help);explain();w.select=s;return w}
+w.appendChild(s);w.appendChild(t);w.select=s;w.attach=function(rw){r=rw;explain();return rw};return w}
 var asHost=null,instHost=null;
 
+/* Every section follows the one layout of row(): its heading, one intro line, then its rows. Groups of rows inside a
+   section use group(); lists of texts and plan steps follow the rows. */
 var PAGES={
 appearance:function(p){var ap=S()["Appearance"],nms=Object.keys(TH.themes);if(!nms.length)nms=["default"];
-p.appendChild(el("h2",null,kitT("cat appearance")));p.appendChild(el("p","sp-help",kitT("view help")));
+sectionHead(p,kitT("cat appearance"),kitT("appearance lede"));
 var opts=nms.map(function(n){var t=TH.themes[n]||{};return[n,(t.title||n)+(t.source==="user"?" ("+kitT("your theme")+")":t.source==="settings"?" ("+kitT("settings theme")+")":"")]});
 p.appendChild(row(kitT("theme"),select(opts,themeName(),function(v){ap["Theme"]=v;applyLook();if(ap["Accent"]==="theme")acc.set(themeAccent());hub("Appearance","Theme",v)}),
 kitT("theme help",{folder:tilde((st.brand||{}).themes_folder||"~/.builder/themes")})));
-p.appendChild(row(kitT("light or dark"),seg([["system",kitT("follow system")],["light",kitT("light")],["dark",kitT("dark")]],ap["Mode"],function(v){ap["Mode"]=v;applyLook();if(ap["Accent"]==="theme")acc.set(themeAccent());hub("Appearance","Mode",v)},kitT("light or dark"))));
+p.appendChild(row(kitT("light or dark"),seg([["system",kitT("follow system")],["light",kitT("light")],["dark",kitT("dark")]],ap["Mode"],function(v){ap["Mode"]=v;applyLook();if(ap["Accent"]==="theme")acc.set(themeAccent());hub("Appearance","Mode",v)},kitT("light or dark")),kitT("mode help")));
 var acc=colourCtl(ap["Accent"]!=="theme"?ap["Accent"]:themeAccent(),function(v,done){var h=toHex(v);if(!h)return;ap["Accent"]=h;applyLook();if(done)hub("Appearance","Accent",h)},kitT("accent colour"));
 var cw=el("div","sp-inline");cw.appendChild(acc);cw.appendChild(button(kitT("use theme colour"),function(){ap["Accent"]="theme";applyLook();acc.set(themeAccent());hub("Appearance","Accent","theme")},"quiet"));
 p.appendChild(row(kitT("accent colour"),cw,kitT("accent help")));
-p.appendChild(row(kitT("text size"),select(["13","14","15","16","17","18"].map(function(v){return[v,kitT("px",{n:kitNum(+v)})]}),ap["Font size"],function(v){ap["Font size"]=v;applyLook();hub("Appearance","Font size",v)})));
-p.appendChild(row(kitT("density"),seg([["comfortable",kitT("comfortable")],["compact",kitT("compact")]],ap["Density"],function(v){ap["Density"]=v;applyLook();hub("Appearance","Density",v)},kitT("density"))));
-p.appendChild(row(kitT("reduce motion"),seg([["system",kitT("follow system")],["on",kitT("on")],["off",kitT("off")]],ap["Reduced motion"],function(v){ap["Reduced motion"]=v;applyLook();hub("Appearance","Reduced motion",v)},kitT("reduce motion"))));
+p.appendChild(row(kitT("text size"),select(["13","14","15","16","17","18"].map(function(v){return[v,kitT("px",{n:kitNum(+v)})]}),ap["Font size"],function(v){ap["Font size"]=v;applyLook();hub("Appearance","Font size",v)}),kitT("text size help")));
+p.appendChild(row(kitT("density"),seg([["comfortable",kitT("comfortable")],["compact",kitT("compact")]],ap["Density"],function(v){ap["Density"]=v;applyLook();hub("Appearance","Density",v)},kitT("density")),kitT("density help")));
+p.appendChild(row(kitT("reduce motion"),seg([["system",kitT("follow system")],["on",kitT("on")],["off",kitT("off")]],ap["Reduced motion"],function(v){ap["Reduced motion"]=v;applyLook();hub("Appearance","Reduced motion",v)},kitT("reduce motion")),kitT("motion help")));
 /* White label: the name and logo in the header and the page title. */
-p.appendChild(el("h3",null,kitT("brand heading")));p.appendChild(el("p","sp-help",kitT("brand help")));
+var g=group(p,kitT("brand heading"),kitT("brand help"));
 var nm=input(ap["Product name"]||"Kit hub");nm.maxLength=40;nm.addEventListener("change",function(){var v=nm.value.trim();
 if(!v||v.length>40||/[<>{}\u0000-\u001f]/.test(v)){nm.setCustomValidity(kitT("product name rule"));if(nm.reportValidity)nm.reportValidity();return}
 nm.setCustomValidity("");ap["Product name"]=v;applyLook();hub("Appearance","Product name",v)});
-p.appendChild(row(kitT("product name"),nm,kitT("product name help")));
-p.appendChild(row(kitT("logo"),logoBlock(p,ap),live?"":kitT("open from shortcut to change")));
-if(TH.brand_logo)p.appendChild(row(kitT("logo shown"),seg([["theme",kitT("logo of theme")],["brand",kitT("logo of brand")]],ap["Logo"],function(v){ap["Logo"]=v;applyLook();hub("Appearance","Logo",v)},kitT("logo shown"))));
+g.appendChild(row(kitT("product name"),nm,kitT("product name help")));
+g.appendChild(row(kitT("logo"),logoBlock(p,ap),kitT("logo rule")));
+if(TH.brand_logo)g.appendChild(row(kitT("logo shown"),seg([["theme",kitT("logo of theme")],["brand",kitT("logo of brand")]],ap["Logo"],function(v){ap["Logo"]=v;applyLook();hub("Appearance","Logo",v)},kitT("logo shown"))));
 /* The header shows the logo, the name or both: one switch stays on. */
-var sl,sn;sl=toggle(ap["Show logo"]!=="no",function(on,c){if(!on&&ap["Show name"]==="no"){c.checked=true;rowSay(sl.parentNode.parentNode,kitT("one stays on"),"err");return}ap["Show logo"]=on?"yes":"no";applyLook();hub("Appearance","Show logo",ap["Show logo"])},kitT("show logo"));
-sn=toggle(ap["Show name"]!=="no",function(on,c){if(!on&&ap["Show logo"]==="no"){c.checked=true;rowSay(sn.parentNode.parentNode,kitT("one stays on"),"err");return}ap["Show name"]=on?"yes":"no";applyLook();hub("Appearance","Show name",ap["Show name"])},kitT("show name"));
-var both=el("div","sp-inline");both.appendChild(sl);both.appendChild(sn);p.appendChild(row(kitT("header shows"),both,kitT("one stays on")));
+var both,sl=toggle(ap["Show logo"]!=="no",function(on,c){if(!on&&ap["Show name"]==="no"){c.checked=true;rowSay(both,kitT("one stays on"),"err");return}ap["Show logo"]=on?"yes":"no";applyLook();hub("Appearance","Show logo",ap["Show logo"])}),
+sn=toggle(ap["Show name"]!=="no",function(on,c){if(!on&&ap["Show logo"]==="no"){c.checked=true;rowSay(both,kitT("one stays on"),"err");return}ap["Show name"]=on?"yes":"no";applyLook();hub("Appearance","Show name",ap["Show name"])});
+both=pair(kitT("header shows"),[[kitT("show logo"),sl],[kitT("show name"),sn]],kitT("one stays on"));g.appendChild(both);
 adjustBlock(p)},
-language:function(p){var L=st.languages||{};p.appendChild(el("h2",null,kitT("cat language")));p.appendChild(el("p","sp-help",kitT("language help")));
+language:function(p){var L=st.languages||{};sectionHead(p,kitT("cat language"),kitT("language lede"));
 var cur=L.interface||(window.KIT_UI&&KIT_UI.lang)||"en";
-p.appendChild(row(kitT("language"),needs(select(packList(),cur,function(v){L.interface=v;send({kind:"language",value:v})})),kitT("language next render")));
+p.appendChild(row(kitT("language"),needs(select(packList(),cur,function(v){L.interface=v;send({kind:"language",value:v})})),kitT("language row help")));
 if(noHosts(p,"no global file records"))return;
-p.appendChild(row(kitT("records language new"),needs(select(packList(),L.records||"en",function(v){L.records=v;send({kind:"records-language",value:v})})),kitT("records language help")))},
-dashboard:function(p){var d=S()["Dashboard"];p.appendChild(el("h2",null,kitT("cat dashboard")));p.appendChild(el("p","sp-help",kitT("view help")));
+p.appendChild(row(kitT("records language"),needs(select(packList(),L.records||"en",function(v){L.records=v;send({kind:"records-language",value:v})})),kitT("records language row help")))},
+dashboard:function(p){var d=S()["Dashboard"];sectionHead(p,kitT("cat dashboard"),kitT("dashboard lede"));
 p.appendChild(row(kitT("time window"),windowPick(d["Time window"],function(v){hub("Dashboard","Time window",v);if(window.kitHome){window.kitHome.setDefault(v);window.kitHome.setWindow(v)}}),kitT("time window default help")));
 var cur=(d["Columns"]||"").split(",").map(function(x){return x.trim()}),cb_=el("div","sp-checks");
 COLS.forEach(function(c){var l=el("label"),cb=el("input");cb.type="checkbox";cb.checked=cur.indexOf(c)>=0;cb.addEventListener("change",function(){var on=[];var all=cb_.querySelectorAll("input");for(var i=0;i<all.length;i++)if(all[i].checked)on.push(COLS[i]);d["Columns"]=on.join(", ");if(window.kitHome)window.kitHome.setColumns(on);hub("Dashboard","Columns",d["Columns"])});
 l.appendChild(cb);l.appendChild(document.createTextNode(" "+colName(c)));cb_.appendChild(l)});
 p.appendChild(row(kitT("columns"),cb_,kitT("columns help")));
-p.appendChild(row(kitT("sort projects by"),select([["project",kitT("project name")]].concat(COLS.slice(1).map(function(c){return[c,colName(c)]})),d["Sort"],function(v){d["Sort"]=v;if(window.kitHome)window.kitHome.sort(v);hub("Dashboard","Sort",v)})));
+p.appendChild(row(kitT("sort projects by"),select([["project",kitT("project name")]].concat(COLS.slice(1).map(function(c){return[c,colName(c)]})),d["Sort"],function(v){d["Sort"]=v;if(window.kitHome)window.kitHome.sort(v);hub("Dashboard","Sort",v)}),kitT("sort help")));
 p.appendChild(row(kitT("projects to show"),seg([["active",kitT("projects active only")],["all",kitT("all")]],d["Projects to show"]==="active"?"active":"all",function(v){d["Projects to show"]=v;if(window.kitHome)window.kitHome.setShow(v);kitLs("kit-show",v);hub("Dashboard","Projects to show",v)},kitT("projects to show")),kitT("inactive help")))},
-you:function(p){p.appendChild(el("h2",null,kitT("cat personal")));var hs=st.hosts||[];
-if(noHosts(p,"no global file save"))return;
-p.appendChild(el("p","sp-help",kitT("you help")));p.appendChild(files(hostFiles()));var y=hs[0].you;
-if(hs.some(function(h){return JSON.stringify(h.you)!==JSON.stringify(y)}))p.appendChild(el("p","sp-help",kitT("files differ",{file:tilde(hs[0].file)})));
-[["name","you name","you name help"],["role","you role","you role help"],["tone","you tone","you tone help"]].forEach(function(x){var i=needs(input(y[x[0]]));
-i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});p.appendChild(row(kitT(x[1]),i,kitT(x[2])))});
-p.appendChild(el("p","sp-help",kitT("language elsewhere")))},
-assistants:function(p){p.appendChild(el("h2",null,kitT("cat assistants")));var hs=st.hosts||[];
-if(noHosts(p))return;p.appendChild(el("p","sp-help",kitT("assistants help")));
-var h=hs.filter(function(x){return x.key===asHost})[0]||hs[0];
-if(hs.length>1)p.appendChild(subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){asHost=v;draw()},kitT("assistant")));
-var a=h.assistant,sec=el("div","sp-host");sec.appendChild(files([h.file]));
+you:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat personal"),kitT("you lede"));
+if(noHosts(p,"no global file save"))return;var y=hs[0].you,differ=hs.some(function(h){return JSON.stringify(h.you)!==JSON.stringify(y)});
+p.appendChild(row(kitT("saved in"),files(hostFiles()),differ?{t:kitT("files differ",{file:tilde(hs[0].file)}),cls:"warn"}:kitT("you saved help")));
+[["name","you name",["you name help"]],["role","you role",["you role help"]],["tone","you tone",["you tone help","language elsewhere"]]].forEach(function(x){var i=needs(input(y[x[0]]));
+i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});p.appendChild(row(kitT(x[1]),i,x[2].map(function(k){return kitT(k)})))})},
+assistants:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat assistants"),kitT("assistants help"));
+if(noHosts(p))return;var h=hs.filter(function(x){return x.key===asHost})[0]||hs[0],a=h.assistant;
+if(hs.length>1)p.appendChild(row(kitT("assistant"),subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){asHost=v;draw()},kitT("assistant")),kitT("assistant tab help")));
+p.appendChild(row(kitT("saved in"),files([h.file])));
 var plan=needs(input(a.plan));plan.placeholder=kitT("not set");plan.addEventListener("change",function(){if(plan.value===a.plan)return;a.plan=plan.value.trim();send({kind:"assistant",host:h.key,field:"plan",value:a.plan})});
-sec.appendChild(row(kitT("subscription plan"),plan,kitT("subscription plan help")));
+p.appendChild(row(kitT("subscription plan"),plan,kitT("subscription plan help")));
 function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
-ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],function(v){a.roles[r]=v;saveRoles()}));sec.appendChild(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp))});
-var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo";send({kind:"assistant",host:h.key,field:"helpers",value:a.helpers})},kitT("on")));
-sec.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")));p.appendChild(sec)},
+ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],function(v){a.roles[r]=v;saveRoles()}));p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp)))});
+var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo";send({kind:"assistant",host:h.key,field:"helpers",value:a.helpers})}));
+p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")))},
 /* Instructions: every text the kit installed, grouped by kind, viewed per assistant. A shared text saves for every
-   assistant that has it. Whether the texts match the kit is said once; only changed texts are marked. */
-instructions:function(p){p.appendChild(el("h2",null,kitT("cat instructions")));var hs=st.hosts||[];
-if(noHosts(p))return;p.appendChild(el("p","sp-help",kitT("kit texts help")));
+   assistant that has it. Whether the texts match the kit is said once, under the filter; only changed texts are marked. */
+instructions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat instructions"),kitT("instructions lede"));
+if(noHosts(p))return;
 var h=hs.filter(function(x){return x.key===instHost})[0]||hs[0],open=PAGES._open||(PAGES._open={});
-if(hs.length>1)p.appendChild(subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){instHost=v;draw()},kitT("assistant")));
-if(h.has_defaults&&h.version&&st.version&&h.version!==st.version)p.appendChild(el("p","sp-help",kitT("version differs",{v:h.version,kit:st.version})));
+if(hs.length>1)p.appendChild(row(kitT("assistant"),subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){instHost=v;draw()},kitT("assistant")),kitT("assistant tab help")));
 var all=(h.items||[]).map(function(it){return{src:"core",kind:"core",it:it}}).concat((h.kit||[]).map(function(it){return{src:"kit",kind:it.kind,it:it}}));
-var kept=all.filter(function(e){return e.it.status==="default"}).length,diff=all.filter(function(e){return e.it.differs}).length;
-p.appendChild(el("p","sp-match",!h.has_defaults?kitT("no kit copy"):kept===all.length?kitT("all match kit",{n:kitNum(all.length)}):kitT("some match kit",{n:kitNum(kept),m:kitNum(all.length)})));
-if(diff)p.appendChild(el("p","sp-differs",kitT("n copies differ",{n:kitNum(diff),name:h.label})));
-if(all.some(function(e){return e.it.rail})){var rh=el("p","sp-help");rh.appendChild(el("span","sp-railmark",kitT("rail mark")));rh.appendChild(document.createTextNode(" "+kitT("rail explained")));p.appendChild(rh)}
+var kept=all.filter(function(e){return e.it.status==="default"}).length,diff=all.filter(function(e){return e.it.differs}).length,status=[];
+status.push(!h.has_defaults?kitT("no kit copy"):kept===all.length?kitT("all match kit",{n:kitNum(all.length)}):kitT("some match kit",{n:kitNum(kept),m:kitNum(all.length)}));
+if(h.has_defaults&&h.version&&st.version&&h.version!==st.version)status.push(kitT("version differs",{v:h.version,kit:st.version}));
+if(diff)status.push({t:kitT("n copies differ",{n:kitNum(diff),name:h.label}),cls:"warn"});
+if(all.some(function(e){return e.it.rail})){var rh=el("span");rh.appendChild(el("span","sp-railmark",kitT("rail mark")));rh.appendChild(document.createTextNode(" "+kitT("rail explained")));status.push(rh)}
 var mf=PAGES._mark||"all",fl=seg([["all",kitT("all")],["edited",kitT("mark edited")],["yours",kitT("mark yours")]],mf,function(v){PAGES._mark=v;draw()},kitT("show texts"));
-p.appendChild(row(kitT("show texts"),fl));p.appendChild(ownForm(h));
+p.appendChild(row(kitT("show texts"),fl,status));ownForm(p);
 if(mf!=="all"&&!all.some(function(e){return(e.it.status==="changed"||e.it.status==="removed"?"edited":e.it.status==="added"?"yours":"kit")===mf})&&!(mf==="yours"&&(h.own_skills||[]).length))p.appendChild(el("p","empty",kitT("no texts of mark")));
 if((h.own_skills||[]).length&&mf!=="edited"){var od=el("details","sp-kind");od.open=true;var os=el("summary");os.appendChild(el("span","sp-kname",kitT("kind own skills")));os.appendChild(el("span","sp-kcount",kitNum(h.own_skills.length)));od.appendChild(os);
 var ol=el("ul","sp-ilist");h.own_skills.forEach(function(sk){ol.appendChild(ownSkillRow(sk))});od.appendChild(ol);p.appendChild(od)}
@@ -531,44 +567,42 @@ KINDS.forEach(function(k){var es=all.filter(function(e){if(e.kind!==k)return fal
 var d=el("details","sp-kind");d.open=open[k]!=null?open[k]:ch>0;d.addEventListener("toggle",function(){open[k]=d.open});
 var sm=el("summary");sm.appendChild(el("span","sp-kname",kitT("kind "+k)));sm.appendChild(el("span","sp-kcount",kitNum(es.length)));
 if(ch)sm.appendChild(el("span","sp-badge changed",kitT("kind changed",{n:kitNum(ch)})));d.appendChild(sm);
-d.appendChild(el("p","sp-help",kitT("kind "+k+" help")));
+d.appendChild(el("p","sp-lede",kitT("kind "+k+" help")));
 if(k==="core")d.appendChild(files([h.file]));
 var list=el("ul","sp-ilist");es.forEach(function(e){list.appendChild(instRow(e,h))});d.appendChild(list);p.appendChild(d)})},
-decisions:function(p){p.appendChild(el("h2",null,kitT("cat decisions")));var hs=st.hosts||[];
-p.appendChild(el("p","sp-help",kitT("decisions help")));
-if(noHosts(p))return;p.appendChild(files(hostFiles()));
-p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer")))))},
-projects:function(p){p.appendChild(el("h2",null,kitT("cat projects")));var ps=st.projects||[];
-p.appendChild(el("p","sp-help",kitT("projects help")));p.appendChild(files([(st.paths||{}).projects||"~/.builder/projects/projects.md"]));
+decisions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat decisions"),kitT("decisions lede"));
+if(noHosts(p))return;
+p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer"))),kitT("decisions help")));
+p.appendChild(row(kitT("saved in"),files(hostFiles())))},
+/* Projects: one row per entry of the projects list, its id as the label and a switch that shows or hides it. */
+projects:function(p){var ps=st.projects||[];sectionHead(p,kitT("cat projects"),kitT("projects lede"));
+p.appendChild(row(kitT("saved in"),files([(st.paths||{}).projects||"~/.builder/projects/projects.md"]),kitT("projects saved help")));
 if(!ps.length){p.appendChild(el("p","empty",kitT("no project entries")));return}
-var ul=el("ul","sp-projects");ps.forEach(function(x){var r=el("li","sp-row sp-proj"),info=el("div","sp-pinfo");info.appendChild(lit("b",null,x.id));info.appendChild(lit("code",null,tilde(x.folder)));if(x.about){var ab=el("span","sp-help",x.about);ab.dir="auto";info.appendChild(ab)}r.appendChild(info);
-var sw=needs(toggle(!x.hidden,function(on){x.hidden=!on;send({kind:"project",folder:x.folder,hidden:x.hidden},null,r)},kitT("show in hub")));if(!x.folder)sw.input.disabled=true;r.appendChild(sw);ul.appendChild(r)});p.appendChild(ul)},
-data:function(p){var dp=S()["Data and privacy"];p.appendChild(el("h2",null,kitT("cat data")));
-p.appendChild(el("h3",null,kitT("chat history")));p.appendChild(el("p","sp-help",kitT("chat history help")));
+ps.forEach(function(x){var r,sw=needs(toggle(!x.hidden,function(on){x.hidden=!on;send({kind:"project",folder:x.folder,hidden:x.hidden},null,r)}));if(!x.folder)sw.disabled=true;
+var lines=[lit("code",null,tilde(x.folder))];if(x.about){var ab=el("span",null,x.about);ab.dir="auto";lines.push(ab)}
+r=row(lit("span",null,x.id),sw,lines);p.appendChild(r)})},
+data:function(p){var dp=S()["Data and privacy"];sectionHead(p,kitT("cat data"),kitT("data lede"));
 var days=needs(input(st.retention||"","number"));days.min=1;days.placeholder="30";
 days.addEventListener("change",function(){var v=parseInt(days.value,10);if(!(v>=1)){rowSay(curRow,kitT("enter days"),"err");return}send({kind:"retention",days:v})});
-p.appendChild(row(kitT("keep chats days"),days,st.retention?"":kitT("retention not set")));
-p.appendChild(el("h3",null,kitT("token counts")));p.appendChild(el("p","sp-help",kitT("token counts help")));
-["Claude Code","Codex","Antigravity CLI"].forEach(function(a){var k="Read tokens from "+a;p.appendChild(row(a,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a))))});
-p.appendChild(row(kitT("token cache"),needs(button(kitT("clear token cache"),function(){send({kind:"cache"})})),kitT("token cache help")))},
+p.appendChild(row(kitT("keep chats days"),days,[kitT("chat history help"),st.retention?"":kitT("retention not set")]));
+var g=group(p,kitT("token counts"),kitT("token counts help"));
+["Claude Code","Codex","Antigravity CLI"].forEach(function(a){var k="Read tokens from "+a;g.appendChild(row(a,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a))))});
+g.appendChild(row(kitT("token cache"),needs(button(kitT("clear token cache"),function(){send({kind:"cache"})})),kitT("token cache help")))},
 /* Kit setup: the installed and planned versions, the changes waiting for a review, then the plan and its action. */
 setup:function(p){var S_=st.setup||{},hs=st.hosts||[],P=S_.plan;
-var hd=el("div","kset-head"),h=el("h2",null,kitT("cat setup"));hd.appendChild(h);
-var vs=el("dl","kset-versions"),installed=(hs[0]&&hs[0].version)||st.version||kitT("unknown");
-function v(k,val,cls){var d=el("div",cls||null);d.appendChild(el("dt",null,k));d.appendChild(el("dd",null,val));vs.appendChild(d)}
-v(kitT("installed version"),installed);if(P)v(kitT("planned version"),P.kit_version||kitT("unknown"),"planned");
-if(S_.last&&S_.tracking)v(kitT("last change heading"),kitT("last change short",{action:kitT("plan kind "+(S_.last.action||"install")),when:S_.last.when?kitDay(S_.last.when,true):kitT("unknown")}));
-hd.appendChild(vs);p.appendChild(hd);p.appendChild(el("p","sp-help",kitT("setup help")));
+sectionHead(p,kitT("cat setup"),kitT("setup help"));
+p.appendChild(row(kitT("installed version"),shown((hs[0]&&hs[0].version)||st.version||kitT("unknown"))));
+if(P)p.appendChild(row(kitT("planned version"),shown(P.kit_version||kitT("unknown"))));
+if(S_.last&&S_.tracking)p.appendChild(row(kitT("last change heading"),shown(kitT("last change short",{action:kitT("plan kind "+(S_.last.action||"install")),when:S_.last.when?kitDay(S_.last.when,true):kitT("unknown")}))));
 noticesBlock(p);
 var I=st.integrity||{};if(I.tracking&&!(I.items||[]).length)p.appendChild(el("p","sp-ok",I.error?kitT("integrity error",{reason:I.error}):kitT("integrity clean",{when:I.checked?kitDay(I.checked,true):kitT("unknown")})));
-var ps=el("section","sp-block");ps.appendChild(el("h4",null,kitT("plan heading")));
-if(!S_.installer)ps.appendChild(el("p","sp-help",kitT("installer not ready")));
-else if(!P){ps.appendChild(el("p","sp-help",kitT("no plan")));var chk=needs(button(kitT("check setup"),function(){runInstaller("verify",chk)}));var bar=el("div","sp-actions");bar.appendChild(chk);ps.appendChild(bar)}
-else planView(ps,P,S_);
-var rb=el("div","krun");rb.id="kit-run";rb.setAttribute("aria-live","polite");ps.appendChild(rb);p.appendChild(ps);drawRun();
+var ps=group(p,kitT("plan heading"),!S_.installer?kitT("installer not ready"):!P?kitT("no plan"):kitT("plan made",{kind:kitT("plan kind "+P.kind),when:P.created?kitDay(P.created,true):kitT("unknown")}));
+if(S_.installer&&!P){var chk=needs(button(kitT("check setup"),function(){runInstaller("verify",chk)}));var bar=el("div","sp-actions");bar.appendChild(chk);ps.appendChild(bar)}
+else if(P)planView(ps,P,S_);
+var rb=el("div","krun");rb.id="kit-run";rb.setAttribute("aria-live","polite");ps.appendChild(rb);drawRun();
 /* What is installed for each assistant, folded: the facts a person checks only now and then. */
-var det=el("details","sp-block sp-installed");det.appendChild(el("summary",null,kitT("installed heading")));
-if(!hs.length)det.appendChild(el("p","sp-help",kitT("no global file")));
+var det=group(p,kitT("installed heading"),kitT("installed lede"),true);det.classList.add("sp-installed");
+if(!hs.length)det.appendChild(el("p","empty",kitT("no global file")));
 hs.forEach(function(h_){var kit=h_.kit||[],dl=el("dl","sp-facts");det.appendChild(el("h5",null,h_.label));
 function fact(k,val,literal){var d=el("div");d.appendChild(el("dt",null,k));d.appendChild(literal?lit("dd",null,val):el("dd",null,val));dl.appendChild(d)}
 fact(kitT("kit version"),h_.version||kitT("unknown"));fact(kitT("setup global file"),tilde(h_.file),true);
@@ -576,18 +610,15 @@ var sk=kit.filter(function(it){return it.skill}),have=sk.filter(function(it){ret
 fact(kitT("kind skills"),kitT("count of",{n:kitNum(have),m:kitNum(sk.length)}));
 var rf=kit.filter(function(it){return it.kind==="roles"&&!it.skill});fact(kitT("setup role files"),rf.length?rf.map(function(it){return it.name}).join(", "):kitT("not installed"),!!rf.length);
 var hk=kit.filter(function(it){return it.kind==="hooks"})[0];fact(kitT("kind hooks"),hk?kitT(hk.block?"hooks stop":"hooks warn"):kitT("not installed"));
-var lp=kit.filter(function(it){return it.kind==="language"});fact(kitT("setup packs"),lp.map(function(it){return packName(it.code)}).join(", ")||kitT("unknown"));det.appendChild(dl)});
-p.appendChild(det)},
+var lp=kit.filter(function(it){return it.kind==="language"});fact(kitT("setup packs"),lp.map(function(it){return packName(it.code)}).join(", ")||kitT("unknown"));det.appendChild(dl)})},
 feedback:feedbackPage,
-about:function(p){p.appendChild(el("h2",null,kitT("cat about")));var a=el("dl","sp-facts");
-var nm=packList().map(function(x){return x[1]});
-[[kitT("kit version"),st.version||kitT("unknown")],[kitT("language packs"),kitT("packs installed",{n:kitNum(nm.length)})]].concat((st.hosts||[]).map(function(h){return[h.label,tilde(h.file)+(h.version?kitT("kit version suffix",{v:h.version}):""),1]})).forEach(function(x){var d=el("div");d.appendChild(el("dt",null,x[0]));d.appendChild(x[2]?lit("dd",null,x[1]):el("dd",null,x[1]));a.appendChild(d)});p.appendChild(a);
-p.appendChild(el("h3",null,kitT("saving heading")));
-if(live){p.appendChild(el("p","sp-help",kitT("saving live help")));
-p.appendChild(button(kitT("stop service"),function(){svc.api("POST","/api/stop",{}).then(function(){live=false;svc.live=false;conn.textContent=kitT("service stopped");conn.className="sp-conn";say(kitT("service stopped"),"ok")})}))}
-else{p.appendChild(el("p","sp-help",kitT("saving shortcut help")));p.appendChild(lit("code","sp-cmd","python3 <tracker folder>/trail.py serve"))}}};
-/* Sections whose every control saves through the service; opened as a file they say so once, at the top. */
-var OFF_PAGES={language:1,you:1,assistants:1,instructions:1,decisions:1,projects:1,setup:1};
+about:function(p){sectionHead(p,kitT("cat about"),kitT("about lede"));
+p.appendChild(row(kitT("kit version"),shown(st.version||kitT("unknown"))));
+p.appendChild(row(kitT("language packs"),shown(kitT("packs installed",{n:kitNum(packList().length)}))));
+(st.hosts||[]).forEach(function(h){p.appendChild(row(h.label,shown(tilde(h.file),true),h.version?kitT("file kit version",{v:h.version}):null))});
+var g=group(p,kitT("saving heading"),kitT(live?"saving live help":"saving shortcut help"));
+if(live)g.appendChild(row(kitT("service"),button(kitT("stop service"),function(){svc.api("POST","/api/stop",{}).then(function(){live=false;svc.live=false;conn.textContent=kitT("service stopped");conn.className="sp-conn";say(kitT("service stopped"),"ok")})}),kitT("service help")));
+else g.appendChild(row(kitT("command"),lit("code","sp-cmd","python3 <tracker folder>/trail.py serve"),kitT("command help")))}};
 
 /* Without the service, the view preferences kept in this browser apply over the ones the page was built with. */
 (function(){if(live)return;var o=overlay(),any=false;for(var sec in o)for(var lab in o[sec])if(isView(sec,lab)&&S()[sec]){S()[sec][lab]=o[sec][lab];any=true}
@@ -604,14 +635,14 @@ pov.textContent="";pov.kitBtn=btn;var pb=el("div","sp psp");pb.setAttribute("rol
 var head=el("div","sp-head"),h=el("h2",null,kitT("project settings"));h.id="ps-title";var nm=el("span","sp-conn",name);nm.dir="auto";
 head.appendChild(h);head.appendChild(nm);head.appendChild(button(kitT("close"),function(){closeP(btn)}));pb.appendChild(head);
 var pg=el("section","sp-page");pb.appendChild(pg);
-if(!live)pg.appendChild(el("p","sp-off",kitT("open from shortcut to change")));
-pg.appendChild(el("p","sp-help",kitT("project settings help")));
-var note=el("p","sp-help");function pending(){note.textContent=want!==have?kitT("switch requested",{name:packName(want)}):kitT("records language project help")}pending();
+/* The same rows as the Settings page: a file copy says once, at the top, that it cannot save. */
+if(!live)pg.appendChild(copyNotice("copy cannot save"));
+pg.appendChild(el("p","sp-lede",kitT("project settings help")));
 var langRow=row(kitT("records language"),needs(select(packList(),want,function(v){curRow=langRow;send({kind:"project-language",project:pid,value:v},function(ok){if(ok){want=v;d.setAttribute("data-want",v);pending()}},langRow)})));
-langRow.lastChild.appendChild(note);pg.appendChild(langRow);
-var sw=needs(toggle(true,function(on){send({kind:"project",folder:folder,hidden:!on},null,showRow)},kitT("show in hub")));if(!listed)sw.input.disabled=true;
-var showRow=row(kitT("show in hub"),sw,listed?kitT("hide project help"):kitT("hide needs list",{file:tilde((st.paths||{}).projects||"~/.builder/projects/projects.md")}));pg.appendChild(showRow);
-var facts=el("dl","sp-facts");[[kitT("project id"),pid],[kitT("folder"),folder]].forEach(function(x){var dv=el("div");dv.appendChild(el("dt",null,x[0]));dv.appendChild(lit("dd",null,x[1]));facts.appendChild(dv)});pg.appendChild(facts);
+function pending(){langRow.help(want!==have?kitT("switch requested",{name:packName(want)}):kitT("records language project help"))}pending();pg.appendChild(langRow);
+var showRow,sw=needs(toggle(true,function(on){send({kind:"project",folder:folder,hidden:!on},null,showRow)}));if(!listed)sw.disabled=true;
+showRow=row(kitT("show in hub"),sw,listed?kitT("show project help"):kitT("hide needs list",{file:tilde((st.paths||{}).projects||"~/.builder/projects/projects.md")}));pg.appendChild(showRow);
+pg.appendChild(row(kitT("project id"),shown(pid,true)));pg.appendChild(row(kitT("folder"),shown(folder,true)));
 msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");pg.appendChild(msgEl);
 pov.appendChild(pb);pov.hidden=false;document.body.classList.add("kh-noscroll");var f=pb.querySelector("select:not([disabled])")||pb.querySelector("button");if(f)f.focus()}
 /* Answers the hub saved since the page was built show as answered, here and in the list waiting on the home view.
@@ -656,15 +687,18 @@ tb.insertBefore(dr,tb.firstChild);tb.insertBefore(tr,dr);var f=tb.closest("[data
 window.kitProjectView=function(scope,key){
 var b=scope.querySelector("[data-psettings]");if(b)b.addEventListener("click",function(){openP(scope,b)});
 markAnswers(scope,key);
+/* A file copy of the hub cannot answer a question or add a task: one notice under the project's header says so, in
+   place of a line under each control that would save. */
+var ph=scope.querySelector(".phead");if(!live&&ph&&!scope.querySelector(".sp-copy")&&scope.querySelector("[data-utility],[data-answer-draft]"))ph.parentNode.insertBefore(copyNotice("copy cannot save project"),ph.nextSibling);
 /* A Compact button adds its own utility task at the top of Maintenance. While that task is open the button is off,
-   and the note beside it links to the task in its plan. A file copy of the hub cannot add a task, and says so. */
+   and the note beside it links to the task in its plan. */
 var us=scope.querySelectorAll("[data-utility]");for(var i=0;i<us.length;i++)(function(u){var form=u.parentElement,noteEl=form.querySelector(".cmpnote"),kind=u.getAttribute("data-utility");
 function inTasks(title,added){u.disabled=true;u.textContent=kitT("compact in tasks");noteEl.textContent="";
 noteEl.appendChild(document.createTextNode(kitT(added?"compact added note":"compact open note")+" "));
 var a=el("a",null,kitT("show the task"));a.href="#";a.setAttribute("data-show-task",title||"");noteEl.appendChild(a)}
 noteEl.addEventListener("click",function(ev){var a=ev.target.closest?ev.target.closest("a[data-show-task]"):null;if(!a)return;ev.preventDefault();pointAt(scope,a.getAttribute("data-show-task"),false)});
 var L=(st.live||{})[key],open=L&&(L.utility||[]).filter(function(t){return t.kind===kind})[0];if(open&&!u.disabled)inTasks(open.title,false);
-if(!live&&!u.disabled){u.disabled=true;noteEl.textContent=kitT("open from shortcut to add task")}
+if(!live)u.disabled=true;
 u.addEventListener("click",function(){if(!svc.live)return;noteEl.textContent=kitT("saving");u.disabled=true;
 svc.project({kind:"utility",project:key,task:kind}).then(function(r){sync();
 if(!r.ok){u.disabled=false;noteEl.textContent=svc.err(r.body);return}var info=(r.body.info||{}).utility||{};

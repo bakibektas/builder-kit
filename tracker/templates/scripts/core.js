@@ -201,13 +201,12 @@ var n=Math.max(0,(parseInt(b.textContent,10)||0)+d);b.textContent=String(n);b.hi
 
 /* An open question. Served by trail.py serve, choosing an option saves the answer at once, with any comment typed
    above it; a question without options is saved with its Save button. Opened as a file the card cannot write, so its
-   controls are off and one line says to open the hub from its shortcut. */
+   controls are off; the notice at the top of the project page says why. */
 function initDraft(card){
 var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),
 save=card.querySelector("[data-save-answer]"),undo=card.querySelector("[data-undo-answer]"),status=card.querySelector(".asnote"),
 svc=window.kitService,live=!!(svc&&svc.live);
-var help=document.createElement("p");help.className="ahelp"+(live?"":" sp-off");help.textContent=kitT(live?(options.length?"answer how live":"answer how live text"):"open from shortcut to answer");
-comment.parentNode.insertBefore(help,comment);
+if(live){var help=document.createElement("p");help.className="ahelp";help.textContent=kitT(options.length?"answer how live":"answer how live text");comment.parentNode.insertBefore(help,comment)}
 save.hidden=!live||options.length>0;
 function ready(){if(save)save.disabled=!live||!comment.value.trim()}
 card.kitReady=ready;
