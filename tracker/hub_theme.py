@@ -684,7 +684,7 @@ def size_findings(values):
                     name, px, base, floor, "" if floor == TEXT_FLOOR_PX else " (a micro label at least %d px)" % floor))
                 break
     return out
-ASSISTANTS = ["--kh-chart-assistant-claude", "--kh-chart-assistant-codex", "--kh-chart-assistant-antigravity"]
+ASSISTANTS = ["--kh-chart-assistant-claude", "--kh-chart-assistant-codex", "--kh-chart-assistant-antigravity", "--kh-chart-assistant-grok"]
 # OKLab distances times 100 between neighbouring chart colours: below NORMAL_FLOOR people with full colour vision
 # confuse them; below CVD_FLOOR people with red or green colour blindness do; CVD_TARGET is comfortable.
 NORMAL_FLOOR, CVD_FLOOR, CVD_TARGET = 15.0, 6.0, 8.0

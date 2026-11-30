@@ -864,18 +864,23 @@ def copies(hosts):
 
     hosts is hub_service.state()'s "hosts" list. Each entry is {"id", "kind", "key", "title", "tkey", "item", "rail",
     "hosts": the assistants that have it active, "differs": whether those copies differ, "copies": {host: {"path",
-    "status", "text", "tref"}}}. A long text travels as "tref", the key of the state's shared "texts", as in "hosts"."""
+    "file", "key", "status", "text", "tref", "default", "dref"}}}. "file" and "key" name the copy in a change; "default"
+    is the kit's original for that copy where it differs from the copy, else empty. A long text travels as "tref" or
+    "dref", the key of the state's shared "texts", as in "hosts"."""
     out, index = [], {}
     for h in hosts:
-        rows = [("core:" + it["key"], "core", it, h["file"]) for it in h.get("items") or []]
-        rows += [("kit:%s:%s" % (_copy_name(it["file"]), it["key"]), it["kind"], it, it["path"]) for it in h.get("kit") or []]
-        for gid, kind, it, path in rows:
+        rows = [("core:" + it["key"], "core", it, h["file"], "global:" + h["key"]) for it in h.get("items") or []]
+        rows += [("kit:%s:%s" % (_copy_name(it["file"]), it["key"]), it["kind"], it, it["path"], it["file"]) for it in h.get("kit") or []]
+        for gid, kind, it, path, fid in rows:
             if gid not in index:
                 index[gid] = {"id": gid, "kind": kind, "key": it["key"], "title": it.get("title") or "", "tkey": it.get("tkey") or "",
                               "item": it.get("item") or "", "rail": it.get("rail") or "", "copies": {}}
                 out.append(index[gid])
-            index[gid]["copies"][h["key"]] = {"path": path, "status": it.get("status") or "", "text": it.get("text") or "",
-                                             "tref": it.get("tref") or ""}
+            # A paragraph of the global file always carries its kit text; an unchanged one needs none beside it.
+            default = "" if kind == "core" and it.get("status") == "default" else it.get("default") or ""
+            index[gid]["copies"][h["key"]] = {"path": path, "file": fid, "key": it["key"], "status": it.get("status") or "",
+                                             "text": it.get("text") or "", "tref": it.get("tref") or "", "default": default,
+                                             "dref": it.get("dref") or ""}
     for c in out:
         active = {k: v for k, v in c["copies"].items() if v["status"] != "removed"}
         c["hosts"] = list(active)

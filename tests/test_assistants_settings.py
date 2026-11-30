@@ -42,6 +42,15 @@ class TestModelsFiles(unittest.TestCase):
                                                ("Business Premium", "high"), ("Enterprise", "high")])
         self.assertEqual(self.plans("antigravity"), [("Free", "base"), ("Google AI Plus", "base"), ("Google AI Pro", "base"),
                                                      ("Google AI Ultra 5x", "high"), ("Google AI Ultra 20x", "high")])
+        self.assertEqual(self.plans("grok"), [("Free", "base"), ("Plus", "base"), ("Premium", "high"), ("Super", "high"), ("Ultra", "high")])
+
+    def test_grok_plans_are_the_x_subscription_with_its_prices_and_no_earlier_names(self):
+        grok = {p["name"]: p for p in self.models["grok"]["plans"]}
+        self.assertEqual([grok[n]["label"] for n in ("Free", "Plus", "Premium", "Super", "Ultra")],
+                         ["Free", "Plus ($8 a month)", "Premium ($30 a month, 4x Plus)", "Super ($100 a month, 15x Plus)",
+                          "Ultra ($200 a month, 50x Plus)"])
+        # xAI's pages keep SuperGrok and the legacy plans as plans of their own, so none is an earlier name of these.
+        self.assertEqual([p["aliases"] for p in grok.values()], [[]] * 5)
 
     def test_a_plan_shows_its_price_and_allowance_and_keeps_its_earlier_names(self):
         claude = {p["name"]: p for p in self.models["claude"]["plans"]}
@@ -50,13 +59,15 @@ class TestModelsFiles(unittest.TestCase):
         self.assertEqual(claude["Free"]["label"], "Free")
 
     def test_a_plan_without_the_coding_assistant_or_with_a_small_allowance_is_marked(self):
-        access = {h: {p["name"]: p["access"] for p in self.models[h]["plans"]} for h in ("claude", "codex", "antigravity")}
+        access = {h: {p["name"]: p["access"] for p in self.models[h]["plans"]} for h in ("claude", "codex", "antigravity", "grok")}
         # From the makers' pages on 30 November 2026: Claude Code needs a paid plan; Codex and Antigravity include a
         # small allowance on Free.
         self.assertEqual(access["claude"]["Free"], "none")
         self.assertEqual(access["codex"]["Free"], "limited")
         self.assertEqual(access["antigravity"]["Free"], "limited")
         self.assertEqual(access["claude"]["Pro"], "")
+        # x.ai/pricing, 30 November 2026: Free has "Limited Grok Build agent requests"; Plus and above include it.
+        self.assertEqual(access["grok"], {"Free": "limited", "Plus": "", "Premium": "", "Super": "", "Ultra": ""})
         src = (TRACKER / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")
         self.assertIn('kitT("plan access "+k', src)
         en = (TRACKER.parent / "languages" / "en.md").read_text(encoding="utf-8")
@@ -66,6 +77,7 @@ class TestModelsFiles(unittest.TestCase):
         self.assertEqual(self.families("claude"), [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")])
         self.assertEqual(self.families("codex"), [("astra", "Astra"), ("sol", "Sol"), ("terra", "Terra"), ("luna", "Luna")])
         self.assertEqual(self.families("antigravity"), [("argon", "Argon"), ("neon", "Neon"), ("hydrogen", "Hydrogen"), ("flash", "Flash")])
+        self.assertEqual(self.families("grok"), [("grok", "Grok"), ("grok-build", "Grok Build"), ("composer", "Composer")])
         for host, data in self.models.items():
             self.assertEqual(sorted(data), ["families", "plans", "recommend"], host)
         raw = "".join(p.read_text(encoding="utf-8") for p in (TRACKER / "models").glob("*.json"))
@@ -80,6 +92,8 @@ class TestModelsFiles(unittest.TestCase):
                       "Reviewer": (["astra"], ["astra"]), "Decision audit": (["astra"], ["astra"])},
             "antigravity": {"Orchestrator": (["argon", "neon"], ["argon", "neon"]), "Helper": (["hydrogen"], ["argon"]),
                             "Reviewer": (["argon"], ["argon"]), "Decision audit": (["argon"], ["argon"])},
+            "grok": {"Orchestrator": (["grok"], ["grok"]), "Helper": (["composer"], ["grok"]),
+                     "Reviewer": (["grok"], ["grok"]), "Decision audit": (["grok"], ["grok"])},
         }
         for host, roles in want.items():
             rec = self.models[host]["recommend"]
@@ -90,7 +104,7 @@ class TestModelsFiles(unittest.TestCase):
     def test_a_malformed_file_offers_nothing(self):
         with tempfile.TemporaryDirectory(prefix="builder-models-") as tmp:
             folder = Path(tmp)
-            for host in ("claude", "codex", "antigravity"):
+            for host in ("claude", "codex", "antigravity", "grok"):
                 shutil.copy(TRACKER / "models" / (host + ".json"), folder / (host + ".json"))
             data = json.loads((folder / "codex.json").read_text(encoding="utf-8"))
             # A recommendation must name a listed family, or the page would mark nothing and hide the mistake.
@@ -119,6 +133,7 @@ class TestStoredLines(unittest.TestCase):
 
     def test_the_plan_is_written_by_name_and_not_set_as_unknown(self):
         self.assertEqual(hs.assistant_lines("codex", "plan", "Business"), ("Plans", "Codex=Business"))
+        self.assertEqual(hs.assistant_lines("grok", "plan", "Premium"), ("Plans", "Grok Build=Premium"))
         self.assertEqual(hs.assistant_lines("antigravity", "plan", "Google AI Ultra"), ("Plans", "Antigravity CLI=Google AI Ultra"))
         self.assertEqual(hs.assistant_lines("claude", "plan", ""), ("Plans", "Claude Code=unknown"))
 
@@ -166,10 +181,10 @@ class TestPageChoices(unittest.TestCase):
         cases = [["claude", "Orchestrator", ""], ["claude", "Helper", "Max"], ["claude", "Helper", "Pro"], ["claude", "Helper", ""],
                  ["claude", "Helper", "Ultra lifetime"], ["claude", "Reviewer", "Free"], ["claude", "Decision audit", "Enterprise"],
                  ["codex", "Helper", "Pro 200"], ["codex", "Helper", "Plus"], ["antigravity", "Helper", "Google AI Ultra 5x"],
-                 ["antigravity", "Orchestrator", "Free"]]
+                 ["antigravity", "Orchestrator", "Free"], ["grok", "Helper", "Plus"], ["grok", "Helper", "Super"]]
         page = self.run_page("process.stdout.write(JSON.stringify(%s.map(c=>kitRecommended(MODELS[c[0]],c[1],c[2]))))" % json.dumps(cases))
         self.assertEqual(page, [["fable", "opus"], ["opus"], ["sonnet"], ["sonnet"], ["sonnet"], ["opus"], ["opus"],
-                                ["sol"], ["terra"], ["argon"], ["argon", "neon"]])
+                                ["sol"], ["terra"], ["argon"], ["argon", "neon"], ["composer"], ["grok"]])
 
 
 if __name__ == "__main__":

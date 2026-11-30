@@ -48,7 +48,8 @@ function lit(tag,cls,text){var n=el(tag,cls,text);n.setAttribute("translate","no
 /* Several files, one per line, in the readable code style. */
 function files(list){var d=el("div","sp-files");list.forEach(function(f){d.appendChild(lit("code",null,tilde(f)))});return d}
 function hostFiles(){return(st.hosts||[]).map(function(h){return h.file})}
-function hostLabel(k){var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity CLI"}[k]||k}
+function hostLabel(k){var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;var rs=st.assistants||[];for(i=0;i<rs.length;i++)if(rs[i].key===k)return rs[i].label;
+return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity CLI",grok:"Grok Build"}[k]||k}
 function names(keys){var l=keys.map(hostLabel);return l.length<2?l.join(""):kitT("list and",{list:l.slice(0,-1).join(", "),last:l[l.length-1]})}
 
 /* View preferences kept in this browser, laid over the settings the page was built with when there is no service. */
@@ -256,70 +257,102 @@ function textOf(it){return it.tref?((st.texts||{})[it.tref]||""):it.text||""}
 function itemTitle(it){return it.tkey?kitT(it.tkey,it.targs||{}):it.title||it.name}
 function itemSummary(it){return it.summary_key?kitT(it.summary_key):it.summary||""}
 
-/* ---- Instructions: one kit text with its editor */
+/* ---- Instructions: each instruction once, with every enabled assistant's copy in a column of its own */
 var KINDS=["core","roles","skills","protocol","hooks","language"];
-/* Whether any assistant's copy of a kit text differs from the kit's original. Copies that differ from each other share
-   one kit original (hub_service.mark_shared), so at least one of them has changed. */
-function customized(it){return it.status==="changed"||!!(it.differs&&(it.hosts||[]).length>1)}
-/* The mark the filter sorts a text by: the user's own, a kit text that was customized or removed, or the kit's as shipped. */
-function markOf(it){return it.status==="added"?"yours":it.status==="removed"||customized(it)?"edited":"kit"}
-/* Another assistant's copy of the same text, or null when that assistant has none. */
-function copyOf(it,core,hk){var hh=(st.hosts||[]).filter(function(x){return x.key===hk})[0],x;if(!hh)return null;
-if(core){x=(hh.items||[]).filter(function(y){return y.key===it.key})[0];return x?(textOf(x)||x.default||""):null}
-var f="kit:"+hk+":"+String(it.file).split(":").slice(2).join(":");x=(hh.kit||[]).filter(function(y){return y.file===f&&y.key===it.key})[0];return x?textOf(x):null}
+function copyText(c){return c.tref?((st.texts||{})[c.tref]||""):c.text||""}
+/* The kit's original for one copy (hub_kit.copies): an unchanged copy is its own original, a changed or removed copy
+   carries it, and a text of the user's own has none. */
+function copyOrig(c){if(c.status==="default")return copyText(c);var d=c.dref?((st.texts||{})[c.dref]||""):c.default||"";return d||null}
+/* The record of one copy in the assistant's own list, for what the copies list leaves out: summary, title words, size. */
+function hostItem(e,k){var h=(st.hosts||[]).filter(function(x){return x.key===k})[0],c=e.copies[k];if(!h||!c)return null;
+return((e.kind==="core"?h.items:h.kit)||[]).filter(function(y){return(e.kind==="core"||y.file===c.file)&&y.key===e.key})[0]||null}
+function entryItem(e){var ks=Object.keys(e.copies);for(var i=0;i<ks.length;i++){var it=hostItem(e,ks[i]);if(it)return it}return{}}
+/* The assistants that have a copy, in the order of the enabled assistants. */
+function copyHosts(e){return(st.hosts||[]).map(function(h){return h.key}).filter(function(k){return!!e.copies[k]})}
+/* Hooks and role files speak each assistant's own dialect, so a save there writes one assistant's copy only. */
+function sharedText(e){return!(e.kind==="hooks"||/^kit:role:/.test(e.id))}
+/* The mark the filter sorts an instruction by: the user's own, a kit text customized or removed in any copy, or the
+   kit's as shipped in every copy. */
+function markOf(e){var cs=copyHosts(e).map(function(k){return e.copies[k]});
+if(cs.length&&cs.every(function(c){return c.status==="added"}))return"yours";
+return e.differs||cs.some(function(c){return c.status==="changed"||c.status==="removed"})?"edited":"kit"}
 function sameText(a,b){return String(a||"").replace(/\r\n/g,"\n")===String(b||"").replace(/\r\n/g,"\n")}
-/* A kit text: its name, marks and summary, then its edit view, the one pattern of every text with a kit original
-   (tracker/DESIGN.md, "Editing a kit text"): the difference against the original, open; Edit the text and Restore
-   to default; the text box when opened; Cancel at the bottom left and Save at the bottom right. */
-function instRow(e,h){var it=e.it,core=e.src==="core",li=el("li","sp-inst"+(it.status!=="default"?" "+it.status:"")),head=el("div","sp-ihead");
-var title=el("span","sp-ititle",core?(it.item?kitT("instr "+it.item):firstSentence(it.text||it.default)):itemTitle(it));if(core?!it.item:!it.tkey)title.dir="auto";head.appendChild(title);
-if(it.rail){var rm=el("span","sp-railmark",kitT("rail mark"));rm.title=kitT("rail "+it.rail);head.appendChild(rm)}
-li.setAttribute("data-mark",markOf(it));
-if(it.status==="added")head.appendChild(el("span","imark yours",kitT("mark yours")));
-else{head.appendChild(el("span","imark kit",kitT("mark kit")));if(it.status==="removed"||customized(it))head.appendChild(el("span","imark edited",kitT(it.status==="removed"?"badge removed":"mark customized")))}
-var hosts=it.hosts||[h.key],many=(st.hosts||[]).length>1,orig=it.status!=="added"&&it.default?it.default:null,cur=textOf(it)||it.default||"";
-var ed=el("div","sp-ibody");ed.hidden=true;
+/* An assistant's name with the dot of its colour, the same colour as in the charts. */
+function hostTag(k){var t=el("span","htag");t.appendChild(el("i","dot sw-assistant-"+k));t.appendChild(el("span",null,hostLabel(k)));return t}
+var instOpen={};
+/* One instruction: its name, marks and the assistants where it is active, then its edit view, the one pattern of every
+   text with a kit original (tracker/DESIGN.md, "Editing a kit text"): a column per assistant with its file and the
+   difference between the kit's original and its copy, open, and its own Restore kit version; then Edit the text and
+   Restore all; the text box when opened; Cancel at the bottom left and Save at the bottom right. */
+function instRow(e){var core=e.kind==="core",it=entryItem(e),keys=copyHosts(e),mark=markOf(e),shared=sharedText(e),
+active=keys.filter(function(k){return e.copies[k].status!=="removed"}),first=active[0]||keys[0],
+li=el("li","sp-inst"+(mark==="yours"?" added":mark==="edited"?" changed":"")),head=el("div","sp-ihead");li.setAttribute("data-mark",mark);
+var title=el("span","sp-ititle",core?(e.item?kitT("instr "+e.item):firstSentence(copyText(e.copies[first])||copyOrig(e.copies[first]))):itemTitle(it));
+if(core?!e.item:!it.tkey)title.dir="auto";head.appendChild(title);
+if(e.rail){var rm=el("span","sp-railmark",kitT("rail mark"));rm.title=kitT("rail "+e.rail);head.appendChild(rm)}
+if(mark==="yours")head.appendChild(el("span","imark yours",kitT("mark yours")));
+else{head.appendChild(el("span","imark kit",kitT("mark kit")));if(mark==="edited")head.appendChild(el("span","imark edited",kitT(active.length?"mark customized":"badge removed")))}
+var tags=el("span","sp-htags");tags.setAttribute("aria-label",kitT("active in",{names:names(active)}));active.forEach(function(k){tags.appendChild(hostTag(k))});if(active.length)head.appendChild(tags);
+var ed=el("div","sp-ibody");ed.hidden=!instOpen[e.id];
 /* Opening the view only shows texts, so it works in a file copy too; what saves is off there. */
-var eb=button(kitT(it.status==="removed"?"put back":"edit"),function(){if(it.status==="removed"){go(true,false);return}ed.hidden=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!ed.hidden)showDiff()},"sp-edit");
-eb.setAttribute("aria-expanded","false");if(it.status==="removed")needs(eb);if(!it.too_long)head.appendChild(eb);li.appendChild(head);
-var sum=el("p","sp-isum",core?(it.item?kitT("instr "+it.item+" summary"):kitT("own instruction")):itemSummary(it));if(!core&&!it.summary_key)sum.dir="auto";li.appendChild(sum);
-if(many)li.appendChild(el("p","sp-applies"+(hosts.length<2?" own":""),hosts.length<2?kitT("only for",{name:hostLabel(hosts[0])}):kitT("applies to",{names:names(hosts)})));
-if(it.too_long)li.appendChild(el("p","sp-hint",kitT("kit text too long",{file:tilde(it.path)})));
-if(!core&&!it.key)li.appendChild(files([it.path]));
-var ta=area(cur);ta.dir="auto";ta.rows=Math.min(18,Math.max(5,(ta.value.match(/\n/g)||[]).length+1));
-if(it.kind==="hooks"){ta.classList.add("kcode");ta.dir="ltr";ta.spellcheck=false}ta.setAttribute("aria-label",kitT("instruction text"));
-/* The difference against the kit's original. While the copies differ, each assistant's copy shows its own; once the
-   box holds a change, the box is compared instead, because saving writes that text to every copy. */
-var dv=el("div","sp-idiff");
-function showDiff(){if(!orig)return;dv.textContent="";
-if(!sameText(ta.value,cur)){dv.appendChild(diffBox(diffLines(orig,ta.value),kitT("diff kit original"),kitT("diff in the box")));return}
-var copies=it.differs&&hosts.length>1?hosts.map(function(k){return[k,copyOf(it,core,k)]}).filter(function(c){return c[1]!=null}):[];
-if(copies.length>1)copies.forEach(function(c){dv.appendChild(el("p","sp-idiff-host",hostLabel(c[0])));dv.appendChild(diffBox(diffLines(orig,c[1]),kitT("diff kit original"),kitT("diff copy of",{name:hostLabel(c[0])})))});
-else dv.appendChild(diffBox(diffLines(orig,cur),kitT("diff kit original"),kitT("text now")))}
-var tools=el("div","sp-itools"),ask=el("div","sp-confirm"),tx=el("div","sp-itext");ask.hidden=true;tx.hidden=!!orig;tx.appendChild(ta);
+var eb=button(kitT("edit"),function(){ed.hidden=!ed.hidden;instOpen[e.id]=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true")},"sp-edit");
+eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!it.too_long)head.appendChild(eb);li.appendChild(head);
+var sum=el("p","sp-isum",core?(e.item?kitT("instr "+e.item+" summary"):kitT("own instruction")):itemSummary(it));if(!core&&!it.summary_key)sum.dir="auto";li.appendChild(sum);
+if(it.too_long)li.appendChild(el("p","sp-hint",kitT("kit text too long",{file:tilde(e.copies[first].path)})));
+/* One save, through the queue, for each copy named; the view stays open and is drawn again from the new state. */
+function write(list){curRow=li;var i=0;(function next(){if(i>=list.length){draw();return}send(list[i++],function(ok){if(ok)next()},li)})()}
+function change(k,text,reset,ok,only){var c=e.copies[k],ch=core?{kind:"item",host:k,key:e.key}:{kind:"kit",file:c.file,key:e.key};
+ch.text=text;ch.reset=!!reset;ch.confirm=!!ok;if(only)ch.only=true;return ch}
+/* Putting the kit's original back is a confirmed step already, so it also stands for the safety rail's confirmation. */
+function restore(ks){write(ks.map(function(k){return change(k,"",true,true,true)}))}
+function needsRestore(k){var c=e.copies[k],o=copyOrig(c);return o!=null&&(c.status==="removed"||!sameText(o,copyText(c)))}
+function confirmIn(box,text,yes,fn){box.textContent="";box.appendChild(el("span",null,text+" "));box.appendChild(button(yes,function(){box.hidden=true;fn()},"primary"));
+box.appendChild(document.createTextNode(" "));box.appendChild(button(kitT("cancel"),function(){box.hidden=true}));box.hidden=false}
+/* A column: the assistant, its file, the difference between the kit's original and its copy, and its own restore. */
+function column(k){var c=e.copies[k],o=copyOrig(c),col=el("section","sp-col"),hd=el("h4","sp-colhead");hd.appendChild(hostTag(k));col.appendChild(hd);
+col.setAttribute("aria-label",hostLabel(k));col.appendChild(lit("code","sp-colpath",tilde(c.path)));
+var twin=keys.filter(function(x){return x!==k&&sameText(e.copies[x].path,c.path)});
+if(twin.length)col.appendChild(el("p","sp-hint",kitT("same file as",{names:names(twin)})));
+if(c.status==="removed")col.appendChild(el("p","sp-hint",kitT("copy removed",{name:hostLabel(k)})));
+else if(o!=null)col.appendChild(sameText(o,copyText(c))?el("p","sp-hint",kitT("copy same")):diffBox(diffLines(o,copyText(c)),kitT("diff kit original"),kitT("diff copy of",{name:hostLabel(k)})));
+if(needsRestore(k)){var ask=el("div","sp-confirm");ask.hidden=true;
+col.appendChild(needs(button(kitT("restore copy"),function(){confirmIn(ask,kitT("restore copy confirm",{names:names([k].concat(twin))}),kitT("restore yes"),function(){restore([k])})})));col.appendChild(ask)}
+return col}
+var hasOrig=keys.some(function(k){return copyOrig(e.copies[k])!=null});
+if(hasOrig){var cols=el("div","sp-cols sp-idiff");keys.forEach(function(k){cols.appendChild(column(k))});ed.appendChild(cols)}
+else ed.appendChild(files(keys.map(function(k){return e.copies[k].path})));
+/* The text box: one shared text for every copy, or for a dialect text the copy of the assistant picked above it. */
+var target=first,tx=el("div","sp-itext"),ta=area(""),bd=el("div","sp-ibox");tx.hidden=hasOrig;
+function load(k){target=k;ta.value=copyText(e.copies[k])||copyOrig(e.copies[k])||"";ta.rows=Math.min(18,Math.max(5,(ta.value.match(/\n/g)||[]).length+1));boxDiff()}
+if(!shared&&keys.length>1)tx.appendChild(seg(keys.map(function(k){return[k,hostLabel(k)]}),target,load,kitT("edit copy of")));
+ta.dir="auto";if(e.kind==="hooks"){ta.classList.add("kcode");ta.dir="ltr";ta.spellcheck=false}ta.setAttribute("aria-label",kitT("instruction text"));
+tx.appendChild(ta);tx.appendChild(bd);
+if(shared&&e.differs&&active.length>1)tx.appendChild(el("p","sp-hint",kitT("copies differ save all",{names:names(active)})));
+/* Once the box holds a change, it is compared with the kit's original under the box, because Save writes that text. */
+function boxDiff(){bd.textContent="";var o=copyOrig(e.copies[target]);if(o!=null&&!sameText(ta.value,copyText(e.copies[target])))bd.appendChild(diffBox(diffLines(o,ta.value),kitT("diff kit original"),kitT("diff in the box")))}
+var tools=el("div","sp-itools"),ask=el("div","sp-confirm");ask.hidden=true;
 function textBtn(){tb.textContent=kitT(tx.hidden?"edit the text":"hide the text");tb.setAttribute("aria-expanded",tx.hidden?"false":"true")}
 var tb=button("",function(){tx.hidden=!tx.hidden;textBtn();if(!tx.hidden)ta.focus()});textBtn();tools.appendChild(tb);
-if(orig&&customized(it))tools.appendChild(needs(button(kitT("restore to default"),function(){ask.textContent="";
-ask.appendChild(el("span",null,kitT("restore confirm",{names:names(hosts)})+" "));ask.appendChild(button(kitT("restore yes"),function(){ask.hidden=true;go(true,true)},"primary"));
-ask.appendChild(document.createTextNode(" "));ask.appendChild(button(kitT("cancel"),function(){ask.hidden=true}));ask.hidden=false})));
+var todo=keys.filter(needsRestore);
+if(todo.length)tools.appendChild(needs(button(kitT("restore all"),function(){confirmIn(ask,kitT("restore confirm",{names:names(todo)}),kitT("restore yes"),function(){restore(todo)})})));
 var conf=el("div","sp-confirm");conf.hidden=true;
-function go(reset,ok){if(it.rail&&!ok){conf.textContent="";conf.appendChild(el("span",null,kitT("rail confirm",{rail:kitT("rail "+it.rail)})+" "));
-conf.appendChild(button(kitT("save anyway"),function(){conf.hidden=true;go(reset,true)},"primary"));conf.appendChild(document.createTextNode(" "));conf.appendChild(button(kitT("cancel"),function(){conf.hidden=true}));conf.hidden=false;return}
-curRow=li;var change=core?{kind:"item",host:h.key,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok}:{kind:"kit",file:it.file,key:it.key,text:ta.value,reset:!!reset,confirm:!!ok};
-send(change,function(saved){if(saved)draw()},li)}
-var acts=el("div","sp-actions sp-iacts"),save=button(kitT("save"),function(){go(false,false)},"primary");save.disabled=true;
-acts.appendChild(button(kitT("cancel"),function(){ta.value=cur;tx.hidden=!!orig;textBtn();ask.hidden=true;save.disabled=true;ed.hidden=true;eb.setAttribute("aria-expanded","false")}));acts.appendChild(save);
-var wait=0;ta.addEventListener("input",function(){save.disabled=!live||sameText(ta.value,cur);clearTimeout(wait);wait=setTimeout(showDiff,200)});
-if(orig){ed.appendChild(dv);ed.appendChild(tools);ed.appendChild(ask)}ed.appendChild(tx);
-if(many)ed.appendChild(el("p","sp-applies"+(hosts.length<2?" own":""),hosts.length<2?kitT("saves only for",{name:hostLabel(hosts[0])}):kitT("saves for",{names:names(hosts)})));
-ed.appendChild(acts);li.appendChild(conf);li.appendChild(ed);return li}
+function go(ok){if(e.rail&&!ok){confirmIn(conf,kitT("rail confirm",{rail:kitT("rail "+e.rail)}),kitT("save anyway"),function(){go(true)});return}
+write([change(target,ta.value,false,ok,!shared)])}
+var acts=el("div","sp-actions sp-iacts"),save=button(kitT("save"),function(){go(false)},"primary");save.disabled=true;
+acts.appendChild(button(kitT("cancel"),function(){load(target);tx.hidden=hasOrig;textBtn();ask.hidden=true;conf.hidden=true;save.disabled=true;ed.hidden=true;instOpen[e.id]=false;eb.setAttribute("aria-expanded","false")}));acts.appendChild(save);
+var wait=0;ta.addEventListener("input",function(){save.disabled=!live||sameText(ta.value,copyText(e.copies[target]));clearTimeout(wait);wait=setTimeout(boxDiff,200)});load(target);
+if(hasOrig){ed.appendChild(tools);ed.appendChild(ask)}ed.appendChild(tx);
+var many=(st.hosts||[]).length>1;
+if(many)ed.appendChild(el("p","sp-applies"+(shared&&active.length>1?"":" own"),!shared?kitT("saves copy only"):active.length>1?kitT("saves for",{names:names(active)}):kitT("saves only for",{name:hostLabel(first)})));
+ed.appendChild(conf);ed.appendChild(acts);li.appendChild(ed);return li}
 
 /* An own skill read back into its parts: when to use it (the description) and its steps (the text after its title). */
 function skillParts(t){t=String(t||"").replace(/\r\n/g,"\n");var m=/^---\n[\s\S]*?description:\s*(.*)\n[\s\S]*?---\n+(?:#[^\n]*\n+)?([\s\S]*)$/.exec(t);return m?{when:m[1].trim(),steps:m[2].trim()}:{when:"",steps:t.trim()}}
 function ownSkillRow(sk){var li=el("li","sp-inst yours"),head=el("div","sp-ihead"),pt=skillParts(sk.text);li.setAttribute("data-mark","yours");
 head.appendChild(lit("span","sp-ititle",sk.name));head.appendChild(el("span","imark yours",kitT("mark yours")));
+if(sk.hosts){var tg=el("span","sp-htags");sk.hosts.forEach(function(k){tg.appendChild(hostTag(k))});head.appendChild(tg)}
 var ed=el("div","sp-ibody");ed.hidden=true;var eb=needs(button(kitT("edit"),function(){ed.hidden=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true")},"sp-edit"));head.appendChild(eb);li.appendChild(head);
-li.appendChild(el("p","sp-isum",pt.when));li.appendChild(files([sk.path]));
+li.appendChild(el("p","sp-isum",pt.when));li.appendChild(files(sk.paths||[sk.path]));
 var wi=input(pt.when),ta=area(pt.steps,8);ed.appendChild(row(kitT("own skill when"),wi));ed.appendChild(row(kitT("own skill steps"),ta));
 var acts=el("div","sp-actions");acts.appendChild(needs(button(kitT("save"),function(){send({kind:"own-skill",name:sk.name,when:wi.value,steps:ta.value},function(ok){if(ok)draw()},li)},"primary")));
 acts.appendChild(needs(button(kitT("delete own"),function(){send({kind:"own-skill",name:sk.name,"delete":true},function(ok){if(ok)draw()},li)},"danger")));ed.appendChild(acts);li.appendChild(ed);return li}
@@ -519,7 +552,62 @@ function planPick(host,cur,fn){var M=(st.models||{})[host]||{plans:[]},c=kitPlan
 vals=[["",kitT("not set")]].concat((M.plans||[]).map(function(p){return[p.name,p.label||p.name]}));
 if(c.type==="file")vals.push([c.name,kitT("from your file",{name:c.name})]);
 return select(vals,c.type==="none"?"":c.name,fn)}
-var asHost=null,instHost=null;
+var asHost=null,asPanel=null;
+
+/* ---- Assistants: a switch per assistant at the top of its tab. Turning one on checks first, the first time, that it
+   is installed; turning one off asks "Are you sure?" in place. Each answer opens under the switch's row. */
+/* Every assistant the kit knows, on or not (hub_kit.assistants); a state from before the switches lists the enabled. */
+function asRows(){var rs=st.assistants||[];return rs.length?rs:(st.hosts||[]).map(function(h){return{key:h.key,label:h.label,state:"on",first_time:false,detect:null}})}
+function asOf(k){return asRows().filter(function(r){return r.key===k})[0]||null}
+function asShow(k,mode,more){asPanel=Object.assign({host:k,mode:mode},more||{});draw()}
+function asInfo(res){return((res.body||{}).info||{}).assistant||{}}
+/* Turning on: the installation check first when the assistant was never on, then the installer's turn on. */
+function turnOn(r,detect){if(!live)return;if(!(detect||r.first_time)){enable(r);return}
+asShow(r.key,"busy",{text:kitT("checking install",{name:r.label})});
+svc.change({kind:"assistant-detect",host:r.key}).then(function(res){sync();var d=asInfo(res);
+if(!res.ok)asShow(r.key,"error",{text:svc.err(res.body)});else if(d.installed)enable(r);else asShow(r.key,"missing",{detect:d})})}
+function enable(r){asShow(r.key,"busy",{text:kitT("turning on",{name:r.label})});
+svc.change({kind:"assistant-on",host:r.key}).then(function(res){sync();
+if(res.ok)asShow(r.key,"done",{on:true,result:asInfo(res)});
+/* The installer refuses an assistant it cannot find, in its own words; the two ways to turn it on follow them. */
+else if(res.status===409)asShow(r.key,"missing",{detect:(asOf(r.key)||r).detect||{},err:svc.err(res.body)});
+else asShow(r.key,"error",{text:svc.err(res.body)})})}
+function turnOff(r){asShow(r.key,"busy",{text:kitT("turning off",{name:r.label})});
+svc.change({kind:"assistant-off",host:r.key,confirm:true}).then(function(res){sync();asShow(r.key,res.ok?"done":"error",res.ok?{on:false,result:asInfo(res)}:{text:svc.err(res.body)})})}
+/* A heading line and its list, for what turning off removes and what it keeps. */
+function listOf(title,items){var d=el("div","sp-aslist");d.appendChild(el("p",null,title));var ul=el("ul");items.forEach(function(t){ul.appendChild(el("li",null,t))});d.appendChild(ul);return d}
+/* What opens under the switch: the check running, the two ways on when the assistant was not found, the Are you sure,
+   the result, or what went wrong. */
+function asPanelFill(box,r,P){box.textContent="";box.className="sp-aspanel "+P.mode;
+if(P.mode==="busy"){box.appendChild(el("p","sp-hint",P.text));return}
+if(P.mode==="error"){box.appendChild(el("p","sp-msg err",P.text));return}
+if(P.mode==="done"){var R=P.result||{},w=(P.on?R.written:R.removed)||[];box.appendChild(el("p","sp-msg ok",kitT(P.on?"turned on":"turned off",{name:r.label})));
+if(w.length){box.appendChild(el("p","sp-hint",kitT(P.on?"files written":"files removed",{n:kitNum(w.length)})));box.appendChild(files(w.slice(0,12)));if(w.length>12)box.appendChild(el("p","sp-hint",kitT("and more",{n:kitNum(w.length-12)})))}
+if(R.backup){var bk=el("p","sp-hint",kitT("backup kept")+" ");bk.appendChild(lit("code",null,tilde(R.backup)));box.appendChild(bk)}return}
+if(P.mode==="confirm"){box.appendChild(el("p","sp-astitle",kitT("confirm off title",{name:r.label})));
+box.appendChild(listOf(kitT("off removes"),[kitT("off removes kit",{name:r.label})]));
+box.appendChild(listOf(kitT("off keeps"),[kitT("off keeps yours"),kitT("off keeps backup")]));
+var bar=el("div","sp-actions sp-asacts");bar.appendChild(button(kitT("cancel"),function(){asPanel=null;draw()}));bar.appendChild(needs(button(kitT("turn off"),function(){turnOff(r)},"danger")));box.appendChild(bar);return}
+if(P.mode==="missing"){var D=P.detect||{},dl=D.download||{};box.appendChild(el("p","sp-astitle",kitT("not found",{name:r.label})));
+if(P.err)box.appendChild(el("p","sp-msg err",P.err));
+var pick=el("div","sp-aspick");[["where","show where installed"],["how","how to install"]].forEach(function(c){var b=button(kitT(c[1]),function(){P.choice=P.choice===c[0]?null:c[0];asPanelFill(box,r,P)});
+b.setAttribute("aria-expanded",P.choice===c[0]?"true":"false");pick.appendChild(b)});box.appendChild(pick);
+if(P.choice==="where"){var f=input(P.path||"");f.placeholder=kitT("where placeholder");f.setAttribute("translate","no");f.setAttribute("aria-label",kitT("show where installed"));
+f.addEventListener("input",function(){P.path=f.value});var w2=el("div","sp-aswhere");w2.appendChild(f);w2.appendChild(el("p","sp-hint",kitT("where help",{name:r.label})));
+if(P.refused)w2.appendChild(el("p","sp-msg err",P.refused));
+var use=needs(button(kitT("use this place"),function(){if(!f.value.trim())return;use.disabled=true;
+svc.change({kind:"assistant-location",host:r.key,path:f.value.trim()}).then(function(res){sync();use.disabled=false;if(res.ok){enable(asOf(r.key)||r);return}P.refused=svc.err(res.body);asPanelFill(box,r,P)})},"primary"));
+var b2=el("div","sp-actions");b2.appendChild(use);w2.appendChild(b2);box.appendChild(w2)}
+if(P.choice==="how"){var h=el("div","sp-ashow");if(!dl.page&&!dl.command)h.appendChild(el("p",null,kitT("install facts missing",{name:r.label})));
+if(dl.page){var lp=el("p",null,kitT("install page",{name:r.label})+" "),a=el("a",null,dl.page);a.href=dl.page;a.target="_blank";a.rel="noopener noreferrer";a.setAttribute("translate","no");lp.appendChild(a);h.appendChild(lp)}
+if(dl.command){h.appendChild(el("p",null,kitT("install command")));var cmd=el("div","sp-ascmd"),cp=button(kitT("copy"),function(){var done=function(){cp.textContent=kitT("copied")};
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(dl.command).then(done,function(){});else{var t=document.createElement("textarea");t.value=dl.command;document.body.appendChild(t);t.select();try{document.execCommand("copy");done()}catch(x){}t.remove()}});
+cmd.appendChild(lit("code",null,dl.command));cmd.appendChild(cp);h.appendChild(cmd)}
+h.appendChild(el("p","sp-hint",kitT("install then",{name:r.label})));var b3=el("div","sp-actions");b3.appendChild(needs(button(kitT("check again"),function(){turnOn(asOf(r.key)||r,true)})));h.appendChild(b3);box.appendChild(h)}}}
+/* The switch row of one assistant, and the place under it where the answers open. */
+function switchRow(p,r){var on=r.state==="on",sw=needs(toggle(on,function(want,c){c.checked=on;if(want)turnOn(r);else asShow(r.key,"confirm")}));
+p.appendChild(row(kitT("kit for",{name:r.label}),sw,kitT(on?"kit for on help":r.state==="off"?"kit for off help":"kit for never help",{name:r.label})));
+var box=el("div","sp-aspanel");box.setAttribute("aria-live","polite");p.appendChild(box);if(asPanel&&asPanel.host===r.key)asPanelFill(box,r,asPanel)}
 
 /* Every section follows the one layout of row(): its heading, one intro line, then its rows. Groups of rows inside a
    section use group(); lists of texts and plan steps follow the rows. */
@@ -567,9 +655,14 @@ if(noHosts(p,"no global file save"))return;var y=hs[0].you,differ=hs.some(functi
 p.appendChild(row(kitT("saved in"),files(hostFiles()),differ?{t:kitT("files differ",{file:tilde(hs[0].file)}),cls:"warn"}:kitT("you saved help")));
 [["name","you name",["you name help"]],["role","you role",["you role help"]],["tone","you tone",["you tone help","language elsewhere"]]].forEach(function(x){var i=needs(input(y[x[0]]));
 i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});p.appendChild(row(kitT(x[1]),i,x[2].map(function(k){return kitT(k)})))})},
-assistants:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat assistants"),kitT("assistants help"));
-if(noHosts(p))return;var h=hs.filter(function(x){return x.key===asHost})[0]||hs[0],a=h.assistant;
-if(hs.length>1)p.appendChild(row(kitT("assistant"),subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){asHost=v;draw()},kitT("assistant")),kitT("assistant tab help")));
+assistants:function(p){var rs=asRows();sectionHead(p,kitT("cat assistants"),kitT("assistants help"));
+if(!rs.length){p.appendChild(el("p","empty",kitT("no global file")));return}
+var r=asOf(asHost)||rs.filter(function(x){return x.state==="on"})[0]||rs[0];asHost=r.key;
+p.appendChild(row(kitT("assistant"),subTabs(rs.map(function(x){return[x.key,x.label,kitT(x.state==="on"?"assistant on mark":"assistant off mark")]}),r.key,function(v){asHost=v;asPanel=null;draw()},kitT("assistant")),kitT("assistant tab help")));
+switchRow(p,r);
+/* An assistant that is off shows only its switch and its state. */
+var h=(st.hosts||[]).filter(function(x){return x.key===r.key})[0];if(r.state!=="on")return;
+if(!h){p.appendChild(el("p","sp-hint",kitT("on not read yet",{name:r.label})));return}var a=h.assistant;
 p.appendChild(row(kitT("saved in"),files([h.file])));
 var picks=[],plan=needs(planPick(h.key,a.plan,function(v){a.plan=v;planAccess(v);picks.forEach(function(x){x.recommend(v)});send({kind:"assistant",host:h.key,field:"plan",value:v})}));
 var planRow=row(kitT("subscription plan"),plan,kitT("subscription plan help"));p.appendChild(planRow);/* A plan whose maker does not include the coding assistant, or includes it with a small allowance, gets a warning line. */function planAccess(v){var M=(st.models||{})[h.key]||{plans:[]},c=kitPlanChoice(v,M),pl=(M.plans||[]).filter(function(x){return x.name===c.name})[0],k=pl&&pl.access;planRow.help(k?kitT("plan access "+k,{assistant:h.label,plan:pl.name}):"","warn",1)}planAccess(a.plan);
@@ -577,29 +670,30 @@ var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo
 p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")));
 function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
 ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],a.plan,function(v){a.roles[r]=v;saveRoles()}));picks.push(mp);p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp)))})},
-/* Instructions: every text the kit installed, grouped by kind, viewed per assistant. A shared text saves for every
-   assistant that has it. Whether the texts match the kit is said once, under the filter; only changed texts are marked. */
+/* Instructions: every text the kit installed, once, grouped by kind, with tags naming the assistants where it is
+   active. A shared text saves for every assistant that has it. Whether the texts match the kit is said once, under
+   the filter, counted per instruction; only changed texts are marked. */
 instructions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat instructions"),kitT("instructions lede"));
-if(noHosts(p))return;
-var h=hs.filter(function(x){return x.key===instHost})[0]||hs[0],open=PAGES._open||(PAGES._open={});
-if(hs.length>1)p.appendChild(row(kitT("assistant"),subTabs(hs.map(function(x){return[x.key,x.label]}),h.key,function(v){instHost=v;draw()},kitT("assistant")),kitT("assistant tab help")));
-var all=(h.items||[]).map(function(it){return{src:"core",kind:"core",it:it}}).concat((h.kit||[]).map(function(it){return{src:"kit",kind:it.kind,it:it}}));
-var kept=all.filter(function(e){return e.it.status==="default"}).length,status=[];
-status.push(!h.has_defaults?kitT("no kit copy"):kept===all.length?kitT("all match kit",{n:kitNum(all.length)}):kitT("some match kit",{n:kitNum(kept),m:kitNum(all.length)}));
-if(h.has_defaults&&h.version&&st.version&&h.version!==st.version)status.push(kitT("version differs",{v:h.version,kit:st.version}));
-if(all.some(function(e){return e.it.rail})){var rh=el("span");rh.appendChild(el("span","sp-railmark",kitT("rail mark")));rh.appendChild(document.createTextNode(" "+kitT("rail explained")));status.push(rh)}
+if(noHosts(p))return;var open=PAGES._open||(PAGES._open={}),all=st.copies||[];
+var kept=all.filter(function(e){return markOf(e)==="kit"}).length,status=[],h0=hs[0],defs=hs.some(function(h){return h.has_defaults});
+status.push(!defs?kitT("no kit copy"):kept===all.length?kitT("all match kit",{n:kitNum(all.length)}):kitT("some match kit",{n:kitNum(kept),m:kitNum(all.length)}));
+if(defs&&h0.version&&st.version&&h0.version!==st.version)status.push(kitT("version differs",{v:h0.version,kit:st.version}));
+if(all.some(function(e){return e.rail})){var rh=el("span");rh.appendChild(el("span","sp-railmark",kitT("rail mark")));rh.appendChild(document.createTextNode(" "+kitT("rail explained")));status.push(rh)}
+/* The user's own skills, once each, with the assistants that have them. */
+var own={},ownList=[];hs.forEach(function(h){(h.own_skills||[]).forEach(function(sk){var o=own[sk.name];if(!o){o=own[sk.name]={name:sk.name,text:sk.text,path:sk.path,paths:[],hosts:[]};ownList.push(o)}
+if(o.paths.indexOf(sk.path)<0)o.paths.push(sk.path);o.hosts.push(h.key)})});
 var mf=PAGES._mark||"all",fl=seg([["all",kitT("all")],["edited",kitT("mark customized")],["yours",kitT("mark yours")]],mf,function(v){PAGES._mark=v;draw()},kitT("show texts"));
 p.appendChild(row(kitT("show texts"),fl,status));ownForm(p);
-if(mf!=="all"&&!all.some(function(e){return markOf(e.it)===mf})&&!(mf==="yours"&&(h.own_skills||[]).length))p.appendChild(el("p","empty",kitT("no texts of mark")));
-if((h.own_skills||[]).length&&mf!=="edited"){var od=el("details","sp-kind");od.open=true;var os=el("summary");os.appendChild(el("span","sp-kname",kitT("kind own skills")));os.appendChild(el("span","sp-kcount",kitNum(h.own_skills.length)));od.appendChild(os);
-var ol=el("ul","sp-ilist");h.own_skills.forEach(function(sk){ol.appendChild(ownSkillRow(sk))});od.appendChild(ol);p.appendChild(od)}
-KINDS.forEach(function(k){var es=all.filter(function(e){if(e.kind!==k)return false;if(mf==="all")return true;return markOf(e.it)===mf});if(!es.length)return;var ch=es.filter(function(e){return markOf(e.it)!=="kit"}).length;
+if(mf!=="all"&&!all.some(function(e){return markOf(e)===mf})&&!(mf==="yours"&&ownList.length))p.appendChild(el("p","empty",kitT("no texts of mark")));
+if(ownList.length&&mf!=="edited"){var od=el("details","sp-kind");od.open=true;var os=el("summary");os.appendChild(el("span","sp-kname",kitT("kind own skills")));os.appendChild(el("span","sp-kcount",kitNum(ownList.length)));od.appendChild(os);
+var ol=el("ul","sp-ilist");ownList.forEach(function(sk){ol.appendChild(ownSkillRow(sk))});od.appendChild(ol);p.appendChild(od)}
+KINDS.forEach(function(k){var es=all.filter(function(e){return e.kind===k&&(mf==="all"||markOf(e)===mf)});if(!es.length)return;var ch=es.filter(function(e){return markOf(e)!=="kit"}).length;
 var d=el("details","sp-kind");d.open=open[k]!=null?open[k]:ch>0;d.addEventListener("toggle",function(){open[k]=d.open});
 var sm=el("summary");sm.appendChild(el("span","sp-kname",kitT("kind "+k)));sm.appendChild(el("span","sp-kcount",kitNum(es.length)));
 if(ch)sm.appendChild(el("span","sp-badge changed",kitT("kind changed",{n:kitNum(ch)})));d.appendChild(sm);
 d.appendChild(el("p","sp-lede",kitT("kind "+k+" help")));
-if(k==="core")d.appendChild(files([h.file]));
-var list=el("ul","sp-ilist");es.forEach(function(e){list.appendChild(instRow(e,h))});d.appendChild(list);p.appendChild(d)})},
+if(k==="core")d.appendChild(files(hostFiles()));
+var list=el("ul","sp-ilist");es.forEach(function(e){list.appendChild(instRow(e))});d.appendChild(list);p.appendChild(d)})},
 decisions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat decisions"),kitT("decisions lede"));
 if(noHosts(p))return;
 p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer"))),kitT("decisions help")));
@@ -616,7 +710,7 @@ var days=needs(input(st.retention||"","number"));days.min=1;days.placeholder="30
 days.addEventListener("change",function(){var v=parseInt(days.value,10);if(!(v>=1)){rowSay(curRow,kitT("enter days"),"err");return}send({kind:"retention",days:v})});
 p.appendChild(row(kitT("keep chats days"),days,[kitT("chat history help"),st.retention?"":kitT("retention not set")]));
 var g=group(p,kitT("token counts"),kitT("token counts help"));
-["Claude Code","Codex","Antigravity CLI"].forEach(function(a){var k="Read tokens from "+a;g.appendChild(row(a,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a))))});
+["Claude Code","Codex","Antigravity CLI","Grok Build"].forEach(function(a){var k="Read tokens from "+a;g.appendChild(row(a,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a))))});
 g.appendChild(row(kitT("token cache"),needs(button(kitT("clear token cache"),function(){send({kind:"cache"})})),kitT("token cache help")))},
 /* Kit setup: the installed and planned versions, the changes waiting for a review, then the plan and its action. */
 setup:function(p){var S_=st.setup||{},hs=st.hosts||[],P=S_.plan;

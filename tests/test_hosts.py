@@ -374,6 +374,66 @@ class TestHubAssistants(HostHome):
         hooks = [c for c in st["copies"] if c["kind"] == "hooks"]
         self.assertTrue(all(set(c["copies"]) <= {"claude", "codex"} for c in hooks))
 
+    def kit_skill(self, name):
+        return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+    def test_a_copy_customized_in_one_assistant_carries_the_kits_original_for_its_column(self):
+        # The owner's report: a skill customized in Codex's folder showed only the text box, with no difference.
+        self.install(Assistants="Claude Code, Codex")
+        codex = self.home / ".agents" / "skills" / "checkpoint" / "SKILL.md"
+        codex.write_text(self.kit_skill("checkpoint") + "\nAlso tidy the desk.\n", encoding="utf-8")
+        st = hs.state(self.paths())
+        skill = {c["id"]: c for c in st["copies"]}["kit:skill:checkpoint:"]
+        self.assertTrue(skill["differs"])
+        cx, cl = skill["copies"]["codex"], skill["copies"]["claude"]
+        self.assertEqual((cx["status"], cl["status"]), ("changed", "default"))
+        text = lambda c, f: c[f] or st["texts"].get(c[f[0] + "ref"], "")
+        self.assertIn("Also tidy the desk.", text(cx, "text"))
+        # Each column compares its copy with the kit's original; an unchanged copy is its own original.
+        self.assertEqual(text(cx, "default").strip(), self.kit_skill("checkpoint").strip())
+        self.assertEqual(cl["default"] + cl.get("dref", ""), "")
+        # Each column names the file it saves to, so one copy can go back to the original alone.
+        self.assertEqual((cx["file"], cl["file"]), ("kit:codex:skill:checkpoint", "kit:claude:skill:checkpoint"))
+        self.assertEqual(skill["copies"]["claude"]["key"], "")
+        core = {c["id"]: c for c in st["copies"]}["core:your role first"]
+        self.assertEqual(core["copies"]["codex"]["file"], "global:codex")
+
+    def test_restoring_one_copy_leaves_the_other_assistants_copies_alone(self):
+        self.install(Assistants="Claude Code, Codex")
+        claude = self.home / ".claude" / "skills" / "checkpoint" / "SKILL.md"
+        codex = self.home / ".agents" / "skills" / "checkpoint" / "SKILL.md"
+        for f, line in ((claude, "Claude's own line."), (codex, "Codex's own line.")):
+            f.write_text(self.kit_skill("checkpoint") + "\n" + line + "\n", encoding="utf-8")
+        paths = self.paths()
+        change = {"kind": "kit", "file": "kit:codex:skill:checkpoint", "key": "", "text": "", "reset": True, "confirm": True, "only": True}
+        hs.Writer(paths).apply(change, hs.state(paths)["hashes"])
+        self.assertEqual(codex.read_text(encoding="utf-8").strip(), self.kit_skill("checkpoint").strip())
+        self.assertIn("Claude's own line.", claude.read_text(encoding="utf-8"))
+
+    def test_restoring_one_paragraph_copy_leaves_the_other_global_files_alone(self):
+        self.install(Assistants="Claude Code, Codex")
+        paths = self.paths()
+        files = {h: Path(paths.global_file(h)) for h in ("claude", "codex")}
+        key = next(it["key"] for it in hs.state_hosts(paths)[0]["items"] if it["key"] == "your role first")
+        for h, f in files.items():
+            t = f.read_text(encoding="utf-8")
+            f.write_text(t.replace("**Your role first.**", "**Your role first.** (%s)" % h, 1), encoding="utf-8")
+        change = {"kind": "item", "host": "claude", "key": key, "text": "", "reset": True, "confirm": True, "only": True}
+        hs.Writer(paths).apply(change, hs.state(paths)["hashes"])
+        self.assertNotIn("(claude)", files["claude"].read_text(encoding="utf-8"))
+        self.assertIn("(codex)", files["codex"].read_text(encoding="utf-8"))
+
+    def test_a_skill_in_the_folder_codex_and_grok_share_is_written_once(self):
+        self.install(Assistants="Codex, Grok Build")
+        paths = self.paths()
+        shared = self.home / ".agents" / "skills" / "checkpoint" / "SKILL.md"
+        text = self.kit_skill("checkpoint") + "\nOne shared line.\n"
+        change = {"kind": "kit", "file": "kit:codex:skill:checkpoint", "key": "", "text": text, "confirm": True}
+        hs.Writer(paths).apply(change, hs.state(paths)["hashes"])
+        self.assertIn("One shared line.", shared.read_text(encoding="utf-8"))
+        skill = {c["id"]: c for c in hs.state(paths)["copies"]}["kit:skill:checkpoint:"]
+        self.assertEqual(skill["copies"]["codex"]["path"], skill["copies"]["grok"]["path"])
+
     def test_the_state_lists_each_assistant_with_its_detection_and_state(self):
         self.install()
         st = hs.state(self.paths())
@@ -419,6 +479,101 @@ class TestHubAssistants(HostHome):
             hs.Writer(self.paths()).apply({"kind": "assistant-location", "host": "codex", "path": str(self.box / "nowhere")}, {})
         self.assertEqual(cm.exception.status, 409)
         self.assertIn("no file or folder", str(cm.exception))
+
+
+class FakeInstaller:
+    """Stands in for install.py behind the hub: records each call and answers as the real one does, writing nothing."""
+
+    class Refused(Exception):
+        pass
+
+    def __init__(self, installed=("claude",)):
+        self.installed, self.calls = set(installed), []
+
+    def Profile(self, **kw):
+        return kw
+
+    def Kit(self, root):
+        return root
+
+    def detect_host(self, profile, host, search_path=None, system=None):
+        self.calls.append(("detect", host))
+        found = host in self.installed
+        return {"host": host, "installed": found, "command": "/bin/" + host if found else None, "version_command": None,
+                "settings_dir": None, "found_by": "path" if found else None,
+                "download": {"page": "https://example.org/" + host, "command": "install " + host, "system": "linux", "checked": "2026-11-30"}}
+
+    def set_host_location(self, profile, host, path):
+        self.calls.append(("location", host, path))
+        if not path.endswith(host):
+            raise self.Refused("That folder holds none of %s's files." % host)
+        self.installed.add(host)
+        return {"host": host, "kind": "settings", "path": path}
+
+    def enable_host(self, profile, kit, host, today=None, choices=None, search_path=None):
+        self.calls.append(("on", host))
+        if host not in self.installed:
+            raise self.Refused("%s is not installed. Install it from https://example.org/%s first." % (host, host))
+        return {"host": host, "summary": "Turned on", "written": ["a"], "backup": "", "choices": {}, "restored": [], "notes": []}
+
+    def disable_host(self, profile, kit, host, keep_yours=True):
+        self.calls.append(("off", host, keep_yours))
+        return {"host": host, "summary": "Turned off", "removed": ["a"], "changed": [], "kept": ["mine"], "backup": "b", "notes": []}
+
+    def host_states(self, profile):
+        return {h: ("on" if h in self.installed else "never") for h in install.HOSTS}
+
+
+class TestHubAssistantRequests(Scratch):
+    """The page's four assistant requests, through the hub service, against a fake installer."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake = FakeInstaller()
+        patcher = mock.patch.object(hk, "installer", lambda paths: self.fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.paths = hs.Paths(str(self.home), {"HOME": str(self.home)}, str(ROOT / "global"), languages={"en": "English"})
+        self.writer = hs.Writer(self.paths)
+
+    def send(self, change):
+        info = {}
+        self.writer.apply(change, {}, info)
+        return info["assistant"]
+
+    def refused(self, change):
+        with self.assertRaises(hs.Refused) as cm:
+            self.writer.apply(change, {})
+        return cm.exception
+
+    def test_detect_reports_found_or_the_makers_page_and_command(self):
+        self.assertTrue(self.send({"kind": "assistant-detect", "host": "claude"})["installed"])
+        missing = self.send({"kind": "assistant-detect", "host": "grok"})
+        self.assertFalse(missing["installed"])
+        self.assertEqual(missing["download"]["command"], "install grok")
+
+    def test_a_location_the_installer_refuses_comes_back_as_409_in_its_own_words(self):
+        exc = self.refused({"kind": "assistant-location", "host": "grok", "path": "/nowhere"})
+        self.assertEqual(exc.status, 409)
+        self.assertIn("holds none of grok's files", str(exc))
+        self.assertEqual(self.send({"kind": "assistant-location", "host": "grok", "path": "/opt/grok"})["kind"], "settings")
+
+    def test_turning_on_an_assistant_that_is_not_installed_is_refused_then_works_once_located(self):
+        self.assertEqual(self.refused({"kind": "assistant-on", "host": "codex"}).status, 409)
+        self.send({"kind": "assistant-location", "host": "codex", "path": "/home/me/.codex"})
+        self.assertEqual(self.send({"kind": "assistant-on", "host": "codex"})["summary"], "Turned on")
+
+    def test_turning_off_asks_first_and_keeps_the_owners_texts_unless_told(self):
+        exc = self.refused({"kind": "assistant-off", "host": "claude"})
+        self.assertEqual((exc.status, exc.extra["key"]), (428, "confirm assistant off"))
+        self.assertNotIn(("off", "claude", True), self.fake.calls)
+        self.assertEqual(self.send({"kind": "assistant-off", "host": "claude", "confirm": True})["kept"], ["mine"])
+        self.assertIn(("off", "claude", True), self.fake.calls)
+
+    def test_without_an_installer_that_can_do_it_the_page_hears_not_ready(self):
+        with mock.patch.object(hk, "installer", lambda paths: None):
+            exc = self.refused({"kind": "assistant-detect", "host": "claude"})
+        self.assertEqual((exc.status, exc.extra["key"]), (501, "assistants not ready"))
 
 
 if __name__ == "__main__":

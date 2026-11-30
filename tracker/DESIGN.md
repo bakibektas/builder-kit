@@ -70,30 +70,58 @@ was nearest. In the code, `row()` and `pair()` in `templates/scripts/settings.js
 a label of its own, or leaves a text field narrower than its column. It also renders the hub in a browser and checks
 every row it draws.
 
+## Assistants on and off
+
+Settings > Assistants turns the kit on or off for each assistant. Source: owner's review, 30 November 2026.
+
+- **A tab for every assistant the kit supports** (Claude Code, Codex, Antigravity CLI, Grok Build), each with On or Off
+  beside its name, so a person sees at once which assistants have the kit.
+- **The switch comes first.** At the top of each tab, the row "Builder Kit for <name>" holds a switch, with a help line
+  that says what On or Off means for that assistant. An assistant that is off shows only this row and its state; the
+  rest of its tab appears once it is on.
+- **Turning on checks first.** The first time, the hub asks whether the assistant is installed. When it is, the kit is
+  installed for it and the files written are listed. When it is not, two choices open under the row: "Show where it is
+  installed" (a path field; when the place is not the assistant's, the installer's own words say why) and "How to
+  install it" (the maker's page as a link and the install command for this computer, with a Copy button for the
+  command only).
+- **Turning off asks first, in place.** "Are you sure?" opens under the row, never as a browser dialog. It says what is
+  removed (the kit's instructions, skills, role files and hooks for that assistant) and what stays (the person's own
+  texts, and a backup in `~/.builder/backups` that turning on again puts back), with Cancel at the left and Turn off at
+  the right.
+
 ## Editing a kit text
 
 Every text that has a kit original (the paragraphs of the global files, the skills, role files and the other kit
 texts in Settings > Instructions) is edited in one view. Source: owner's rulings, 30 November 2026.
 
+- **Each instruction once.** The Instructions page has no assistant tabs. Each instruction is listed once, with small
+  assistant tags (the name and a dot in the assistant's chart colour) for every assistant where it is active. The
+  filters All, Customized and Yours, and the count of texts that match the kit, are per instruction.
 - **Marks.** A kit text carries the "Kit" pill. When any assistant's copy differs from the kit's original, a
   "Customized" pill stands next to it, in the same pill style.
-- **Top to bottom**, under the text's name and description: the difference against the kit's original, open as the
-  view opens (removed lines red, added lines green, a summary line, unchanged lines folded); then two buttons, "Edit
-  the text" (it opens the text box below and becomes "Hide the text") and "Restore to default"; then the text box
-  when it is open; then "Cancel" at the bottom left and "Save" at the bottom right. Save stays off until the text
-  changed.
-- **Copies that differ.** When the assistants' copies differ from each other, the difference shows each copy under
-  its assistant's name. Once the box holds a change, the box is compared instead, because Save writes that text to
-  every copy.
-- **Restore to default** asks once, naming the copies it replaces, then puts the kit's original back in every
-  enabled assistant's copy. Like every save of the hub, it keeps a backup of each file and records the write, so the
-  check for changed kit texts stays right. There is no way to copy one assistant's text over another's.
+- **One column per assistant.** Under the text's name and description, the edit view shows one column for each
+  enabled assistant that has the text, side by side where they fit and stacked on a phone. Each column holds the
+  assistant's name, its file path, the difference between the kit's original and that assistant's copy, open as the
+  view opens (removed lines red, added lines green, a summary line, unchanged lines folded), and its own "Restore kit
+  version". A copy that is the kit's original says so in its column.
+- **Under the columns**, "Edit the text" (it opens one text box for the shared text and becomes "Hide the text") and
+  "Restore all"; then the text box when it is open; then "Cancel" at the bottom left and "Save" at the bottom right.
+  Save stays off until the text changed.
+- **Save writes every copy.** The copies are identical by default, and Save writes the text in the box to every
+  assistant's copy that holds it. Once the box holds a change, it is compared with the kit's original under the box.
+  Hooks and role files are worded for each assistant on its own, so for them the box edits the copy of one assistant,
+  picked above the box, and Save writes only that copy.
+- **Restore kit version** asks once, naming the copy, then puts the kit's original back in that assistant's copy only.
+  **Restore all** asks once, naming the copies, then does the same for every copy that differs. Like every save of the
+  hub, both keep a backup of each file and record the write, so the check for changed kit texts stays right. Codex and
+  Grok Build share one skills folder, so their columns show the same file and a restore there restores both. There is
+  no way to copy one assistant's text over another's.
 
-A paragraph the user wrote has no kit original, so its view opens with the text box and the same action row. The
-user's own skills keep their two fields (when to use it, its steps), and the change review keeps its own choices and
-offers no edit. In the code, `instRow()` in
-`templates/scripts/settings.js` builds this view, and `tests/test_settings_rows.py` fails when another function
-builds its parts or when the difference hides behind a toggle.
+A paragraph the user wrote has no kit original, so its view lists the files and opens with the text box and the same
+action row. The user's own skills keep their two fields (when to use it, its steps), and the change review keeps its
+own choices and offers no edit. In the code, `instRow()` in `templates/scripts/settings.js` builds this view, and
+`tests/test_settings_rows.py` fails when another function builds its parts or when the difference hides behind a
+toggle.
 
 ## One look per kind of control
 
@@ -105,7 +133,7 @@ review, 30 November 2026, and the theming system.
 | Primary button | filled in the accent | the one main action of a place, such as Apply the plan |
 | Secondary button | outlined | every other action |
 | Tab | text with a line under the chosen tab | a project's sections |
-| Second-level tab | the same, smaller, inside a tab | views inside a section, such as List, By area, Ledger, Trail map; one tab per assistant in Settings |
+| Second-level tab | the same, smaller, inside a tab | views inside a section, such as List, By area, Ledger, Trail map; one tab per assistant in Settings > Assistants |
 | Segmented control | buttons joined on a track | a choice between two or three settings, such as light or dark |
 | Filter chip | small rounded outline | filtering a list by a tag or a state |
 | Back button | outlined with a left arrow | back to all projects, back to all research |

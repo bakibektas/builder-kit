@@ -571,13 +571,13 @@ line-height:var(--kh-chart-tooltip-leading);letter-spacing:var(--kh-chart-toolti
 .mchips{display:flex;flex-wrap:wrap;gap:0 var(--kh-space-5);font-size:var(--kh-meta-size);line-height:16px;color:var(--kh-meta-text)}
 .mc{display:inline-flex;align-items:center;gap:var(--kh-space-2);color:var(--kh-body-text)}
 /* A colour mark takes the colour of what it stands for: an assistant, a model family, a record, an epic or a series. */
-.sw-assistant-claude{background:var(--kh-chart-assistant-claude)}.sw-assistant-codex{background:var(--kh-chart-assistant-codex)}.sw-assistant-antigravity{background:var(--kh-chart-assistant-antigravity)}
+.sw-assistant-claude{background:var(--kh-chart-assistant-claude)}.sw-assistant-codex{background:var(--kh-chart-assistant-codex)}.sw-assistant-antigravity{background:var(--kh-chart-assistant-antigravity)}.sw-assistant-grok{background:var(--kh-chart-assistant-grok)}
 .sw-model-opus{background:var(--kh-chart-model-opus)}.sw-model-sonnet{background:var(--kh-chart-model-sonnet)}.sw-model-haiku{background:var(--kh-chart-model-haiku)}.sw-model-other{background:var(--kh-chart-model-other)}
 .sw-context-setup{background:var(--kh-chart-context-setup)}.sw-context-project{background:var(--kh-chart-context-project)}.sw-context-status{background:var(--kh-chart-context-status)}
 .sw-context-journal{background:var(--kh-chart-context-journal)}.sw-context-lessons{background:var(--kh-chart-context-lessons)}.sw-context-decisions{background:var(--kh-chart-context-decisions)}
 .sw-series-1{background:var(--kh-chart-series-1)}.sw-series-2{background:var(--kh-chart-series-2)}.sw-series-3{background:var(--kh-chart-series-3)}.sw-series-4{background:var(--kh-chart-series-4)}
 .sw-series-5{background:var(--kh-chart-series-5)}.sw-series-6{background:var(--kh-chart-series-6)}.sw-series-7{background:var(--kh-chart-series-7)}.sw-series-8{background:var(--kh-chart-series-8)}
-.chart rect.sw-assistant-claude{fill:var(--kh-chart-assistant-claude)}.chart rect.sw-assistant-codex{fill:var(--kh-chart-assistant-codex)}.chart rect.sw-assistant-antigravity{fill:var(--kh-chart-assistant-antigravity)}
+.chart rect.sw-assistant-claude{fill:var(--kh-chart-assistant-claude)}.chart rect.sw-assistant-codex{fill:var(--kh-chart-assistant-codex)}.chart rect.sw-assistant-antigravity{fill:var(--kh-chart-assistant-antigravity)}.chart rect.sw-assistant-grok{fill:var(--kh-chart-assistant-grok)}
 /* An epic's dot takes one of the eight series colours; standing work and unnamed groups stay neutral. */
 details.ep-1 .edot{background:var(--kh-chart-series-1)}details.ep-2 .edot{background:var(--kh-chart-series-2)}details.ep-3 .edot{background:var(--kh-chart-series-3)}details.ep-4 .edot{background:var(--kh-chart-series-4)}
 details.ep-5 .edot{background:var(--kh-chart-series-5)}details.ep-6 .edot{background:var(--kh-chart-series-6)}details.ep-7 .edot{background:var(--kh-chart-series-7)}details.ep-8 .edot{background:var(--kh-chart-series-8)}
@@ -1111,3 +1111,32 @@ border-radius:var(--kh-code-radius);font-family:var(--kh-code-family),var(--kh-f
 .sp-tcode,.sp-pcur{background:none;border:0;padding:0;align-self:flex-start}
 /* The compaction button and the info button close the tab row, in that order. */
 .tablist .cmpbar{order:90;margin-inline-start:auto}.tablist:has(.cmpbar) .tabinfo{order:91;margin-inline-start:var(--kh-space-3)}
+/* Assistant tags: the assistants where an instruction is active, each a dot in its chart colour and its name. */
+.sp-htags{display:inline-flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-4)}
+.htag{display:inline-flex;align-items:center;font-size:var(--kh-meta-size);color:var(--kh-meta-text);white-space:nowrap}
+.htag .dot{margin-inline-end:var(--kh-space-1)}
+/* The edit view: one column per assistant, side by side where they fit, stacked on a narrow screen. */
+.sp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:var(--kh-space-5) var(--kh-space-6);margin:var(--kh-space-3) 0 0}
+.sp-col{min-width:0}
+.sp-colhead{margin:0 0 var(--kh-space-1);font-size:var(--kh-body-size);font-weight:var(--kh-label-weight);color:var(--kh-settings-row-label)}
+.sp-colhead .htag{font-size:inherit;color:inherit}
+.sp-colpath{display:block;overflow-wrap:anywhere}
+.sp-col>button{margin-top:var(--kh-space-3)}
+.sp-col .sp-confirm{margin-top:var(--kh-space-2)}
+.sp-ibox:empty{display:none}
+.sp-itext>.seg{margin-top:var(--kh-space-3)}
+/* What opens under an assistant's switch: the check, the two ways on, the Are you sure and the result. */
+.sp-aspanel{margin:0 0 var(--kh-space-4);margin-inline-start:calc(var(--kh-settings-label-width) + var(--kh-space-6));padding:var(--kh-space-4) var(--kh-space-5);
+background:var(--kh-krow-bg-open);border:var(--kh-border-width) solid var(--kh-krow-border-open);border-radius:var(--kh-krow-radius)}
+.sp-aspanel:empty{display:none}
+.sp-aspanel>p:first-child{margin-top:0}
+.sp-astitle{font-weight:var(--kh-label-weight);color:var(--kh-body-text)}
+.sp-aslist p{margin:var(--kh-space-3) 0 var(--kh-space-1);color:var(--kh-settings-row-label)}
+.sp-aslist ul{margin:0;padding-inline-start:var(--kh-space-6)}
+.sp-aswhere,.sp-ashow{margin-top:var(--kh-space-4)}
+.sp-ascmd{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-3)}
+.sp-ascmd code{overflow-wrap:anywhere}
+.sp-aspanel .sp-actions{padding-top:var(--kh-space-4)}
+@media (max-width:1000px){.sp-aspanel{margin-inline-start:0}}
+.sp-aspick{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-4);margin:var(--kh-space-3) 0 0}
+.sp-asacts{justify-content:space-between}

@@ -1050,10 +1050,11 @@ def state(paths, version=""):
     texts = {}
     for h in hosts:
         for it in h["kit"]:
-            if len(it["text"]) > 1000:
-                ref = text_hash(it["text"])
-                texts[ref] = it["text"]
-                it.update(text="", tref=ref)
+            for field, ref_field in (("text", "tref"), ("default", "dref")):
+                if len(it.get(field) or "") > 1000:
+                    ref = text_hash(it[field])
+                    texts[ref] = it[field]
+                    it.update({field: "", ref_field: ref})
     return {
         "assistants": hub_kit.assistants(paths, [(k, lab) for k, lab, _f in HOSTS]),
         "copies": hub_kit.copies(hosts),
@@ -1282,23 +1283,38 @@ def mark_shared(hosts):
 
 def shared_targets(paths, change, files):
     """Return the file ids one instruction or kit text change writes: the same text in every enabled assistant's copy,
-    or only the named file for an assistant's own text (see mark_shared)."""
-    st_hosts = state_hosts(paths)
-    mark_shared(st_hosts)
+    or only the named file for an assistant's own text (see mark_shared). With "only": true in the change, only the
+    named assistant's copy is written, as the edit view's Restore kit version of one column does. Two assistants that
+    share one file (Codex and Grok Build share ~/.agents/skills) get it written once."""
     if change.get("kind") == "item":
-        key, host = change.get("key") or "", change.get("host")
-        for h in st_hosts:
-            if h["key"] == host:
-                it = next((x for x in h["items"] if x["key"] == key), None)
-                return ["global:" + k for k in (it["hosts"] if it else [host])]
-        return ["global:%s" % host]
-    fid, key = str(change.get("file") or ""), str(change.get("key") or "")
-    rest = _kit_rest(fid)
-    if not rest:
-        return [fid]
-    out = [f for f in ("kit:%s:%s" % (h["key"], rest) for h in st_hosts) if f in files and any(
-        x["file"] == f and x["key"] == key for hh in st_hosts for x in hh["kit"])]
-    return out if fid in out else [fid]
+        host = change.get("host")
+        named = "global:%s" % host
+        targets = [named]
+        if not change.get("only"):
+            st_hosts = state_hosts(paths)
+            mark_shared(st_hosts)
+            key = change.get("key") or ""
+            h = next((x for x in st_hosts if x["key"] == host), None)
+            it = next((x for x in h["items"] if x["key"] == key), None) if h else None
+            targets = ["global:" + k for k in it["hosts"]] if it else targets
+    else:
+        fid, key = str(change.get("file") or ""), str(change.get("key") or "")
+        rest = _kit_rest(fid)
+        named = fid
+        targets = [fid]
+        if rest and not change.get("only"):
+            st_hosts = state_hosts(paths)
+            out = [f for f in ("kit:%s:%s" % (h["key"], rest) for h in st_hosts) if f in files and any(
+                x["file"] == f and x["key"] == key for hh in st_hosts for x in hh["kit"])]
+            targets = out if fid in out else targets
+    # The named file stays first, so a shared file is written under the id the page sent.
+    seen, out = set(), []
+    for t in sorted(targets, key=lambda t: t != named):
+        real = os.path.normcase(os.path.realpath(files[t])) if t in files else t
+        if real not in seen:
+            seen.add(real)
+            out.append(t)
+    return out
 
 
 def project_live(paths):
@@ -2086,6 +2102,54 @@ UI_EN = {}
 # Keys every pack carries with the English text until a translation arrives. While a pack's string for such a key is
 # still the English one, the page marks it as English; remove a key once every pack has its own words for it.
 UI_PENDING = frozenset((
+    'copy same',
+    'install facts missing',
+    'active in',
+    'assistant on mark',
+    'assistant off mark',
+    'kit for',
+    'kit for on help',
+    'kit for off help',
+    'kit for never help',
+    'on not read yet',
+    'checking install',
+    'turning on',
+    'turning off',
+    'turned on',
+    'turned off',
+    'files written',
+    'files removed',
+    'and more',
+    'backup kept',
+    'confirm off title',
+    'off removes',
+    'off removes kit',
+    'off keeps',
+    'off keeps yours',
+    'off keeps backup',
+    'turn off',
+    'not found',
+    'show where installed',
+    'how to install',
+    'where placeholder',
+    'where help',
+    'use this place',
+    'install page',
+    'install command',
+    'copy',
+    'copied',
+    'install then',
+    'check again',
+    'confirm assistant off',
+    'assistants not ready',
+    'restore copy',
+    'restore copy confirm',
+    'restore all',
+    'copy removed',
+    'same file as',
+    'edit copy of',
+    'copies differ save all',
+    'saves copy only',
     'plan access limited',
     'plan access none',
     'act says create',

@@ -286,7 +286,7 @@ The gear at the top right of the hub opens its settings. The categories are on t
 | Dashboard | what the hub opens on, the default time window (7, 30 or 90 days, any number of days, or all time), visible columns, sort order, whether inactive projects are listed | `~/.builder/hub-settings.md` |
 | You | your name, role and the tone of replies | the PERSONALIZE block of each enabled assistant's global file |
 | Assistants | a switch for each assistant that turns it on or off, with the installation check the first time ([Assistants on and off](#assistants-on-and-off-and-each-instruction-side-by-side)); for each enabled assistant: its plan, the model for each role, helpers or work solo | that assistant's global file; the installer writes what a switch turns on or off |
-| Instructions | every text the kit installed for each enabled assistant, in six groups: core and safety rails, roles, skills, protocol, hooks and language. Each has a title, a one-line summary and an Edit button; only changed texts are marked, with their difference and a reset to the kit's text. [Kit texts](#kit-texts-change-notices-and-kit-setup) | that assistant's global file, protocol, skills, role files, hook settings and language packs |
+| Instructions | every text the kit installed, listed once for all enabled assistants, in six groups: core and safety rails, roles, skills, protocol, hooks and language. Each has a title, a one-line summary, tags naming the assistants where it is active, and an Edit button that opens one column per assistant with its file and its difference from the kit's text. [Kit texts](#kit-texts-change-notices-and-kit-setup) | that assistant's global file, protocol, skills, role files, hook settings and language packs |
 | Decisions | the decision reviewer: a blind reviewer or self review | the PERSONALIZE block of each enabled assistant's global file |
 | Projects | the entries of your projects list, and whether the hub shows each project | `~/.builder/projects/projects.md` |
 | Data and privacy | how long Claude Code keeps chats (`cleanupPeriodDays`), whether each assistant's logs are read for token counts, clearing the token cache | Claude Code's `settings.json`, `~/.builder/hub-settings.md` |
@@ -301,7 +301,7 @@ A hidden project, a new theme or a changed token override shows from the next re
 
 ### Kit texts, change notices and Kit setup
 
-**Kit texts.** The Instructions category lists every text the kit installed for one enabled assistant, in six groups:
+**Kit texts.** The Instructions category lists every text the kit installed, once for all enabled assistants, in six groups:
 
 | Group | What it holds |
 | --- | --- |
@@ -312,7 +312,7 @@ A hidden project, a new theme or a changed token override shows from the next re
 | Hooks | The kit's entries in the assistant's hook settings, when they are installed |
 | Language | The language packs the assistant uses: its Language and its Records language |
 
-The files are where the install put them, as the target table of [INSTALL.md](../INSTALL.md#1-establish-the-target) lists. Each item has a title, a one-line summary and an Edit button. Each text is compared with the kit's own copy, which the copy commands above put beside the tracker. "Matches the kit" is said once at the top; an item that differs is marked, and its editor offers Show the difference and Reset to the kit's text. A missing default skill, or a missing protocol, shows as removed, with Put back. Role files, hooks and the optional skills `full-audit` and `job-search-research` are listed only when they are installed. A role file's model lines and the `--block` of the hooks are choices made at install, so they never count as a change, and a reset keeps them. The hooks item edits only the kit's own entries, written as JSON: your own entries and every other setting keep their values, and the file is written again with two-space indentation.
+The files are where the install put them, as the target table of [INSTALL.md](../INSTALL.md#1-establish-the-target) lists. Each item has a title, a one-line summary, a tag for each assistant where it is active, and an Edit button. Each assistant's copy is compared with the kit's own copy, which the copy commands above put beside the tracker. "Matches the kit" is said once at the top, counted per instruction; an item whose copy differs in any assistant is marked Customized. Its edit view has one column per enabled assistant, with that assistant's file, the difference between the kit's text and its copy, and Restore kit version for that copy alone; under the columns, Edit the text opens one box whose Save writes every copy, and Restore all puts the kit's text back in every copy that differs. A missing default skill, or a missing protocol, shows as removed in that assistant's column, and Restore kit version puts it back. Role files, hooks and the optional skills `full-audit` and `job-search-research` are listed only when they are installed. A role file's model lines and the `--block` of the hooks are choices made at install, so they never count as a change, and a reset keeps them. The hooks item edits only the kit's own entries, written as JSON: your own entries and every other setting keep their values, and the file is written again with two-space indentation.
 
 Some of these texts carry a safety rail too, and ask for a confirmation before a change is saved: the `role-orchestrator` and `session-start` skills and the protocol sections that start "Check where you woke up" and "Write only in a registered project" carry the folder check; the "Identity and communication" section carries the reply opening; the `checkpoint` skill carries the write rules; and the `role-helper`, `role-reviewer`, `start-helper` and `review-task` skills, the role files, the hooks and the "Task and session lifecycle" section carry the task rules.
 
@@ -426,9 +426,9 @@ A settings folder the owner pointed to becomes that assistant's folder for the h
 | `kind`, `key`, `title`, `tkey`, `item`, `rail` | As on the items in `hosts` |
 | `hosts` | The enabled assistants that have the instruction active, that is not removed |
 | `differs` | `true` when their copies differ |
-| `copies` | `{host: {"path", "status", "text", "tref"}}`: where the copy is, its status as in `hosts`, and its text, or for a long text `tref`, the key of its text in `state()["texts"]` |
+| `copies` | `{host: {"path", "file", "key", "status", "text", "tref", "default", "dref"}}`: where the copy is, the file id and key a change names it by, its status as in `hosts`, its text, and the kit's original for that copy where it differs from the copy (empty where the copy is the original). A long text comes as `tref` or `dref`, the key of its text in `state()["texts"]` |
 
-Every assistant's global file holds the same instruction text, so a paragraph's copies match until the owner edits one. A change to an instruction is saved in every enabled assistant's copy that holds the same text, as before.
+Every assistant's global file holds the same instruction text, so a paragraph's copies match until the owner edits one. A change to an instruction is saved in every enabled assistant's copy that holds the same text. With `"only": true`, an `item` or `kit` change writes only the copy it names (the `host` of an `item`, the `file` of a `kit` change), which is how a column's Restore kit version sends `"reset": true` for one assistant. Codex and Grok Build share `~/.agents/skills`, so a skill they both have is one file, written once.
 
 ### Themes
 

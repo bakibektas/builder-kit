@@ -1,0 +1,81 @@
+{
+  "host": "grok",
+  "about": "What Settings > Assistants offers for Grok Build: the plans of The X Subscription with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
+  "plans": [
+    {
+      "name": "Free",
+      "label": "Free",
+      "tier": "base",
+      "access": "limited"
+    },
+    {
+      "name": "Plus",
+      "label": "Plus ($8 a month)",
+      "tier": "base"
+    },
+    {
+      "name": "Premium",
+      "label": "Premium ($30 a month, 4x Plus)",
+      "tier": "high"
+    },
+    {
+      "name": "Super",
+      "label": "Super ($100 a month, 15x Plus)",
+      "tier": "high"
+    },
+    {
+      "name": "Ultra",
+      "label": "Ultra ($200 a month, 50x Plus)",
+      "tier": "high"
+    }
+  ],
+  "families": [
+    {
+      "id": "grok",
+      "name": "Grok"
+    },
+    {
+      "id": "grok-build",
+      "name": "Grok Build"
+    },
+    {
+      "id": "composer",
+      "name": "Composer"
+    }
+  ],
+  "recommend": {
+    "Orchestrator": {
+      "base": [
+        "grok"
+      ],
+      "high": [
+        "grok"
+      ]
+    },
+    "Helper": {
+      "base": [
+        "composer"
+      ],
+      "high": [
+        "grok"
+      ]
+    },
+    "Reviewer": {
+      "base": [
+        "grok"
+      ],
+      "high": [
+        "grok"
+      ]
+    },
+    "Decision audit": {
+      "base": [
+        "grok"
+      ],
+      "high": [
+        "grok"
+      ]
+    }
+  },
+  "plans_checked": "Plans and US monthly prices of The X Subscription as xAI lists them on 30 November 2026, on x.ai/pricing and x.ai/news/x-subscription; Free includes Grok Build with limited agent requests. Families from docs.x.ai/docs/models (Grok 4.7 is the newest Grok; grok-build-latest is the coding model's alias) and docs.grok.com/build/agents-window/help/models-and-usage/available-models (Composer is Grok Build's fast, cost-efficient model). xAI names no Grok Fast model: Fast is a speed setting of a Grok model. SuperGrok and the legacy plans stay plans of their own, so no plan has an earlier name here. Update with each kit release."
+}

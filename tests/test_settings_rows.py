@@ -148,7 +148,7 @@ class TestSettingsSource(unittest.TestCase):
         self.assertEqual(found, [], "build the edit view of a kit text in instRow()")
         a, b = function_span(self.js, "instRow")
         self.assertNotIn("show difference", self.js[a:b], "the difference is open in the edit view, with no toggle")
-        self.assertNotIn("reset to kit", self.js, "Restore to default is the one way back to the kit's original")
+        self.assertNotIn("reset to kit", self.js, "Restore kit version and Restore all are the ways back to the kit's original")
 
 
 def find_browser():
@@ -193,13 +193,13 @@ else out.dialog=["no project settings button"];
 if(!cats.length&&window.kitSettings){window.kitSettings.show("appearance");[].forEach.call(document.querySelectorAll("#kit-settings .sp-nav a[data-cat]"),function(a){cats.push(a.getAttribute("data-cat"))})}
 cats.forEach(function(c){window.kitSettings.show(c);var page=document.querySelector("#kit-settings .sp-page");
 out.sections[c]=head(page,c).concat(rows(page,c));out.count[c]=page.querySelectorAll(".sp-row").length;out.copy[c]=document.querySelectorAll("#kit-settings .sp-copy").length;
-if(c==="assistants"){out.assistants={rows:[].map.call(page.querySelectorAll(".sp-row>:first-child"),txt),selects:[].map.call(page.querySelectorAll(".sp-row select"),function(s){
+if(c==="assistants"){out.assistants={tabs:[].map.call(page.querySelectorAll("[role=tab]"),txt),panel:page.querySelectorAll(".sp-aspanel").length,rows:[].map.call(page.querySelectorAll(".sp-row>:first-child"),txt),selects:[].map.call(page.querySelectorAll(".sp-row select"),function(s){
 return{value:s.value,options:[].map.call(s.options,function(o){return o.textContent}),groups:s.querySelectorAll("optgroup").length}})}}
 if(c==="instructions"){var li=page.querySelector('li.sp-inst[data-mark="edited"]'),ins={pills:[],differs:page.querySelectorAll(".sp-differs").length,same:/make them the same/i.test(page.textContent)};
-if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
+if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);ins.tags=[].map.call(li.querySelectorAll(".sp-ihead .htag"),txt);ins.hosttabs=page.querySelectorAll("[role=tab]").length;var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
 if(ed&&!ed.hidden){ins.order=[].map.call(ed.children,function(k){return k.hidden?"":k.classList.contains("sp-idiff")?"diff":k.classList.contains("sp-itools")?"tools":k.classList.contains("sp-itext")?"text":k.classList.contains("sp-iacts")?"actions":k.className}).filter(Boolean);
 var dk=ed.querySelector(".sp-idiff .kdiff");ins.diff=dk?{del:dk.querySelectorAll(".kd-del.kd").length,add:dk.querySelectorAll(".kd-add.kd").length,sum:txt(dk.querySelector(".kdiff-sum")),toggle:!!ed.querySelector(".sp-idiff .kx-btn")}:null;
-ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
+ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);ins.cols=[].map.call(ed.querySelectorAll(".sp-col"),function(c){var h=c.querySelector(".sp-colhead"),q=c.querySelector(".sp-colpath"),r=c.querySelector(":scope>button");return[txt(h),!!q,r?txt(r):""]});var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
 var tb=ed.querySelector(".sp-itools button");if(tb){tb.disabled=false;tb.click();ins.opened=[txt(tb),!ed.querySelector(".sp-itext").hidden]}}}out.instructions=ins}
 if(c==="feedback"){out.kind=page.querySelectorAll('.seg button[aria-pressed="true"]').length;var m=page.querySelector("button.primary");out.mail=m?m.disabled:null}});
 var res=document.createElement("pre");res.id="rows-check";res.textContent=JSON.stringify(out);document.body.appendChild(res)})();
@@ -264,8 +264,14 @@ class TestRenderedRows(unittest.TestCase):
         self.assertEqual(set(self.out["copy"].values()), {1})
 
     def test_assistant_rows_in_the_owners_order(self):
-        self.assertEqual(self.out["assistants"]["rows"], ["Saved in", "Subscription plan", "Orchestrator mode", "Orchestrator model",
-                                                          "Helper model", "Reviewer model", "Decision and lesson audit model"])
+        self.assertEqual(self.out["assistants"]["rows"], ["Assistant", "Builder Kit for Claude Code", "Saved in", "Subscription plan",
+                                                          "Orchestrator mode", "Orchestrator model", "Helper model", "Reviewer model",
+                                                          "Decision and lesson audit model"])
+
+    def test_every_supported_assistant_has_a_tab_with_its_on_or_off_mark(self):
+        self.assertEqual(self.out["assistants"]["tabs"], ["Claude Code On", "Codex Off", "Antigravity CLI Off", "Grok Build Off"])
+        # The place under the switch where its answers open, empty until the switch is used.
+        self.assertEqual(self.out["assistants"]["panel"], 1)
 
     def test_plan_is_a_dropdown_and_models_are_families_with_recommendations(self):
         plan, orch, helper, reviewer, audit = self.out["assistants"]["selects"]
@@ -289,6 +295,9 @@ class TestRenderedRows(unittest.TestCase):
     def test_a_changed_kit_text_is_marked_customized_beside_kit(self):
         ins = self.out["instructions"]
         self.assertEqual(ins["pills"], ["Kit", "Customized"])
+        # Each instruction names the assistants where it is active; the Instructions page has no assistant tabs.
+        self.assertEqual(ins["tags"], ["Claude Code"])
+        self.assertEqual(ins["hosttabs"], 0)
         self.assertEqual((ins["differs"], ins["same"]), (0, False))
 
     def test_the_edit_view_shows_the_difference_then_the_tools_then_the_actions(self):
@@ -299,7 +308,9 @@ class TestRenderedRows(unittest.TestCase):
         self.assertGreaterEqual(ins["diff"]["del"], 1)
         self.assertGreaterEqual(ins["diff"]["add"], 1)
         self.assertEqual(ins["diff"]["sum"], "1 line changed")
-        self.assertEqual(ins["tools"], ["Edit the text", "Restore to default"])
+        self.assertEqual(ins["tools"], ["Edit the text", "Restore all"])
+        # One column per enabled assistant: its name, its file and its own way back to the kit's original.
+        self.assertEqual(ins["cols"], [["Claude Code", True, "Restore kit version"]])
         # Cancel at the bottom left, Save at the bottom right, off until the text changed.
         self.assertEqual(ins["acts"], [["Cancel", False], ["Save", True]])
         self.assertEqual(ins["opened"], ["Hide the text", True])

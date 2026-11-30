@@ -401,7 +401,7 @@ and install the official version only if the user chooses it.
 
 Each assistant can be turned on or off by itself: on installs everything the kit gives that
 assistant, and off takes all of it out again. The kit hub has a switch for each assistant
-under Settings, Assistants, and these commands do the same:
+at the top of its tab under Settings, Assistants, and these commands do the same:
 
 ```sh
 python3 install.py detect codex             # is it installed, and where to get it if not

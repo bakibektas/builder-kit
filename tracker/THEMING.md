@@ -1630,6 +1630,7 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-chart-assistant-claude` | `var(--kh-data-7)` | Claude Code in charts and legends. |
 | `--kh-chart-assistant-codex` | `var(--kh-data-3)` | Codex in charts and legends. |
 | `--kh-chart-assistant-antigravity` | `var(--kh-data-2)` | Antigravity CLI in charts and legends. |
+| `--kh-chart-assistant-grok` | `var(--kh-data-1)` | Grok Build in charts and legends. |
 | `--kh-chart-model-opus` | `var(--kh-data-7)` | Opus models. |
 | `--kh-chart-model-sonnet` | `var(--kh-data-1)` | Sonnet models. |
 | `--kh-chart-model-haiku` | `var(--kh-data-6)` | Haiku models. |

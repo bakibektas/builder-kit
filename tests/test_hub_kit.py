@@ -78,6 +78,8 @@ class KitHome(unittest.TestCase):
         for it in items:
             if it.get("tref"):
                 it["text"] = st["texts"][it["tref"]]
+            if it.get("dref"):
+                it["default"] = st["texts"][it["dref"]]
         return items
 
     def item(self, file_id, key=""):
