@@ -6,7 +6,8 @@ that sets some of those tokens. You can choose a theme, ask your assistant to ma
 single token.
 
 This guide explains the tokens, the theme folder, the logo and name settings, the checks a theme must pass, and the
-class names of the page's components. The full list of tokens is at the end.
+class names of the page's components. The full list of tokens is at the end. Why the hub looks and behaves as it does,
+choice by choice, is in [DESIGN.md](DESIGN.md); read it before you change a deliberate choice.
 
 ## Choose, make and check a theme
 
@@ -146,6 +147,12 @@ dot takes the accent. Under **Appearance**, **Name and logo**, you can change bo
 | Name | 1 to 40 characters, shown in the header and the browser tab | `- Product name: Kit hub` under `## Appearance` |
 | Logo | the theme's logo, or your own | `- Logo: theme` or `- Logo: brand` |
 | Show the logo | on or off | `- Show logo: yes` or `- Show logo: no` |
+| Show the name | on or off; the logo, the name or both, one always stays on | `- Show name: yes` or `- Show name: no` |
+
+Your logo is chosen in Settings, Appearance: pick an SVG or PNG file of at most 200 KB, or drop it on the field. The
+hub's service reads its type from its content, cleans an SVG of scripts and outside links, saves it as
+`~/.builder/brand/logo.svg` or `logo.png`, chooses it, and builds the hub page again. Remove goes back to the theme's
+logo. A file copy of the hub cannot save, so there the field is off.
 
 Your own logo is `~/.builder/brand/logo.svg`, or `logo.png` when there is no SVG. The name `Kit hub` shows in the
 hub's Language; any other name shows as you wrote it.
@@ -166,6 +173,10 @@ Three settings change tokens without a theme of their own:
 - **Accent colour** under Appearance sets `--kh-accent` and `--kh-focus-color` for both modes. Text on the accent is
   `--kh-accent-text`, white in the default theme, so choose an accent dark enough for white text.
 - **Text size** sets `--kh-size-base`, and every type size follows it.
+- **Adjust the theme** in Settings, Appearance, writes token overrides for you: find a part of the look by its plain
+  name (grouped as Colours, Text, Spacing and sizes, Corners, Charts and diagrams), set its value with a control that
+  fits it (the colour control, a number with its unit, a font list), see it on the page at once, and save it. Each
+  saved change has Remove.
 - **Token overrides** set any single token over the theme. They are lines under `## Token overrides` in
   `~/.builder/hub-settings.md`: `- --kh-radius-medium: 2px` for both modes, or `- dark --kh-accent: #88aaff` for one
   mode. Appearance lists them, and adds or removes them when the hub was opened from its shortcut; opened as a
@@ -186,6 +197,13 @@ then the accent and text size.
   and muted text on every surface, links, state colours, and the text of buttons, chips, badges, inputs, tooltips,
   dialogs and the other components against their own backgrounds;
 - a control edge or the focus ring below 3 to 1 against the page;
+- quiet text below 4.5 to 1 on the page, panels, raised surfaces and dialogs: help lines, meta text, labels, empty
+  states, notes, chart legends and code;
+- a text size below the floor at the smallest or the largest text size a user can pick (13 and 18 pixels): text meant
+  to be read needs at least 14 pixels, and only the micro labels inside a badge, a counter or the notification circle
+  (`--kh-type-micro-size`, `--kh-counter-size`, `--kh-notify-size`) may go down to 12. The type scale holds the floor
+  itself (`--kh-size-floor` and `--kh-size-floor-micro` inside `max()`), so a theme that only changes colours keeps
+  it;
 - neighbouring chart colours, series 1 to 8 and the three assistants, that look too alike: the check measures their
   difference in the OKLab colour space with normal vision and with simulated red and green colour blindness;
 - a logo that is too large, is not an SVG or PNG, or loses parts when it is cleaned.
@@ -224,6 +242,23 @@ styles these classes through the tokens; it never needs to change the page's mar
 | Empty states | `.empty` | `--kh-empty-*` |
 | Code and quotes | `code`, `pre`, `.sp-cmd`, `blockquote` | `--kh-code-*`, `--kh-quote-*` |
 | Scrollbars, focus ring, motion | every element | `--kh-scrollbar-*`, `--kh-focus-ring-*`, `--kh-motion-*` |
+
+## Controls of the fix round
+
+These component tokens give the newer controls their look; each has its group in the token list below.
+
+| Group | What it draws |
+| --- | --- |
+| Notification badge (`--kh-notify-*`) | the yellow circle on the settings button and beside Kit setup, counting changes to review |
+| Entry mark (`--kh-mark-*`) | the New mark on an entry added since the last compaction, and the Compacted mark on a summary line |
+| Project link (`--kh-plink-*`) | a project's name in the projects table, drawn as the control that opens it |
+| Back button (`--kh-back-*`) | All projects and All research |
+| Sub tab (`--kh-subtab-*`, with `-indicator`) | second-level tabs, underlined like the main tabs |
+| Colour control (`--kh-colour-*`) | the swatch beside a colour code in every colour setting |
+| Expanding row (`--kh-krow-*`) | a change to review and a step of the install plan, which open in place |
+| Settings page (`--kh-settings-nav-width`, `--kh-settings-label-width`) | the section list and the label column |
+| Table (`--kh-table-max-height`, `--kh-table-header-sticky-bg`) | a long table scrolling in its own box under a header that stays in view |
+| Attention (`--kh-attention`, `-text`, `-surface`, `-strong`) | the semantic colours the badge and the New mark use |
 
 ## How the page is built
 
@@ -369,9 +404,11 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | Token | Default | Meaning |
 | --- | --- | --- |
 | `--kh-size-base` | `15px` | The reference size, and the size of long reading text. Settings, Appearance, Text size replaces it; every other size follows it. |
-| `--kh-size-1` | `calc(var(--kh-size-base) * 12 / 15)` | Meta text: dates, counts, help lines, table headings. 12 px at the default text size. |
-| `--kh-size-2` | `calc(var(--kh-size-base) * 14 / 15)` | The one size of interface text: body, labels, controls, tables and lists. 14 px. |
-| `--kh-size-3` | `calc(var(--kh-size-base) * 1)` | Long reading text, and titles inside a section. 15 px. |
+| `--kh-size-floor` | `14px` | The least size of any text meant to be read: help lines, paths, dates, table cells, chart labels. The theme check refuses less. |
+| `--kh-size-floor-micro` | `12px` | The least size of a repeated micro label such as a badge count; nothing goes below it. |
+| `--kh-size-1` | `max(var(--kh-size-floor-micro), calc(var(--kh-size-base) * 12 / 15))` | Micro labels only: badge and counter numbers. 12 px at the default text size. |
+| `--kh-size-2` | `max(var(--kh-size-floor), calc(var(--kh-size-base) * 14 / 15))` | The one size of interface text: body, labels, controls, tables, lists, help and meta text. 14 px, never less. |
+| `--kh-size-3` | `max(var(--kh-size-floor), calc(var(--kh-size-base) * 1))` | Long reading text, and titles inside a section. 15 px. |
 | `--kh-size-4` | `calc(var(--kh-size-base) * 20 / 15)` | Section titles. 20 px. |
 | `--kh-size-5` | `calc(var(--kh-size-base) * 24 / 15)` | Page titles. 24 px. |
 | `--kh-size-6` | `calc(var(--kh-size-base) * 28 / 15)` | Large figures. 28 px. |
@@ -410,7 +447,10 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-border-width-strong` | `2px` | The width of selected tabs and strong marks. |
 | `--kh-layout-max-width` | `1280px` | The widest the page content grows. |
 | `--kh-layout-gutter` | `16px` | The space at the left and right of the page. |
-| `--kh-dialog-width` | `980px` | The width of the settings dialog. |
+| `--kh-dialog-width` | `980px` | The width of a large dialog, such as the file preview. |
+| `--kh-settings-nav-width` | `220px` | The width of the section list on the Settings page. |
+| `--kh-settings-label-width` | `13rem` | The width of a setting's label, wide enough that labels stay on one line. |
+| `--kh-table-max-height` | `70vh` | The tallest a table grows before it scrolls inside its own box, under a header that stays in view. |
 | `--kh-dialog-height` | `680px` | The height of the settings dialog. |
 | `--kh-dialog-width-small` | `640px` | The width of the project settings dialog. |
 
@@ -494,7 +534,8 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-type-reading-tracking` | `var(--kh-tracking-normal)` | Long reading text: descriptions and research. Letter spacing. |
 | `--kh-type-reading-case` | `none` | Long reading text: descriptions and research. Letter case: none, uppercase or lowercase. |
 | `--kh-type-meta-family` | `var(--kh-font-text)` | Meta text: dates, counts, help. Family. |
-| `--kh-type-meta-size` | `var(--kh-size-1)` | Meta text: dates, counts, help. Size. |
+| `--kh-type-meta-size` | `var(--kh-size-2)` | Meta text: dates, counts, help. Size: the readable floor, quieter by colour rather than by size. |
+| `--kh-type-micro-size` | `var(--kh-size-1)` | Micro labels: the number inside a badge or counter. Size. |
 | `--kh-type-meta-weight` | `var(--kh-weight-regular)` | Meta text: dates, counts, help. Weight. |
 | `--kh-type-meta-leading` | `var(--kh-leading-normal)` | Meta text: dates, counts, help. Line height. |
 | `--kh-type-meta-tracking` | `var(--kh-tracking-normal)` | Meta text: dates, counts, help. Letter spacing. |
@@ -506,7 +547,7 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-type-number-tracking` | `var(--kh-tracking-tight)` | Large figures. Letter spacing. |
 | `--kh-type-number-case` | `none` | Large figures. Letter case: none, uppercase or lowercase. |
 | `--kh-type-code-family` | `var(--kh-font-code)` | Code, paths and commands. Family. |
-| `--kh-type-code-size` | `var(--kh-size-1)` | Code, paths and commands. Size. |
+| `--kh-type-code-size` | `var(--kh-size-2)` | Code, paths and commands. Size. |
 | `--kh-type-code-weight` | `var(--kh-weight-regular)` | Code, paths and commands. Weight. |
 | `--kh-type-code-leading` | `var(--kh-leading-normal)` | Code, paths and commands. Line height. |
 | `--kh-type-code-tracking` | `var(--kh-tracking-normal)` | Code, paths and commands. Letter spacing. |
@@ -553,6 +594,10 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-state-good-surface` | light `var(--kh-color-green-50)`, dark `var(--kh-color-green-950)` | A background for good news. |
 | `--kh-state-warning` | light `var(--kh-color-amber-600)`, dark `var(--kh-color-amber-300)` | Blocked or changed: look at this. |
 | `--kh-state-warning-surface` | light `var(--kh-color-amber-50)`, dark `var(--kh-color-amber-950)` | A background for warnings. |
+| `--kh-attention` | light `var(--kh-color-yellow-400)`, dark `var(--kh-color-yellow-400)` | A count that asks to be looked at: the yellow notification circle. |
+| `--kh-attention-text` | light `var(--kh-color-neutral-900)`, dark `var(--kh-color-neutral-950)` | Text on the attention colour. |
+| `--kh-attention-surface` | light `var(--kh-color-amber-50)`, dark `var(--kh-color-amber-950)` | A quiet background for something new. |
+| `--kh-attention-strong` | light `var(--kh-color-amber-600)`, dark `var(--kh-color-amber-300)` | Text and edges for something new on a quiet background. |
 | `--kh-state-bad` | light `var(--kh-color-red-600)`, dark `var(--kh-color-red-300)` | Errors and failures. |
 | `--kh-state-bad-surface` | light `var(--kh-color-red-50)`, dark `var(--kh-color-red-950)` | A background for errors. |
 | `--kh-state-info` | light `var(--kh-color-blue-600)`, dark `var(--kh-color-blue-300)` | Neutral information. |
@@ -1263,12 +1308,87 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-counter-bg` | `var(--kh-accent)` | Counter background at rest. |
 | `--kh-counter-text` | `var(--kh-accent-text)` | Counter text at rest. |
 | `--kh-counter-family` | `var(--kh-type-meta-family)` | Counter text: family. |
-| `--kh-counter-size` | `var(--kh-type-meta-size)` | Counter text: size. |
+| `--kh-counter-size` | `var(--kh-type-micro-size)` | Counter text: size. |
 | `--kh-counter-weight` | `var(--kh-type-label-weight)` | Counter text: weight. |
 | `--kh-counter-leading` | `var(--kh-type-meta-leading)` | Counter text: line height. |
 | `--kh-counter-tracking` | `var(--kh-type-meta-tracking)` | Counter text: letter spacing. |
 | `--kh-counter-case` | `var(--kh-type-meta-case)` | Counter text: letter case. |
 | `--kh-counter-radius` | `var(--kh-radius-round)` | The corners of a counter. |
+
+### Component: Notification badge
+
+| Token | Default | Meaning |
+| --- | --- | --- |
+| `--kh-notify-bg` | `var(--kh-accent)` | The change icon with its count on the settings button and in the section list: background. Calm, never alarming. |
+| `--kh-notify-text` | `var(--kh-accent-text)` | The change icon and its count. |
+| `--kh-notify-ring` | `var(--kh-header-bg)` | The ring that sets the badge off from the button under it. |
+| `--kh-notify-family` | `var(--kh-type-meta-family)` | Notification badge text: family. |
+| `--kh-notify-size` | `var(--kh-type-micro-size)` | Notification badge text: size. |
+| `--kh-notify-weight` | `var(--kh-type-label-weight)` | Notification badge text: weight. |
+| `--kh-notify-diameter` | `18px` | The size of the notification circle. |
+| `--kh-notify-shadow` | `0 0 0 2px var(--kh-notify-ring)` | The ring around the notification circle. |
+
+### Component: Entry mark
+
+| Token | Default | Meaning |
+| --- | --- | --- |
+| `--kh-mark-new-bg` | `var(--kh-attention-surface)` | The New mark on an entry added since the last compaction: background. |
+| `--kh-mark-new-text` | `var(--kh-attention-strong)` | The New mark: text. |
+| `--kh-mark-new-border` | `var(--kh-attention-strong)` | The New mark: border. |
+| `--kh-mark-compacted-bg` | `var(--kh-surface-sunken)` | The Compacted mark on a line that sums up earlier entries: background. |
+| `--kh-mark-compacted-text` | `var(--kh-text-secondary)` | The Compacted mark: text. |
+| `--kh-mark-compacted-border` | `var(--kh-border-subtle)` | The Compacted mark: border. |
+| `--kh-mark-radius` | `var(--kh-radius-small)` | The corners of an entry mark. |
+| `--kh-mark-kit-bg` | `var(--kh-surface-sunken)` | The Kit mark on an instruction the kit shipped and nobody changed: background. |
+| `--kh-mark-kit-text` | `var(--kh-text-secondary)` | The Kit mark: text. |
+| `--kh-mark-edited-bg` | `var(--kh-attention-surface)` | The Edited by you mark on a kit text the owner changed: background. |
+| `--kh-mark-edited-text` | `var(--kh-attention-strong)` | The Edited by you mark: text. |
+| `--kh-mark-yours-bg` | `var(--kh-state-needs-you-surface)` | The Yours mark on an instruction the owner added: background. |
+| `--kh-mark-yours-text` | `var(--kh-state-needs-you)` | The Yours mark: text. |
+
+### Component: Project link
+
+| Token | Default | Meaning |
+| --- | --- | --- |
+| `--kh-plink-bg` | `var(--kh-button-secondary-bg)` | The project name in the projects table, drawn as the control that opens it: background. |
+| `--kh-plink-bg-hover` | `var(--kh-button-secondary-bg-hover)` | Project link background under the pointer. |
+| `--kh-plink-text` | `var(--kh-link-text)` | Project link text. |
+| `--kh-plink-text-hover` | `var(--kh-link-text-hover)` | Project link text under the pointer. |
+| `--kh-plink-border` | `var(--kh-border-control)` | Project link border. |
+| `--kh-plink-border-hover` | `var(--kh-accent)` | Project link border under the pointer. |
+| `--kh-plink-radius` | `var(--kh-radius-medium)` | The corners of a project link. |
+| `--kh-plink-height` | `calc(var(--kh-control-height) - 8px)` | The height of a project link. |
+
+### Component: Back button
+
+| Token | Default | Meaning |
+| --- | --- | --- |
+| `--kh-back-bg` | `transparent` | The button that leads back (to all projects, to all research): background. |
+| `--kh-back-bg-hover` | `var(--kh-interaction-hover)` | Back button background under the pointer. |
+| `--kh-back-text` | `var(--kh-link-text)` | Back button text and arrow. |
+| `--kh-back-border` | `var(--kh-border-subtle)` | Back button border. |
+| `--kh-back-radius` | `var(--kh-radius-medium)` | The corners of the back button. |
+| `--kh-back-height` | `calc(var(--kh-control-height) - 4px)` | The height of the back button. |
+
+### Component: Colour control
+
+| Token | Default | Meaning |
+| --- | --- | --- |
+| `--kh-colour-swatch-size` | `var(--kh-control-height)` | The colour swatch beside a colour code: width and height. |
+| `--kh-colour-swatch-border` | `var(--kh-border-control)` | The edge of the colour swatch. |
+| `--kh-colour-swatch-radius` | `var(--kh-radius-medium)` | The corners of the colour swatch. |
+| `--kh-colour-invalid` | `var(--kh-state-bad)` | The edge of a colour code that is not a colour. |
+
+### Component: Expanding row
+
+| Token | Default | Meaning |
+| --- | --- | --- |
+| `--kh-krow-bg` | `var(--kh-surface-panel)` | A row that opens in place, such as a change to review or a step of the install plan: background. |
+| `--kh-krow-bg-open` | `var(--kh-surface-raised)` | An opened row: background. |
+| `--kh-krow-border` | `var(--kh-border-subtle)` | The edge of an expanding row. |
+| `--kh-krow-border-open` | `var(--kh-border-default)` | The edge of an opened row. |
+| `--kh-krow-radius` | `var(--kh-radius-medium)` | The corners of an expanding row. |
+| `--kh-krow-change-text` | `var(--kh-state-warning)` | What happened to a changed text, such as Edited. |
 
 ### Component: Status dot
 
@@ -1321,13 +1441,13 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-subtab-bg-hover` | `var(--kh-interaction-hover)` | Sub tab background under the pointer. |
 | `--kh-subtab-bg-pressed` | `var(--kh-interaction-pressed)` | Sub tab background while pressed. |
 | `--kh-subtab-bg-focus` | `transparent` | Sub tab background with keyboard focus. |
-| `--kh-subtab-bg-selected` | `var(--kh-interaction-selected)` | Sub tab background when chosen or on. |
+| `--kh-subtab-bg-selected` | `transparent` | Sub tab background when chosen: the line under it marks the choice. |
 | `--kh-subtab-bg-disabled` | `transparent` | Sub tab background when it cannot be used. |
 | `--kh-subtab-text` | `var(--kh-text-secondary)` | Sub tab text at rest. |
 | `--kh-subtab-text-hover` | `var(--kh-text-primary)` | Sub tab text under the pointer. |
 | `--kh-subtab-text-pressed` | `var(--kh-text-primary)` | Sub tab text while pressed. |
 | `--kh-subtab-text-focus` | `var(--kh-text-primary)` | Sub tab text with keyboard focus. |
-| `--kh-subtab-text-selected` | `var(--kh-interaction-selected-text)` | Sub tab text when chosen or on. |
+| `--kh-subtab-text-selected` | `var(--kh-text-primary)` | Sub tab text when chosen or on. |
 | `--kh-subtab-text-disabled` | `var(--kh-interaction-disabled-text)` | Sub tab text when it cannot be used. |
 | `--kh-subtab-family` | `var(--kh-type-control-family)` | Sub tab text: family. |
 | `--kh-subtab-size` | `var(--kh-type-control-size)` | Sub tab text: size. |
@@ -1336,7 +1456,11 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-subtab-tracking` | `var(--kh-type-control-tracking)` | Sub tab text: letter spacing. |
 | `--kh-subtab-case` | `var(--kh-type-control-case)` | Sub tab text: letter case. |
 | `--kh-subtab-height` | `calc(var(--kh-control-height) - 4px)` | The height of a sub tab. |
-| `--kh-subtab-radius` | `var(--kh-radius-round)` | The corners of a sub tab. |
+| `--kh-subtab-radius` | `var(--kh-radius-small)` | The corners of a sub tab. |
+| `--kh-subtab-indicator` | `transparent` | The line under a sub tab at rest. |
+| `--kh-subtab-indicator-hover` | `var(--kh-border-default)` | The line under a sub tab under the pointer. |
+| `--kh-subtab-indicator-selected` | `var(--kh-accent)` | The line under the chosen sub tab. |
+| `--kh-subtab-indicator-width` | `2px` | The thickness of the line under a sub tab. |
 
 ### Component: Table header
 
@@ -1346,6 +1470,7 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-table-header-text-hover` | `var(--kh-text-primary)` | Table header text under the pointer. |
 | `--kh-table-header-text-selected` | `var(--kh-text-primary)` | Table header text when chosen or on. |
 | `--kh-table-header-bg` | `transparent` | Table header background at rest. |
+| `--kh-table-header-sticky-bg` | `var(--kh-surface-panel)` | Table header background while it stays in view over the rows scrolling under it. |
 | `--kh-table-header-border` | `var(--kh-border-default)` | Table header border at rest. |
 | `--kh-table-header-mark` | `var(--kh-border-control)` | The arrows of a heading that can sort its column. |
 | `--kh-table-header-mark-selected` | `var(--kh-text-primary)` | The arrow of the heading the table is sorted by. |

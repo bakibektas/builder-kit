@@ -11,6 +11,7 @@ import difflib
 import json
 import os
 import re
+from pathlib import Path
 
 # The groups of the Instructions settings, in the order the page shows them. "core" is the global file's paragraphs,
 # which hub_service reads itself.
@@ -709,9 +710,29 @@ def integrity(paths):
             continue
         out.append({"id": _s(it["id"], 200), "file": _s(it["file"]), "host": _s(it.get("host"), 40), "title": _s(it.get("title"), 200),
                     "kind": it.get("kind") if it.get("kind") in KINDS else "", "change": it["change"], "when": _s(it.get("when"), 40),
-                    "approved": _t(it.get("approved")), "current": _t(it.get("current")), "kit": _t(it.get("kit"))})
+                    "approved": _t(it.get("approved")), "current": _t(it.get("current")), "kit": _t(it.get("kit")),
+                    "approved_source": "", "approved_when": ""})
+    _approval_facts(paths, out)
     return {"tracking": True, "checked": _s((data or {}).get("checked"), 40) if isinstance(data, dict) else "", "items": out,
             "error": error}
+
+
+def _approval_facts(paths, items):
+    """Fill each notice item's approved_source and approved_when from the manifest: who last approved the file's text
+    (the installer, a save in the hub, the owner's acceptance) and when, so the page can name "your saved version"."""
+    mod = installer(paths)
+    if mod is None or not items:
+        return
+    try:
+        m = mod.load_manifest(Path(paths.builder))
+        files = m.get("files") or {}
+        for it in items:
+            rec = files.get(mod.manifest_key(m, it["file"]) or "")
+            if isinstance(rec, dict):
+                it["approved_source"] = _s(rec.get("source"), 40)
+                it["approved_when"] = _s(rec.get("when"), 40)
+    except Exception:  # noqa: BLE001  the names are a courtesy; the notice works without them
+        pass
 
 
 def _plan(data):

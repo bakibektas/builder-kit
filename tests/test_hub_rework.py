@@ -302,17 +302,27 @@ class TestViewAndWindow(unittest.TestCase):
             self.skipTest("Node.js is not installed; the page's settings code runs only in a browser here")
         prefs = [list(p) for p in hs.VIEW_PREFERENCES]
         page = self.run_page("""
-var q={};kitQueueAdd(q,"you:name","Set name to Al");kitQueueAdd(q,"you:name","Set name to Alex");kitQueueAdd(q,"review","Review blind");
 process.stdout.write(JSON.stringify({view:KIT_VIEW,file:%s.map(p=>kitPrefRoute(p[0],p[1],false)),live:%s.map(p=>kitPrefRoute(p[0],p[1],true)),
-kit:kitPrefRoute("Data and privacy","Read tokens from Codex",false),paste:kitPasteText(q,"Header"),empty:kitPasteText({},"Header")}))""" % (
-            json.dumps(prefs), json.dumps(prefs)))
+kit:kitPrefRoute("Data and privacy","Read tokens from Codex",false),paste:typeof kitPasteText}))""" % (json.dumps(prefs), json.dumps(prefs)))
         self.assertEqual(page["view"], ["%s|%s" % p for p in hs.VIEW_PREFERENCES])
         self.assertEqual(set(page["file"]), {"browser"})
         self.assertEqual(set(page["live"]), {"service"})
-        self.assertEqual(page["kit"], "text")
-        # One line per kit setting, the latest value only.
-        self.assertEqual(page["paste"], "Header\n\n- Set name to Alex\n- Review blind")
-        self.assertEqual(page["empty"], "")
+        # Without the service a kit setting is off; there is no text to paste anywhere.
+        self.assertEqual(page["kit"], "off")
+        self.assertEqual(page["paste"], "undefined")
+
+    def test_model_choices_and_difference_counts(self):
+        if not NODE:
+            self.skipTest("Node.js is not installed; the page's settings code runs only in a browser here")
+        models = hs.model_lists()["claude"]
+        page = self.run_page("""var M=%s;
+process.stdout.write(JSON.stringify({c:["","host default","auto","opus latest","claude-fable-5-2","claude-opus-9-1","gpt-6"].map(v=>kitModelChoice(v,M)),
+d:kitDiffCount([[" ","a"],["-","b"],["+","B"],["+","new"],[" ","c"],["-","gone"]])}))""" % json.dumps(models))
+        types = [(c["type"], c.get("known")) for c in page["c"]]
+        # The assistant's own setting, its own choice, a family, a pin, then two other names: one of Claude's form, one not.
+        self.assertEqual(types, [("host", None), ("host", None), ("auto", None), ("family", None), ("pin", None), ("other", True), ("other", False)])
+        self.assertEqual(page["c"][3]["name"], "Opus")
+        self.assertEqual(page["d"], {"added": 1, "removed": 1, "changed": 1})
 
 
 class TestTwoSettingsAndTasks(HubWrites):
@@ -341,9 +351,9 @@ class TestTwoSettingsAndTasks(HubWrites):
         self.assertRegex(plans, r'^<h2 class="ph">Plans</h2><p class="tnext pnext"><span class="lb">Next action</span> <span[^>]*>Render both\.</span></p>')
         # Each task of the status record is a row of exactly one plan, and opens to its details.
         for title in ("Measure the sample", "Write the summary", "Order clay", "Check the clay"):
-            self.assertEqual(len(re.findall(r'class="xt" aria-expanded="false">%s</button>' % title, plans)), 1, title)
+            self.assertEqual(len(re.findall(r'class="xt" aria-expanded="false" title="%s">%s</button>' % (title, title), plans)), 1, title)
         self.assertEqual(len(re.findall(r'<tr class="xr xm" data-card data-tags="[^"]*" data-entry="e[0-9a-f]{10}">', plans)), 4)
-        self.assertRegex(plans, r'<tr class="xd" hidden><td></td><td colspan="\d"><p[^>]*>Confirm the tolerance</p>')
+        self.assertRegex(plans, r'<tr class="xd" hidden><td class="xdl" colspan="2"></td><td class="xdm"><p[^>]*>Confirm the tolerance</p>')
 
 
 class TestInstructionCatalogue(unittest.TestCase):

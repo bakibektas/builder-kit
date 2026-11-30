@@ -27,6 +27,15 @@
   --kh-tablist-border: var(--kh-border-default);
   --kh-segmented-border-selected: var(--kh-border-strong);
   --kh-table-header-border: var(--kh-border-strong);
+  /* Controls that open something are drawn with a full-strength edge, like every other control of this theme. */
+  --kh-plink-border: var(--kh-border-strong);
+  --kh-back-border: var(--kh-border-strong);
+  --kh-krow-border: var(--kh-border-default);
+  --kh-krow-border-open: var(--kh-border-strong);
+  --kh-mark-compacted-border: var(--kh-border-default);
+  --kh-subtab-indicator-width: 3px;
+  --kh-subtab-indicator-hover: var(--kh-border-strong);
+  --kh-colour-swatch-border: var(--kh-border-strong);
   /* An off switch is an empty track with a dark knob, so on and off differ by more than a hue. */
   --kh-switch-track: var(--kh-surface-raised);
   --kh-switch-track-hover: var(--kh-interaction-hover);

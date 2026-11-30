@@ -6,7 +6,14 @@ var home=document.getElementById("home"),pv=document.getElementById("pview"),bas
 window.kitTab=function(g,n){if(hk.sel[g])hk.sel[g](n,false,true)};
 /* The product name changed in Appearance: the page title follows it at once. */
 window.kitSetTitle=function(t){baseTitle=t;var tp=cur===null?null:tpl(cur);document.title=tp?(tp.getAttribute("data-name")||kitT("project"))+" · "+t:t};
-function setHash(h){try{if((location.hash||"").slice(1)!==h)history.replaceState(null,"","#"+h)}catch(x){}}
+function setHash(h){try{if((location.hash||"").slice(1)!==h)history.replaceState(null,"","#"+h)}catch(x){}remember(h)}
+/* The hub reopens on the view it was left on: kept in this browser, and through the service in hub-settings.md so a
+   new browser or a freshly built page opens there too. A search result's address is a moment, not a view. */
+var keepTimer=0;
+function remember(h){h=String(h||"home");if(/\/find\//.test(h)||!/^(home|settings(\/[a-z]{1,20})?|project\/[A-Za-z0-9._-]{1,120}(\/[A-Za-z0-9._-]{1,120}){0,3})$/.test(h))return;
+kitLs("kit-view-last",h);var svc=window.kitService;if(!svc||!svc.live)return;clearTimeout(keepTimer);
+keepTimer=setTimeout(function(){svc.project({kind:"hub",values:[["Dashboard","Last view",h]]})},2000)}
+function slug(s){return String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"plan"}
 window.kitInit(home,null,{sel:{},cur:{}});
 function tpl(key){var ts=document.querySelectorAll("template[data-project]");
 for(var i=0;i<ts.length;i++)if(ts[i].getAttribute("data-project")===key)return ts[i];return null}
@@ -33,7 +40,7 @@ qbox.addEventListener("focus",function(){index();if(qbox.value.trim()&&res.hidde
 qbox.addEventListener("keydown",function(ev){if(ev.key==="Escape"){qbox.value="";search();qbox.blur()}
 else if(ev.key==="Enter"){clearTimeout(timer);search()}});
 document.addEventListener("keydown",function(ev){var t=ev.target,tag=t&&t.tagName;
-if(ev.key==="/"&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&tag!=="INPUT"&&tag!=="TEXTAREA"&&tag!=="SELECT"&&!(t&&t.isContentEditable)&&document.getElementById("kit-settings").hidden){ev.preventDefault();qbox.focus();qbox.select()}});
+if(ev.key==="/"&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&tag!=="INPUT"&&tag!=="TEXTAREA"&&tag!=="SELECT"&&!(t&&t.isContentEditable)&&true){ev.preventDefault();qbox.focus();qbox.select()}});
 res.addEventListener("click",function(ev){var a=ev.target.closest?ev.target.closest("a"):null;if(!a)return;res.hidden=true;
 if(a.getAttribute("href")===location.hash){ev.preventDefault();route()}});
 /* Open the card a search result names: pick its grouping, open its tabs and folded sections, then show it. */
@@ -47,8 +54,11 @@ if(n.classList.contains("xr")&&window.kitToggleRow)window.kitToggleRow(n,true);
 if(n.hidden){var f=n.closest("[data-filter]");if(f&&f.kitReveal)f.kitReveal(n)}
 if(n.tagName==="DETAILS")n.open=true;if(lastHit)lastHit.classList.remove("hit");n.classList.add("hit");lastHit=n;if(n.scrollIntoView)n.scrollIntoView({block:"center"})}
 function showHome(){if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;setScope();
-if(window.kitHome)window.kitHome.draw()}
-function openProject(key){if(cur===key)return true;var t=tpl(key);if(!t)return false;
+if(window.kitSettings)window.kitSettings.hide();if(window.kitHome)window.kitHome.draw()}
+/* Settings is a page of its own: home and the project view step aside while it shows. */
+function showSettings(sec){if(!window.kitSettings)return;if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=true;cur=null;
+document.title=kitT("settings")+" · "+baseTitle;setScope();window.kitSettings.show(sec||"appearance",true);window.scrollTo(0,0);remember("settings"+(sec?"/"+sec:""))}
+function openProject(key){if(window.kitSettings)window.kitSettings.hide();if(cur===key){pv.hidden=false;home.hidden=true;return true}var t=tpl(key);if(!t)return false;
 if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
 pv.textContent="";pv.appendChild(document.importNode(t.content,true));home.hidden=true;pv.hidden=false;cur=key;lastHit=null;setScope();kitLs("kit-last",key);
 document.title=(t.getAttribute("data-name")||kitT("project"))+" · "+baseTitle;
@@ -57,10 +67,14 @@ hk={sel:{},cur:{},onTab:function(g,n){
 if(g==="proj")setHash(base+(n==="research"&&hk.rvCur?"research/"+hk.rvCur:(n==="decisions"&&hk.cur.dec==="trail"?"trail":n)));
 else if(g==="dec")setHash(base+(n==="trail"?"trail":"decisions"))},
 onResearchBack:function(){setHash(base+"research")}};
+/* An opened plan is part of the address, so a reload or the next visit opens it again. */
+pv.addEventListener("toggle",function(ev){var d=ev.target;if(!d.matches||!d.matches("details.plan")||hk.cur.proj!=="plans")return;
+if(d.open)setHash(base+"plans/"+slug(d.getAttribute("data-plan")));else if((location.hash||"").indexOf(base+"plans/"+slug(d.getAttribute("data-plan")))>=0)setHash(base+"plans")},ac?{capture:true,signal:ac.signal}:true);
 pv.setAttribute("data-pkey",key);window.kitInit(pv,ac?ac.signal:null,hk);if(window.kitHome)window.kitHome.project(pv,key);
 if(window.kitProjectView)window.kitProjectView(pv,key,hk);window.scrollTo(0,0);return true}
 function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}catch(x){}
 var p=h.split("/");
+if(p[0]==="settings"){showSettings(p[1]||"");return}
 if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome();return}
 var m=p[2]||"",s=hk.sel;
 /* Tasks live inside their plans: an older link to the tasks opens the plans. */
@@ -70,9 +84,16 @@ if(m==="trail"){if(s.proj)s.proj("decisions",false,false);if(s.dec)s.dec("trail"
 if(m==="decisions"){if(s.proj)s.proj("decisions",false,false);if(s.dec&&p.length===3)s.dec("list",false,false);return}
 if(m&&s.proj)s.proj(m,false,false);
 if(m==="research"&&hk.showView)hk.showView(p.length>3?p.slice(3).join("/"):null);
-return}
-showHome()}
+if(m==="plans"&&p[3]){var ds=pv.querySelectorAll("details.plan");for(var i=0;i<ds.length;i++)if(slug(ds[i].getAttribute("data-plan"))===p[3]){ds[i].open=true;if(ds[i].scrollIntoView)ds[i].scrollIntoView({block:"start"});break}}
+remember(h);return}
+showHome();remember("home")}
 window.addEventListener("hashchange",route);
-if(!location.hash&&window.kitHome&&window.kitHome.view==="last project"&&kitLs("kit-last")&&tpl(kitLs("kit-last")))location.replace("#project/"+kitLs("kit-last"));
+/* Settings loads after this script; it calls back once it can show a #settings address. */
+window.kitRouteSettings=function(){var h=(location.hash||"").slice(1);if(/^settings/.test(h))route()};
+/* Without an address, the hub opens where it was left; a view that no longer exists opens home. */
+if(!location.hash){var last=kitLs("kit-view-last")||(window.kitHome&&window.kitHome.view)||"";if(last&&last!=="home")try{history.replaceState(null,"","#"+last)}catch(x){}}
 route();
+/* The scroll position of the view on screen comes back with it after a reload. */
+(function(){var key="kit-scroll",t=0;try{var o=JSON.parse(kitLs(key)||"null");if(o&&o.h===location.hash)setTimeout(function(){window.scrollTo(0,o.y)},60)}catch(x){}
+window.addEventListener("scroll",function(){clearTimeout(t);t=setTimeout(function(){kitLs(key,JSON.stringify({h:location.hash,y:Math.round(window.scrollY)}))},300)},{passive:true})})();
 })();

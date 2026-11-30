@@ -18,18 +18,21 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,
 :lang(ko) body{font-family:-apple-system,"Segoe UI",sans-serif,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR"}
 main{max-width:980px;margin:0 auto;padding:16px}
 .vh{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
-.vh b{font-size:15px;overflow-wrap:anywhere}.vh .m{font-size:12px;color:var(--muted)}
+.vh b{font-size:16px;overflow-wrap:anywhere}.vh .m{font-size:14px;color:var(--muted)}
 a{color:var(--accent)}
-.note{font-size:13px;color:var(--muted);margin:6px 0}
+.note{font-size:14px;color:var(--muted);margin:6px 0}
 .md{overflow-wrap:anywhere;min-width:0}.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{line-height:1.25;margin:1.2em 0 .4em}
 .md p{margin:.6em 0}.md ul,.md ol{margin:.4em 0 .6em;padding-inline-start:24px}
-.md pre,pre.raw{overflow:auto;background:var(--hover);padding:10px 12px;border-radius:6px;font-size:12.5px;max-width:100%}
+.md pre,pre.raw{overflow:auto;background:var(--hover);padding:10px 12px;border-radius:6px;font-size:14px;max-width:100%}
 pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
+pre.num{counter-reset:ln;padding-inline-start:0}
+pre.num .ln{display:block;padding-inline-start:4.5em;text-indent:-3.5em}
+pre.num .ln::before{counter-increment:ln;content:counter(ln);display:inline-block;width:3em;margin-inline-end:.5em;text-align:end;color:var(--muted);user-select:none}
 .md code{background:var(--hover);padding:0 4px;border-radius:3px;font-size:.92em}.md pre code{background:none;padding:0}
 .md blockquote{border-inline-start:3px solid var(--line);margin:.6em 0;padding:0 12px;color:var(--muted)}
 .md img{max-width:100%;height:auto}.md hr{border:0;border-top:1px solid var(--line)}
 .tw{overflow-x:auto;margin:8px 0}
-table{border-collapse:collapse;font-size:13px}
+table{border-collapse:collapse;font-size:14px}
 th,td{padding:5px 9px;text-align:start;border:1px solid var(--line);vertical-align:top}
 th{background:var(--hover);white-space:nowrap}
 </style>

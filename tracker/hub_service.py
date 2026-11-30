@@ -9,9 +9,12 @@ cleanupPeriodDays key of Claude Code's settings.json, and in a registered projec
 is added) and its status record (a task is added). Every change names the version of each file the page read (a hash); a file that changed since then
 is refused.
 """
+import base64
+import binascii
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -25,7 +28,7 @@ from datetime import datetime, timezone
 from http import cookies
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import hub_kit
 import hub_theme
@@ -39,6 +42,9 @@ PERSONALIZE_START = re.compile(r"<!--\s*PERSONALIZE\b")
 PERSONALIZE_END = re.compile(r"<!--\s*/PERSONALIZE\s*-->")
 ABSENT = "absent"
 MAX_BODY = 1 << 20
+# The largest logo file the hub takes, SVG or PNG. Sent as base64 inside a change, it stays well under MAX_BODY.
+MAX_LOGO = 200 * 1024
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SETTINGS_NAME = "hub-settings.md"
 ANSWERS_NAME = "hub-answers.md"
 # The two records of a project the service may change: an answer is added to the first, a task to the second.
@@ -78,16 +84,19 @@ HUB_FIELDS = {
                    ("Interface language", "auto", "language"),
                    ("Font size", "15", ("13", "14", "15", "16", "17", "18")), ("Density", "comfortable", ("comfortable", "compact")),
                    ("Reduced motion", "system", ("system", "on", "off")),
-                   ("Product name", PRODUCT_DEFAULT, "name"), ("Logo", "theme", ("theme", "brand")), ("Show logo", "yes", ("yes", "no"))],
-    "Dashboard": [("Default view", "home", ("home", "last project")), ("Time window", "30", "window"),
-                  ("Columns", ", ".join(COLUMNS), "columns"), ("Sort", "last active", SORTS), ("Show inactive", "no", ("yes", "no"))],
+                   ("Product name", PRODUCT_DEFAULT, "name"), ("Logo", "theme", ("theme", "brand")), ("Show logo", "yes", ("yes", "no")),
+                   ("Show name", "yes", ("yes", "no"))],
+    # The hub reopens where it was left (Last view); an older file's "Default view" and "Show inactive" lines are ignored,
+    # since a file written with every default cannot tell a choice from a default.
+    "Dashboard": [("Time window", "30", "window"), ("Columns", ", ".join(COLUMNS), "columns"), ("Sort", "last active", SORTS),
+                  ("Projects to show", "all", ("all", "active")), ("Last view", "home", "view")],
     "Data and privacy": [("Read tokens from Claude Code", "on", ("on", "off")), ("Read tokens from Codex", "on", ("on", "off")),
                          ("Read tokens from Antigravity CLI", "on", ("on", "off")), ("Clear token cache", "never", "stamp")],
 }
 # Settings that only change how the page looks. The page applies them at once and keeps them in hub-settings.md, or in
 # the browser without the service; they never become text for an assistant, because no assistant is needed for them.
 VIEW_PREFERENCES = tuple(("Appearance", lab) for lab in ("Theme", "Mode", "Accent", "Font size", "Density", "Reduced motion", "Product name",
-                                                         "Logo", "Show logo")) + tuple(("Dashboard", lab) for lab, _d, _c in HUB_FIELDS["Dashboard"])
+                                                         "Logo", "Show logo", "Show name")) + tuple(("Dashboard", lab) for lab, _d, _c in HUB_FIELDS["Dashboard"])
 TOKEN_OVERRIDES = "Token overrides"
 SETTINGS_INTRO = ("# Kit hub settings\n\n"
                   "The kit hub reads this file when it is built and when `trail.py serve` opens it. Change it here or in the\n"
@@ -97,6 +106,8 @@ SETTINGS_INTRO = ("# Kit hub settings\n\n"
 # A product name shown in the header and the page title: any letters, without markup, line breaks or the private use
 # characters the tracker marks interface strings with.
 PRODUCT_NAME = re.compile(r"^[^\x00-\x1f\x7f<>{}-]{1,40}$")
+# A view of the hub as its address names it after the #: home, a settings section, or a project with its tab and view.
+LAST_VIEW = re.compile(r"^(?:home|settings(?:/[a-z]{1,20})?|project/[A-Za-z0-9._-]{1,120}(?:/[A-Za-z0-9._-]{1,120}){0,3})$")
 
 
 def _valid(check, value):
@@ -117,6 +128,8 @@ def _valid(check, value):
         return window_days(value) is not None
     if check == "name":
         return bool(PRODUCT_NAME.match(value)) and value == value.strip()
+    if check == "view":
+        return bool(LAST_VIEW.match(value))
     return False
 
 
@@ -229,7 +242,7 @@ def parse_hub_settings(text):
                 continue
             real, check = checks[lab.lower()]
             v = v.strip()
-            if check not in (None, "accent", "columns", "stamp", "name"):
+            if check not in (None, "accent", "columns", "stamp", "name", "view"):
                 v = v.lower()
             if _valid(check, v):
                 vals[head][real] = v.lower() if check is None else v
@@ -477,7 +490,8 @@ def file_hash(path):
 
 
 def atomic_write_text(path, text):
-    """Write text to path through a temporary file in the same folder, so a reader never sees half a file."""
+    """Write text (str, or bytes for an image) to path through a temporary file in the same folder, so a reader never
+    sees half a file."""
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
     mode = None
@@ -488,7 +502,7 @@ def atomic_write_text(path, text):
     fd, tmp = tempfile.mkstemp(prefix=".kit-hub-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(fd, "wb") as f:
-            f.write(text.encode("utf-8"))
+            f.write(text if isinstance(text, bytes) else text.encode("utf-8"))
             f.flush()
             os.fsync(f.fileno())
         if mode is not None:
@@ -697,7 +711,9 @@ def assistant_values(host, p):
             if k.strip() in roles:
                 roles[k.strip()] = v.strip()
     solo = "work solo" in (p.get("Helpers") or "").lower() and not (p.get("Helpers") or "").lower().startswith("orchestrator")
-    return {"plan": (m.group(1).strip() if m else plan.strip()), "roles": roles, "helpers": "solo" if solo else "helpers"}
+    shown = m.group(1).strip() if m else plan.strip()
+    # "unknown" is what the file holds for a plan nobody entered; the page shows it as Not set.
+    return {"plan": "" if shown.lower() == "unknown" else shown, "roles": roles, "helpers": "solo" if solo else "helpers"}
 
 
 def assistant_lines(host, field, value):
@@ -1008,17 +1024,8 @@ def state(paths, version=""):
     files = paths.files()
     hub_text = read_text(paths.hub_settings)
     proj_text = read_text(paths.projects) or ""
-    hosts = []
-    for k, lab, path in paths.enabled_hosts():
-        text = read_text(path) or ""
-        p = personalize_values(text)
-        default_name = dict((h, f) for h, _l, f in HOSTS)[k]
-        default_text = read_text(os.path.join(paths.defaults_dir, default_name)) if paths.defaults_dir else None
-        ver = re.search(r"^Kit version\s+(\S+)", text, re.M)
-        hosts.append({"key": k, "label": lab, "file": path, "id": "global:" + k, "you": you_values(p),
-                      "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
-                      "items": instruction_items(text, default_text), "has_defaults": bool(default_text), "kit": hub_kit.items(paths, k, p),
-                      "language": p.get("Language") or "", "records_language": p.get("Records language") or ""})
+    hosts = state_hosts(paths)
+    mark_shared(hosts)
     settings = parse_hub_settings(hub_text or "")
     try:
         listed = hub_theme.list_themes(paths.home, settings.get("themes"))
@@ -1045,15 +1052,196 @@ def state(paths, version=""):
                   "logo": hub_theme.brand_logo(paths.home) or ""},
         "settings_exists": hub_text is not None,
         "hosts": hosts,
+        "models": model_lists(),
+        "tokens": token_choices(),
         "projects": project_entries(proj_text),
         "retention": retention_days(read_text(paths.claude_settings)),
         "claude_settings_exists": os.path.isfile(paths.claude_settings),
-        "languages": {"interface": interface_code(paths, parse_hub_settings(hub_text or "")),
-                      "records": personal_language(paths, "Records language") or "en"},
+        "languages": {"interface": interface_code(paths, settings), "records": personal_language(paths, "Records language") or "en"},
         "live": project_live(paths),
         "integrity": integrity,
         "setup": hub_kit.setup(paths),
     }
+
+
+def state_hosts(paths):
+    """Return one record per enabled assistant: its file, PERSONALIZE values, instruction items and kit texts."""
+    hosts = []
+    for k, lab, path in paths.enabled_hosts():
+        text = read_text(path) or ""
+        p = personalize_values(text)
+        default_name = dict((h, f) for h, _l, f in HOSTS)[k]
+        default_text = read_text(os.path.join(paths.defaults_dir, default_name)) if paths.defaults_dir else None
+        ver = re.search(r"^Kit version\s+(\S+)", text, re.M)
+        hosts.append({"key": k, "label": lab, "file": path, "id": "global:" + k, "you": you_values(p),
+                      "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
+                      "items": instruction_items(text, default_text), "has_defaults": bool(default_text), "kit": hub_kit.items(paths, k, p),
+                      "language": p.get("Language") or "", "records_language": p.get("Records language") or "",
+                      "own_skills": own_skills(paths, k)})
+    return hosts
+
+
+OWN_SKILL = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
+
+
+def kit_skill_names(paths):
+    root = hub_kit.kit_root(paths)
+    try:
+        return set(os.listdir(os.path.join(root, "skills"))) if root else set()
+    except OSError:
+        return set()
+
+
+def own_skills(paths, host):
+    """Return [{"name", "path", "text"}] for the skills in one assistant's skills folder that the kit did not ship."""
+    folder, kit = hub_kit.skills_dir(paths, host), kit_skill_names(paths)
+    out = []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out
+    for n in names:
+        path = os.path.join(folder, n, "SKILL.md")
+        if n not in kit and OWN_SKILL.match(n) and os.path.isfile(path):
+            out.append({"name": n, "path": path, "text": read_text(path) or ""})
+    return out
+
+
+def skill_text(name, when, steps):
+    """Return the SKILL.md of an own skill: the front matter every assistant reads, then the steps as written."""
+    when = " ".join(str(when or "").split())[:300]
+    steps = str(steps or "").replace("\r\n", "\n").strip()[:20000]
+    return "---\nname: %s\ndescription: %s\n---\n\n# %s\n\n%s\n" % (name, when.replace("\n", " "), name, steps)
+
+
+def open_folder(path):
+    """Open a folder in the system's file manager, beside the email draft the page opened."""
+    try:
+        if os.name == "nt":
+            os.startfile(path)  # noqa: S606  a folder the service just made inside ~/.builder
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+MODELS_DIR = Path(__file__).resolve().parent / "models"
+
+
+def model_lists():
+    """Return {host: {"families": [{id, name}], "versions": [{id, name, family}], "pattern"}} from the kit's models/
+    folder: the model choices Settings > Assistants offers. A host whose file is missing or malformed offers none."""
+    out = {}
+    for host, _lab, _f in HOSTS:
+        try:
+            data = json.loads((MODELS_DIR / (host + ".json")).read_text(encoding="utf-8"))
+            fams = [{"id": str(f["id"]), "name": str(f["name"])} for f in data.get("families") or []]
+            vers = [{"id": str(v["id"]), "name": str(v["name"]), "family": str(v.get("family") or "")} for v in data.get("versions") or []]
+            re.compile(str(data.get("pattern") or ""))
+            out[host] = {"families": fams, "versions": vers, "pattern": str(data.get("pattern") or "")}
+        except (OSError, ValueError, KeyError, TypeError, re.error):
+            out[host] = {"families": [], "versions": [], "pattern": ""}
+    return out
+
+
+_TOKEN_CHOICES = {}
+
+
+def token_choices():
+    """Return [[token, group, meaning, kind]] for every semantic and component token: what "Adjust the theme" lists.
+
+    group is the component or role the token belongs to ("Primary button"); kind says which control edits its value:
+    "colour", "length", "font" or "text". The base ramps are left out, since changing one moves many parts at once."""
+    blocks, docs = hub_theme.kit_default()
+    key = id(docs)
+    if _TOKEN_CHOICES.get("key") == key:
+        return _TOKEN_CHOICES["value"]
+    tokens = hub_theme.tokens_of(blocks)
+    try:
+        values = hub_theme.resolve(tokens, "light")
+    except hub_theme.ThemeError:
+        values = {}
+    out = []
+    for name, (group, meaning) in docs.items():
+        if not group.startswith(("Semantic", "Component")):
+            continue
+        v = values.get(name, "")
+        if hub_theme.parse_color(v) is not None:
+            kind = "colour"
+        elif name.endswith("-family"):
+            kind = "font"
+        else:
+            try:
+                hub_theme.length_px(v, values, 15)
+                kind = "length"
+            except (ValueError, ZeroDivisionError):
+                kind = "text"
+        out.append([name, group.split(":", 1)[-1].strip(), meaning, kind])
+    _TOKEN_CHOICES.update(key=key, value=out)
+    return out
+
+
+def _same(a, b):
+    return " ".join((a or "").split()) == " ".join((b or "").split())
+
+
+def _kit_rest(fid):
+    """Return the part of a kit file id after its assistant ("skill:checkpoint"), or "" for a text that is never
+    shared: an assistant's own hook entries and role files, which each speak that assistant's dialect."""
+    parts = str(fid).split(":", 2)
+    if len(parts) < 3 or parts[0] != "kit" or parts[2] == "hooks" or parts[2].startswith("role:"):
+        return ""
+    return parts[2]
+
+
+def mark_shared(hosts):
+    """Give every instruction and kit text of each assistant in hosts (as state() builds them) "hosts": the enabled
+    assistants that hold the same text, and "differs": whether their copies differ from each other.
+
+    A paragraph of the global files is the same text when every copy's kit default is the same; a paragraph the kit
+    words differently per assistant, or one the user added to one file, belongs to that assistant only."""
+    core, kit = {}, {}
+    for h in hosts:
+        for it in h["items"]:
+            core.setdefault(it["key"], []).append((h["key"], it))
+        for it in h["kit"]:
+            rest = _kit_rest(it["file"])
+            if rest:
+                kit.setdefault((rest, it["key"]), []).append((h["key"], it))
+    for group in core.values():
+        for host, it in group:
+            same = [(k, o) for k, o in group if it["default"] and _same(o["default"], it["default"])] or [(host, it)]
+            it["hosts"] = [k for k, _o in same]
+            it["differs"] = any(not _same(o["text"] or o["default"], it["text"] or it["default"]) for _k, o in same)
+    for group in kit.values():
+        for _host, it in group:
+            it["hosts"] = [k for k, _o in group]
+            it["differs"] = any(not _same(o["text"], it["text"]) for _k, o in group)
+    for h in hosts:
+        for it in h["kit"]:
+            it.setdefault("hosts", [h["key"]])
+            it.setdefault("differs", False)
+
+
+def shared_targets(paths, change, files):
+    """Return the file ids one instruction or kit text change writes: the same text in every enabled assistant's copy,
+    or only the named file for an assistant's own text (see mark_shared)."""
+    st_hosts = state_hosts(paths)
+    mark_shared(st_hosts)
+    if change.get("kind") == "item":
+        key, host = change.get("key") or "", change.get("host")
+        for h in st_hosts:
+            if h["key"] == host:
+                it = next((x for x in h["items"] if x["key"] == key), None)
+                return ["global:" + k for k in (it["hosts"] if it else [host])]
+        return ["global:%s" % host]
+    fid, key = str(change.get("file") or ""), str(change.get("key") or "")
+    rest = _kit_rest(fid)
+    if not rest:
+        return [fid]
+    out = [f for f in ("kit:%s:%s" % (h["key"], rest) for h in st_hosts) if f in files and any(
+        x["file"] == f and x["key"] == key for hh in st_hosts for x in hh["kit"])]
+    return out if fid in out else [fid]
 
 
 def project_live(paths):
@@ -1214,6 +1402,9 @@ def plan_change(paths, change, info=None):
             text = old if old is not None else default_settings_text()
             for sec, lab, v in values:
                 text = set_section_value(text, sec, lab, str(v))
+            ap = parse_hub_settings(text)["Appearance"]
+            if ap["Show logo"] == "no" and ap["Show name"] == "no":
+                raise ValueError("The header shows the logo, the name or both; one of them stays on.")
             return text
         return {"hub": fn}
     if kind == "token":
@@ -1260,13 +1451,27 @@ def plan_change(paths, change, info=None):
         if item["rail"] and not change.get("confirm"):
             raise Refused("This instruction is %s. Confirm the change first." % RAIL_TEXT[item["rail"]], 428, rail=item["rail"],
                           key="confirm rail first", args={"rail": item["rail"]})
-        return {fid: lambda old: set_paragraph(old or "", key, new, default_text)}
+        plan = {}
+        # The same paragraph in every assistant's file that holds it, each laid on that file's own kit default.
+        for target in shared_targets(paths, change, files):
+            t_host = target.split(":", 1)[1]
+            t_default = read_text(os.path.join(paths.defaults_dir, dict((h, f) for h, _l, f in HOSTS)[t_host])) if paths.defaults_dir else None
+            plan[target] = (lambda old, d=t_default: set_paragraph(old or "", key, new, d))
+        return plan
+    if kind == "own-paragraph":
+        text = str(change.get("text") or "").replace("\r\n", "\n").strip()
+        if not text or len(text) > 4000 or "<!--" in text:
+            raise Refused("Write the instruction as one paragraph of plain text, at most 4000 characters.", key="own paragraph rule")
+        return {fid: (lambda old: (old or "").rstrip("\n") + "\n\n" + text + "\n") for fid in host_ids("all")}
     if kind == "kit":
-        try:
-            fid, fn = hub_kit.plan_change(paths, change, personalize_values)
-        except hub_kit.Refusal as exc:
-            raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
-        return {fid: fn}
+        plan = {}
+        for target in shared_targets(paths, change, files):
+            try:
+                fid, fn = hub_kit.plan_change(paths, dict(change, file=target), personalize_values)
+            except hub_kit.Refusal as exc:
+                raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
+            plan[fid] = fn
+        return plan
     # Writer.apply carries out a repair itself, because the installer writes the file and its approval together.
     if kind == "repair":
         if hub_kit.installer(paths) is None:
@@ -1308,6 +1513,8 @@ class Writer:
         self.stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         self.backed = set()
         self.lock = threading.Lock()
+        # Opens a folder for the owner (feedback images); tests put a recorder here.
+        self.opener = None
 
     def backup(self, fid, path):
         if path in self.backed or not os.path.isfile(path):
@@ -1324,6 +1531,12 @@ class Writer:
         with self.lock:
             if change.get("kind") == "repair":
                 return self.repair(change, base, {} if info is None else info)
+            if change.get("kind") == "logo":
+                return self.logo(change, base, {} if info is None else info)
+            if change.get("kind") == "own-skill":
+                return self.own_skill(change, {} if info is None else info)
+            if change.get("kind") == "feedback-images":
+                return self.feedback_images(change, {} if info is None else info)
             plan = plan_change(self.paths, change, info)
             files = self.paths.files()
             allowed = {os.path.normcase(os.path.realpath(p)) for p in files.values()}
@@ -1366,6 +1579,111 @@ class Writer:
                 out[fid] = file_hash(path)
             return out
 
+    def own_skill(self, change, info):
+        """Write, or delete with "delete": true, one of the owner's own skills in every enabled assistant's skills folder.
+
+        A name is small letters, digits and hyphens and may not be a skill the kit ships. An existing skill is backed up
+        before it changes. Raises Refused for a bad name or an empty skill."""
+        name = str(change.get("name") or "")
+        if not OWN_SKILL.match(name) or name in kit_skill_names(self.paths):
+            raise Refused("A skill name uses small letters, digits and hyphens and is not one of the kit's skills.", key="own skill name rule")
+        out = {}
+        for host, _lab, _p in self.paths.enabled_hosts():
+            folder = os.path.join(hub_kit.skills_dir(self.paths, host), name)
+            path = os.path.join(folder, "SKILL.md")
+            if os.path.isfile(path):
+                self.backup("skill-" + host, path)
+            if change.get("delete"):
+                if os.path.isfile(path):
+                    os.remove(path)
+                    try:
+                        os.rmdir(folder)
+                    except OSError:
+                        pass
+            else:
+                if not str(change.get("steps") or "").strip():
+                    raise Refused("Write the steps of the skill first.", key="own skill empty")
+                atomic_write_text(path, skill_text(name, change.get("when"), change.get("steps")))
+            out["skill:" + host] = file_hash(path)
+        info["own_skill"] = {"name": name, "deleted": bool(change.get("delete"))}
+        return out
+
+    def feedback_images(self, change, info):
+        """Save the images of a feedback email into ~/.builder/feedback/<date>-<title>/ and open that folder.
+
+        A mailto: draft cannot carry attachments, so the owner attaches these from the folder. Only PNG, JPEG, GIF and
+        WebP images are kept, each at most MAX_LOGO * 25 bytes, known by their content."""
+        title = re.sub(r"[^a-z0-9]+", "-", str(change.get("title") or "feedback").lower()).strip("-")[:50] or "feedback"
+        folder = os.path.join(self.paths.builder, "feedback", "%s-%s" % (datetime.now().strftime("%Y-%m-%d"), title))
+        kept = []
+        for f in (change.get("files") or [])[:10]:
+            try:
+                data = base64.b64decode(str(f.get("data") or ""), validate=True)
+            except (ValueError, binascii.Error, AttributeError):
+                continue
+            ext = image_ext(data)
+            if not ext or len(data) > MAX_LOGO * 25:
+                continue
+            base_ = re.sub(r"[^A-Za-z0-9]+", "-", os.path.splitext(str(f.get("name") or "image"))[0]).strip("-")[:40] or "image"
+            name = "%s.%s" % (base_.lower(), ext)
+            os.makedirs(folder, exist_ok=True)
+            atomic_write_text(os.path.join(folder, name), data)
+            kept.append(name)
+        if kept:
+            (self.opener or open_folder)(folder)
+        info["feedback"] = {"folder": folder if kept else "", "files": kept}
+        return {}
+
+    def logo(self, change, base, info):
+        """Save the owner's own logo into the brand folder and choose it, or remove it and go back to the theme's logo.
+
+        change is {"kind": "logo", "data": base64 of the file} or {"kind": "logo", "remove": true}. The file's type is
+        read from its content, never from its name: a PNG by its signature, anything else must parse as an SVG and is
+        saved as the cleaned SVG (hub_theme.sanitize_svg), so no script or outside link is ever written. info receives
+        {"logo": {"markup", "path"}}. Raises Refused for a file that is neither, is larger than MAX_LOGO, or when
+        hub-settings.md changed since the page read it."""
+        hub = self.paths.hub_settings
+        if file_hash(hub) != (base or {}).get("hub"):
+            raise Refused("%s changed since the page read it. Reload the settings and try again." % hub, 409, file="hub",
+                          key="file changed", args={"file": hub})
+        folder = hub_theme.brand_dir(self.paths.home)
+        names = ("logo.svg", "logo.png")
+        if change.get("remove"):
+            keep, content = None, None
+        else:
+            try:
+                data = base64.b64decode(str(change.get("data") or ""), validate=True)
+            except (ValueError, binascii.Error):
+                raise Refused("The logo did not arrive as a file.", key="logo not a file")
+            if len(data) > MAX_LOGO:
+                raise Refused("The logo is larger than %d KB." % (MAX_LOGO // 1024), key="logo too large", args={"kb": MAX_LOGO // 1024})
+            if data.startswith(PNG_SIGNATURE):
+                keep, content = "logo.png", data
+            else:
+                try:
+                    markup, _removed = hub_theme.sanitize_svg(data.decode("utf-8"))
+                except (UnicodeDecodeError, hub_theme.ThemeError):
+                    raise Refused("A logo is an SVG or a PNG image.", key="logo wrong type")
+                keep, content = "logo.svg", markup + "\n"
+        old_hub = read_text(hub)
+        new_hub = set_section_value(old_hub if old_hub is not None else default_settings_text(), "Appearance", "Logo",
+                                    "brand" if keep else "theme")
+        for n in names:
+            path = os.path.join(folder, n)
+            if os.path.isfile(path):
+                self.backup("brand", path)
+        if keep:
+            atomic_write_text(os.path.join(folder, keep), content)
+        for n in names:
+            if n != keep and os.path.isfile(os.path.join(folder, n)):
+                os.remove(os.path.join(folder, n))
+        if new_hub != old_hub:
+            self.backup("hub", hub)
+            atomic_write_text(hub, new_hub)
+        path = hub_theme.brand_logo(self.paths.home) or ""
+        info["logo"] = {"markup": _logo(path)[0] if path else "", "path": path}
+        return {"hub": file_hash(hub)}
+
     def repair(self, change, base, info):
         """Carry out the owner's choice on a change the integrity notice reported: accept, approved or kit.
 
@@ -1407,9 +1725,11 @@ class HubService:
     posts it once to /launch and receives an HttpOnly session cookie. Reading the state needs that cookie; a write
     also needs an Origin header naming this service, so no other page in the browser can make one."""
 
-    def __init__(self, paths, page, version="", idle=1800, port=0):
+    def __init__(self, paths, page, version="", idle=1800, port=0, rebuild=None):
         self.paths = paths
         self.page = page
+        # Renders the hub page again after a change the page itself is built from, such as a new logo.
+        self.rebuild = rebuild
         self.version = version
         self.idle = idle
         self.session = secrets.token_urlsafe(32)
@@ -1436,6 +1756,23 @@ class HubService:
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _send_file(self, path):
+                ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
+                with open(path, "rb") as f:
+                    data = f.read(MAX_PREVIEW + 1)
+                if len(data) > MAX_PREVIEW:
+                    return self._send(413, {"error": "Too large to preview."})
+                self.send_response(200)
+                self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                # A page or drawing from a project shows, but never runs a script or reaches another address.
+                self.send_header("Content-Security-Policy", PREVIEW_CSP)
                 self.end_headers()
                 self.wfile.write(data)
 
@@ -1470,6 +1807,13 @@ class HubService:
                     except Exception as exc:  # the hub page is missing or unreadable
                         return self._send(500, str(exc), "text/plain; charset=utf-8")
                     return self._send(200, inject(html), "text/html; charset=utf-8")
+                if url.path.startswith("/files/"):
+                    if not self._session_ok():
+                        return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
+                    found = project_file(svc.paths, url.path[len("/files/"):])
+                    if found is None:
+                        return self._send(404, {"error": "Not found."})
+                    return self._send_file(found)
                 if url.path == "/api/state":
                     if not self._session_ok():
                         return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
@@ -1532,6 +1876,11 @@ class HubService:
                         hashes = svc.writer.apply(body.get("change") or {}, body.get("base") or {}, info)
                     except Refused as exc:
                         return self._send(exc.status, dict({"error": str(exc)}, **exc.extra))
+                    if (body.get("change") or {}).get("kind") == "logo" and svc.rebuild:
+                        try:
+                            svc.rebuild()
+                        except Exception as exc:  # the change is saved; the page already shows the logo
+                            info["rebuild"] = str(exc)
                     return self._send(200, {"ok": True, "hashes": hashes, "info": info, "state": state(svc.paths, svc.version)})
                 return self._send(404, {"error": "Not found."})
 
@@ -1605,6 +1954,49 @@ class HubService:
         self.stopping = True
 
 
+# The largest project file the service hands to a preview.
+MAX_PREVIEW = 50 << 20
+PREVIEW_CSP = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src data:; media-src 'self'"
+
+
+def image_ext(data):
+    """Return the file extension of a PNG, JPEG, GIF or WebP image read from its content, or None."""
+    if data.startswith(PNG_SIGNATURE):
+        return "png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def project_file(paths, rest):
+    """Return the file a /files/<path> address names when it lies inside a registered project's folder, else None.
+
+    rest is the address after /files/, percent-encoded with forward slashes. A path that leaves the project through
+    "..", a link, or a hidden folder other than the hub's own .dashboard is refused."""
+    raw = unquote(rest)
+    if "\x00" in raw:
+        return None
+    if re.match(r"^[A-Za-z]:", raw) or os.name == "nt":
+        cand = raw.replace("/", os.sep)
+    else:
+        cand = "/" + raw
+    cand = os.path.abspath(cand)
+    if not os.path.isfile(cand):
+        return None
+    for proj in paths.project_list().values():
+        root = proj.get("root") or ""
+        if root and inside_root(cand, root):
+            rel = os.path.relpath(cand, root)
+            if any(part.startswith(".") and part != ".dashboard" for part in rel.split(os.sep)):
+                return None
+            return cand
+    return None
+
+
 def inject(html):
     """Tell the hub page that the service is live and let it call back to the page's own origin.
 
@@ -1618,3 +2010,185 @@ def inject(html):
 # language shows them in English, marked as English, until its pack has its own words for these keys. Add a key here
 # only while its translations are pending; move it into the Interface section of every pack as soon as they exist.
 UI_EN = {}
+# Keys every pack carries with the English text until a translation arrives. While a pack's string for such a key is
+# still the English one, the page marks it as English; remove a key once every pack has its own words for it.
+UI_PENDING = frozenset((
+    'act says create',
+    'act says keep',
+    'act says merge',
+    'act says remove',
+    'act says skip',
+    'act says update',
+    'add a change',
+    'add own',
+    'add own help',
+    'add own instruction',
+    'adjust advanced',
+    'adjust theme',
+    'adjust theme help',
+    'advanced',
+    'applies to',
+    'apply needs choices n',
+    'applying plan',
+    'back to kit',
+    'back to kit help',
+    'back to kit same',
+    'back to saved',
+    'back to saved help',
+    'cat feedback',
+    'cat personal',
+    'changes to review count',
+    'check setup',
+    'checking setup',
+    'choice kit means',
+    'choice merge means',
+    'choice mine means',
+    'choose what happens',
+    'colour code',
+    'colour code rule',
+    'colour picker',
+    'compacted from',
+    'compacted mark',
+    'compare with side',
+    'copies differ',
+    'delete own',
+    'diff added',
+    'diff changed',
+    'diff in the box',
+    'diff kit original',
+    'diff one added',
+    'diff one changed',
+    'diff one removed',
+    'diff removed',
+    'fb address',
+    'fb attach',
+    'fb expected',
+    'fb images',
+    'fb images choose',
+    'fb images paste',
+    'fb images rule',
+    'fb needs title',
+    'fb open mail',
+    'fb preview',
+    'fb steps',
+    'fb tech',
+    'fb tech help',
+    'fb text',
+    'fb title',
+    'fb type',
+    'fb type bug',
+    'fb type feature',
+    'fb type feedback',
+    'fb type question',
+    'feedback link',
+    'file mode settings',
+    'find a part',
+    'font now',
+    'header shows',
+    'info open questions',
+    'installed version',
+    'keep text now',
+    'keep text now help',
+    'kind own skills',
+    'kit original',
+    'kit original help',
+    'last change short',
+    'left merged',
+    'left retired',
+    'list and',
+    'logo choose',
+    'logo not a file',
+    'logo remove',
+    'logo rule',
+    'logo shown',
+    'logo too large',
+    'logo wrong type',
+    'make them the same',
+    'map replaced',
+    'map replaced label',
+    'map replaced on',
+    'map review mark',
+    'mark edited',
+    'mark kit',
+    'mark yours',
+    'merged from',
+    'model a version',
+    'model assistant chooses',
+    'model auto help',
+    'model family help',
+    'model follows newest',
+    'model host help',
+    'model newest',
+    'model other help',
+    'model other known',
+    'model own setting',
+    'model pin help',
+    'model unknown',
+    'more tags',
+    'n copies differ',
+    'n new',
+    'new mark',
+    'no preview for type',
+    'no texts of mark',
+    'no theme changes',
+    'not set',
+    'one stays on',
+    'only for',
+    'open file',
+    'open from shortcut to add task',
+    'open from shortcut to answer',
+    'open from shortcut to change',
+    'orchestrator mode',
+    'orchestrator mode help',
+    'own a paragraph',
+    'own a skill',
+    'own paragraph help',
+    'own paragraph rule',
+    'own paragraph text',
+    'own skill empty',
+    'own skill name',
+    'own skill name help',
+    'own skill name rule',
+    'own skill steps',
+    'own skill when',
+    'own skill when help',
+    'own what',
+    'plan applied',
+    'plan made',
+    'plan refused',
+    'planned version',
+    'projects active only',
+    'projects to show',
+    'replaced by on',
+    'replaces what',
+    'save change',
+    'saved accepted',
+    'saved assistant',
+    'saved hub',
+    'saved installer',
+    'saved is original',
+    'saved kit restored',
+    'saved restored',
+    'saves for',
+    'saves only for',
+    'settings with changes',
+    'setup checked',
+    'setup differs',
+    'show name',
+    'show texts',
+    'show unchanged',
+    'subscription plan',
+    'subscription plan help',
+    'text now',
+    'tgroup charts',
+    'tgroup colour',
+    'tgroup corners',
+    'tgroup spacing',
+    'tgroup type',
+    'tkind colour help',
+    'tkind font help',
+    'tkind length help',
+    'tkind text help',
+    'waiting for compaction',
+    'your saved version',
+))

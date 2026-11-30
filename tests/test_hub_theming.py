@@ -190,7 +190,9 @@ class TestLook(unittest.TestCase):
     def test_the_type_scale_has_six_rising_sizes(self):
         sizes = []
         for n in range(1, 7):
-            m = re.fullmatch(r"calc\(var\(--kh-size-base\) \* ([0-9.]+)(?: / ([0-9.]+))?\)", self.tokens["--kh-size-%d" % n]["all"])
+            # A size may sit inside max() with the readable floor, which holds it up when the text size is set small.
+            m = re.fullmatch(r"(?:max\(var\(--kh-size-floor(?:-micro)?\), )?calc\(var\(--kh-size-base\) \* ([0-9.]+)(?: / ([0-9.]+))?\)\)?",
+                             self.tokens["--kh-size-%d" % n]["all"])
             self.assertIsNotNone(m, "--kh-size-%d must follow --kh-size-base, so the Text size setting moves every size" % n)
             sizes.append(15 * float(m.group(1)) / float(m.group(2) or 1))
         self.assertEqual(sizes, sorted(set(sizes)))
@@ -215,8 +217,8 @@ class TestLook(unittest.TestCase):
                          "button.primary:active", ".seg button:hover", ".seg button:active", ".tablist.main button:hover",
                          ".tablist.main button[aria-selected=true]", ".tablist:not(.main) button:hover",
                          ".tablist:not(.main) button[aria-selected=true]", "button.chip:hover", "button.chip[aria-pressed=true]",
-                         ".gear:hover,.ib:hover", ".gear:active,.ib:active", "a:hover", "select:hover", ".sp-nav button:hover",
-                         ".sp-nav button[aria-current=page]", ".ptable tbody tr:hover td,table.xtable tr.xm:hover td"):
+                         ".gear:hover,.ib:hover", ".gear:active,.ib:active", "a:hover", "select:hover", ".sp-nav a:hover",
+                         ".sp-nav a[aria-current=page]", ".ptable tbody tr:hover td,table.xtable tr.xm:hover td"):
             with self.subTest(selector=selector):
                 self.assertIn(selector, self.rules)
         self.assertIn("outline", self.rules[":focus-visible"])

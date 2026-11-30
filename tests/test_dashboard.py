@@ -20,6 +20,9 @@ from urllib.request import url2pathname
 from log_fixtures import claude_message, codex_count, codex_session, jsonl, write_assistant_logs
 
 
+# The sections of the Settings page; a #settings/<section> link names one of them.
+SETTINGS_SECTIONS = ("appearance", "language", "dashboard", "you", "assistants", "instructions", "decisions", "projects", "data", "setup",
+                     "feedback", "about")
 TRACKER_SOURCE = Path(__file__).resolve().parents[1] / "tracker"
 PROJECT_NAME = "Ceramic Gauge & Notes"
 NOTES_NAME = "Review d'été # 50% & notes.md"
@@ -412,7 +415,7 @@ class TestDashboard(unittest.TestCase):
                 self.assertIn("Batch review due for <bdi translate=\"no\">D5-D14</bdi>.", html)
                 self.assertIn("Project batch review starts at <bdi translate=\"no\">D5</bdi>.", html)
                 self.assertIn('<b>none yet</b><span class="s">last batch review</span>', html)
-                self.assertIn("<td>before batch start</td>", html)
+                self.assertIn("<td class=\"dwhy\">before batch start</td>", html)
                 self.assertIn(f"Decision review <strong>{SELF_REVIEW}</strong>", html)
 
     def test_claude_stop_queues_one_due_batch_for_every_review_setting(self):
@@ -462,6 +465,9 @@ class TestDashboard(unittest.TestCase):
                             self.assertIn(rest[5:], page.entries)
                         elif rest:
                             self.assertIn(rest, page.tabs | {"trail"})
+                    elif parts[0] == "settings":
+                        # Settings is a page the router draws; its sections are the names it knows.
+                        self.assertIn(parts[1] if len(parts) > 1 else "appearance", SETTINGS_SECTIONS)
                     elif fragment and fragment != "home":
                         self.assertIn(fragment, page.ids | page.tabs)
                     continue
@@ -500,7 +506,9 @@ class TestDashboard(unittest.TestCase):
         preview = Page(preview_path)
         self.assertEqual(hub.projects, [PROJECT_KEY])
         self.assertTrue(any(OPEN_QUESTION in question for question in hub.draft_questions))
-        self.assertIn("Copy answer for chat", html)
+        # An answer is saved through the hub's service; nothing becomes text to copy into a chat.
+        self.assertIn("data-save-answer", html)
+        self.assertNotIn("Copy answer", html)
         self.assertNotIn("showDirectoryPicker", html)
         self.assertNotIn("createWritable", html)
         self.assertIn("#project/" + PROJECT_KEY, hub.links)

@@ -217,14 +217,15 @@ process.stdout.write(JSON.stringify(qs.map(q => kitSearch(idx, q[0], q[1] === nu
                     self.assertNotIn(left_out, panel)
                 # Groups follow the fixed tag order and end with the untagged entries. Tag and field names show in
                 # the interface language, English here, whatever language the project's records use.
-                heads = re.findall(r'<summary><bdi class="aname">([^<]+)</bdi>', panel)
+                heads = re.findall(r'<tr class="gh"><th colspan="\d+" scope="rowgroup">([^<]+?) <span class="cnt">', panel)
                 self.assertEqual(heads, ["Design", "Data", "Content", "Process", "Untagged", "Design", "Process"])
-                self.assertIn("Why:</b> <span lang=", panel)
+                # Decisions and lessons by area use the decisions' table style: why, or the mitigation, in its own column.
+                self.assertIn('<th class="c-why">Why</th>', panel)
                 self.assertIn(">The new clay body needs it", panel)
-                self.assertIn("Mitigation:</b> <span lang=", panel)
+                self.assertIn('<th class="c-why">Mitigation</th>', panel)
                 # IDs show as the project writes them.
                 self.assertIn("%s4" % words.get("D", "D"), panel)
-                self.assertIn('<bdi class="did" translate="no">{0}9, {0}10</bdi>'.format(words.get("D", "D")), panel)
+                self.assertIn('<td class="did"><bdi translate="no">{0}9, {0}10</bdi></td>'.format(words.get("D", "D")), panel)
 
     def test_pack_question_ids_show_on_home_and_in_the_questions_tab(self):
         for root, words in ((self.english, {}), (self.local, WORDS)):

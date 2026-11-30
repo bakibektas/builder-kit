@@ -27,7 +27,7 @@ THEME_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 # Quotes are for font names; ':' '<' '>' '{' '}' ';' '\' and '@' never appear, so a value cannot leave its rule.
 VALUE_CHARS = re.compile(r"""^[A-Za-z0-9 #%.,()'"+\-*/_]{1,400}$""")
 MAX_THEME_CSS = 256 * 1024
-MAX_SVG = 64 * 1024
+MAX_SVG = 200 * 1024
 MAX_PNG = 200 * 1024
 MODES = ("light", "dark")
 # The selectors a theme.css may use: values for both modes, then the light and the dark value of a colour role.
@@ -558,7 +558,132 @@ CONTRAST_PAIRS += [("--kh-input-placeholder", "--kh-input-bg", 4.5, None), ("--k
                    ("--kh-diagram-node-strong-text", "--kh-diagram-node-strong-bg", 4.5, None)]
 CONTRAST_PAIRS += [(fg, bg, 3.0, None) for fg in ("--kh-border-control", "--kh-focus-color")
                    for bg in ("--kh-surface-page", "--kh-surface-raised")]
+# Quiet text the hub shows on its surfaces: help lines, dates and counts, labels, empty states, notes, chart legends.
+CONTRAST_PAIRS += [(fg, bg, 4.5, None) for fg in ("--kh-help-text", "--kh-meta-text", "--kh-label-text", "--kh-empty-text",
+                                                   "--kh-note-text", "--kh-legend-text", "--kh-code-text")
+                   for bg in ("--kh-surface-page", "--kh-surface-panel", "--kh-surface-raised", "--kh-surface-overlay")]
+CONTRAST_PAIRS += [("--kh-notify-text", "--kh-notify-bg", 4.5, None), ("--kh-mark-new-text", "--kh-mark-new-bg", 4.5, None),
+                   ("--kh-mark-compacted-text", "--kh-mark-compacted-bg", 4.5, None), ("--kh-mark-kit-text", "--kh-mark-kit-bg", 4.5, None),
+                   ("--kh-mark-edited-text", "--kh-mark-edited-bg", 4.5, None), ("--kh-mark-yours-text", "--kh-mark-yours-bg", 4.5, None), ("--kh-plink-text", "--kh-plink-bg", 4.5, "--kh-surface-panel"),
+                   ("--kh-back-text", "--kh-surface-page", 4.5, None), ("--kh-krow-change-text", "--kh-krow-bg", 4.5, None),
+                   ("--kh-subtab-text-selected", "--kh-surface-panel", 4.5, None), ("--kh-subtab-text", "--kh-surface-panel", 4.5, None)]
 SERIES = ["--kh-chart-series-%d" % n for n in range(1, 9)]
+# Text meant to be read is at least TEXT_FLOOR_PX; only repeated micro labels such as badge counts may go down to
+# MICRO_FLOOR_PX. The check measures at both ends of the text size a user can pick in Appearance.
+TEXT_FLOOR_PX, MICRO_FLOOR_PX = 14.0, 12.0
+BASE_SIZES = (13.0, 18.0)
+MICRO_SIZES = frozenset(("--kh-type-micro-size", "--kh-counter-size", "--kh-notify-size"))
+# Tokens named "-size" that size a box, an icon or a mark rather than text.
+NOT_TEXT_SIZES = frozenset(("--kh-checkbox-box-size", "--kh-radio-box-size", "--kh-icon-size", "--kh-icon-button-size",
+                            "--kh-legend-mark-size", "--kh-logo-size", "--kh-status-dot-size", "--kh-size-base"))
+_LEN_TOKEN = re.compile(r"\s*(?:(-?\d+(?:\.\d+)?)(px|rem|em)?|(var|calc|min|max|clamp)\(|(--[a-z0-9-]+)|([()*/+,-]))")
+
+
+def length_px(value, values, base_px=None):
+    """Return a CSS length in pixels: px, rem or em (16 px), calc(), min(), max(), clamp() and var() of other tokens.
+
+    values maps token names to their values; base_px, when given, stands for --kh-size-base. Raises ValueError for
+    anything else, such as a percentage or a keyword."""
+    toks, pos, text = [], 0, str(value).strip()
+    while pos < len(text):
+        m = _LEN_TOKEN.match(text, pos)
+        if not m or m.end() == pos:
+            raise ValueError("cannot measure %r" % value)
+        toks.append(m.groups())
+        pos = m.end()
+    at = [0]
+
+    def peek():
+        return toks[at[0]] if at[0] < len(toks) else (None,) * 5
+
+    def take(sym=None):
+        t = peek()
+        if sym is not None and t[4] != sym:
+            raise ValueError("cannot measure %r" % value)
+        at[0] += 1
+        return t
+
+    def var(name, depth):
+        if name == "--kh-size-base" and base_px is not None:
+            return base_px, True
+        if depth > 20 or name not in values:
+            raise ValueError("cannot measure %s" % name)
+        n = length_px(values[name], values, base_px) if not isinstance(values[name], tuple) else values[name]
+        return n, True
+
+    def factor(depth=0):
+        num, unit, fn, name, sym = take()
+        if num is not None:
+            return float(num) * (16.0 if unit in ("rem", "em") else 1.0), unit is not None
+        if sym == "-":
+            v, is_len = factor(depth)
+            return -v, is_len
+        if sym == "(":
+            v = expr(depth)
+            take(")")
+            return v
+        if fn == "var":
+            ref = take()[3]
+            if not ref:
+                raise ValueError("cannot measure %r" % value)
+            if peek()[4] == ",":
+                take(",")
+                expr(depth)
+            take(")")
+            return var(ref, depth + 1)
+        if fn in ("calc", "min", "max", "clamp"):
+            args = [expr(depth)]
+            while peek()[4] == ",":
+                take(",")
+                args.append(expr(depth))
+            take(")")
+            nums = [a[0] for a in args]
+            if fn == "calc":
+                return args[0]
+            if fn == "clamp":
+                return max(nums[0], min(nums[1], nums[2])), True
+            return (min if fn == "min" else max)(nums), True
+        raise ValueError("cannot measure %r" % value)
+
+    def term(depth=0):
+        v, is_len = factor(depth)
+        while peek()[4] in ("*", "/"):
+            op = take()[4]
+            w, w_len = factor(depth)
+            v, is_len = (v * w if op == "*" else v / w), is_len or w_len
+        return v, is_len
+
+    def expr(depth=0):
+        v, is_len = term(depth)
+        while peek()[4] in ("+", "-"):
+            op = take()[4]
+            w, w_len = term(depth)
+            v, is_len = (v + w if op == "+" else v - w), is_len or w_len
+        return v, is_len
+    result, _is_len = expr()
+    if at[0] != len(toks):
+        raise ValueError("cannot measure %r" % value)
+    return result
+
+
+def size_findings(values):
+    """Return [message] for each text size token below its floor at the smallest or largest text size a user picks."""
+    out = []
+    for name in sorted(values):
+        if not name.endswith("-size") or name in NOT_TEXT_SIZES or re.fullmatch(r"--kh-size-\d+", name):
+            continue
+        floor = MICRO_FLOOR_PX if name in MICRO_SIZES else TEXT_FLOOR_PX
+        for base in BASE_SIZES:
+            try:
+                px = length_px(values[name], values, base)
+            except (ValueError, ZeroDivisionError):
+                out.append("%s: cannot measure %s; use px, rem, calc(), min(), max() or clamp()." % (name, values[name]))
+                break
+            if px + 0.01 < floor:
+                out.append("%s is %.1f px when the text size is %d px; text meant to be read needs at least %d px%s." % (
+                    name, px, base, floor, "" if floor == TEXT_FLOOR_PX else " (a micro label at least %d px)" % floor))
+                break
+    return out
 ASSISTANTS = ["--kh-chart-assistant-claude", "--kh-chart-assistant-codex", "--kh-chart-assistant-antigravity"]
 # OKLab distances times 100 between neighbouring chart colours: below NORMAL_FLOOR people with full colour vision
 # confuse them; below CVD_FLOOR people with red or green colour blindness do; CVD_TARGET is comfortable.
@@ -620,6 +745,9 @@ def check(name, home, legacy=None):
             err(str(exc))
     if len(resolved) < 2:
         return False, report
+    raw = {k: (v["all"] if "all" in v else v.get("light", "")) for k, v in merged.items()}
+    for msg in size_findings(raw):
+        err(msg)
     for mode in MODES:
         r = resolved[mode]
 

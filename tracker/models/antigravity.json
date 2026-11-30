@@ -1,0 +1,15 @@
+{
+  "host": "antigravity",
+  "about": "Model choices the kit hub offers for Antigravity CLI. A family follows its newest version; a version is a pin. Update with each kit release.",
+  "pattern": "^gemini-[0-9]+([.][0-9]+)?(-[a-z0-9]+)*$",
+  "families": [
+    {"id": "gemini", "name": "Gemini"},
+    {"id": "gemini flash", "name": "Gemini Flash"}
+  ],
+  "versions": [
+    {"id": "gemini-4-argon", "name": "Gemini 4 Argon", "family": "gemini"},
+    {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "family": "gemini"},
+    {"id": "gemini-4-hydrogen", "name": "Gemini 4 Hydrogen", "family": "gemini"},
+    {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "family": "gemini flash"}
+  ]
+}

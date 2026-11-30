@@ -89,8 +89,11 @@ class TestMixedLanguages(HubRun):
         html = self.hub.read_text(encoding="utf-8")
         self.assertIn('<html lang="tr" dir="ltr"', html)
         # The Turkish pack carries every interface string, so nothing falls back to English. A string no pack carries
-        # yet (hub_service.UI_EN) would show in English, marked as English.
-        newer = [re.compile(re.sub(r"\\{\w+\\}", ".*", re.escape(escape(v, True)))) for v in hs.UI_EN.values()]
+        # yet (hub_service.UI_EN), or one every pack still holds in English (hub_service.UI_PENDING), shows in
+        # English, marked as English.
+        english = {k: v for k, v in pack_words((ROOT / "languages" / "en.md").read_text(encoding="utf-8").split("\n## Interface\n", 1)[1]).items()}
+        newer = [re.compile(re.sub(r"\\{\w+\\}", ".*", re.escape(escape(v, True))))
+                 for v in list(hs.UI_EN.values()) + [english[k] for k in hs.UI_PENDING if k in english]]
         for fallback in re.findall(r'<span lang="en">(.*?)</span>', html):
             with self.subTest(fallback=fallback):
                 self.assertTrue(any(p.fullmatch(fallback) for p in newer), fallback)
@@ -100,13 +103,13 @@ class TestMixedLanguages(HubRun):
         # Each project's own text carries its records language and direction, beside Turkish labels.
         for code, attrs in (("zh", 'lang="zh" dir="auto"'), ("ar", 'lang="ar" dir="auto"'), ("hi", 'lang="hi" dir="auto"')):
             with self.subTest(code=code):
-                self.assertIn('<a href="#project/%s" %s>%s kiln</a>' % (keys[code], attrs, code), home)
+                self.assertIn('<a class="plink" href="#project/%s" %s>%s kiln</a>' % (keys[code], attrs, code), home)
                 view = views(html)[keys[code]]
                 self.assertIn('<h1 %s>%s kiln</h1>' % (attrs, code), view)
                 # IDs show as the project writes them; tag and field names in the interface language.
                 self.assertIn('<bdi translate="no">%s</bdi>' % IDS[code], view)
                 tr = words_of("tr")
-                self.assertIn('<td class="dtags">%s, %s</td>' % (tr["design"], tr["cost"]), view)
+                self.assertIn('<dd>%s, %s</dd>' % (tr["design"], tr["cost"]), view)
                 self.assertIn('data-tab="decisions" aria-controls="proj-panel-decisions" aria-selected="false" tabindex="-1">%s'
                               % ui_text("tr", "decisions"), view)
                 self.assertIn("%s:</b>" % tr["WHY"].capitalize(), view)

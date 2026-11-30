@@ -585,10 +585,16 @@ def TA(key, **args):
 def ui_strings(code):
     """Return ({key: string} of the interface pack of `code`, {key: string} of English).
 
-    English also holds hub_service.UI_EN, the strings no pack carries yet; a pack's own string always wins."""
+    English also holds hub_service.UI_EN, the strings no pack carries yet; a pack's own string always wins. A key in
+    hub_service.UI_PENDING whose pack string is still the English one counts as not translated yet, so the page marks
+    it as English."""
     packs = all_packs()
-    en = dict(hub_module().UI_EN, **((packs.get("en") or {}).get("_ui") or {}))
-    return ((packs.get(code) or {}).get("_ui") or {}) if code != "en" else en, en
+    hs = hub_module()
+    en = dict(hs.UI_EN, **((packs.get("en") or {}).get("_ui") or {}))
+    if code == "en":
+        return en, en
+    own = (packs.get(code) or {}).get("_ui") or {}
+    return {k: v for k, v in own.items() if not (k in hs.UI_PENDING and v == en.get(k))}, en
 
 
 def ui_text(code, key, **args):
@@ -4642,6 +4648,11 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
     root["start"] = -1
     tip, placed, dec_tip = root, [], {}
     for i, d in enumerate(order):
+        # A batch review or a compaction is a moment on the line, not a decision: a thin marker beside the trail.
+        plain_ = entry_id(d["text"])[1] or d["text"]
+        if TIDY_LINE.match(plain_) or REVIEW_HEAD.match(re.sub(r"^[\s*_`]+", "", plain_)):
+            add(tip, mk("mark", plain_, dec=d, when=times[i]))
+            continue
         old = find_old_decision(d["revises"], placed) if d.get("revises") else None
         if old is not None and old[1]["chosen_opt"] is not None and old[1]["children"]:
             Dn = old[1]
@@ -4663,6 +4674,10 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
                 dec_tip[d["key"]] = prev
             continue
         Dn = add(tip, mk("dec", d["text"], dec=d, when=times[i]))
+        if old is not None:
+            # The earlier decision stays on the trail, drawn as replaced, and names the one that replaced it.
+            old[1]["replaced_by"], old[1]["replaced_at"] = d["text"], times[i]
+            Dn["replaces"] = old[1]["full"]
         chosen = None
         for o in d["options"]:
             add(Dn, mk("opt", o["text"], letter=o["letter"]))
@@ -4761,7 +4776,11 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
         if k == "root":
             return T("map project label")
         if k == "dec":
+            if n.get("replaced_by"):
+                return T("map replaced label")
             return T("map decision label") if s == "cur" else T("map decision failed")
+        if k == "mark":
+            return T("map review mark")
         if k == "ask":
             return T("map awaiting label")
         if k == "now":
@@ -4775,7 +4794,11 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
         if k == "root":
             return "Project"
         if k == "dec":
+            if n.get("replaced_by"):
+                return "Replaced decision"
             return "Decision" if s == "cur" else "Decision on a failed branch"
+        if k == "mark":
+            return "Review or compaction"
         if k == "ask":
             return "Awaiting your answer"
         if k == "now":
@@ -4818,7 +4841,9 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
             meta = T("map project")
         elif k == "dec":
             lines = wrap_lines("◆ " + n["text"], 30, 2)
-            meta = dmy_t(n["when"])
+            meta = T("map replaced on", date=dmy_t(n["replaced_at"])) if n.get("replaced_by") else dmy_t(n["when"])
+        elif k == "mark":
+            lines = [trunc(n["text"], 34)]
         elif k == "ask":
             lines = wrap_lines("◇ " + n["text"], 30, 2)
             meta = T("map awaiting short")
@@ -4832,7 +4857,7 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
             elif n["state"] in ("cur", "grey") and n["when"] and not n["ask"]:
                 meta = T("map chosen on", date=dmy_t(n["when"]))
         n["lines"], n["meta"] = lines, meta
-        n["h"] = 14 + 15 * len(lines) + (14 if meta else 0)
+        n["h"] = MM_MARK_H if k == "mark" else 14 + 15 * len(lines) + (14 if meta else 0)
         n["th"] = n["h"] + (24 if n["sr"] else 0) + (36 if n["fail"] else 0)
         body = ["<h4>%s</h4><p%s>%s</p>" % (label_ui(n), ra, e(n["full"] if k != "opt" else "%s) %s" % (n["letter"], n["text"])))]
         d = n["dec"]
@@ -4842,6 +4867,10 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
                 body.append("<p><span class=\"k\">%s:</span> <span%s>%s</span></p>" % (T("w:WHY"), ra, e(d["why"])))
             if d["options"]:
                 body.append("<ul%s>%s</ul>" % (ra, "".join("<li>%s) %s%s</li>" % (e(o["letter"]), e(o["text"]), " (%s)" % T("chosen") if o["letter"] == d["chose"] else "") for o in d["options"])))
+            if n.get("replaced_by"):
+                body.append("<p>%s</p>" % T("replaced by on", when=dtag(n["replaced_at"]), what="<span%s>%s</span>" % (ra, e(n["replaced_by"]))))
+            if n.get("replaces"):
+                body.append("<p class=\"k\">%s</p>" % T("replaces what", what="<span%s>%s</span>" % (ra, e(n["replaces"]))))
         if k == "opt" and n["parent"] is not None:
             body.append("<p class=\"k\">%s</p>" % T("option of", what="<span%s>%s</span>" % (ra, e(n["parent"]["full"]))))
         if n["ab"]:
@@ -4925,11 +4954,11 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
             summ = e(short_of(n), True) if n["kind"] == "now" else "%s: %s" % (label_ui(n).replace(UI_TEXT, UI_ATTR), e(short_of(n), True))
             if n["sr"]:
                 summ += ". " + e(stretch_badge(n["sr"]), True)
-            o.append("<g transform=\"translate(%.1f %.1f)\" class=\"nd k-%s s-%s\" data-p=\"mp-n%d\" tabindex=\"0\" role=\"button\" aria-label=\"%s\"><title>%s</title>" % (
-                x, y, n["kind"], n["state"], n["id"], summ, summ))
-            o.append("<rect class=\"bx\" width=\"%d\" height=\"%d\" rx=\"9\"/>" % (MM_W, n["h"]))
+            o.append("<g transform=\"translate(%.1f %.1f)\" class=\"nd k-%s s-%s%s\" data-p=\"mp-n%d\" tabindex=\"0\" role=\"button\" aria-label=\"%s\"><title>%s</title>" % (
+                x, y, n["kind"], n["state"], " rep" if n.get("replaced_by") else "", n["id"], summ, summ))
+            o.append("<rect class=\"bx\" width=\"%d\" height=\"%d\" rx=\"%d\"/>" % (MM_W, n["h"], n["h"] // 2 if n["kind"] == "mark" else 9))
             for j, l in enumerate(n["lines"]):
-                o.append("<text x=\"10\" y=\"%d\">%s</text>" % (18 + 15 * j, e(l)))
+                o.append("<text x=\"10\" y=\"%d\">%s</text>" % (15 if n["kind"] == "mark" else 18 + 15 * j, e(l)))
             if n["meta"]:
                 o.append("<text class=\"mt\" x=\"10\" y=\"%d\">%s</text>" % (18 + 15 * len(n["lines"]) + 2, n["meta"].replace(UI_TEXT, UI_ATTR)))
             yy = n["h"] + 4
@@ -4963,6 +4992,10 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
     return {"svg_lr": render(True), "svg_tb": render(False), "pops": "".join(pops), "lines": lines, "dec_tip": dec_tip}
 
 
+# The height of a review or compaction marker on the trail map: a thin pill rather than a decision box.
+MM_MARK_H = 22
+
+
 def mm_legend():
     def sw(cls, inner, w=30):
         return "<svg width=\"%d\" height=\"18\" class=\"sv mm\"><g class=\"%s\">%s</g></svg>" % (w, cls, inner)
@@ -4975,6 +5008,8 @@ def mm_legend():
         (sw("k-opt s-ab", box), T("map abandoned")),
         (sw("k-opt s-grey", box), T("map later work")),
         (sw("k-ask s-pend", box), T("map awaiting")),
+        (sw("k-dec s-cur rep", box), T("map replaced")),
+        (sw("k-mark s-cur", "<rect class=\"bx\" x=\"1\" y=\"5\" width=\"26\" height=\"8\" rx=\"4\"/>"), T("map review mark")),
         (sw("k-now s-cur", box), T("now")),
         ("<span class=\"bdl\">▲n ●n ✓n</span>", T("map badges")),
     ]
@@ -5467,7 +5502,7 @@ def md_render(text, ctx, hb=3):
 
 
 # ---------------------------------------------------------------- artifacts tab: file list and generated view pages
-VIEW_VER = "3"
+VIEW_VER = "4"
 VIEW_MAX_MD = 2 * 1024 * 1024
 VIEW_MAX_TXT = 1024 * 1024
 CSV_ROWS = 200
@@ -5492,10 +5527,12 @@ ART_ICONS = {
 def art_kind(low):
     """(type label, how) for a lower-case file name."""
     ext = os.path.splitext(low)[1]
-    if ext in (".md", ".markdown", ".txt"):
+    if ext in (".md", ".markdown"):
         return "Documents", "md"
+    if ext == ".txt":
+        return "Documents", "text"
     if ext in (".html", ".htm"):
-        return "Pages", "text"
+        return "Pages", "page"
     if ext in IMG_EXT:
         return "Images", "img"
     if ext == ".pdf":
@@ -5568,12 +5605,40 @@ def render_view(ap, art, vp, how):
         return view_page(name, src_href, "".join(t), note)
     with open(ap, "rb") as f:
         txt = f.read(VIEW_MAX_TXT + 1).decode("utf-8", "replace")
-    if ap.lower().endswith(".json"):
+    low = ap.lower()
+    if low.endswith((".json", ".jsonl")):
         try:
-            txt = json.dumps(json.loads(txt), indent=2, ensure_ascii=False)
+            data = [json.loads(l) for l in txt.splitlines() if l.strip()] if low.endswith(".jsonl") else json.loads(txt)
         except Exception:
-            pass
-    return view_page(name, src_href, "<pre class=\"raw\">%s</pre>" % e(txt, False))
+            data = None
+        table = records_table(data)
+        if table:
+            return view_page(name, src_href, table)
+        if data is not None and not low.endswith(".jsonl"):
+            txt = json.dumps(data, indent=2, ensure_ascii=False)
+    lines = txt.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return view_page(name, src_href, "<pre class=\"raw num\">%s</pre>" % "".join("<span class=\"ln\">%s</span>\n" % e(l, False) for l in lines))
+
+
+def records_table(data):
+    """Return a JSON list of flat records (objects) as an HTML table, or '' when the data is not that shape."""
+    from html import escape as e
+    if not isinstance(data, list) or not data or not all(isinstance(r, dict) for r in data[:CSV_ROWS]):
+        return ""
+    cols = []
+    for r in data[:CSV_ROWS]:
+        for k in r:
+            if k not in cols:
+                cols.append(k)
+    if len(cols) > 40:
+        return ""
+    cell = lambda v: e(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+    rows = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % cell(r.get(c, "")) for c in cols) for r in data[:CSV_ROWS])
+    note = "<p class=\"note\">%s</p>" % T("csv first rows", n=CSV_ROWS) if len(data) > CSV_ROWS else ""
+    return "<div class=\"tw\"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>%s" % (
+        "".join("<th>%s</th>" % e(str(c)) for c in cols), rows, note)
 
 
 def scan_artifacts(root):
@@ -5673,14 +5738,17 @@ def artifacts_html(recs, stats, folder=""):
             kind, src = "img", raw
         elif how == "pdf":
             kind, src = "pdf", raw
+        elif how == "page":
+            kind, src = "page", raw
         else:
             kind, src = "", ""
         acts = []
         if kind:
             acts.append("<button type=\"button\" class=\"apv\" data-preview>%s</button>" % T("preview"))
-        elif r["note"]:
-            acts.append("<span class=\"muted\">%s</span>" % e(r["note"]))
-        acts.append("<a class=\"btn\" href=\"%s\" download>%s</a>" % (raw, T("download")))
+        else:
+            acts.append("<span class=\"muted\">%s</span>" % T("no preview for type", type=e(os.path.splitext(r["name"])[1].lstrip(".").upper() or T("file"))))
+            acts.append("<a class=\"btn\" href=\"%s\" target=\"_blank\" rel=\"noopener\" data-open-file>%s</a>" % (raw, T("open file")))
+        acts.append("<a class=\"btn\" href=\"%s\" download data-open-file>%s</a>" % (raw, T("download")))
         o.append("<div class=\"acard\" data-acard data-type=\"%s\" data-kind=\"%s\" data-name=\"%s\" data-src=\"%s\" data-open=\"%s\">%s"
                  "<div class=\"ainfo\"><b class=\"aname\" dir=\"auto\" translate=\"no\">%s</b><span class=\"ameta2\"><span>%s</span><span dir=\"ltr\" translate=\"no\">%s</span><span>%s</span><span>%s</span></span></div><div class=\"aact\">%s</div></div>" % (
                      r["type"], kind, e(r["name"], True), src, raw, "<span class=\"aico\">%s</span>" % ART_ICONS[r["type"]], e(r["name"]),
@@ -6964,14 +7032,74 @@ def ask_akey(a):
     return hub_module().answer_key("", a.get("title") or legacy_ask_fields(a)["title"])
 
 
+# A process line of the decisions record: the compaction's Tidy line and its Consistency check.
+TIDY_LINE = re.compile(r"^[\s*_`]*(?:tidy|consistency check)\b", re.I)
+TIDY_MARK = re.compile(r"<!--\s*tidy-mark\b", re.I)
+LEFT_LINE = re.compile(r"^\s*[-*_>\s]*\**_?(Merged)\s+(\d{4}-\d{2}-\d{2})\s+into:\s*(.*?)[\s*_]*$|"
+                       r"^\s*[-*_>\s]*\**_?(Retired)\s+(\d{4}-\d{2}-\d{2}):\s*(.*?)[\s*_]*$", re.I)
+# The tag chips a filter shows before the rest wait behind More tags.
+TOP_TAGS = 10
+
+
+def new_lessons(text, total):
+    """Return how many lessons sit above the newest tidy mark of a lessons record (new since the last compaction), or
+    None when the record has no mark yet."""
+    m = TIDY_MARK.search(text or "")
+    if not m:
+        return None
+    return min(total, len(parse_records(text[:m.start()], True)))
+
+
+def archive_reasons(text):
+    """Return {normalised lesson title: ("merged", date, title it went into) or ("retired", date, reason)} from the line
+    the compaction writes above each archived lesson."""
+    out, pending = {}, None
+    for line in (text or "").splitlines():
+        m = LEFT_LINE.match(line)
+        if m:
+            pending = ("merged", m.group(2), m.group(3)) if m.group(1) else ("retired", m.group(5), m.group(6))
+            continue
+        h = re.match(r"^#{2,4}\s+(.+?)\s*$", line)
+        if h:
+            title = re.sub(r"[:\s]+\d{4}-\d{2}-\d{2}\s*$", "", h.group(1)).strip()
+            if pending:
+                out[_norm(title)] = pending
+            pending = None
+        elif line.strip() and pending and not line.lstrip().startswith(("-", "*", ">")):
+            continue
+    return out
+
+
+def strip_verdict(body):
+    """Return a research entry's body without the fields the detail view shows on its own: the verdict, confidence, sources
+    and what it informed."""
+    out, skip = [], False
+    for line in (body or "").splitlines():
+        if re.match(r"^\s*[-*]?\s*\**(verdict|finding|answer|confidence|informed|sources?)\**\s*:", line, re.I):
+            skip = True
+            continue
+        if skip and (not line.strip() or re.match(r"^\s*[-*]\s*\**[\w ]{2,30}\**\s*:", line)):
+            skip = False
+        if not skip:
+            out.append(line)
+    return "\n".join(out)
+
+
+def details_row(ncols, at, html, ra=""):
+    """The row under an opened table row: its details sit in the column at index `at` (the row's main text) and stay
+    there, so they never run under the narrow columns before it; the cells after it stay empty."""
+    return "<tr class=\"xd\" hidden>%s<td class=\"xdm\"%s>%s</td>%s</tr>" % (
+        "<td class=\"xdl\" colspan=\"%d\"></td>" % at if at else "", ra, html, "<td></td>" * max(0, ncols - at - 1))
+
+
 def ask_card_html(a, md, entry="", pack=None, ra="", status_name="", answered=None):
     """Render one open question with its options and a comment box. entry is the card's search anchor; pack is the
     language pack the project's records use, so the question shows the ID the project writes. ra holds the lang and dir
     attributes of the project's records language; status_name is its status record's file name. answered is the
     choice recorded in hub-answers.md when the user answered it in the hub already.
 
-    Served by trail.py serve, choosing an option saves the answer at once; opened as a file, the card prepares text to
-    paste into the chat instead."""
+    Served by trail.py serve, choosing an option saves the answer at once; opened as a file, the card's controls are
+    off and one line says to open the hub from its shortcut."""
     from html import escape as e
     lead = a["lead"] if a["options"] else a["text"]
     ident = shown_id(ask_id(a), pack)
@@ -6997,14 +7125,13 @@ def ask_card_html(a, md, entry="", pack=None, ra="", status_name="", answered=No
     return ('<div class="askcard%s" data-answer-draft%s%s><div class="ah">%s'
             '<span class="md" data-question%s>%s</span></div>%s'
             '<textarea class="acomment" rows="1" dir="auto" placeholder="%s" aria-label="%s"></textarea>%s%s'
-            '<div class="asave"><button type="button" data-save-answer hidden>%s</button><button type="button" data-copy-answer disabled>%s</button>'
-            '<button type="button" data-undo-answer hidden>%s</button><span class="asnote" aria-live="polite"></span></div>'
-            '<textarea class="acomment" data-draft-text aria-label="%s" readonly hidden></textarea></div>'
+            '<div class="asave"><button type="button" data-save-answer hidden>%s</button>'
+            '<button type="button" data-undo-answer hidden>%s</button><span class="asnote" aria-live="polite"></span></div></div>'
             % (" answered" if answered is not None else "", ' data-entry="%s"' % e(entry, True) if entry else "", who,
                '<bdi class="an" data-qid translate="no">%s</bdi>' % e(ident) if ident else "",
                ra or ' dir="auto"', md(lead), meta, TA("comment optional"),
                TA("comment on", id=e(ident, True)) if ident else TA("comment on question"), choices, done,
-               T("save answer"), T("copy answer"), T("undo answer"), TA("answer draft")))
+               T("save answer"), T("undo answer")))
 
 
 def saved_block_html(saved, md, ra=""):
@@ -7409,7 +7536,7 @@ def make_summary(root, ident, entries, events, st, ctx, n_asks, hs_by_fam, famto
 
 
 # Record table cells that hold the project's own text. Tag cells are left out: they show tag names in the interface language.
-XROW_TEXT = ("x", "jwho", "lmit", "rtitle")
+XROW_TEXT = ("x", "jwho", "lmit", "rtitle", "dwhy")
 WAIT_ROWS = 8  # questions listed before "Show all questions"; eight still fit a 650 px tall window with the strip
 IN_PROGRESS = re.compile(r"\b(doing|in progress|in-progress|started|working on)\b", re.I)
 BLOCKED = re.compile(r"^\s*blocked\b[\s:;,.\-\u2013\u2014]*", re.I)
@@ -7655,7 +7782,8 @@ def hub_look(settings):
             "THEME_LOOK": look["look_css"], "THEME_ATTR": ' data-theme="%s"' % mode if mode in ("light", "dark") else "",
             "THEMES": script_json({"current": look["theme"], "themes": look["themes"], "brand_logo": look["brand_logo"]}),
             "LOGO": look["logo"], "LOGO_CLASS": " has-logo" if shown else "", "LOGO_HIDDEN": "" if shown else " hidden",
-            "PRODUCT": e(product) if own else T("kit hub"), "TITLE": e(product, True) if own else TA("kit hub")}
+            "PRODUCT": e(product) if own else T("kit hub"), "TITLE": e(product, True) if own else TA("kit hub"),
+            "PRODUCT_HIDDEN": "" if ap["Show name"] == "yes" else " hidden"}
 
 
 def window_label(n):
@@ -7914,12 +8042,12 @@ def build_hub():
         A("<p class=\"empty\">%s</p>" % T("nothing waiting"))
     A("</section>")
 
-    show_all = dash["Show inactive"] == "yes"
+    show_all = dash["Projects to show"] == "all"
     cols = [c.strip() for c in dash["Columns"].split(",") if c.strip()]
     A("<section class=\"projects\" aria-labelledby=\"proj-h\"><div class=\"shead\"><h2 id=\"proj-h\">%s</h2>"
       "<div class=\"seg\" role=\"group\" aria-label=\"%s\"><button type=\"button\" data-show=\"active\" aria-pressed=\"%s\">%s</button>"
       "<button type=\"button\" data-show=\"all\" aria-pressed=\"%s\">%s</button></div></div>" % (
-          T("projects"), TA("which projects"), "false" if show_all else "true", T("active"), "true" if show_all else "false", T("all")))
+          T("projects"), TA("which projects"), "false" if show_all else "true", T("projects active only"), "true" if show_all else "false", T("all")))
     if not rows:
         A("<p class=\"empty\">%s</p>" % T("no projects yet", command="<code translate=\"no\">trail.py</code>"))
     else:
@@ -7960,7 +8088,7 @@ def build_hub():
             A("<tr data-key=\"%s\" data-active=\"%d\" data-v-project=\"%s\" data-v-waiting=\"%d\" data-v-tasks=\"%d\" data-v-last-active=\"%d\"%s>" % (
                 e(s["key"], True), 1 if r["active"] else 0, e((s.get("name") or "").lower(), True), r["wait"], nopen, int(la),
                 "" if r["active"] or show_all else " hidden"))
-            A(td("project", "<a href=\"#project/%s\"%s>%s</a>" % (e(s["key"], True), ra, e(s.get("name") or ""))))
+            A(td("project", "<a class=\"plink\" href=\"#project/%s\"%s>%s</a>" % (e(s["key"], True), ra, e(s.get("name") or ""))))
             A(td("now", "<span class=\"clip\"%s title=\"%s\">%s</span>" % (ra, now_tip, e(focus)) if focus else "<span class=\"none\">%s</span>" % T("no focus recorded")))
             A(td("waiting", "<span class=\"%s\" data-after=\"%s\">%d</span>" % ("hot" if r["wait"] else "zero", TA("waiting"), r["wait"]), "n"))
             A(td("tasks", ("<span class=\"tbar\" role=\"img\" aria-label=\"%s\" title=\"%s\">%s</span><span class=\"topen\">%d</span>" % (title, title, bar, nopen))
@@ -7977,7 +8105,7 @@ def build_hub():
         A("<button type=\"button\" class=\"quiet\" data-pmore aria-expanded=\"false\" hidden>%s</button>" % T("show all projects"))
     A("</section>")
     home_data = {"today": today, "window": win, "series": series, "p": {r["s"]["key"]: r["maps"] for r in rows},
-                 "sort": dash["Sort"], "columns": cols, "show": "all" if show_all else "active", "view": dash["Default view"]}
+                 "sort": dash["Sort"], "columns": cols, "show": "all" if show_all else "active", "view": dash["Last view"]}
 
     index = {"p": [], "r": []}
     for s in sums:
@@ -8189,7 +8317,7 @@ def mode_serve(idle_minutes=30, open_browser=True):
     if not os.path.lexists(hub_path()):
         build_hub()
     page()
-    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60)
+    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60, rebuild=build_hub)
     try:
         launcher = svc.write_launcher()
         say("Kit hub with settings, served at %s" % svc.origin)
@@ -8486,14 +8614,16 @@ def build_html(root, maintain=False, collect=True, hook=False):
     def plural(n, w):
         return "%d %s%s" % (n, w, "" if n == 1 else "s")
 
-    def tab_group(gid, tabs, default, remember="", label="", main=False, badges=None, infos=None):
-        """tabs: [(key, label, count|None, heading_level, html)]. Without JS every panel shows stacked."""
+    def tab_group(gid, tabs, default, remember="", label="", main=False, badges=None, infos=None, extra=""):
+        """tabs: [(key, label, count|None, heading_level, html)]. Without JS every panel shows stacked. extra is html
+        set at the end of the tab row, such as the button that adds a compaction task."""
         o3 = ["<div class=\"tabgroup%s\" data-tabgroup=\"%s\" data-default=\"%s\"%s%s>" % (" main" if main else "", gid, default, " data-remember=\"%s\"" % remember if remember else "", " data-hash=\"1\"" if main else "")]
         o3.append("<div class=\"tablist%s\" role=\"tablist\" aria-label=\"%s\" hidden>" % (" main" if main else "", label))
         for k, lab, cnt, lv, body in tabs:
             o3.append("<button type=\"button\" role=\"tab\" id=\"%s-tab-%s\" data-tab=\"%s\" aria-controls=\"%s-panel-%s\" aria-selected=\"false\" tabindex=\"-1\">%s%s</button>" % (
                 gid, k, k, gid, k, lab, (" <span class=\"cnt\">%s</span>" % cnt if cnt not in (None, 0) and not (badges and badges.get(k)) else "") + (
                     " <span class=\"obadge\" title=\"%s\">%d</span>" % (TA("n awaiting", n=badges[k]), badges[k]) if badges and badges.get(k) else "")))
+        o3.append(extra)
         for k, lab, cnt, lv, body in tabs:
             if infos and infos.get(k):
                 o3.append(info_btn(infos[k], infofor=k))
@@ -8566,9 +8696,9 @@ def build_html(root, maintain=False, collect=True, hook=False):
 
     def context_of(d):
         """(task, epic) being worked on when the decision was first seen; ("", "") when unknown or backfilled."""
-        if dbf.get(d["key"]):
+        if dbf.get(d.get("key")):
             return "", ""
-        t = parse_ts(dseen.get(d["key"]) or "")
+        t = parse_ts(dseen.get(d.get("key")) or "")
         if t is None or not tts:
             return "", ""
         best = None
@@ -8588,9 +8718,14 @@ def build_html(root, maintain=False, collect=True, hook=False):
         return task, (x.get("epic") or status_epic.get(tkey(task), ""))
 
     def filter_bar(what, tags=(), label=lambda t_: t_):
+        """A text filter and the tag chips, most used first: the first TOP_TAGS show, the rest wait behind More tags."""
+        chip = lambda tg: "<button type=\"button\" class=\"chip\" data-tag=\"%s\" aria-pressed=\"false\">%s</button>" % (e(tg, True), label(tg))
+        tags = list(tags)
         o_ = ["<div class=\"fbar\"><input type=\"search\" data-q placeholder=\"%s\" aria-label=\"%s\">" % (TA("search " + what), TA("search " + what))]
-        for tg in tags:
-            o_.append("<button type=\"button\" class=\"chip\" data-tag=\"%s\" aria-pressed=\"false\">%s</button>" % (e(tg, True), label(tg)))
+        o_.extend(chip(tg) for tg in tags[:TOP_TAGS])
+        if len(tags) > TOP_TAGS:
+            o_.append("<details class=\"moretags\"><summary>%s</summary><div class=\"moretags-list\">%s</div></details>" % (
+                T("more tags", n=len(tags) - TOP_TAGS), "".join(chip(tg) for tg in tags[TOP_TAGS:])))
         o_.append("<span class=\"muted fcount\" aria-live=\"polite\"></span></div>")
         return "".join(o_)
 
@@ -8606,8 +8741,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
         title = open_util.get(kind)
         note = ("%s <a href=\"#\" data-show-task=\"%s\">%s</a>" % (T("compact open note"), e(title, True), T("show the task"))) if title else ""
         return ("<div class=\"cmpbar\"><button type=\"button\" class=\"cmpbtn\" data-utility=\"%s\" data-file=\"%s\" data-label=\"%s\"%s>%s</button>"
-                "<span class=\"cmpnote\" aria-live=\"polite\">%s</span><textarea data-draft-text aria-label=\"%s\" readonly hidden></textarea></div>") % (
-            kind, e(rec_rel(rec), True), TA(key), " disabled" if title else "", T("compact in tasks") if title else T(key), note, TA("compaction request label"))
+                "<span class=\"cmpnote\" aria-live=\"polite\">%s</span></div>") % (
+            kind, e(rec_rel(rec), True), TA(key), " disabled" if title else "", T("compact in tasks") if title else T(key), note)
 
     canon = {}
     for g_ in egroups:
@@ -8631,31 +8766,56 @@ def build_html(root, maintain=False, collect=True, hook=False):
             tds.append("<td class=\"%s\"%s>%s</td>" % (cls, ra if cls in XROW_TEXT else "", html_))
         row = "<tr class=\"xr%s\" data-card data-tags=\"%s\"%s>%s</tr>" % (" xm" if more else "", e("|".join(tags), True),
                                                                           " data-entry=\"%s\"" % entry if entry else "", "".join(tds))
-        return row + ("<tr class=\"xd\" hidden><td></td><td colspan=\"%d\"%s>%s</td></tr>" % (len(cells) - 1, ra, more) if more else "")
+        return row + (details_row(len(cells), [c for c, _h in cells].index("x"), more, ra) if more else "")
 
-    def dec_row(d, summary=False):
+    def dec_row(d, summary=False, new=False, originals=()):
         ident, rest = entry_id(d["text"])
         tags = split_tags(d.get("tags"))
+        who = (d.get("who") or "").strip()
         more = ("<div><b>%s:</b> %s</div>" % (why_w, e(d["why"])) if d.get("why") else "")
+        more += "<dl class=\"dfacts\">%s%s</dl>" % (
+            "<div><dt>%s</dt><dd>%s</dd></div>" % (T("areas"), dtag_words(tags)) if tags else "",
+            "<div><dt>%s</dt><dd>%s</dd></div>" % (T("who decided"), who_words.get(who.lower()) or e(who) or T("unknown")))
         if d.get("comment"):
             more += "<div><b>%s:</b> %s</div>" % (T("comment"), e(d["comment"]))
         if d.get("options"):
             more += "<div><b>%s:</b></div>" % T("s:OPTIONS") + chips(d["options"], d.get("chose"), False)
-        if summary and d.get("compacted"):
+        if summary and originals:
+            more += "<div class=\"dorig\"><b>%s</b><ul>%s</ul></div>" % (T("compacted from"), "".join(
+                "<li><bdi translate=\"no\">%s</bdi> %s: <span%s>%s</span></li>" % (
+                    e(shown_id(entry_id(o["text"])[0], dpack)), day_tag(o["date"]), ra, e(entry_id(o["text"])[1] or o["text"])) for o in originals))
+        elif summary and d.get("compacted"):
             more += "<div><b>%s:</b> %s</div>" % (T("s:COMPACTED"), e(d["compacted"]))
         more += picked_html(d.get("picked"))
-        who = (d.get("who") or "").strip()
         shown = e(rest or d["text"])
         # A user's answer opens with the DECIDED keyword and the question's ID; it reads as "Q-7 answered: <choice>".
         am = re.match(r"^\**DECIDED\b\**\s*(.*)$", rest or d["text"], re.I)
         if am:
             qid_, said = entry_id(am.group(1))
             shown = T("question answered", id="<bdi translate=\"no\">%s</bdi>" % e(shown_id(qid_, dpack)), choice=e(said)) if qid_ else T("answered text", text=e(am.group(1)))
-        return xrow([("did", "<bdi translate=\"no\">%s</bdi>" % e(shown_id(ident, dpack))), ("ddate", day_tag(d["date"])), ("x", shown),
-                     ("dtags", dtag_words(tags)), ("dwho", who_words.get(who.lower()) or e(who) or T("unknown"))], more, d.get("_a", ""), tags)
+        marks = ("<span class=\"dmark compacted\">%s</span>" % T("compacted mark") if summary else "") + (
+            "<span class=\"dmark new\">%s</span>" % T("new mark") if new else "")
+        why_cut = cut_words(_plain(d.get("why") or ""), 140)
+        return xrow([("did", "<bdi translate=\"no\">%s</bdi>" % e(shown_id(ident, dpack))), ("ddate", day_tag(d["date"])), ("x", shown + marks),
+                     ("dwhy", "<span title=\"%s\">%s</span>" % (e(d.get("why") or "", True), e(why_cut)) if why_cut else "")], more, d.get("_a", ""),
+                    tags + (["new"] if new else []))
 
+    # The list shows the record as it is now: the active entries and each compacted line once, with the originals it
+    # covers inside it. Entries above the newest Tidy line are new since the last compaction.
+    tidy_at = min((d_["idx"] for d_ in decs if d_["src"] == "active" and TIDY_LINE.match(entry_id(d_["text"])[1] or d_["text"])), default=None)
+    own_num = {}
+    for d_ in decs:
+        if d_["src"] == "archive":
+            m_ = DNUM_OWN.match(d_["text"])
+            if m_:
+                own_num.setdefault(int(m_.group(1)), d_)
+    listed = [d_ for d_ in dsorted if d_["src"] == "active"]
+    for sd in dsums:
+        nums = [int(n_) for n_ in re.findall(r"D(\d+)", (sd["text"].split(":", 1)[0] if ":" in sd["text"] else ""))]
+        listed.append(dict(sd, _summary=True, _orig=[own_num[n_] for n_ in nums if n_ in own_num]))
+    n_new_dec = 0
     dinfo, dctx_n = [], 0
-    for d in sorted(dsorted, key=lambda d: d["date"], reverse=True):
+    for d in sorted(listed, key=lambda d: d["date"], reverse=True):
         task, ep = context_of(d)
         if (d.get("task") or "").strip():
             task = d["task"].strip()
@@ -8667,7 +8827,13 @@ def build_html(root, maintain=False, collect=True, hook=False):
         ep = canon.setdefault(ep.strip().lower(), ep.strip()) if ep.strip() else ""
         wl = (d["who"] or "").lower()
         who = "user-request" if "user" in wl else "agent-decision" if "agent" in wl else "joint" if "joint" in wl else "other"
-        dinfo.append({"task": task, "tk": tkey(task), "epic": ep, "who": who, "month": (d["date"] or "")[:7], "row": dec_row(d), "src": d.get("src", "active")})
+        is_new = tidy_at is not None and not d.get("_summary") and d.get("idx", 0) < tidy_at and not TIDY_LINE.match(entry_id(d["text"])[1] or d["text"])
+        n_new_dec += 1 if is_new else 0
+        dinfo.append({"task": task, "tk": tkey(task), "epic": ep, "who": who, "month": (d["date"] or "")[:7],
+                      "row": dec_row(d, bool(d.get("_summary")), is_new, d.get("_orig") or ()), "src": d.get("src", "active"),
+                      "sum": bool(d.get("_summary"))})
+    if tidy_at is None:
+        n_new_dec = len([d_ for d_ in decs if d_["src"] == "active" and not TIDY_LINE.match(entry_id(d_["text"])[1] or d_["text"])])
 
     def bucket(items, keyf):
         out_ = {}
@@ -8680,10 +8846,10 @@ def build_html(root, maintain=False, collect=True, hook=False):
         groups = [(n_, its) for n_, its in groups if its]
         if not groups:
             return "<p class=\"empty\">%s</p>" % T("no decisions yet")
-        h_ = ["<div class=\"scroll\"><table class=\"compact xtable dtable\"><thead><tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr></thead>" % (
-            T("id"), T("date"), T("decision"), T("areas"), T("who decided"))]
+        h_ = ["<div class=\"scroll\"><table class=\"compact xtable dtable\"><thead><tr><th class=\"c-id\">%s</th><th class=\"c-date\">%s</th><th>%s</th><th class=\"c-why\">%s</th></tr></thead>" % (
+            T("id"), T("date"), T("decision"), why_w)]
         for name, its in groups:
-            head = "<tr class=\"gh\"><th colspan=\"5\" scope=\"rowgroup\">%s <span class=\"cnt\">%d</span></th></tr>" % (name, len(its)) if len(groups) > 1 else ""
+            head = "<tr class=\"gh\"><th colspan=\"4\" scope=\"rowgroup\">%s <span class=\"cnt\">%d</span></th></tr>" % (name, len(its)) if len(groups) > 1 else ""
             h_.append("<tbody>%s%s</tbody>" % (head, "".join(i_["row"] for i_ in its)))
         h_.append("</table></div>")
         return "".join(h_)
@@ -8713,7 +8879,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
             if sd["category"] not in cats:
                 cats.append(sd["category"])
         groups = [("<span%s>%s</span>" % (ra, e(cname)), [{"row": dec_row(sd, True)} for sd in dsums if sd["category"] == cname]) for cname in cats]
-        newi = [i_ for i_ in dinfo if i_["src"] == "active"]
+        newi = [i_ for i_ in dinfo if i_["src"] == "active" and not i_.get("sum")]
         if newi and groups:
             groups.append((T("new since compaction"), newi))
         note = "" if dsums else "<p class=\"muted\">%s</p>" % T("nothing compacted", file=rec_name("DECISIONS.md"))
@@ -8844,9 +9010,11 @@ def build_html(root, maintain=False, collect=True, hook=False):
         jrows.append(xrow([("jdate", dline(en["date"])), ("jwho", e(en["title"] or "")), ("x", e(summary) if summary else "<span class=\"none\">%s</span>" % T("read entry"))],
                           more, en["_a"]))
 
-    def lesson_rows(ents):
+    def lesson_rows(ents, n_new=0, reasons=None, merged_from=None):
+        """Rows of the lessons table. The first n_new lessons are new since the last tidy mark; reasons gives an archived
+        lesson's line ("Merged ... into", "Retired ..."); merged_from counts the lessons merged into a current one."""
         rs, alltags = [], {}
-        for en in ents:
+        for i_, en in enumerate(ents):
             f_ = en["fields"]
             tg = [t_.replace("|", "/") for t_ in split_tags(f_.get("tags", ""))]
             for t_ in tg:
@@ -8856,18 +9024,34 @@ def build_html(root, maintain=False, collect=True, hook=False):
             more = ("<div class=\"note\">%s</div>" % e(en["sup"]) if en["sup"] else "")
             more += field_html(en, [l_ for l_ in en["order"] if l_ not in ("tags",)], False, lpack) if plain_f else md_more(en)
             first = (mit.strip().splitlines() or [""])[0] if mit else ("" if plain_f else plain_snip(en["body"], 160))
-            rs.append(xrow([("ldate", dline(en["date"])), ("x", e(en["title"])), ("lmit", e(cut_words(first, 160))),
-                            ("ltags", ", ".join(tag_word(t_) for t_ in tg))], more, en["_a"], tg))
+            why = (reasons or {}).get(_norm(en["title"]))
+            nmerged = (merged_from or {}).get(_norm(en["title"]), 0)
+            marks = ("<span class=\"dmark new\">%s</span>" % T("new mark") if i_ < n_new else "") + (
+                "<span class=\"dmark compacted\">%s</span>" % T("merged from", n=nmerged) if nmerged else "")
+            if why:
+                marks += "<span class=\"lwhy %s\">%s</span>" % (why[0], T("left merged", date=dline(why[1]), title="<span%s>%s</span>" % (ra, e(why[2])))
+                                                              if why[0] == "merged" else T("left retired", date=dline(why[1]), reason="<span%s>%s</span>" % (ra, e(why[2]))))
+            rs.append(xrow([("ldate", dline(en["date"])), ("x", e(en["title"]) + marks), ("lmit", e(cut_words(first, 160))),
+                            ("ltags", ", ".join(tag_word(t_) for t_ in tg))], more, en["_a"], tg + (["new"] if i_ < n_new else [])))
         return rs, sorted(alltags, key=lambda t_: (-alltags[t_], t_))
 
     ltxt = read_records(root, ["LESSONS.md", "lessons-archive.md"])
     les_cur = parse_records(ltxt[0], True)
     les_arc = parse_records(ltxt[1], True)
     assign_anchors({"lessons": les_cur, "lessons_archive": les_arc})
-    lc_rows, lc_tags = lesson_rows(les_cur)
-    la_rows, la_tags = lesson_rows(les_arc)
+    reasons = archive_reasons(ltxt[1])
+    merged_from = {}
+    for _t, why_ in reasons.items():
+        if why_[0] == "merged":
+            merged_from[_norm(why_[2])] = merged_from.get(_norm(why_[2]), 0) + 1
+    n_new_les = new_lessons(ltxt[0], len(les_cur))
+    lc_rows, lc_tags = lesson_rows(les_cur, n_new_les if n_new_les is not None else 0, None, merged_from)
+    la_rows, la_tags = lesson_rows(les_arc, 0, reasons)
     lheads = (T("date"), T("lesson"), T("s:Mitigation"), T("s:Tags"))
-    lessons_tabs = [("current", T("current"), len(les_cur), 3, split_group(lc_rows, lc_tags, "lessons", len(les_cur), lheads)),
+    les_wait = n_new_les if n_new_les is not None else len(les_cur)
+    lessons_tabs = [("current", T("current") + (" <span class=\"wcount\" title=\"%s\">%s</span>" % (
+                        TA("waiting for compaction", n=les_wait), T("n new", n=les_wait)) if les_wait and n_new_les is not None else ""), len(les_cur), 3,
+                     split_group(lc_rows, lc_tags, "lessons", len(les_cur), lheads)),
                     ("archived", T("archived"), len(les_arc), 3, split_group(la_rows, la_tags, "archived lessons", len(les_arc), lheads))]
 
     slugs, rviews = set(), []
@@ -8915,9 +9099,16 @@ def build_html(root, maintain=False, collect=True, hook=False):
             if srcs:
                 parts_ = [p_.strip() for p_ in re.split(r";\s+|\n", srcs) if p_.strip()]
                 srcl = "<h4 class=\"rdh\">%s (%d)</h4><ul%s>%s</ul>" % (T("s:Sources"), len(parts_), ra, "".join("<li>%s</li>" % md_inline(p_, mdctx) for p_ in parts_))
-            rviews.append("<section class=\"rview\" id=\"research/%s\" data-slug=\"%s\"><a class=\"rback\" href=\"%sresearch\">%s</a><h3%s>%s</h3>"
-                          "<div class=\"dh\">%s</div>%s%s%s<div class=\"md\"%s>%s</div>%s</section>" % (
-                              sl, sl, hp, T("all research"), ra, e(en["title"]), dline(en["date"]), "".join(meta), vbox, srcl, ra, md_render(en["body"], mdctx), lh))
+            facts = [(T("date"), dline(en["date"])) if en["date"] else None,
+                     (T("s:Confidence"), e(f_["confidence"].replace("`", ""))) if f_.get("confidence") else None,
+                     (T("s:Sources"), str(ns)) if ns else None,
+                     (T("s:Informed"), "<span%s>%s</span>" % (ra, e(f_["informed"]))) if f_.get("informed") else None]
+            fdl = "<dl class=\"rmeta\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f)
+            # The verdict shows once, in its box; the body below repeats it only when the entry has no other text.
+            body_md = md_render(strip_verdict(en["body"]), mdctx) if verdict and f_.get("verdict") else md_render(en["body"], mdctx)
+            rviews.append("<section class=\"rview\" id=\"research/%s\" data-slug=\"%s\"><a class=\"rback backlink\" href=\"%sresearch\">%s</a><h3%s>%s</h3>"
+                          "%s%s%s<div class=\"md\"%s>%s</div>%s</section>" % (
+                              sl, sl, hp, T("all research"), ra, e(en["title"]), fdl, vbox, srcl, ra, body_md, lh))
         return rs
 
     rtxt = read_records(root, ["RESEARCH.md", "research-archive.md"])
@@ -9214,15 +9405,15 @@ def build_html(root, maintain=False, collect=True, hook=False):
             task_log(lm) if lm else "") if x)
         cells = ["<td class=\"ts\" data-v=\"%d\"><span class=\"st st-%s\">%s</span></td>" % (state_rank[k_], k_, state_words[k_]),
                  "<td class=\"tp\" data-v=\"%s\">%s</td>" % (e(t.get("prio") or "P9", True), e(t.get("prio") or "")),
-                 "<td class=\"x tt\"%s><button type=\"button\" class=\"xt\" aria-expanded=\"false\">%s</button></td>" % (ra, e(t["title"])),
+                 "<td class=\"x tt\"%s><button type=\"button\" class=\"xt\" aria-expanded=\"false\" title=\"%s\">%s</button></td>" % (ra, e(t["title"], True), e(t["title"])),
                  "<td class=\"to\" translate=\"no\">%s</td>" % e(owner_of(t))][:4 if owner_col else 3]
         if review_col:
             cells.append("<td class=\"trv%s\">%s</td>" % (" warn" if rv and rv["state"] == "failed" else "", review_short(rv)))
         if last_col:
             cells.append("<td class=\"tdn\" data-v=\"%d\">%s</td>" % (last_v, (time_tag(last) if last else day_tag(done)) if last_v else ""))
         anchor = " data-entry=\"%s\"" % t["_a"] if t.get("_a") and not logged_note else ""
-        return ("<tr class=\"xr xm%s\" data-card data-tags=\"%s\"%s>%s</tr><tr class=\"xd\" hidden><td></td><td colspan=\"%d\">%s</td></tr>" % (
-            " unrev" if unrev else "", "|".join(tags), anchor, "".join(cells), len(cells) - 1, body or "<p class=\"muted\">%s</p>" % T("no task details")))
+        return ("<tr class=\"xr xm%s\" data-card data-tags=\"%s\"%s>%s</tr>" % (" unrev" if unrev else "", "|".join(tags), anchor, "".join(cells))
+                + details_row(len(cells), 2, body or "<p class=\"muted\">%s</p>" % T("no task details")))
 
     def review_html(r_):
         """One review of a task from the journal: its result, who reviewed it and when, its findings and a link to
@@ -9276,25 +9467,26 @@ def build_html(root, maintain=False, collect=True, hook=False):
         if not items_:
             return "<p class=\"empty\">%s</p>" % T("no " + kind + " in force")
         note_w = T("s:WHY") if kind == "decisions" else T("s:Mitigation")
-        h_ = ["<p class=\"muted\">%s</p><div class=\"areas\"><div class=\"ahead\" aria-hidden=\"true\"><span>%s</span><span class=\"n\">%s</span><span>%s</span></div>" % (
-            T("area help " + kind), T("area"), T("count"), T("latest entry"))]
+        dec = kind == "decisions"
+        heads = ([("c-id", T("id"))] if dec else []) + [("c-date", T("date")), ("", T("decision") if dec else T("lesson")), ("c-why", note_w)]
+        h_ = ["<p class=\"muted\">%s</p><div class=\"scroll\"><table class=\"compact xtable dtable atable\"><thead><tr>%s</tr></thead>" % (
+            T("area help " + kind), "".join("<th class=\"%s\">%s</th>" % hd for hd in heads))]
         for g in TAG_GROUPS:
             its = [x for x in items_ if x["group"] == g]
             if not its:
                 continue
-            inner = []
+            rows_ = []
             for x in its:
                 more = ", ".join(tag_word(t_) for t_ in x["tags"] if t_ != g)
-                inner.append("<div class=\"dec-item\"><div class=\"dh\">%s%s%s</div><div%s>%s</div>%s</div>" % (
-                    "<bdi class=\"did\" translate=\"no\">%s</bdi> " % e(shown_id(x["id"], dpack)) if x["id"] else "", dline(x["date"]) if x["date"] else "",
-                    ", %s" % T("also tags", tags="<bdi>%s</bdi>" % more) if more else "", ra, e(_plain(x["text"])),
-                    "<div class=\"muted\"><b>%s:</b> <span%s>%s</span></div>" % (note_w, ra, e(_plain(x["note"]))) if x["note"] else ""))
-            top = its[0]
-            h_.append("<details class=\"area\"><summary><bdi class=\"aname\">%s</bdi><span class=\"n acount\">%d</span>"
-                      "<span class=\"alatest\"><bdi class=\"atitle\"%s>%s</bdi>%s</span></summary><div class=\"abody\">%s</div></details>" % (
-                          tag_label(g), len(its), ra, e(cut_words(_plain(top["text"]), 140)),
-                          (" <span class=\"adate\">%s</span>" % dline(top["date"])) if top["date"] else "", "".join(inner)))
-        h_.append("</div>")
+                note = cut_words(_plain(x["note"] or ""), 140)
+                cells_ = (["<td class=\"did\"><bdi translate=\"no\">%s</bdi></td>" % e(shown_id(x["id"], dpack)) if x["id"] else "<td class=\"did\"></td>"] if dec else []) + [
+                    "<td class=\"ddate\">%s</td>" % (dline(x["date"]) if x["date"] else ""),
+                    "<td class=\"x\"%s>%s%s</td>" % (ra, e(_plain(x["text"])), " <span class=\"muted\">%s</span>" % T("also tags", tags="<bdi>%s</bdi>" % more) if more else ""),
+                    "<td class=\"dwhy\"%s><span title=\"%s\">%s</span></td>" % (ra, e(_plain(x["note"] or ""), True), e(note))]
+                rows_.append("<tr>%s</tr>" % "".join(cells_))
+            h_.append("<tbody><tr class=\"gh\"><th colspan=\"%d\" scope=\"rowgroup\">%s <span class=\"cnt\">%d</span></th></tr>%s</tbody>" % (
+                len(heads), tag_label(g), len(its), "".join(rows_)))
+        h_.append("</table></div>")
         return "".join(h_)
 
     def plans_body():
@@ -9417,7 +9609,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
     sess_body = ("<div class=\"bt\">"
                  "<button type=\"button\" id=\"toggle-all\" data-open=\"0\" hidden>%s</button></div>" % T("expand all") + "".join(sh))
     lessons_tabs.append(("area", T("by area"), len(active["lessons"]), 3, area_body("lessons")))
-    lessons_body = compact_bar("compact-lessons", "LESSONS.md", "compact lessons") + tab_group("les", lessons_tabs, "current", "lessons-tab", TA("lesson views"))
+    lessons_body = tab_group("les", lessons_tabs, "current", "lessons-tab", TA("lesson views"), extra=compact_bar("compact-lessons", "LESSONS.md", "compact lessons"))
     research_body = ("<div id=\"research-list\">" + tab_group("res", research_tabs, "current", "research-tab", TA("research views")) + "</div>"
                      "<div id=\"research-views\">" + "".join(rviews) + "</div>")
     list_body = "".join(dh)
@@ -9490,7 +9682,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
             r.append("<p class=\"muted\">%s</p>" % T("originals missing", id=did(L["highest"]), ids="<bdi translate=\"no\">%s</bdi>" % e(shown_id(decision_id_list(missing, sample), dpack))))
         rows = sorted(L["own"].items(), reverse=True)
         if rows:
-            r.append("<div class=\"scroll\"><table><tr><th class=\"n\">%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (T("number"), T("date"), T("decision"), T("batch review")))
+            r.append("<div class=\"scroll\"><table class=\"compact xtable dtable\"><thead><tr><th class=\"c-id\">%s</th><th class=\"c-date\">%s</th><th>%s</th><th class=\"c-why\">%s</th></tr></thead><tbody>" % (
+                T("id"), T("date"), T("decision"), T("state")))
             for n, entries in rows[:400]:
                 x = entries[0]
                 if n in L["clashes"]:
@@ -9504,10 +9697,10 @@ def build_html(root, maintain=False, collect=True, hook=False):
                 else:
                     review_status = T("not scheduled")
                 txt = DNUM_OWN.sub("", x["text"], count=1).lstrip("*_` :.–—-")
-                r.append("<tr><td class=\"n\">%s</td><td>%s</td><td%s>%s%s</td><td>%s</td></tr>" % (
+                r.append("<tr><td class=\"did\">%s</td><td class=\"ddate\">%s</td><td class=\"x\"%s>%s%s</td><td class=\"dwhy\">%s</td></tr>" % (
                     did(n), day_tag(x["date"]), ra, md_inline(cut_words(txt, 260), mdctx), " <span class=\"muted\">(%s)</span>" % T("archive") if x["src"] == "archive" else "",
                     review_status))
-            r.append("</table></div>")
+            r.append("</tbody></table></div>")
         if L["reviews"]:
             r.append("<h4>%s</h4><ul>" % T("batch reviews recorded"))
             for v in L["reviews"][:30]:
@@ -9515,10 +9708,13 @@ def build_html(root, maintain=False, collect=True, hook=False):
             r.append("</ul>")
         return "".join(r)
 
-    decisions_body = compact_bar("compact-decisions", "DECISIONS.md", "compact decisions") + (tab_group("dec", [("list", T("list"), len(decs), 3, list_body), ("area", T("by area"), len(active["decisions"]), 3, area_body("decisions")),
+    list_label = T("list") + (" <span class=\"wcount\" title=\"%s\">%s</span>" % (TA("waiting for compaction", n=n_new_dec), T("n new", n=n_new_dec))
+                              if n_new_dec and tidy_at is not None else "")
+    decisions_body = (tab_group("dec", [("list", list_label, len(dinfo), 3, list_body), ("area", T("by area"), len(active["decisions"]), 3, area_body("decisions")),
                                         ("ledger", T("ledger"), len(ledger.get("own") or {}) or None, 3, ledger_body()), ("trail", T("trail map"), None, 3, trail_body)],
                                   "list", "decisions-tab", TA("decision views"), False, None,
-                                  {"area": T("info area"), "ledger": T("info ledger", file=rec_name("DECISIONS.md")), "trail": T("info trail")}))
+                                  {"area": T("info area"), "ledger": T("info ledger", file=rec_name("DECISIONS.md")), "trail": T("info trail")},
+                                  extra=compact_bar("compact-decisions", "DECISIONS.md", "compact decisions")))
     # The sessions sit beside the journal: both tell what happened, entry by entry and session by session.
     journal_tabs = tab_group("jrn", [("entries", T("entries"), len(jents), 3, journal_body), ("sessions", T("sessions"), len(by), 3, sess_body)],
                              "entries", "journal-tab", TA("journal views"), False, None, {"sessions": T("info sessions")})
@@ -9619,7 +9815,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
                          ("ledger", T("work ledger"), None, 2, ledger_html),
                          ("files", T("files"), len(art_files), 2, art_body)], "plans", "", TA("project sections"), True, {"questions": n_asks}, {
         "plans": T("info plans", file=rec_name("STATUS.md")),
-        "questions": T("info questions", file=rec_name("DECISIONS.md"), status=rec_name("STATUS.md")),
+        "questions": T("info open questions", file=rec_name("DECISIONS.md"), status=rec_name("STATUS.md")),
         "decisions": T("info decisions", file=rec_name("DECISIONS.md")),
         "lessons": T("info lessons", file=rec_name("LESSONS.md")),
         "research": T("info research", file=rec_name("RESEARCH.md")),

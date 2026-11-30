@@ -1,0 +1,14 @@
+{
+  "host": "codex",
+  "about": "Model choices the kit hub offers for Codex. A family follows its newest version; a version is a pin. Update with each kit release.",
+  "pattern": "^gpt-[0-9]+([.][0-9]+)?(-[a-z0-9]+)*$",
+  "families": [
+    {"id": "gpt", "name": "GPT"}
+  ],
+  "versions": [
+    {"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol", "family": "gpt"},
+    {"id": "gpt-6.2-astra", "name": "GPT-6.2 Astra", "family": "gpt"},
+    {"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra", "family": "gpt"},
+    {"id": "gpt-6-luna", "name": "GPT-6 Luna", "family": "gpt"}
+  ]
+}

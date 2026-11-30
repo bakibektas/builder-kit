@@ -55,10 +55,6 @@ document.addEventListener("focusin",function(ev){var b=ibOf(ev.target);if(b){if(
 document.addEventListener("focusout",function(ev){var b=ibOf(ev.target);if(b&&cur===b&&mode==="focus")hide()});
 window.addEventListener("scroll",hide,{passive:true});window.addEventListener("resize",hide)})();
 
-window.kitCopy=function(t,o,s){return copyText(t,o,s)};
-async function copyText(text,output,status){
-try{await navigator.clipboard.writeText(text);output.hidden=true;status.textContent=kitT("copied paste chat")}
-catch(_){output.value=text;output.hidden=false;output.focus();output.select();status.textContent=kitT("copy selected")}}
 
 /* hk carries a view's state to the page: sel[group] selects a tab, cur[group] is the selected tab, onTab(group, tab)
    reports a tab the user picked, and the research view is reached through showView and rvCur. */
@@ -83,9 +79,9 @@ ev.preventDefault();sel(a[(i+d+a.length)%a.length],true,true)})})(tabs[k])}}
 function initTrail(box,sig,hk){var svs=box.querySelectorAll("svg.mm"),wrap=box.querySelector(".svgwrap"),zl=box.querySelector(".zl"),zi=box.querySelector("[data-z=in]"),zo=box.querySelector("[data-z=out]"),zr=box.querySelector("[data-z=reset]"),fb=box.querySelector("[data-fs]"),ob=box.querySelector("[data-ob]"),pop=box.querySelector("#mmpop");
 var z=1,base=[],ori="lr",scrolled=false,cur=null,pinned=false;
 for(var si=0;si<svs.length;si++)base.push([parseFloat(svs[si].getAttribute("width")),parseFloat(svs[si].getAttribute("height"))]);
-function zoom(v){z=Math.max(0.5,Math.min(3,Math.round(v*100)/100));
+function zoom(v){z=Math.max(0.3,Math.min(3,Math.round(v*100)/100));
 for(var i=0;i<svs.length;i++){svs[i].setAttribute("width",Math.round(base[i][0]*z));svs[i].setAttribute("height",Math.round(base[i][1]*z))}
-if(zl)zl.textContent=Math.round(z*100)+"%";if(zi)zi.disabled=z>=3;if(zo)zo.disabled=z<=0.5}
+if(zl)zl.textContent=Math.round(z*100)+"%";if(zi)zi.disabled=z>=3;if(zo)zo.disabled=z<=0.3}
 if(zi)zi.addEventListener("click",function(){zoom(z+0.25)});if(zo)zo.addEventListener("click",function(){zoom(z-0.25)});if(zr)zr.addEventListener("click",function(){zoom(1)});
 function scrollEnd(){if(!wrap||!wrap.clientWidth)return;if(ori==="lr"){wrap.scrollLeft=wrap.scrollWidth;wrap.scrollTop=0}else{wrap.scrollTop=wrap.scrollHeight;wrap.scrollLeft=0}scrolled=true}
 hk.mmScroll=function(){if(!scrolled)scrollEnd()};
@@ -107,6 +103,19 @@ box.addEventListener("focusin",function(ev){var t=pt(ev);if(t&&!pinned)showP(t)}
 box.addEventListener("focusout",function(){if(!pinned)hideP()});
 box.addEventListener("click",function(ev){var t=pt(ev);if(!t){hideP();return}if(pinned&&cur===t){hideP();return}showP(t);pinned=true});
 if(wrap)wrap.addEventListener("scroll",hideP);
+/* The map is a canvas: drag to pan, the wheel zooms, arrows pan and + and - zoom from the keyboard. A drag that moved
+   does not count as a click on the node it ended on. */
+var drag=null,moved=false;
+if(wrap){wrap.addEventListener("pointerdown",function(ev){if(ev.button!==0)return;drag={x:ev.clientX,y:ev.clientY,l:wrap.scrollLeft,t:wrap.scrollTop};moved=false;wrap.classList.add("grabbing")});
+wrap.addEventListener("pointermove",function(ev){if(!drag)return;var dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;if(!moved&&Math.abs(dx)+Math.abs(dy)<5)return;
+if(!moved){moved=true;try{wrap.setPointerCapture(ev.pointerId)}catch(x){}hideP()}wrap.scrollLeft=drag.l-dx;wrap.scrollTop=drag.t-dy});
+function endDrag(){drag=null;wrap.classList.remove("grabbing")}wrap.addEventListener("pointerup",endDrag);wrap.addEventListener("pointercancel",endDrag);
+wrap.addEventListener("click",function(ev){if(moved){ev.stopPropagation();ev.preventDefault();moved=false}},true);
+wrap.addEventListener("wheel",function(ev){if(ev.shiftKey)return;ev.preventDefault();var r=wrap.getBoundingClientRect(),fx=(ev.clientX-r.left+wrap.scrollLeft)/z,fy=(ev.clientY-r.top+wrap.scrollTop)/z;
+zoom(z*(ev.deltaY<0?1.15:1/1.15));wrap.scrollLeft=fx*z-(ev.clientX-r.left);wrap.scrollTop=fy*z-(ev.clientY-r.top)},{passive:false});
+wrap.addEventListener("keydown",function(ev){if(ev.target!==wrap)return;var st=60,k=ev.key;
+if(k==="ArrowLeft")wrap.scrollLeft-=st;else if(k==="ArrowRight")wrap.scrollLeft+=st;else if(k==="ArrowUp")wrap.scrollTop-=st;else if(k==="ArrowDown")wrap.scrollTop+=st;
+else if(k==="+"||k==="=")zoom(z+0.25);else if(k==="-")zoom(z-0.25);else return;ev.preventDefault()})}
 listen(document,"keydown",function(ev){if(ev.key==="Escape")hideP()},sig);
 function nat(){return document.fullscreenElement||document.webkitFullscreenElement}
 function lab(){var on=box.classList.contains("fs");if(fb){fb.textContent=kitT(on?"close":"full screen");fb.setAttribute("aria-pressed",on?"true":"false")}}
@@ -143,7 +152,9 @@ if(q)q.addEventListener("input",run);
 var one=f.hasAttribute("data-one");
 function pick(b){var t=b.getAttribute("data-tag"),v=one?true:!on[t];
 if(one){on={};for(var k=0;k<chips.length;k++)chips[k].setAttribute("aria-pressed","false")}
-on[t]=v;b.setAttribute("aria-pressed",v?"true":"false");run()}
+on[t]=v;b.setAttribute("aria-pressed",v?"true":"false");
+/* A tag chosen from More tags joins the visible chips, so every chosen tag stays in view. */
+var more=b.closest?b.closest(".moretags"):null;if(v&&more)more.parentNode.insertBefore(b,more);run()}
 for(var c=0;c<chips.length;c++){if(chips[c].getAttribute("aria-pressed")==="true")on[chips[c].getAttribute("data-tag")]=true;
 chips[c].addEventListener("click",function(){pick(this)})}
 /* Show one row the filter hides, for a search result or a task the page points at: an open task among all open ones,
@@ -175,12 +186,12 @@ window.kitToggleRow=toggleRow;
    trail.py serve, Undo answer stays usable to take the answer back. */
 function answered(card,choice){card.classList.add("answered");var d=card.querySelector("[data-adone]");
 if(d&&choice!==null){d.textContent=kitT("answered in hub",{choice:choice||kitT("your comment")});d.hidden=false}
-var bs=card.querySelectorAll("button,textarea.acomment:not([data-draft-text])");for(var i=0;i<bs.length;i++)bs[i].disabled=true;
+var bs=card.querySelectorAll("button,textarea.acomment");for(var i=0;i<bs.length;i++)bs[i].disabled=true;
 var u=card.querySelector("[data-undo-answer]"),svc=window.kitService;if(u&&svc&&svc.live){u.hidden=false;u.disabled=false}}
 window.kitAnswered=answered;
 /* The answer was taken back: the card is an open question again, with its controls as they were before. */
 function reopen(card){card.classList.remove("answered");var d=card.querySelector("[data-adone]");if(d){d.textContent="";d.hidden=true}
-var bs=card.querySelectorAll("button,textarea.acomment:not([data-draft-text])");for(var i=0;i<bs.length;i++){bs[i].disabled=false;if(bs[i].hasAttribute("data-option-letter"))bs[i].setAttribute("aria-pressed","false")}
+var bs=card.querySelectorAll("button,textarea.acomment");for(var i=0;i<bs.length;i++){bs[i].disabled=false;if(bs[i].hasAttribute("data-option-letter"))bs[i].setAttribute("aria-pressed","false")}
 var u=card.querySelector("[data-undo-answer]");if(u)u.hidden=true;if(card.kitReady)card.kitReady()}
 window.kitReopen=reopen;
 /* The Questions tab's count of questions waiting, moved by one after an answer (-1) or an undo (+1). */
@@ -189,17 +200,18 @@ if(!b){b=document.createElement("span");b.className="obadge";var c=t.querySelect
 var n=Math.max(0,(parseInt(b.textContent,10)||0)+d);b.textContent=String(n);b.hidden=n<1}
 
 /* An open question. Served by trail.py serve, choosing an option saves the answer at once, with any comment typed
-   above it; a question without options is saved with its Save button. Opened as a file, the card only prepares text
-   to paste into the chat, because a file cannot write. */
+   above it; a question without options is saved with its Save button. Opened as a file the card cannot write, so its
+   controls are off and one line says to open the hub from its shortcut. */
 function initDraft(card){
-var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),copy=card.querySelector("[data-copy-answer]"),
-save=card.querySelector("[data-save-answer]"),undo=card.querySelector("[data-undo-answer]"),output=card.querySelector("[data-draft-text]"),status=card.querySelector(".asnote"),selected=null,
+var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),
+save=card.querySelector("[data-save-answer]"),undo=card.querySelector("[data-undo-answer]"),status=card.querySelector(".asnote"),
 svc=window.kitService,live=!!(svc&&svc.live);
-var help=document.createElement("p");help.className="ahelp";help.textContent=kitT(live?(options.length?"answer how live":"answer how live text"):"answer how file");
+var help=document.createElement("p");help.className="ahelp"+(live?"":" sp-off");help.textContent=kitT(live?(options.length?"answer how live":"answer how live text"):"open from shortcut to answer");
 comment.parentNode.insertBefore(help,comment);
-if(live){copy.hidden=true;save.hidden=options.length>0}
-function ready(){copy.disabled=!selected&&!comment.value.trim();if(save)save.disabled=!comment.value.trim()}
+save.hidden=!live||options.length>0;
+function ready(){if(save)save.disabled=!live||!comment.value.trim()}
 card.kitReady=ready;
+if(!live){comment.disabled=true;for(var k=0;k<options.length;k++)options[k].disabled=true}
 function submit(letter){var pk=card.closest("[data-pkey]");status.textContent=kitT("saving");
 for(var i=0;i<options.length;i++)options[i].disabled=true;
 svc.project({kind:"answer",project:pk?pk.getAttribute("data-pkey"):"",choice:letter,comment:comment.value.trim(),
@@ -211,17 +223,17 @@ if(undo)undo.addEventListener("click",function(){var pk=card.closest("[data-pkey
 svc.project({kind:"undo",project:pk?pk.getAttribute("data-pkey"):"",akey:card.getAttribute("data-akey")}).then(function(r){
 if(!r.ok){undo.disabled=false;status.textContent=svc.err(r.body);return}var u=(r.body.info||{}).undo||{};reopen(card);
 status.textContent=kitT(u.how==="removed"?"undo removed":"undo withdrawn");if(window.kitUnmarkHome)window.kitUnmarkHome(card.getAttribute("data-akey"));badgeBy(pk,1)})});
-for(var i=0;i<options.length;i++)(function(option){option.addEventListener("click",function(){
-if(live){for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(options[j]===option));submit(option.getAttribute("data-option-letter"));return}
-selected=selected===option?null:option;
-for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(options[j]===selected));ready()})})(options[i]);
+for(var i=0;i<options.length;i++)(function(option){option.addEventListener("click",function(){if(!live)return;
+for(var j=0;j<options.length;j++)options[j].setAttribute("aria-pressed",String(options[j]===option));submit(option.getAttribute("data-option-letter"))})})(options[i]);
 comment.addEventListener("input",ready);
 if(save)save.addEventListener("click",function(){if(comment.value.trim())submit("")});
-copy.addEventListener("click",function(){var title=card.querySelector("[data-question]").textContent.trim(),qid=card.querySelector("[data-qid]");
-var choice=selected?selected.querySelector("[data-choice]").textContent.trim():"";
-var reply=[kitT(qid?"my answer to id":"my answer to",{id:qid?qid.textContent.trim():"",title:title}),choice,comment.value.trim()].filter(Boolean).join("\n");copyText(reply,output,status)});
 ready();if(card.classList.contains("answered"))answered(card,null)}
 
+/* A page served by the hub's service cannot open file links, so they go through the service, which serves only files
+   inside a registered project's folder. Opened as a file, the page uses the file link itself. */
+function svcLive(){return!!(window.kitService&&window.kitService.live)}
+function fileLink(u){if(!svcLive()||!/^file:/i.test(u||""))return u;try{return"/files"+new URL(u).pathname}catch(x){return u}}
+window.kitFileLink=fileLink;
 function initArtifacts(scope,sig){var af=scope.querySelector("[data-afilter]");if(!af)return;
 var q=af.querySelector("input[data-q]"),chips=af.querySelectorAll("button[data-atag]"),cards=af.querySelectorAll("[data-acard]"),cnt=af.querySelector(".fcount"),none=af.querySelector(".fnone"),cur="",txt=[];
 for(var i=0;i<cards.length;i++)txt.push(fold(cards[i].textContent));
@@ -240,10 +252,12 @@ function flab(){if(vf)vf.textContent=kitT(nat()===v?"exit full screen":"full scr
 function closeV(){if(nat()===v){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(x){}}
 v.hidden=true;vb.textContent="";flab()}
 function openV(card){var kind=card.getAttribute("data-kind"),name=card.getAttribute("data-name"),el;
-vt.textContent=name;vb.textContent="";vo.href=card.getAttribute("data-open");
-if(kind==="img"){el=document.createElement("img");el.src=card.getAttribute("data-src");el.alt=name}
-else{el=document.createElement("iframe");el.setAttribute("sandbox","");el.title=name;el.src=card.getAttribute("data-src")}
+vt.textContent=name;vb.textContent="";vo.href=fileLink(card.getAttribute("data-open"));
+if(kind==="img"){el=document.createElement("img");el.src=fileLink(card.getAttribute("data-src"));el.alt=name}
+/* Every preview frame is sandboxed: a page from the project shows, but its scripts never run. */
+else{el=document.createElement("iframe");el.setAttribute("sandbox","");el.title=name;el.src=fileLink(card.getAttribute("data-src"))}
 vb.appendChild(el);v.hidden=false;vc.focus()}
+if(svcLive())af.querySelectorAll("a[data-open-file]").forEach(function(a){a.href=fileLink(a.getAttribute("href"))});
 af.addEventListener("click",function(ev){var b=ev.target.closest?ev.target.closest("button[data-preview]"):null;if(!b)return;
 var card=b.closest("[data-acard]");if(card)openV(card)});
 vc.addEventListener("click",closeV);
@@ -293,5 +307,7 @@ hk.showView=function(slug){var found=null;for(var i=0;i<rvs.length;i++){var on=!
 if(rl)rl.hidden=!!found;hk.rvCur=found?slug:null;if(found){var tp=scope.querySelector("#proj-tab-research");if(tp&&tp.scrollIntoView)tp.scrollIntoView()}};
 var backs=scope.querySelectorAll("a.rback");for(i=0;i<backs.length;i++)backs[i].addEventListener("click",function(ev){ev.preventDefault();hk.showView(null);if(hk.onResearchBack)hk.onResearchBack()});
 var drafts=scope.querySelectorAll("[data-answer-draft]");for(i=0;i<drafts.length;i++)initDraft(drafts[i]);
+/* Images and links to project files inside records (research documents, for example) go through the service too. */
+if(svcLive()){var fl=scope.querySelectorAll('img[src^="file:"],a[href^="file:"]');for(i=0;i<fl.length;i++){var at=fl[i].tagName==="IMG"?"src":"href";fl[i].setAttribute(at,fileLink(fl[i].getAttribute(at)))}}
 initArtifacts(scope,sig)};
 })();
