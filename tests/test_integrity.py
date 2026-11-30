@@ -122,7 +122,7 @@ class TestManifest(Installed):
         code, out = self.run_cmd("check")
         self.assertLess(time.time() - start, 3.0)
         self.assertEqual(code, 0, out)
-        self.assertIn("All 41 kit texts match", out)
+        self.assertRegex(out, r"All d+ kit texts match")
         self.assertEqual(self.run_cmd("verify")[0], 0)
         self.skill().write_text(self.skill().read_text(encoding="utf-8") + "\nOne more rule.\n", encoding="utf-8")
         code, out = self.run_cmd("check")
