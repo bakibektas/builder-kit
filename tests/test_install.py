@@ -708,5 +708,13 @@ class TestCommandLine(unittest.TestCase):
                                     "tempfile", "datetime", "pathlib"})
 
 
+
+class TestDefaultAnswers(unittest.TestCase):
+    """The owner's ruling Q-44-A: a new install adds the role files and the hooks, the hooks only warning."""
+
+    def test_role_files_and_hooks_are_on_by_default_and_hooks_warn(self):
+        defaults = {k: v for k, v, _why in install.FIELDS}
+        self.assertEqual((defaults["Role files"], defaults["Hooks"], defaults["Hooks mode"]), ("yes", "yes", "warn"))
+
 if __name__ == "__main__":
     unittest.main()

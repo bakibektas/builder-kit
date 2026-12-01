@@ -45,7 +45,7 @@ fills in what you have already told it and asks only for what is missing.
 | What should I call you, what do you do, and how should I talk to you? | So it speaks to you by name, at your level, in the tone you like. |
 | Which language do you speak, and which language should your project notes use? | Replies and the kit hub use the first; new projects' notes use the second. |
 | One assistant in charge with helpers, or work solo? Which models for each role? | So you choose whether the assistant can delegate, and to which models. You can leave the models to the host. |
-| Add the role files and the hooks? Should the hooks only warn, or also stop the work? | Role files give a helper only its task and its rules. Hooks are small checks the assistant runs by itself. Warn is the default. |
+| Keep the role files and the hooks on? Should the hooks only warn, or also stop the work? | On by default. Role files give a helper only its task and its rules. Hooks load each session's role at the start and run small checks, such as a warning when a task is closed without a review. Warn is the default. |
 | Turn on the kit hub? | Off by default. One page on your computer that shows all your projects. |
 | Claude Code deletes chats after 30 days: may I keep them for a year? | A project you come back to after a month still has its chats and their token counts. |
 | May I keep a list of your projects? | So that from any project you can ask what else is going on. It needs one edit permission for one small folder. |
@@ -136,9 +136,9 @@ The installer writes to these places, and nowhere else:
 | Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
 | The installer itself, `install.py` | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry |
 | Sixteen default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` | `~/.agents/skills/`, shared with Codex |
-| Role files, `roles/<host>/` (optional) | `~/.claude/agents/` | `$CODEX_HOME/agents/`, default `~/.codex/agents/` | `~/.gemini/config/agents/` | `$GROK_HOME/agents/`, default `~/.grok/agents/` |
-| Hooks, `hooks/` (optional) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` | its own file, `$GROK_HOME/hooks/builder-kit.json` |
-| Kit hub and hooks program (optional) | `builder-kit/tracker-<version>/` beside the global entry | the same | the same | the same |
+| Role files, `roles/<host>/` (on by default) | `~/.claude/agents/` | `$CODEX_HOME/agents/`, default `~/.codex/agents/` | `~/.gemini/config/agents/` | `$GROK_HOME/agents/`, default `~/.grok/agents/` |
+| Hooks, `hooks/` (on by default) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` | its own file, `$GROK_HOME/hooks/builder-kit.json` |
+| Kit hub and hooks program (with the hooks or the kit hub) | `builder-kit/tracker-<version>/` beside the global entry | the same | the same | the same |
 | Answers, plan, manifest, approved texts, integrity report, backups | `~/.builder/` | `~/.builder/` | `~/.builder/` | `~/.builder/` |
 | Projects list (optional) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
 | Grok Build settings (only when needed) | none | none | none | `$GROK_HOME/config.toml`: `skills = false` under `[compat.claude]` beside Claude Code, and the projects list folder in the `[permission]` allow list |

@@ -329,6 +329,11 @@ class TestIntegrityAndSetup(KitHome):
             self.apply({"kind": "plan-choice", "id": conflict["id"], "choice": "explode"})
         self.apply({"kind": "plan-choice", "id": conflict["id"], "choice": "merge"})
         self.assertEqual(next(a for a in self.state()["setup"]["plan"]["actions"] if a["id"] == conflict["id"])["choice"], "merge")
+        # Role files are on by default, so the role files this home already has with an edited model line wait for a
+        # choice too; each takes its recommended one.
+        for a in self.state()["setup"]["plan"]["actions"]:
+            if a["conflict"] and not a.get("choice"):
+                self.apply({"kind": "plan-choice", "id": a["id"], "choice": a.get("recommend") or a["choices"][0]})
         info = {}
         self.writer.apply({"kind": "setup", "action": "apply"}, self.state()["hashes"], info)
         self.assertEqual(info["installer"]["code"], 0)
