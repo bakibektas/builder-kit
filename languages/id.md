@@ -957,6 +957,7 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - quota read = dibaca {when}
 - settings with changes = Settings, {n} kit text changes to review
 - changes to review count = {n} kit text changes to review
+- changes to review in setup = Changes to review in Kit setup: {n}
 - cat personal = User personalization
 - list and = {list} and {last}
 - applies to = Applies to {names}
@@ -1115,7 +1116,9 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - fb tech help = Share basic technical details that help us understand your setup: the kit version, the assistant, the operating system, the theme and the languages.
 - fb preview = The email
 - fb open mail = Open in my email app
-- fb attach = Attach the {n} images from the folder that just opened:
+- fb attach files = Attach the {n} files from the folder that just opened:
+- fb cut saved = The message was too long for an email link, so the email holds its beginning; the full text is saved as message.txt.
+- fb cut copy = The message was too long for an email link, so the email holds its beginning. Copy the full text from the preview above into the email.
 - saved copy chip = Saved copy: cannot save changes
 - copy cannot save = This is a saved copy of the hub, so it cannot save changes. To change settings, open the Kit hub from its desktop shortcut (or run trail.py serve).
 - copy view works = Settings that only change how this page looks, such as the theme and the dashboard layout, still work here and are kept in this browser.
@@ -1178,6 +1181,9 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - off keeps yours = Your own texts: the skills and paragraphs you wrote.
 - off keeps backup = A backup in ~/.builder/backups. Turning the kit on again puts your edited texts back from it.
 - turn off = Turn off
+- turn on = Turn on
+- on needs choices = Turning on the Builder Kit for {name} needs your choice first.
+- on choices help = Nothing has changed yet. The recommended choice is selected; change any you want, then turn the kit on.
 - not found = {name} was not found on this computer. Show where it is installed, or install it first.
 - show where installed = Show where it is installed
 - how to install = How to install it

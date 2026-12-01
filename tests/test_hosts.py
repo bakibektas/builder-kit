@@ -1,6 +1,7 @@
 # ABOUTME: Tests turning one assistant on and off: detection, a location the owner points to, enable, disable, round trip.
 # ABOUTME: Also tests that every assistant gets the same instruction text and the hub's side-by-side copies of it.
 
+import io
 import json
 import os
 import re
@@ -12,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from test_install import Scratch
+from test_integrity import FakeTerminal
 
 ROOT = Path(__file__).resolve().parents[1]
 TRACKER = ROOT / "tracker"
@@ -292,6 +294,184 @@ class TestEnableDisable(HostHome):
         self.assertFalse((self.home / ".codex" / "config.toml").exists())
         self.assertEqual(self.check(), [])
 
+    def own_kit_named_skill(self, folder, name="checkpoint"):
+        """Write a skill of the owner's own under a name the kit ships, which an install must ask about."""
+        skill = folder / name / "SKILL.md"
+        skill.parent.mkdir(parents=True, exist_ok=True)
+        skill.write_text("---\nname: %s\ndescription: Mine.\n---\n\nMy own way.\n" % name, encoding="utf-8")
+        return skill
+
+    def test_turning_on_with_a_choice_asks_first_and_writes_nothing(self):
+        self.install()
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex" / "auth.json").write_text("{}", encoding="utf-8")
+        skill = self.own_kit_named_skill(self.home / ".agents" / "skills")
+        done = install.enable_host(self.profile, self.kit, "codex", search_path="")
+        self.assertEqual(done["written"], [])
+        asks = done["asks"]
+        self.assertEqual([a["target"] for a in asks], [install.fwd(skill)])
+        self.assertEqual(sorted(asks[0]["choices"]), ["kit", "mine"])
+        # The recommended choice comes preselected, so the owner only has to confirm it.
+        self.assertEqual(asks[0]["choice"], asks[0]["recommend"])
+        self.assertFalse((self.home / ".codex" / "AGENTS.md").exists())
+        self.assertEqual(install.host_states(self.profile)["codex"], "never")
+        self.assertIn("My own way.", skill.read_text(encoding="utf-8"))
+        done = install.enable_host(self.profile, self.kit, "codex", search_path="", choices={install.fwd(skill): "kit"})
+        self.assertEqual(done["asks"], [])
+        self.assertEqual(done["choices"], {install.fwd(skill): "kit"})
+        self.assertNotIn("My own way.", skill.read_text(encoding="utf-8"))
+        self.assertTrue((self.home / ".codex" / "AGENTS.md").is_file())
+        self.assertEqual(self.check(), [])
+
+    def test_a_choice_after_turning_off_leaves_the_assistant_off_until_the_owner_chooses(self):
+        self.install(Hooks="yes")
+        self.customise_claude()
+        claude = self.home / ".claude"
+        skill = claude / "skills" / "checkpoint" / "SKILL.md"
+        install.disable_host(self.profile, self.kit, "claude")
+        # The kit's text of the edited skill changed while the assistant was off, so turning on must ask.
+        m = self.manifest()
+        rec = m["hosts"]["claude"]["files"][install.fwd(skill.resolve())]["record"]
+        rec["base"] = install.store_text(self.builder, b"An older kit text.\n")
+        install.save_manifest(self.builder, m)
+        before = {p: p.read_bytes() for p in claude.rglob("*") if p.is_file()}
+        done = install.enable_host(self.profile, self.kit, "claude", search_path="")
+        self.assertEqual([a["target"] for a in done["asks"]], [install.fwd(skill)])
+        # The texts put back from the backup go away again, so nothing changed while the owner decides.
+        self.assertEqual({p: p.read_bytes() for p in claude.rglob("*") if p.is_file()}, before)
+        self.assertEqual(self.manifest(), m)
+        self.assertEqual(install.host_states(self.profile)["claude"], "off")
+        install.enable_host(self.profile, self.kit, "claude", search_path="", choices={install.fwd(skill): "mine"})
+        self.assertIn("Also tidy the desk.", skill.read_text(encoding="utf-8"))
+        self.assertEqual(install.host_states(self.profile)["claude"], "on")
+        self.assertEqual(self.check(), [])
+
+    def test_the_command_line_asks_the_choice_in_a_terminal_and_refuses_without_one(self):
+        self.install()
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex" / "auth.json").write_text("{}", encoding="utf-8")
+        skill = self.own_kit_named_skill(self.home / ".agents" / "skills")
+        with mock.patch.object(sys, "stdin", io.StringIO("")):
+            code, out = self.run_cmd("enable", "codex")
+        self.assertEqual(code, install.EXIT_REFUSED)
+        self.assertIn(install.fwd(skill), out)
+        self.assertIn("terminal", out)
+        self.assertFalse((self.home / ".codex" / "AGENTS.md").exists())
+        with mock.patch.object(sys, "stdin", FakeTerminal("nonsense\nmine\n")):
+            code, out = self.run_cmd("enable", "codex")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Chose mine", out)
+        self.assertIn("My own way.", skill.read_text(encoding="utf-8"))
+        self.assertTrue((self.home / ".codex" / "AGENTS.md").is_file())
+
+    def test_enter_in_the_terminal_takes_the_recommended_choice(self):
+        self.install()
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex" / "auth.json").write_text("{}", encoding="utf-8")
+        skill = self.own_kit_named_skill(self.home / ".agents" / "skills")
+        with mock.patch.object(sys, "stdin", FakeTerminal("\n")):
+            code, out = self.run_cmd("enable", "codex")
+        self.assertEqual(code, 0, out)
+        self.assertIn("press Enter for kit", out)
+        self.assertNotIn("My own way.", skill.read_text(encoding="utf-8"))
+
+    def own_protocol_paragraphs(self):
+        """Add two paragraphs of the owner's own after the protocol's second paragraph; record the first as theirs."""
+        proto = self.home / ".claude" / "builder-protocol.md"
+        paras = install.paragraphs(proto.read_text(encoding="utf-8"))
+        mine = ["My own rule: name every branch after its task.", "And a second rule of mine, written outside the hub."]
+        proto.write_text(install.join_paragraphs(paras[:2] + mine + paras[2:]), encoding="utf-8")
+        install.record_yours(self.profile, proto, paragraph=mine[0], kit=self.kit)
+        return proto, paras, mine
+
+    def test_the_owners_protocol_paragraphs_stay_on_disk_while_off_and_come_back(self):
+        self.install()
+        proto, paras, mine = self.own_protocol_paragraphs()
+        done = install.disable_host(self.profile, self.kit, "claude")
+        self.assertFalse(proto.exists())
+        kept = self.builder / "yours" / "claude-protocol.md"
+        text = kept.read_text(encoding="utf-8")
+        for p in mine:
+            self.assertIn(p, text)
+        self.assertTrue(any(install.fwd(kept) in n for n in done["notes"]), done["notes"])
+        # Without the backup the kept file alone brings the paragraphs back, after the paragraph they followed.
+        shutil.rmtree(done["backup"])
+        install.enable_host(self.profile, self.kit, "claude", search_path="")
+        now = install.paragraphs(proto.read_text(encoding="utf-8"))
+        self.assertEqual(now[:4], paras[:2] + mine)
+        self.assertEqual([now.count(p) for p in mine], [1, 1])
+        self.assertFalse(kept.exists())
+        rec = self.manifest()["files"][install.fwd(proto.resolve())]
+        self.assertEqual(rec["yours"], [install.para_sha12(mine[0])])
+        # The paragraph recorded as yours is approved again; the one written outside the hub is still reported.
+        self.assertEqual([install.fwd(it["file"]) for it in self.check()], [install.fwd(proto.resolve())])
+
+    def test_with_the_backup_the_protocol_paragraphs_come_back_once(self):
+        self.install()
+        proto, paras, mine = self.own_protocol_paragraphs()
+        install.disable_host(self.profile, self.kit, "claude")
+        install.enable_host(self.profile, self.kit, "claude", search_path="")
+        now = install.paragraphs(proto.read_text(encoding="utf-8"))
+        self.assertEqual([now.count(p) for p in mine], [1, 1])
+        self.assertFalse((self.builder / "yours" / "claude-protocol.md").exists())
+
+    def test_turning_off_without_keeping_yours_keeps_no_protocol_paragraphs(self):
+        self.install()
+        self.own_protocol_paragraphs()
+        install.disable_host(self.profile, self.kit, "claude", keep_yours=False)
+        self.assertFalse((self.builder / "yours" / "claude-protocol.md").exists())
+
+    def forget_config_lines(self, drop_record=False):
+        """Make the install look like one made before the kit recorded the lines it adds to config.toml."""
+        m = self.manifest()
+        for key in [k for k in m["files"] if k.endswith("/config.toml")]:
+            if drop_record:
+                del m["files"][key]
+            else:
+                m["files"][key].pop("lines", None)
+        install.save_manifest(self.builder, m)
+
+    def test_an_older_install_loses_the_kits_codex_root_and_keeps_every_other_line(self):
+        codex = self.home / ".codex"
+        codex.mkdir()
+        own = ('model = "o3"\n\n[sandbox_workspace_write]\nwritable_roots = [\n  "/work",  # my work\n]\n'
+               'network_access = true\n')
+        (codex / "config.toml").write_text(own, encoding="utf-8")
+        self.install(Assistants="Claude Code, Codex", Projects_list="yes")
+        root = install.fwd(self.profile.projects_dir)
+        self.assertIn('"%s"' % root, (codex / "config.toml").read_text(encoding="utf-8"))
+        self.forget_config_lines(drop_record=True)
+        later = '\n[profiles.fast]\nmodel = "o4-mini"\n'
+        with open(codex / "config.toml", "a", encoding="utf-8") as f:
+            f.write(later)
+        install.disable_host(self.profile, self.kit, "codex")
+        self.assertEqual((codex / "config.toml").read_text(encoding="utf-8"), own + later)
+
+    def test_an_older_install_loses_the_kits_grok_lines_and_keeps_every_other_line(self):
+        grok = self.home / ".grok"
+        grok.mkdir()
+        own = ('# my Grok settings\n[compat.claude]\nagents = true\n\n[permission]\nallow = ["Read(/work/**)"]  # mine\n\n'
+               '[ui]\ntheme = "auto"\n')
+        (grok / "config.toml").write_text(own, encoding="utf-8")
+        self.install(Assistants="Claude Code, Grok Build", Projects_list="yes")
+        text = (grok / "config.toml").read_text(encoding="utf-8")
+        self.assertIn("skills = false", text)
+        self.assertIn("projects/**", text)
+        self.forget_config_lines()
+        (grok / "config.toml").write_text('model = "grok-5"\n' + text, encoding="utf-8")
+        install.disable_host(self.profile, self.kit, "grok")
+        self.assertEqual((grok / "config.toml").read_text(encoding="utf-8"), 'model = "grok-5"\n' + own)
+
+    def test_an_older_install_keeps_a_setting_the_owner_had_before_the_kit(self):
+        grok = self.home / ".grok"
+        grok.mkdir()
+        own = "[compat.claude]\nskills = false\n"
+        (grok / "config.toml").write_text(own, encoding="utf-8")
+        self.install(Assistants="Claude Code, Grok Build", Projects_list="yes")
+        self.forget_config_lines()
+        install.disable_host(self.profile, self.kit, "grok")
+        self.assertEqual((grok / "config.toml").read_text(encoding="utf-8"), own)
+
     def test_the_owners_own_instruction_file_loses_only_the_kits_line_and_gets_it_back(self):
         claude = self.home / ".claude"
         claude.mkdir()
@@ -443,6 +623,25 @@ class TestHubAssistants(HostHome):
         self.assertEqual(rows["grok"]["state"], "never")
         self.assertTrue(rows["grok"]["first_time"])
         self.assertIn("download", rows["grok"]["detect"])
+
+    def test_the_hub_gets_the_choices_and_turns_on_with_the_owners_choice(self):
+        self.install()
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex" / "auth.json").write_text("{}", encoding="utf-8")
+        skill = self.home / ".agents" / "skills" / "checkpoint" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: checkpoint\ndescription: Mine.\n---\n\nMy own way.\n", encoding="utf-8")
+        writer = hs.Writer(self.paths())
+        info = {}
+        writer.apply({"kind": "assistant-on", "host": "codex"}, {}, info)
+        asks = info["assistant"]["asks"]
+        self.assertEqual([a["target"] for a in asks], [install.fwd(skill)])
+        self.assertFalse((self.home / ".codex" / "AGENTS.md").exists())
+        info = {}
+        writer.apply({"kind": "assistant-on", "host": "codex", "choices": {install.fwd(skill): "mine"}}, {}, info)
+        self.assertEqual(info["assistant"]["asks"], [])
+        self.assertIn("My own way.", skill.read_text(encoding="utf-8"))
+        self.assertTrue((self.home / ".codex" / "AGENTS.md").is_file())
 
     def test_the_hub_turns_an_assistant_off_only_after_the_owner_confirms(self):
         self.install(Assistants="Claude Code, Codex")

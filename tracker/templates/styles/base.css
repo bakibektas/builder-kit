@@ -802,6 +802,9 @@ line-height:var(--kh-settings-category-leading);letter-spacing:var(--kh-settings
 border-radius:var(--kh-radius-round);background:var(--kh-notify-bg);color:var(--kh-notify-text);font-family:var(--kh-notify-family),var(--kh-font-script);
 font-size:var(--kh-notify-size);font-weight:var(--kh-notify-weight);line-height:1}
 .nbadge{margin-inline-start:auto}.nbadge[hidden],.gear-badge[hidden]{display:none}
+/* The change icon on an instruction row is a link to the review in Kit setup, in the same calm colours as the badges. */
+.chg-link{display:inline-flex;align-items:center;min-height:var(--kh-notify-diameter);padding:0 var(--kh-space-1);border-radius:var(--kh-radius-round);
+background:var(--kh-notify-bg);color:var(--kh-notify-text);font-size:var(--kh-notify-size);font-weight:var(--kh-notify-weight);line-height:1;text-decoration:none}
 .gear{position:relative}
 .gear-badge{position:absolute;top:calc(var(--kh-notify-diameter) / -3);inset-inline-end:calc(var(--kh-notify-diameter) / -3);box-shadow:var(--kh-notify-shadow)}
 .sp-page{padding:var(--kh-space-6) var(--kh-space-7) var(--kh-space-7);min-width:0}

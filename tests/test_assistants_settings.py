@@ -187,6 +187,28 @@ class TestPageChoices(unittest.TestCase):
         self.assertEqual(page, [["fable", "opus"], ["opus"], ["sonnet"], ["sonnet"], ["sonnet"], ["opus"], ["opus"],
                                 ["sol"], ["terra"], ["argon"], ["argon", "neon"], ["composer"], ["grok"]])
 
+    def test_turning_on_sends_the_owners_pick_or_the_recommended_choice(self):
+        asks = [{"id": "a1", "target": "/h/.agents/skills/checkpoint/SKILL.md", "choices": ["mine", "kit"], "recommend": "kit"},
+                {"id": "a2", "target": "/h/.claude/skills/x/SKILL.md", "choices": ["merge", "kit", "mine"], "recommend": "merge"},
+                {"id": "a3", "target": "/h/.claude/skills/y/SKILL.md", "choices": ["mine", "kit"]}]
+        page = self.run_page("process.stdout.write(JSON.stringify(kitOnChoices(%s,{a1:'mine',a2:'nonsense'})))" % json.dumps(asks))
+        self.assertEqual(page, {asks[0]["target"]: "mine", asks[1]["target"]: "merge", asks[2]["target"]: "mine"})
+
+
+class TestTurningOnAsks(unittest.TestCase):
+    """Turning an assistant on shows the installer's choices in place, in Kit setup's row style, before anything changes."""
+
+    def test_the_panel_shows_the_choices_as_plan_rows_and_turns_on_with_them(self):
+        js = (TEMPLATES / "scripts" / "settings.js").read_text(encoding="utf-8")
+        panel = re.search(r'if\(P\.mode==="choose"\)\{(.*?)return\}', js, re.S).group(1)
+        self.assertIn("planRow(a,P.picked,function(){},true)", panel)
+        self.assertIn("enable(r,kitOnChoices(P.asks,P.picked))", panel)
+        for key in ("on needs choices", "on choices help", "turn on"):
+            self.assertIn('kitT("%s"' % key, panel)
+        self.assertIn('asShow(r.key,"choose",{asks:R.asks', js)
+        # A choice made here waits for the owner's Turn on; only Kit setup's own plan saves each choice at once.
+        self.assertIn("if(local)return;", js)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -874,9 +874,10 @@ def assistant_change(paths, change):
     """Carry out one of the page's assistant requests through the installer and return what it says.
 
     change is {"kind": "assistant-detect" | "assistant-location" | "assistant-on" | "assistant-off", "host", and
-    "path" for a location, "confirm" and "keep_yours" for off}. Turning off asks for confirm first (Refusal 428, so the
-    page asks "are you sure"). Raises Refusal 501 without an installer that can do it, 409 with the installer's own words
-    when it refuses."""
+    "path" for a location, "choices" ({target: choice}) for on, "confirm" and "keep_yours" for off}. Turning on returns
+    the installer's "asks" and changes nothing while a choice is missing. Turning off asks for confirm first (Refusal
+    428, so the page asks "are you sure"). Raises Refusal 501 without an installer that can do it, 409 with the
+    installer's own words when it refuses."""
     kind, host = str(change.get("kind") or ""), str(change.get("host") or "")
     mod = installer(paths)
     if mod is None or not hasattr(mod, "enable_host"):
@@ -893,7 +894,9 @@ def assistant_change(paths, change):
         if kit is None:
             raise Refusal("The kit's own copies are not here, so nothing can be installed.", 501, key="assistants not ready")
         if kind == "assistant-on":
-            return mod.enable_host(profile, kit, host)
+            picked = change.get("choices")
+            picked = {str(k): str(v) for k, v in picked.items()} if isinstance(picked, dict) else None
+            return mod.enable_host(profile, kit, host, choices=picked)
         if kind == "assistant-off":
             return mod.disable_host(profile, kit, host, keep_yours=change.get("keep_yours") is not False)
     except mod.Refused as exc:

@@ -217,7 +217,7 @@ one of these cases:
 | The user's own file, such as a skill they added | Leaves it alone. |
 | The kit's file as the user changed it, while the kit's own text stayed the same | Leaves it alone; the notes name it. |
 | The kit's file with paragraphs the user only added, while the kit's own text changed | Takes the kit's new text and keeps each of the user's paragraphs after the paragraph it followed, with no question. |
-| The kit's file as the user changed it, while the kit's own text changed too | A choice: `merge` keeps the user's changes and takes the kit's, `kit` uses the kit's, `mine` keeps the user's. Without a record of the kit's earlier text, only `mine` or `kit`. |
+| The kit's file as the user changed it, while the kit's own text changed too | A choice: `merge` keeps the user's changes and takes the kit's, `kit` uses the kit's, `mine` keeps the user's. A role file or project template installed before the kit kept its earlier text gets that text from the installer's record of earlier releases; without it, only `mine` or `kit`. |
 | A theme the user changed in the kit hub's folder | Kept the same way; a new version's folder gets the user's theme. |
 | The user's own instruction file, without the kit | A choice: `merge` keeps it and adds one line that reads the kit's entry, `kit` replaces it, `mine` leaves it and installs no kit for that assistant. |
 | The kit's entry with paragraphs the user added | Takes the kit's new text and keeps each of the user's paragraphs after the kit paragraph it followed, with no question. |
@@ -431,15 +431,18 @@ maker's page gave them on the date it names. Then the kit installs that assistan
 file, protocol, language packs, project template, skills, and the role files and hooks your
 answers ask for, through the same plan as an install, and adds the assistant to your
 `Assistants` answer. Your earlier changes stay by the rules above. Where the plan would ask
-you a question, turning on takes the choice the plan recommends and says which it took.
+you a question, turning on changes nothing until you choose: the hub shows each choice under
+the switch with the recommended one selected, and `enable` asks in your terminal and refuses
+without one.
 
 **Turning off.** The hub asks whether you are sure first, and the command needs `--yes`.
 Turning off removes every text the kit installed for that assistant: the global file (or,
 when the file is your own, only the line the kit added to it), the protocol, the language
 packs, the project template, the kit's skills, the role files, the kit's hook entries and
-the settings lines the kit added, and the kit's program folder. It keeps:
+the settings lines the kit added (in an install from before the kit recorded them, the kit's
+exact lines), and the kit's program folder. It keeps:
 
-- your own hooks, settings and paragraphs; your own paragraphs stay in your instruction file;
+- your own hooks, settings and paragraphs; your own paragraphs stay in your instruction file, and those of the protocol wait in `~/.builder/yours/<assistant>-protocol.md` until you turn it on again;
 - your own skills, unless you choose to remove them too;
 - a skills folder that another assistant still on uses as well (Codex and Grok Build share one);
 - the kit's program folder while the kit hub runs from it.

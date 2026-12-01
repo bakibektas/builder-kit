@@ -54,6 +54,8 @@ ABSENT = "absent"
 MAX_BODY = 1 << 20
 # The largest logo file the hub takes, SVG or PNG. Sent as base64 inside a change, it stays well under MAX_BODY.
 MAX_LOGO = 200 * 1024
+# The most characters of a feedback email kept as message.txt; far more than anyone types, and under MAX_BODY.
+MAX_FEEDBACK_TEXT = 200 * 1000
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SETTINGS_NAME = "hub-settings.md"
 ANSWERS_NAME = "hub-answers.md"
@@ -1730,7 +1732,9 @@ class Writer:
         """Save the images of a feedback email into ~/.builder/feedback/<date>-<title>/ and open that folder.
 
         A mailto: draft cannot carry attachments, so the owner attaches these from the folder. Only PNG, JPEG, GIF and
-        WebP images are kept, each at most MAX_LOGO * 25 bytes, known by their content."""
+        WebP images are kept, each at most MAX_LOGO * 25 bytes, known by their content. change["text"], given when the
+        email was too long for an email link, is the whole email body, kept as message.txt (at most MAX_FEEDBACK_TEXT
+        characters) to attach as well."""
         title = re.sub(r"[^a-z0-9]+", "-", str(change.get("title") or "feedback").lower()).strip("-")[:50] or "feedback"
         folder = os.path.join(self.paths.builder, "feedback", "%s-%s" % (datetime.now().strftime("%Y-%m-%d"), title))
         kept = []
@@ -1747,6 +1751,11 @@ class Writer:
             os.makedirs(folder, exist_ok=True)
             atomic_write_text(os.path.join(folder, name), data)
             kept.append(name)
+        text = change.get("text")
+        if isinstance(text, str) and text.strip():
+            os.makedirs(folder, exist_ok=True)
+            atomic_write_text(os.path.join(folder, "message.txt"), text[:MAX_FEEDBACK_TEXT].encode("utf-8"))
+            kept.append("message.txt")
         if kept:
             (self.opener or open_folder)(folder)
         info["feedback"] = {"folder": folder if kept else "", "files": kept}
@@ -2278,7 +2287,6 @@ UI_PENDING = frozenset((
     'diff one removed',
     'diff removed',
     'fb address',
-    'fb attach',
     'fb expected',
     'fb images',
     'fb images choose',
@@ -2432,4 +2440,11 @@ UI_PENDING = frozenset((
     'restore confirm',
     'restore yes',
     'mark customized',
+    'turn on',
+    'on needs choices',
+    'on choices help',
+    'changes to review in setup',
+    'fb attach files',
+    'fb cut saved',
+    'fb cut copy',
 ))

@@ -26,6 +26,40 @@ function kitRecommended(m,role,plan){var r=((m&&m.recommend)||{})[role]||{};retu
 /* How many lines a difference adds and removes; a removed line next to an added one counts as one changed line. */
 function kitDiffCount(rows){var add=0,del=0,chg=0,i=0;while(i<rows.length){var a=0,d=0;while(i<rows.length&&rows[i][0]==="-"){d++;i++}
 while(i<rows.length&&rows[i][0]==="+"){a++;i++}if(a||d){var c=Math.min(a,d);chg+=c;add+=a-c;del+=d-c}else i++}return{added:add,removed:del,changed:chg}}
+/* What turning an assistant on sends back for the files the installer asked about ({target: choice}): the owner's
+   pick for each, else the recommended choice, which the page shows selected. */
+function kitOnChoices(asks,picked){var out={};(asks||[]).forEach(function(a){var c=(picked||{})[a.id];
+out[a.target]=a.choices.indexOf(c)>=0?c:(a.recommend||a.choices[0])});return out}
+/* The Settings pages a kit text change (an item of st.integrity) concerns: Appearance for a theme file, Assistants
+   for a hook or role file, Instructions for any other text (an instruction, a skill, a language pack). Every change
+   is reviewed in Kit setup, so Kit setup is always one of them. */
+function kitNoticePages(it){var k=it.kind,id=String(it.id||"");
+return[k==="theme"?"appearance":(k==="hooks"||id.indexOf(":role:")>=0)?"assistants":"instructions","setup"]}
+/* Returns {page: number of changes}, for the change icon on each side menu item. */
+function kitNoticeCounts(items){var n={};(items||[]).forEach(function(it){kitNoticePages(it).forEach(function(c){n[c]=(n[c]||0)+1})});return n}
+/* Returns {instruction id: [change ids]} for the rows of Instructions. A row concerns a change of the Instructions
+   page when its copy for that assistant is the changed file; a row that is one part of a file (a paragraph of a
+   global file, a section of the protocol) only when its words, text(copy), are not in the approved text. The paths
+   come from two places, written with either slash and letter case, so they compare in one form. */
+function kitNoticeRows(items,copies,text){var out={};
+function path(p){return String(p||"").replace(/\\/g,"/").toLowerCase()}
+function words(t){return String(t||"").replace(/\s+/g," ").trim()}
+(items||[]).forEach(function(it){if(kitNoticePages(it)[0]!=="instructions")return;var file=path(it.key||it.file),ok=it.approved==null?null:words(it.approved);
+(copies||[]).forEach(function(e){var c=(e.copies||{})[it.host];if(!c||path(c.path)!==file)return;var w=words(text(c));
+if(e.key&&ok!==null&&w&&ok.indexOf(w)>=0)return;(out[e.id]=out[e.id]||[]).push(it.id)})});return out}
+/* Windows hands an email link to the email app only up to about 2,000 characters, and some email apps cut a longer
+   one, so no link the page opens is longer. */
+var KIT_MAILTO_MAX=2000;
+/* Returns {url, cut}: the email m ({to, subject, body, keep}) as a mailto: link (RFC 6068), each value encoded as
+   UTF-8 with CRLF line breaks. A link longer than limit loses the end of the free text, never keep (the end of the
+   body, which the automation that reads the email needs), and note stands where the cut text was. The text is cut
+   between whole characters, as half of one cannot be encoded. */
+function kitMailto(m,limit,note){function enc(s){return encodeURIComponent(String(s).replace(/\r?\n/g,"\r\n"))}
+var head="mailto:"+m.to+"?subject="+enc(m.subject)+"&body=",url=head+enc(m.body);if(url.length<=limit)return{url:url,cut:false};
+var keep=m.keep||"",main=Array.from(m.body.slice(0,m.body.length-keep.length)),lo=0,hi=main.length;
+function at(n){return head+enc(main.slice(0,n).join("").replace(/\s+$/,"")+"\n\n"+note+"\n\n"+keep)}
+while(lo<hi){var mid=Math.ceil((lo+hi)/2);if(at(mid).length<=limit)lo=mid;else hi=mid-1}
+return{url:at(lo),cut:true}}
 /*/prefs-core*/
 /*instr-core*/
 /* The rows of the Instructions table are {id, roles, start, title, tokens, mark, order}: roles names the groups of
@@ -96,7 +130,7 @@ var tl=el("div","spage-title"),h=el("h1",null,kitT("settings"));h.id="sp-title";
 conn=el("p","sp-conn on",kitT("saving to files"));conn.hidden=!live;tl.appendChild(conn);head.appendChild(tl);
 if(!live)head.appendChild(copyNotice("copy cannot save","copy view works"));box.appendChild(head);
 var body=el("div","spage-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label",kitT("settings categories"));
-CATS.forEach(function(c){var a=el("a",null,kitT(c[1]));a.href="#settings/"+c[0];a.setAttribute("data-cat",c[0]);if(c[0]==="setup"){var b=el("span","nbadge");b.hidden=true;a.appendChild(b)}nav.appendChild(a)});
+CATS.forEach(function(c){var a=el("a",null,kitT(c[1]));a.href="#settings/"+c[0];a.setAttribute("data-cat",c[0]);a.appendChild(el("span","nbadge"));nav.appendChild(a)});
 page=el("section","sp-page");page.tabIndex=-1;page.setAttribute("aria-labelledby","sp-title");
 /* The row the user last touched is where a save reports "Saved" or what went wrong. */
 function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst,.krow,.sp-group"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);
@@ -118,7 +152,16 @@ var p=document.createElementNS(NS,"path");p.setAttribute("d","M2.5 5a3.5 3.5 0 0
 sv.appendChild(p);w.appendChild(sv);if(n!=null)w.appendChild(document.createTextNode(kitNum(n)));return w}
 function badge(){var n=openNotices(),b=document.getElementById("kit-gear-badge");
 if(b){b.hidden=!n;b.textContent="";if(n)b.appendChild(changeIcon(n))}gear.setAttribute("aria-label",n?kitT("settings with changes",{n:kitNum(n)}):kitT("settings"));
-var nb=nav&&nav.querySelector(".nbadge");if(nb){nb.hidden=!n;nb.textContent="";if(n)nb.appendChild(changeIcon(n));nb.setAttribute("aria-label",kitT("changes to review count",{n:kitNum(n)}))}}
+/* Each side menu item a change concerns carries the icon with its own count (kitNoticeCounts). */
+var per=kitNoticeCounts((st.integrity||{}).items),bs=nav?nav.querySelectorAll(".nbadge"):[];
+for(var i=0;i<bs.length;i++){var k=per[bs[i].parentNode.getAttribute("data-cat")]||0;bs[i].hidden=!k;bs[i].textContent="";
+if(k){bs[i].appendChild(changeIcon(k));bs[i].setAttribute("aria-label",kitT("changes to review count",{n:kitNum(k)}))}else bs[i].removeAttribute("aria-label")}}
+/* The rows of Instructions that a change concerns ({instruction id: [change ids]}), set as the page is drawn. */
+var noticeRows={};
+/* The change icon on an instruction row, with its count, a link to the review in Kit setup that opens those changes. */
+function noticeLink(id){var ids=noticeRows[id]||[];if(!ids.length)return null;var a=el("a","chg-link");a.href="#settings/setup";
+a.setAttribute("aria-label",kitT("changes to review in setup",{n:kitNum(ids.length)}));a.title=a.getAttribute("aria-label");a.appendChild(changeIcon(ids.length));
+a.addEventListener("click",function(){ids.forEach(function(x){noticeOpen[x]=true})});return a}
 /* The accent swatch shows the accent of the mode on screen, so the page is drawn again when the system mode changes. */
 if(window.matchMedia){var mq=matchMedia("(prefers-color-scheme: dark)");if(mq.addEventListener)mq.addEventListener("change",function(){if(!box.hidden&&cat==="appearance")draw()})}
 function say(t,cls){if(msgEl){msgEl.textContent=t;msgEl.className="sp-msg"+(cls?" "+cls:"")}}
@@ -342,6 +385,7 @@ if(core?!e.item:!it.tkey)title.dir="auto";cell.appendChild(title);
 if(e.rail){var rm=el("span","sp-railmark",kitT("rail mark"));rm.title=kitT("rail "+e.rail);cell.appendChild(rm)}
 if(mark==="yours")cell.appendChild(el("span","imark yours",kitT("mark yours")));
 else{cell.appendChild(el("span","imark kit",kitT("mark kit")));if(mark==="edited")cell.appendChild(el("span","imark edited",kitT(active.length?"mark customized":"badge removed")))}
+var nl=noticeLink(e.id);if(nl)cell.appendChild(nl);
 var tags=el("span","sp-htags");tags.setAttribute("aria-label",kitT("active in",{names:names(active)}));active.forEach(function(k){tags.appendChild(hostTag(k))});if(active.length)cell.appendChild(tags);sharedNote(cell,roles);
 head.appendChild(weightCell(e.tokens||0,max,roles[0]));
 var ed=el("div","sp-ibody");ed.hidden=!instOpen[e.id];
@@ -486,11 +530,15 @@ function osName(){if(st.os)return st.os;var u=navigator.userAgent||"";return/Win
    every line of the technical block, so its keys and order never change here alone. */
 function feedbackMail(){var t=FB_TYPES.filter(function(x){return x[0]===FB.type})[0],h=(st.hosts||[])[0],L=st.languages||{},lines=[FB.text.trim(),""];
 if(FB.type==="bug"){lines.push("Steps to reproduce: "+FB.steps.trim());lines.push("What I expected: "+FB.expected.trim())}
-lines.push("Screenshots: "+FB.images.length+" attached");
-if(FB.tech)lines.push("","--- builder-kit-feedback v1 ---","type: "+(FB.type||""),"title: "+FB.title.trim(),"kit: "+(st.version||"unknown"),
+var keep=["Screenshots: "+FB.images.length+" attached"];
+if(FB.tech)keep.push("","--- builder-kit-feedback v1 ---","type: "+(FB.type||""),"title: "+FB.title.trim(),"kit: "+(st.version||"unknown"),
 "assistant: "+(h?h.label:"unknown"),"os: "+osName(),"hub-theme: "+themeName(),"language: "+(L.interface||"en"),
 "records-language: "+(L.records||"en"),"sent-by: hub","--- end ---");
-return{to:"feedback-address-removed@example.invalid",subject:"[Builder Kit] "+(t?t[1]:kitT("fb kind missing"))+": "+FB.title.trim(),body:lines.join("\n")}}
+return{to:"feedback-address-removed@example.invalid",subject:"[Builder Kit] "+(t?t[1]:kitT("fb kind missing"))+": "+FB.title.trim(),body:lines.join("\n")+"\n"+keep.join("\n"),keep:keep.join("\n")}}
+/* The note that stands in the email where a text too long for an email link was cut, in the email's own English.
+   keep, the end of the body from the Screenshots line on, is never cut. */
+var FB_CUT={saved:"(The rest of this message was too long for an email link. The full text is attached as message.txt.)",
+copy:"(The rest of this message was too long for an email link. Paste the full text from the kit hub's preview below this note.)"};
 function feedbackPage(p){sectionHead(p,kitT("cat feedback"),kitT("fb address"));
 var pre=lit("pre","fb-preview sp-full",""),go,sendRow;
 /* The email opens only once it has a kind and a title; the help line under the button says what is missing. */
@@ -513,9 +561,11 @@ p.appendChild(row(kitT("fb images"),up,live?[kitT("fb images rule"),kitT("fb ima
 p.appendChild(row(kitT("fb tech"),toggle(FB.tech,function(on){FB.tech=on;upd()}),kitT("fb tech help")));
 p.appendChild(row(kitT("fb preview"),pre));
 go=button(kitT("fb open mail"),function(){var m=feedbackMail();if(!FB.type||!FB.title.trim())return;
-location.href="mailto:"+m.to+"?subject="+encodeURIComponent(m.subject)+"&body="+encodeURIComponent(m.body);
-if(FB.images.length&&live){svc.change({kind:"feedback-images",title:FB.title,files:FB.images}).then(function(r){var f=((r.body||{}).info||{}).feedback||{};
-sendRow.help(r.ok&&f.files&&f.files.length?kitT("fb attach",{n:kitNum(f.files.length)})+" "+tilde(f.folder):svc.err(r.body),r.ok?null:"warn",1)})}},"primary");
+var mt=kitMailto(m,KIT_MAILTO_MAX,live?FB_CUT.saved:FB_CUT.copy);location.href=mt.url;
+/* A cut text is saved whole beside the images, to attach; a saved copy of the hub cannot save, so the owner pastes it. */
+var cutNote=mt.cut?kitT(live?"fb cut saved":"fb cut copy")+" ":"";if(mt.cut&&!live)sendRow.help(cutNote,"warn",1);
+if((FB.images.length||mt.cut)&&live){svc.change({kind:"feedback-images",title:FB.title,files:FB.images,text:mt.cut?m.body:null}).then(function(r){var f=((r.body||{}).info||{}).feedback||{};
+sendRow.help(r.ok&&f.files&&f.files.length?cutNote+kitT("fb attach files",{n:kitNum(f.files.length)})+" "+tilde(f.folder):svc.err(r.body),r.ok&&!mt.cut?null:"warn",1)})}},"primary");
 sendRow=row(kitT("fb send"),go);p.appendChild(sendRow);upd()}
 
 /* ---- change notices: kit texts changed outside the hub, each opening in place with its difference and choices */
@@ -554,13 +604,14 @@ var ul=el("ul","krows");its.forEach(function(it){ul.appendChild(noticeRow(it))})
 
 /* ---- Kit setup: the plan's choices as rows like the notices, then one action that updates the kit files */
 function actSentence(a){return kitT("act says "+a.action)}
-function planRow(a,choices,ready){var li=el("li","krow plan-"+a.action+(a.conflict?" conflict":"")),head=el("div","krow-head");
+/* local: the choice stays on the page until the owner acts (turning an assistant on) instead of being saved at once. */
+function planRow(a,choices,ready,local){var li=el("li","krow plan-"+a.action+(a.conflict?" conflict":"")),head=el("div","krow-head");
 var t=el("div","krow-what");t.appendChild(el("span","krow-title",actSentence(a)));head.appendChild(t);
 var meta=el("div","krow-meta");meta.appendChild(lit("code",null,tilde(a.target)));if(a.host)meta.appendChild(el("span",null,hostLabel(a.host)));head.appendChild(meta);li.appendChild(head);
 if(a.reason){var r=el("p","krow-reason",a.reason);r.dir="auto";li.appendChild(r)}
 if(a.conflict){var g=el("fieldset","krow-pick");g.appendChild(el("legend",null,kitT("choose what happens")));
 a.choices.forEach(function(c){var l=el("label","krow-opt"),rb=el("input");rb.type="radio";rb.name="pc-"+a.id;rb.value=c;rb.checked=choices[a.id]===c;needs(rb);
-rb.addEventListener("change",function(){if(!rb.checked)return;choices[a.id]=c;ready();curRow=li;send({kind:"plan-choice",id:a.id,choice:c},null,li)});
+rb.addEventListener("change",function(){if(!rb.checked)return;choices[a.id]=c;ready();if(local)return;curRow=li;send({kind:"plan-choice",id:a.id,choice:c},null,li)});
 var tx=el("span");tx.appendChild(el("b",null,kitT("choice "+c)));tx.appendChild(el("span","sp-hint",kitT("choice "+c+" means")));l.appendChild(rb);l.appendChild(tx);g.appendChild(l)});li.appendChild(g)}
 if(a.diff)li.appendChild(expander(kitT("show difference"),function(){return diffBox(unifiedRows(a.diff),kitT("diff now"),kitT("diff after"))}));return li}
 /* The installer runs inside the service; its own words come back and stay on the page, a refusal as it wrote it. */
@@ -679,9 +730,12 @@ function turnOn(r,detect){if(!live)return;if(!(detect||r.first_time)){enable(r);
 asShow(r.key,"busy",{text:kitT("checking install",{name:r.label})});
 svc.change({kind:"assistant-detect",host:r.key}).then(function(res){sync();var d=asInfo(res);
 if(!res.ok)asShow(r.key,"error",{text:svc.err(res.body)});else if(d.installed)enable(r);else asShow(r.key,"missing",{detect:d})})}
-function enable(r){asShow(r.key,"busy",{text:kitT("turning on",{name:r.label})});
-svc.change({kind:"assistant-on",host:r.key}).then(function(res){sync();
-if(res.ok)asShow(r.key,"done",{on:true,result:asInfo(res)});
+/* picked: the owner's choices for the files the installer asked about; without them a plan with a choice comes back
+   as rows to choose from, and nothing is changed until the owner turns the kit on with them. */
+function enable(r,picked){asShow(r.key,"busy",{text:kitT("turning on",{name:r.label})});
+svc.change({kind:"assistant-on",host:r.key,choices:picked||null}).then(function(res){sync();var R=asInfo(res);
+if(res.ok&&(R.asks||[]).length)asShow(r.key,"choose",{asks:R.asks,picked:{}});
+else if(res.ok)asShow(r.key,"done",{on:true,result:R});
 /* The installer refuses an assistant it cannot find, in its own words; the two ways to turn it on follow them. */
 else if(res.status===409)asShow(r.key,"missing",{detect:(asOf(r.key)||r).detect||{},err:svc.err(res.body)});
 else asShow(r.key,"error",{text:svc.err(res.body)})})}
@@ -697,6 +751,10 @@ if(P.mode==="error"){box.appendChild(el("p","sp-msg err",P.text));return}
 if(P.mode==="done"){var R=P.result||{},w=(P.on?R.written:R.removed)||[];box.appendChild(el("p","sp-msg ok",kitT(P.on?"turned on":"turned off",{name:r.label})));
 if(w.length){box.appendChild(el("p","sp-hint",kitT(P.on?"files written":"files removed",{n:kitNum(w.length)})));box.appendChild(files(w.slice(0,12)));if(w.length>12)box.appendChild(el("p","sp-hint",kitT("and more",{n:kitNum(w.length-12)})))}
 if(R.backup){var bk=el("p","sp-hint",kitT("backup kept")+" ");bk.appendChild(lit("code",null,tilde(R.backup)));box.appendChild(bk)}return}
+if(P.mode==="choose"){box.appendChild(el("p","sp-astitle",kitT("on needs choices",{name:r.label})));box.appendChild(el("p","sp-hint",kitT("on choices help")));
+var cu=el("ul","krows");P.asks.forEach(function(a){if(!P.picked[a.id])P.picked[a.id]=a.recommend||a.choices[0];cu.appendChild(planRow(a,P.picked,function(){},true))});box.appendChild(cu);
+var cb=el("div","sp-actions sp-asacts");cb.appendChild(button(kitT("cancel"),function(){asPanel=null;draw()}));
+cb.appendChild(needs(button(kitT("turn on"),function(){enable(r,kitOnChoices(P.asks,P.picked))},"primary")));box.appendChild(cb);return}
 if(P.mode==="confirm"){box.appendChild(el("p","sp-astitle",kitT("confirm off title",{name:r.label})));
 box.appendChild(listOf(kitT("off removes"),[kitT("off removes kit",{name:r.label})]));
 box.appendChild(listOf(kitT("off keeps"),[kitT("off keeps yours"),kitT("off keeps backup")]));
@@ -801,7 +859,7 @@ var rows=all.map(function(e,i){return{id:e.id,roles:e.roles||["on-request"],star
 .concat(ownList.map(function(sk,i){return{id:"own:"+sk.name,roles:sk.roles||["on-request"],start:false,title:sk.name,tokens:sk.tokens,mark:"yours",order:all.length+i,sk:sk}}));
 var sel=PAGES._group&&rows.some(function(r){return kitInstrIn(r,PAGES._group)})?PAGES._group:null,show=PAGES._show||"all",by=PAGES._sort||"weight",n=kitInstrCounts(rows,sel);
 var fl=seg([["all",kitT("show all n",{n:kitNum(n.all)})],["kit",kitT("show kit n",{n:kitNum(n.kit)})],["custom",kitT("show custom n",{n:kitNum(n.custom)})]],show,function(v){PAGES._show=v;draw()},kitT("show texts"));
-p.appendChild(row(kitT("show texts"),fl,status));weightBlock(p,rows,sel);addBlock(p);instTable(p,rows,sel,show,by)},
+p.appendChild(row(kitT("show texts"),fl,status));weightBlock(p,rows,sel);addBlock(p);noticeRows=kitNoticeRows((st.integrity||{}).items,all,copyText);instTable(p,rows,sel,show,by)},
 decisions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat decisions"),kitT("decisions lede"));
 if(noHosts(p))return;
 p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer"))),kitT("decisions help")));

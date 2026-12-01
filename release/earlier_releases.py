@@ -9,21 +9,27 @@ Run from a full kit checkout, with its tags and history:
 For every commit, every kit file the install copies (the global entries, the protocol, the
 skills, the project template, the language packs, the role files and the hook files) is
 fingerprinted, with the kit version its global entry names. The paragraphs of the global
-entries and the protocol are fingerprinted too, outside the preferences block. The texts the
-kit ships now need no record: the installer compares with them directly. With --check it only reports whether the block is up to date (exit 1 when not).
+entries and the protocol are fingerprinted too, outside the preferences block. The role files
+and the project template are kept whole as well, compressed, as the common ancestor of a merge.
+With --check it only reports whether the block is up to date (exit 1 when not).
 """
 
 import argparse
+import base64
 import importlib.util
 import json
 import re
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIXES = ("global/", "PROTOCOL.md", "skills/", "project-template/", "languages/", "roles/", "hooks/")
 PARA_FILES = re.compile(r"^(global/[^/]+\.md|PROTOCOL\.md)$")
+# Kept whole, so an update can merge an edit of a file recorded before the kit kept the text it offered. Both kinds
+# are small; the installer itself is not kept, as its earlier texts would add more than a megabyte to it.
+WHOLE = ("roles/", "project-template/")
 BEGIN = "# BEGIN EARLIER RELEASES"
 END = "# END EARLIER RELEASES"
 
@@ -78,7 +84,7 @@ def collect(inst):
         for p, b in files:
             seen.setdefault(b, set()).add(p)
     texts = read_blobs(sorted(seen) + sorted({v[0] for v in version_of.values() if v[0]}))
-    files, paras = {}, set()
+    files, paras, whole = {}, set(), {}
     for c, (entry_blob, listing) in version_of.items():
         m = inst.VERSION_RE.search(texts.get(entry_blob, "") if entry_blob else "")
         ver = m.group(1) if m else "unknown"
@@ -90,7 +96,18 @@ def collect(inst):
             if PARA_FILES.match(path):
                 for q in inst.paragraphs(inst.PERSONALIZE_RE.sub("", texts[b])):
                     paras.add(inst.para_sha12(q))
-    return {"files": dict(sorted(files.items())), "paras": " ".join(sorted(paras))}
+            if path.startswith(WHOLE):
+                whole.setdefault(path, set()).add(texts[b])
+    packed = json.dumps({p: sorted(t) for p, t in sorted(whole.items())}, separators=(",", ":"), sort_keys=True)
+    return {"files": dict(sorted(files.items())), "paras": " ".join(sorted(paras)),
+            "texts": base64.b64encode(zlib.compress(packed.encode("utf-8"), 9)).decode("ascii")}
+
+
+def unpacked(data):
+    """Return the record with its kept texts unpacked, for comparing two records."""
+    out = dict(data)
+    out["texts"] = json.loads(zlib.decompress(base64.b64decode(data["texts"]))) if data.get("texts") else {}
+    return out
 
 
 def block(data):
@@ -105,12 +122,14 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args(argv)
     inst = load_installer()
-    new_block = block(collect(inst))
+    data = collect(inst)
+    new_block = block(data)
     path = ROOT / "install.py"
     text = path.read_text(encoding="utf-8")
     start, end = text.index(BEGIN), text.index(END) + len(END)
     if args.check:
-        same = text[start:end] == new_block
+        # Another zlib build may compress the same texts to other bytes, so the kept texts compare once unpacked.
+        same = text[start:end] == new_block or unpacked(inst.EARLIER) == unpacked(data)
         print("up to date" if same else "out of date: run release/earlier_releases.py")
         return 0 if same else 1
     path.write_text(text[:start] + new_block + text[end:], encoding="utf-8", newline="\n")

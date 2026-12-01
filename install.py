@@ -34,6 +34,7 @@ through them.
 """
 
 import argparse
+import base64
 import difflib
 import hashlib
 import json
@@ -43,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zlib
 from datetime import date, datetime
 from pathlib import Path
 
@@ -678,6 +680,19 @@ def known_paragraph(p):
     return para_sha12(p) in EARLIER_PARAS
 
 
+_EARLIER_TEXTS = {}
+
+
+def earlier_texts(rel):
+    """Return every text an earlier kit release had at rel, a role file or a project template, in no set order.
+
+    Only those two kinds are kept whole in the record, compressed: they are small. The installer's own copy is not,
+    as its earlier texts would add more than a megabyte to the installer."""
+    if not _EARLIER_TEXTS and EARLIER.get("texts"):
+        _EARLIER_TEXTS.update(json.loads(zlib.decompress(base64.b64decode(EARLIER["texts"])).decode("utf-8")))
+    return list(_EARLIER_TEXTS.get(rel, []))
+
+
 def version_tuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
 
@@ -1112,11 +1127,30 @@ class Planner:
                 and rec.get("source") in KIT_SOURCES and rec.get("sha256") == sha(current)
                 and rec.get("base", rec.get("sha256")) == rec.get("sha256"))
 
-    def base_of(self, path, kind):
+    def earlier_base(self, rec, rel, host):
+        """Return the earlier kit text of rel that this record says the kit wrote, or None.
+
+        For a role file or a project template recorded before the kit kept the text it offered, the record's
+        fingerprint is compared with each text of the earlier releases, as written: line ends as in the release or
+        as on Windows, and a role file with its model line set from the Role models answer."""
+        if not rec or not rec.get("sha256") or not rel:
+            return None
+        for text in earlier_texts(rel):
+            forms = [text]
+            if rel.startswith("roles/") and host in HOSTS and self.a is not None and self.a.role_models.get(host):
+                forms.append(set_role_model(text, host, self.a.role_models[host]["Helper" if "helper" in rel else "Reviewer"]))
+            for form in forms:
+                for data in (form.encode("utf-8"), form.replace("\n", "\r\n").encode("utf-8")):
+                    if sha(data) == rec["sha256"]:
+                        return data
+        return None
+
+    def base_of(self, path, kind, rel=None, host=None):
         """Return (fingerprint, bytes or None) of the kit text this file was last installed from, or (None, None).
 
         It is the common ancestor of a three-way merge: what the kit gave, before the user and the kit each changed
-        it. Only its fingerprint is known for a file recorded before the kit kept that text."""
+        it. For a file recorded before the kit kept that text, the earlier releases' texts of rel are tried; when
+        none matches, only its fingerprint is known."""
         rec = self.rec(path)
         if rec is None or is_own_file(rec):
             return None, None
@@ -1124,6 +1158,9 @@ class Planner:
             return rec["base"], stored_text(self.p.builder, rec["base"])
         if rec.get("kit_sha256") and kind in ("skills", "protocol", "language"):
             return rec["kit_sha256"], stored_text(self.p.builder, rec["kit_sha256"])
+        found = self.earlier_base(rec, rel, host)
+        if found is not None:
+            return sha(found), found
         if kind not in MANAGED and rec.get("source") in KIT_SOURCES and rec.get("action") != "keep" and rec.get("sha256"):
             return rec["sha256"], None
         return None, None
@@ -1182,7 +1219,7 @@ class Planner:
             act.base = {target: data}
             return self.add(act)
         if host not in self.adapted:
-            base_sha, base = self.base_of(target, kind)
+            base_sha, base = self.base_of(target, kind, rel, host)
             base_t = decode(base) if base is not None else None
             if base_sha and (base_sha == sha(data) or (base_t is not None and new_t is not None and norm(base_t) == norm(new_t))):
                 # The kit's own text did not change since it installed this file, so every difference is the user's.
@@ -1257,7 +1294,8 @@ class Planner:
                 if wrote == sha(data) or self.kept(dst, cur, data):
                     self.yours_kept.append(fwd(dst))
                 else:
-                    self.tree_choice(dst, cur, data, host, stored_text(self.p.builder, rec.get("base")))
+                    self.tree_choice(dst, cur, data, host, stored_text(self.p.builder, rec.get("base")) or
+                                     self.earlier_base(rec, rel_in_tree, host))
                 continue
             if cur is None and rel_in_tree in earlier:
                 mine, was, was_text = earlier[rel_in_tree]
@@ -3585,9 +3623,9 @@ def answers_for(profile, kit, host):
     return answers, text
 
 
-def _restore_host(profile, m, host):
+def _restore_host(profile, m, host, undo=None):
     """Put back the texts a turn off backed up, where their place is still empty or holds what the turn off left there,
-    with their records. Returns the paths put back."""
+    with their records. Returns the paths put back; undo, when given, receives (path, its bytes before or None)."""
     state = (m.get("hosts") or {}).get(host)
     if not isinstance(state, dict) or state.get("state") != "off":
         return []
@@ -3604,6 +3642,8 @@ def _restore_host(profile, m, host):
         src = backup / info["backup"] if info.get("backup") else None
         cur = read_bytes(target)
         if src is not None and src.is_file() and (cur is None or (info.get("left") and sha(cur) == info["left"])):
+            if undo is not None:
+                undo.append((target, cur))
             write_atomic(target, src.read_bytes())
             out.append(key)
             cur = read_bytes(target)
@@ -3616,11 +3656,12 @@ def enable_host(profile, kit, host, today=None, choices=None, search_path=None):
     """Turn one assistant on: install everything the kit gives it, through the same plan and apply as an install.
 
     Texts an earlier turn off backed up are put back first, and the installer's usual rules keep the owner's
-    customisations, so a round trip loses nothing. A choice the plan would ask takes choices[target] when given, else
-    the plan's recommendation. The manifest, the integrity record and the `Assistants` answer are updated. Returns
-    {"host", "summary", "written", "backup", "choices", "restored", "notes"}. Raises Refused when the assistant is not
-    installed and no location was recorded, when the answers are incomplete, or when a write failed (then every file
-    is back as it was)."""
+    customisations, so a round trip loses nothing. A choice the plan would ask takes choices[target]. When any such
+    choice is missing, nothing is changed and "asks" lists those actions (Action.to_json, the recommended choice
+    preselected), so the owner decides and calls again with choices. Otherwise the manifest, the integrity record and
+    the `Assistants` answer are updated. Returns {"host", "summary", "asks", "written", "backup", "choices", "restored",
+    "notes"}. Raises Refused when the assistant is not installed and no location was recorded, when the answers are
+    incomplete, or when a write failed (then every file is back as it was)."""
     if not kit.full:
         raise Refused("This copy of the installer can only migrate projects and verify. Fetch the kit to turn an assistant on.")
     found = detect_host(profile, host, search_path=search_path)
@@ -3632,35 +3673,63 @@ def enable_host(profile, kit, host, today=None, choices=None, search_path=None):
                           label, host_facts(host)["command"], found["settings_dir"], down.get("page") or "its maker's page",
                           down.get("command") or "the maker's installer"))
     prof = located_profile(profile)
+    before = load_manifest(prof.builder)
     m = load_manifest(prof.builder)
-    restored = _restore_host(prof, m, host)
+    undo = []
+    restored = _restore_host(prof, m, host, undo)
     if restored:
         save_manifest(prof.builder, m)
-    answers, text = answers_for(prof, kit, host)
-    today = today or os.environ.get("BUILDER_KIT_TODAY") or date.today().isoformat()
-    first = read_text(prof.entry(host)) is None and not restored
-    planner = Planner(kit, prof, answers, today, load_manifest(prof.builder)).run_host(host)
-    data = plan_data(planner, "install" if first and not planner.from_version else "update", prof,
-                     prof.builder / ANSWERS_MD, text.encode("utf-8"))
-    picked, asked = {}, {}
-    for act in planner.actions:
-        if act.conflict:
-            c = (choices or {}).get(act.target)
-            picked[act.id] = c if c in act.choices else (act.recommend or act.choices[0])
-            asked[act.target] = picked[act.id]
-        else:
-            picked[act.id] = "kit" if "kit" in act.outcomes else next(iter(act.outcomes))
+
+    def put_back():
+        # The plan is made on the texts put back from the backup, so they are written first; until the assistant is
+        # really on, every file and the manifest go back to how the turn off left them.
+        for path, data in reversed(undo):
+            if data is not None:
+                write_atomic(path, data)
+            elif path.exists():
+                path.unlink()
+                try:
+                    path.parent.rmdir()
+                except OSError:
+                    pass
+        if restored:
+            save_manifest(prof.builder, before)
     try:
+        answers, text = answers_for(prof, kit, host)
+        today = today or os.environ.get("BUILDER_KIT_TODAY") or date.today().isoformat()
+        first = read_text(prof.entry(host)) is None and not restored
+        planner = Planner(kit, prof, answers, today, load_manifest(prof.builder)).run_host(host)
+        data = plan_data(planner, "install" if first and not planner.from_version else "update", prof,
+                         prof.builder / ANSWERS_MD, text.encode("utf-8"))
+        picked, asked, asks = {}, {}, []
+        for act in planner.actions:
+            if act.conflict:
+                c = (choices or {}).get(act.target)
+                if c in act.choices:
+                    picked[act.id] = asked[act.target] = c
+                else:
+                    asks.append(act.to_json(act.recommend))
+            else:
+                picked[act.id] = "kit" if "kit" in act.outcomes else next(iter(act.outcomes))
+        if asks:
+            put_back()
+            return {"host": host, "summary": "Turning %s on needs your choice for %d text(s); nothing was changed." % (
+                        label, len(asks)),
+                    "asks": asks, "written": [], "backup": "", "choices": {}, "restored": [], "notes": planner.notes}
         done, backup = write_planned(prof, kit, data, planner, picked, "enable-%s" % host)
-    except RolledBack as exc:
+    except (Refused, RolledBack) as exc:
+        put_back()
         raise Refused(str(exc))
+    kept = ((before.get("hosts") or {}).get(host) or {}).get("own_protocol")
+    if isinstance(kept, dict):
+        _put_back_own_protocol(prof, kit, host, kept)
     m = load_manifest(prof.builder)
     m.setdefault("hosts", {})[host] = {"state": "on", "when": now_iso()}
     save_manifest(prof.builder, m)
     set_assistants(prof, host, True)
     run_check(prof, kit)
     again = ", %d put back from the last turn off" % len(restored) if restored else ""
-    return {"host": host, "summary": "%s is on: %d file(s) written%s." % (label, len(done), again),
+    return {"host": host, "summary": "%s is on: %d file(s) written%s." % (label, len(done), again), "asks": [],
             "written": done, "backup": fwd(backup) if backup else "", "choices": asked, "restored": restored,
             "notes": planner.notes}
 
@@ -3700,10 +3769,25 @@ def _settings_without_grant(data):
     return (out.replace("\n", "\r\n") if "\r\n" in text else out).encode("utf-8")
 
 
+def _array_without(inner, value):
+    """Return the inside of a TOML array without the string value, or None when the array does not hold it.
+
+    The kit adds a value as `, "value"` after the last one on a line, or as a line of its own, so taking out exactly
+    that form leaves every other value, comma, comment and line as the owner wrote it."""
+    if not any(_toml_value(m.group(0)) == value for m in TOML_TOKEN.finditer(inner) if m.group(0)[0] in "\"'"):
+        return None
+    tok = r"(?:%s|%s)" % (re.escape(json.dumps(value)), re.escape("'%s'" % value))
+    for pattern in (r"(?m)^[ \t]*%s[ \t]*,?[ \t]*\n" % tok, r"[ \t]*,[ \t]*%s" % tok, r"%s[ \t]*,[ \t]*" % tok, tok):
+        new, n = re.subn(pattern, "", inner, count=1)
+        if n:
+            return new
+    return None
+
+
 def _toml_drop(text, table, key, value):
     """Return TOML text without what the kit added: `key = value` in [table], or value inside the array `key = [...]`.
 
-    A table the removal leaves empty goes too. Every other line stays as it was."""
+    An array the removal leaves empty goes, and so does a table it leaves empty. Every other line stays as it was."""
     crlf = "\r\n" in text
     text = text.replace("\r\n", "\n")
     span = _toml_table(text, table)
@@ -3712,14 +3796,17 @@ def _toml_drop(text, table, key, value):
     body = text[span[0]:span[1]]
     line = re.search(r"(?m)^[ \t]*%s[ \t]*=[ \t]*%s[ \t]*(?:#[^\n]*)?\n?" % (re.escape(key), re.escape(value)), body)
     arr = re.search(r"(?m)^[ \t]*%s[ \t]*=[ \t]*\[" % re.escape(key), body)
-    close = body.find("]", arr.end()) if arr else -1
-    token = json.dumps(value)
+    close = next((m for m in TOML_TOKEN.finditer(body, arr.end()) if m.group(0) == "]"), None) if arr else None
+    inner = _array_without(body[arr.end():close.start()], value) if close else None
     if line:
         body = body[:line.start()] + body[line.end():]
-    elif arr and close != -1 and token in body[arr.end():close]:
-        parts = [s for s in (x.strip() for x in body[arr.end():close].replace("\n", ",").split(",")) if s and s != token]
-        end = close + 1 + (body[close + 1:close + 2] == "\n")
-        body = body[:arr.start()] + ("%s = [%s]\n" % (key, ", ".join(parts)) if parts else "") + body[end:]
+    elif inner is not None:
+        if any(m.group(0)[0] in "\"'" for m in TOML_TOKEN.finditer(inner)):
+            body = body[:arr.end()] + inner + body[close.start():]
+        else:
+            # Nothing but the kit's value was in the array, so the whole key line was the kit's.
+            end = re.compile(r"[ \t]*(?:#[^\n]*)?\n?").match(body, close.end()).end()
+            body = body[:arr.start()] + body[end:]
     if body.strip():
         new = text[:span[0]] + body + text[span[1]:]
     else:
@@ -3731,15 +3818,104 @@ def _toml_drop(text, table, key, value):
 
 
 def _config_without_kit_lines(data, lines):
-    """Return a config.toml's bytes without the lines the manifest says the kit added there."""
+    """Return a config.toml's bytes without the kit's lines: {"table.key": value or a list of values}."""
     text = decode(data)
     if text is None:
         return data
-    for name, value in (lines or {}).items():
-        if value:
-            table, _dot, key = name.rpartition(".")
-            text = _toml_drop(text, table, key, value)
+    for name, values in (lines or {}).items():
+        table, _dot, key = name.rpartition(".")
+        for value in (values if isinstance(values, list) else [values]):
+            if value:
+                text = _toml_drop(text, table, key, value)
     return text.encode("utf-8")
+
+
+def _first_backup(profile, path):
+    """Return the oldest backup of path in ~/.builder/backups, which is the file before the kit first changed it, or
+    None when there is none, which means the kit created the file."""
+    rel = _backup_rel(Path(path), profile)
+    for folder in sorted(p for p in (profile.builder / "backups").glob("*") if p.is_dir()):
+        data = read_bytes(folder / rel)
+        if data is not None:
+            return data
+    return None
+
+
+def _unrecorded_kit_lines(prof, host, config, recorded):
+    """Return the lines the kit adds to host's config.toml, for an install made before the kit recorded them.
+
+    Each is recognised by its exact text, unique to the kit through the projects list path. Grok Build's
+    `skills = false` is not unique, so it counts only where the kit has a record of writing that file. A line already
+    in the file before the kit first changed it is the owner's and stays."""
+    grant = fwd(prof.projects_dir)
+    if host == "codex":
+        lines = {"sandbox_workspace_write.writable_roots": [grant]}
+    elif host == "grok":
+        lines = {"permission.allow": ["Edit(%s/**)" % grant]}
+        if recorded:
+            lines["compat.claude.skills"] = ["false"]
+    else:
+        return {}
+    first = _first_backup(prof, config)
+    if first is not None:
+        lines = {name: [v for v in values if _config_without_kit_lines(first, {name: v}) == first]
+                 for name, values in lines.items()}
+    return lines
+
+
+OWN_PROTOCOL_HEAD = ("<!-- Builder Kit: your own paragraphs of %s's protocol, kept while the kit is off for it. Turning "
+                     "the kit on again puts them back where they were. -->")
+
+
+def _own_protocol(prof, kit, host, rec):
+    """Return the owner's own paragraphs in host's protocol, each {"text", "after": the key of the paragraph before it,
+    "yours": recorded as theirs}: those recorded as yours and those added between the kit's paragraphs."""
+    cur = read_text(prof.entry_dir(host) / "builder-protocol.md")
+    if cur is None:
+        return []
+    rec = rec if isinstance(rec, dict) else {}
+    yours = set(rec.get("yours") or [])
+    kit_t = decode(stored_text(prof.builder, rec.get("base")) or kit.read("PROTOCOL.md") or b"") or ""
+    cur_p = paragraphs(cur)
+    ck, kk = [para_sha12(p) for p in cur_p], [para_sha12(p) for p in paragraphs(kit_t)]
+    added = set()
+    for op, _i1, _i2, j1, j2 in difflib.SequenceMatcher(None, kk, ck, autojunk=False).get_opcodes():
+        if op == "insert":
+            added.update(ck[j1:j2])
+    return [{"text": p, "after": ck[i - 1] if i else None, "yours": k in yours}
+            for i, (p, k) in enumerate(zip(cur_p, ck)) if k in yours or k in added]
+
+
+def _put_back_own_protocol(prof, kit, host, kept):
+    """Put the owner's protocol paragraphs kept at turn off back after the paragraph each followed, record again those
+    that were recorded as yours, and delete the kept file. Returns the paragraphs written back."""
+    saved = Path(kept["file"])
+    target = prof.entry_dir(host) / "builder-protocol.md"
+    cur = read_text(target)
+    if cur is None:
+        return []
+    text = read_text(saved)
+    # The kept file is the owner's to read and edit while the kit is off, so its paragraphs win over the record.
+    paras = [p for p in paragraphs(text) if not p.startswith("<!-- Builder Kit")] if text is not None else \
+        [k["text"] for k in kept["paragraphs"]]
+    after = {para_sha12(k["text"]): k.get("after") for k in kept["paragraphs"]}
+    recorded = {para_sha12(k["text"]) for k in kept["paragraphs"] if k.get("yours")}
+    out = paragraphs(cur)
+    have = {para_sha12(p) for p in out}
+    missing = [p for p in paras if para_sha12(p) not in have]
+    for p in missing:
+        spot = next((i for i in range(len(out) - 1, -1, -1) if para_sha12(out[i]) == after.get(para_sha12(p))), None)
+        out.insert(len(out) if spot is None else spot + 1, p)
+    if missing:
+        write_atomic(target, join_paragraphs(out, cur).encode("utf-8"))
+    m = load_manifest(prof.builder)
+    rec = (m.get("files") or {}).get(manifest_key(m, target) or "") or {}
+    for p in paras:
+        if para_sha12(p) in recorded and para_sha12(p) not in (rec.get("yours") or []):
+            record_yours(prof, target, paragraph=p, kit=kit)
+    if saved.is_file():
+        saved.unlink()
+    return missing
 
 
 def _host_backup_folder(profile, host):
@@ -3813,8 +3989,11 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
             plan[hooks] = new
     config = prof.dirs[host] / "config.toml"
     crec = files.get(fwd(config.resolve()))
-    if isinstance(crec, dict) and crec.get("lines") and config.is_file():
-        new = _config_without_kit_lines(read_bytes(config), crec["lines"])
+    if config.is_file():
+        lines = crec.get("lines") if isinstance(crec, dict) else None
+        if lines is None:
+            lines = _unrecorded_kit_lines(prof, host, config, isinstance(crec, dict))
+        new = _config_without_kit_lines(read_bytes(config), lines)
         if new != read_bytes(config):
             plan[config] = new or None
     program = prof.kit_dir(host)
@@ -3848,6 +4027,8 @@ def disable_host(profile, kit, host, keep_yours=True):
     m = load_manifest(prof.builder)
     files = m.setdefault("files", {})
     plan, kept, notes = _off_plan(prof, kit, host, states, files, keep_yours)
+    proto = prof.entry_dir(host) / "builder-protocol.md"
+    own = _own_protocol(prof, kit, host, files.get(manifest_key(m, proto) or "")) if keep_yours else []
     folder = _host_backup_folder(prof, host)
     index = []
     for p in sorted(plan, key=fwd):
@@ -3885,6 +4066,14 @@ def disable_host(profile, kit, host, keep_yours=True):
             p = p.parent
     m.setdefault("hosts", {})[host] = {"state": "off", "when": now_iso(), "backup": fwd(folder),
                                        "keep_yours": bool(keep_yours), "files": moved}
+    if own:
+        # The protocol goes as a whole, so the owner's own paragraphs in it wait in ~/.builder, readable, not only in
+        # the backup, which the owner may clear.
+        saved = prof.builder / "yours" / ("%s-protocol.md" % host)
+        write_atomic(saved, join_paragraphs([OWN_PROTOCOL_HEAD % label] + [p["text"] for p in own]).encode("utf-8"))
+        m["hosts"][host]["own_protocol"] = {"file": fwd(saved), "paragraphs": own}
+        notes.append("Your own paragraphs of the protocol are kept in %s; turning %s on again puts them back." % (
+            fwd(saved), label))
     save_manifest(prof.builder, m)
     set_assistants(prof, host, False)
     run_check(prof, kit)
@@ -4441,11 +4630,51 @@ def cmd_locate(args, kit, out):
     return EXIT_OK
 
 
+def owner_picks(act, out):
+    """Return the choice a person at a terminal typed for one planned action (empty for the recommended one), or None
+    without a terminal. A word that is not a choice asks again."""
+    stdin = sys.stdin
+    try:
+        if stdin is None or not stdin.isatty():
+            return None
+    except (AttributeError, ValueError):
+        return None
+    rec = act.get("recommend") or act["choices"][0]
+    out("%s: %s" % (act["target"], act["reason"]))
+    while True:
+        out("Type %s, or press Enter for %s:" % (", ".join(act["choices"]), rec))
+        try:
+            line = stdin.readline()
+        except (OSError, ValueError):
+            return None
+        if not line:
+            return None
+        word = line.strip().lower() or rec
+        if word in act["choices"]:
+            return word
+
+
 def cmd_enable(args, kit, out):
-    done = enable_host(make_profile(args), kit, _host_arg(args.host), today=today_of(args))
+    profile, host = make_profile(args), _host_arg(args.host)
+    done = enable_host(profile, kit, host, today=today_of(args))
+    if done["asks"]:
+        # Each choice is the owner's: an assistant runs this without a terminal, so it gets the list and a refusal.
+        picked = {}
+        for act in done["asks"]:
+            word = owner_picks(act, out)
+            if word is None:
+                raise Refused("Turning %s on needs the owner's choice for: %s. Run this command in your own terminal, "
+                              "or choose in the kit hub under Settings, Assistants. Nothing was changed." % (
+                                  HOST_LABEL[host], "; ".join("%s (%s, recommended %s)" % (
+                                      a["target"], " or ".join(a["choices"]), a.get("recommend") or a["choices"][0])
+                                      for a in done["asks"])))
+            picked[act["target"]] = word
+        done = enable_host(profile, kit, host, today=today_of(args), choices=picked)
+        if done["asks"]:
+            raise Refused("The plan changed while you chose, so nothing was changed. Run the command again.")
     out(done["summary"])
     for target, choice in sorted(done["choices"].items()):
-        out("Chose %s for %s, as the plan recommends." % (choice, target))
+        out("Chose %s for %s." % (choice, target))
     return EXIT_OK
 
 
@@ -4708,7 +4937,185 @@ EARLIER = json.loads(
     "26216514964 f368b9dd7504 f37c827d1980 f3c6ce44b6be f45fe130697c f4e3001149e9 f5059eb44149 f57106e0caf9 f5c4caf"
     "a08ad f6966d4538e4 f736ca4d8999 f82aca5d29ac f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa1d5f3cb3bf fa2e6c038031 "
     "fa5a26938c14 faed43245357 fb5d1da9f312 fc8c681af93d fe5c497b700a fe72ea01c199 fecef393d4e9 fed92b77487e feff9a"
-    "ee7e92 ff254f84e195 ff6ca7c848dd\"}")
+    "ee7e92 ff254f84e195 ff6ca7c848dd\",\"texts\":\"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\"}")
 # END EARLIER RELEASES
 EARLIER_PARAS = frozenset(EARLIER["paras"].split())
 
