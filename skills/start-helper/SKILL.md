@@ -1,6 +1,7 @@
 ---
 name: start-helper
 description: Start a Builder helper or reviewer the kit's way. Checks the task and its Accept lines, writes a brief that opens with Task: and Role:, starts a fresh helper with the host's own helper tool, and records it. Use every time you hand work to a helper.
+roles: orchestrator
 ---
 
 # start-helper

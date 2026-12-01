@@ -235,6 +235,7 @@ styles these classes through the tokens; it never needs to change the page's mar
 | Panels, cards and the totals strip | `.waiting`, `.projects`, `.tabgroup.main`, `.strip`, `.schart`, `.fig`, `.planbody`, `.askcard` | `--kh-panel-*`, `--kh-card-*`, `--kh-totals-*` |
 | Task and progress bars, status dots | `.tbar`, `.bar`, `.kh-progress`, `.st` | `--kh-taskbar-*`, `--kh-progress-*`, `--kh-status-dot-*` |
 | Charts and legends | `.chart`, `.clegend`, `.legend`, `.ctip`, and colour marks `.sw-series-1` to `.sw-series-8`, `.sw-assistant-*`, `.sw-model-*`, `.sw-context-*` | `--kh-chart-*`, `--kh-legend-*`, `--kh-chart-tooltip-*` |
+| The instructions table and its token bar | `.ibar`, `.ibar-part`, `.ibar-tip`, `.ileg`, `.sp-itable`, `.sp-ithead`, `.sp-gmark`, `.sp-iweight`, and the group colour marks `.sw-instr-*` | `--kh-chart-instr-*` (one colour per group: Global, the three roles and On request, told apart by `trail.py theme check` like the series), `--kh-instr-*` |
 | Decision map | `svg.sv`, `.mm` | `--kh-diagram-*` |
 | Tooltips | `.pop`, `.infop`, `.mmpop` | `--kh-tooltip-*` |
 | Dialogs and settings | `.sp-ov`, `.sp`, `.sp-head`, `.sp-nav button`, `.sp-row`, `.cdlg`, `.aviewer` | `--kh-dialog-*`, `--kh-settings-nav-*`, `--kh-settings-category-*`, `--kh-settings-row-*` |
@@ -259,6 +260,7 @@ These component tokens give the newer controls their look; each has its group in
 | Settings page (`--kh-settings-nav-width`, `--kh-settings-label-width`) | the section list and the label column |
 | Table (`--kh-table-max-height`, `--kh-table-header-sticky-bg`) | a long table scrolling in its own box under a header that stays in view |
 | Attention (`--kh-attention`, `-text`, `-surface`, `-strong`) | the semantic colours the badge and the New mark use |
+| Instructions table (`--kh-chart-instr-*`, `--kh-instr-*`) | the token bar of Settings > Instructions with a colour per group (Global, Orchestrator, Helper, Reviewer, On request), the mark in that colour at the start of each row, and the small weight bar of each row |
 
 ## How the page is built
 
@@ -1641,6 +1643,18 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-chart-context-journal` | `var(--kh-data-4)` | The journal in the context card. |
 | `--kh-chart-context-lessons` | `var(--kh-data-2)` | The lessons record in the context card. |
 | `--kh-chart-context-decisions` | `var(--kh-data-1)` | The decisions record in the context card. |
+| `--kh-chart-instr-global` | `var(--kh-data-1)` | Global, the texts every role gets, in the token bar of Settings > Instructions. |
+| `--kh-chart-instr-orchestrator` | `var(--kh-data-2)` | The orchestrator's texts in the instructions token bar. |
+| `--kh-chart-instr-helper` | `var(--kh-data-3)` | A helper's texts in the instructions token bar. |
+| `--kh-chart-instr-reviewer` | `var(--kh-data-4)` | A reviewer's texts in the instructions token bar. |
+| `--kh-chart-instr-on-request` | `var(--kh-data-5)` | Texts any role loads on request, in the instructions token bar. |
+| `--kh-instr-bar-height` | `22px` | The height of the token bar above the instructions table. |
+| `--kh-instr-part-min` | `4px` | The least width of a part of the token bar, so a small group stays visible and can be selected. |
+| `--kh-instr-mark-width` | `4px` | The width of one mark in a group colour at the start of an instruction row. |
+| `--kh-instr-marks-width` | `10px` | The width of the column of group marks, room for the marks of two groups. |
+| `--kh-instr-weight-width` | `9rem` | The width of the weight column of the instructions table. |
+| `--kh-instr-weight-height` | `6px` | The height of the small weight bar in an instruction row. |
+| `--kh-instr-edit-width` | `5.5rem` | The width of the column of Edit buttons in the instructions table. |
 | `--kh-chart-epic-neutral` | `var(--kh-data-neutral)` | Epics without a colour of their own. |
 | `--kh-chart-epic-standing` | `var(--kh-text-muted)` | Standing work groups. |
 | `--kh-chart-axis` | `var(--kh-border-default)` | Chart axes and baselines. |

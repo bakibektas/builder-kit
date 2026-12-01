@@ -1,6 +1,7 @@
 ---
 name: full-audit
 description: Audit a project across relevant areas before a handoff, release, or major delivery. Use for a requested project-wide audit or when preparing a broad review of work and its supporting evidence.
+roles: on-request
 ---
 
 # Full audit

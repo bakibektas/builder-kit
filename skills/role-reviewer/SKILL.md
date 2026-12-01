@@ -1,6 +1,7 @@
 ---
 name: role-reviewer
 description: The Builder Kit reviewer's rules. Load it when another assistant started you with a brief that opens with Task: and Role: reviewer.
+roles: reviewer
 ---
 
 # Builder reviewer

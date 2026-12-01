@@ -1,6 +1,7 @@
 ---
 name: checkpoint
 description: Save a Builder task's exact resume state in its project files when a task is done or still in flight, then continue without closing the task. Run it on your own initiative, not only when asked.
+roles: orchestrator
 ---
 
 # checkpoint

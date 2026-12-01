@@ -782,8 +782,10 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .spage-title h1{margin:0;color:var(--kh-page-title-text);font-family:var(--kh-page-title-family),var(--kh-font-script);font-size:var(--kh-page-title-size);
 font-weight:var(--kh-page-title-weight);line-height:var(--kh-page-title-leading);letter-spacing:var(--kh-page-title-tracking);text-transform:var(--kh-page-title-case)}
 .sp-conn{margin:0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}.sp-conn.on{color:var(--kh-state-good)}
+/* clip, unlike hidden, keeps the rounded corners without making a scroll box, so the section list and the
+   instructions table header can stay in view as the page scrolls; hidden is the fallback for older browsers. */
 .spage-body{display:grid;grid-template-columns:var(--kh-settings-nav-width) minmax(0,1fr);gap:0;align-items:start;background:var(--kh-panel-bg);
-border:var(--kh-border-width) solid var(--kh-panel-border);border-radius:var(--kh-panel-radius);box-shadow:var(--kh-panel-shadow);overflow:hidden}
+border:var(--kh-border-width) solid var(--kh-panel-border);border-radius:var(--kh-panel-radius);box-shadow:var(--kh-panel-shadow);overflow:hidden;overflow:clip}
 .sp-nav{position:sticky;top:var(--kh-header-height);align-self:stretch;background:var(--kh-settings-nav-bg);border-inline-end:var(--kh-border-width) solid var(--kh-settings-nav-border);
 padding:var(--kh-space-4);display:flex;flex-direction:column;gap:var(--kh-space-1)}
 /* The chosen section sits raised on the list, with a short bar in the accent at its start. */
@@ -916,16 +918,56 @@ min-height:var(--kh-button-height);border:0;border-radius:var(--kh-radius-small)
 .sp-edit{margin-inline-start:auto}
 .sp-inst textarea{display:block;width:100%;resize:vertical;margin-top:var(--kh-space-3)}
 .sp-inst textarea.kcode{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size)}
-.sp-kind{border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
-.sp-kind:last-of-type{border-bottom:var(--kh-border-width) solid var(--kh-settings-row-border)}
-.sp-kind>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-4);padding:var(--kh-space-4) 0;cursor:pointer;list-style:none}
-.sp-kind>summary::-webkit-details-marker{display:none}
-.sp-kind>summary::before{content:"";flex:none;width:.45em;height:.45em;border-inline-end:2px solid var(--kh-meta-text);border-bottom:2px solid var(--kh-meta-text);transform:translateY(-.15em) rotate(-45deg)}
-[dir=rtl] .sp-kind>summary::before{transform:translateY(-.15em) rotate(45deg)}
-.sp-kind[open]>summary::before{transform:translateY(-.3em) rotate(45deg)}
-.sp-kname{color:var(--kh-section-title-text);font-weight:var(--kh-section-title-weight)}
-.sp-kcount{color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
-.sp-kind>.sp-lede{margin-top:0}.sp-kind .sp-ilist{margin:0 0 var(--kh-space-5)}
+/* Settings > Instructions as a table (DESIGN.md, "The Instructions table"): the token bar of the groups and its
+   legend, the two add buttons with their form, then rows laid on one grid with the header that stays in view. */
+.sp-weight{margin-top:var(--kh-space-6)}
+.ibar-wrap{position:relative;margin:var(--kh-space-3) 0 0}
+.ibar{display:flex;gap:var(--kh-chart-bar-gap);height:var(--kh-instr-bar-height);border-radius:var(--kh-radius-medium);overflow:hidden;cursor:pointer}
+.ibar-part{flex-basis:0;min-width:var(--kh-instr-part-min);transition:opacity var(--kh-motion-hover) var(--kh-motion-easing)}
+.ibar:hover .ibar-part:not(:hover){opacity:.55}
+.ibar-tip{position:absolute;top:calc(100% + var(--kh-space-2));transform:translateX(-50%);z-index:6;pointer-events:none;white-space:nowrap;padding:var(--kh-space-2) var(--kh-space-4);
+background:var(--kh-chart-tooltip-bg);color:var(--kh-chart-tooltip-text);border:var(--kh-border-width) solid var(--kh-chart-tooltip-border);border-radius:var(--kh-radius-small);box-shadow:var(--kh-chart-tooltip-shadow);
+font-family:var(--kh-chart-tooltip-family),var(--kh-font-script);font-size:var(--kh-chart-tooltip-size);line-height:var(--kh-chart-tooltip-leading)}
+.ileg{list-style:none;margin:var(--kh-space-3) 0 0;padding:0;display:flex;flex-wrap:wrap}
+.ileg-btn{gap:var(--kh-space-3)}
+.ileg-num,.sp-wnum{font-variant-numeric:tabular-nums;color:var(--kh-meta-text)}
+.ileg-btn[aria-pressed=true] .ileg-num{color:inherit}
+.ileg-cap{margin:var(--kh-space-4) 0 var(--kh-space-2)}
+.ileg-items{list-style:none;margin:0 0 var(--kh-space-2);padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:var(--kh-space-1) var(--kh-space-7);
+font-family:var(--kh-legend-family),var(--kh-font-script);font-size:var(--kh-legend-size);color:var(--kh-legend-text)}
+.ileg-items li{display:flex;align-items:baseline;gap:var(--kh-space-3)}.ileg-items .ileg-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.sw-instr-global{background:var(--kh-chart-instr-global)}.sw-instr-orchestrator{background:var(--kh-chart-instr-orchestrator)}.sw-instr-helper{background:var(--kh-chart-instr-helper)}
+.sw-instr-reviewer{background:var(--kh-chart-instr-reviewer)}.sw-instr-on-request{background:var(--kh-chart-instr-on-request)}
+.ileg-starts{list-style:none;margin:0 0 var(--kh-space-2);padding:0;display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-7);color:var(--kh-legend-text);
+font-family:var(--kh-legend-family),var(--kh-font-script);font-size:var(--kh-legend-size)}.ileg-starts li{display:flex;align-items:baseline;gap:var(--kh-space-3)}
+.sp-ishared{font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
+.sp-add{margin:var(--kh-space-6) 0 var(--kh-space-4)}
+.sp-addbar{display:flex;flex-wrap:wrap;gap:var(--kh-space-3)}
+.sp-addbtn[aria-expanded=true]{background:var(--kh-chip-bg-selected);color:var(--kh-chip-text-selected);border-color:var(--kh-chip-border-selected)}
+.sp-addform{margin-top:var(--kh-space-4);padding:var(--kh-space-5);border:var(--kh-border-width) solid var(--kh-instr-open-border);border-radius:var(--kh-radius-medium);background:var(--kh-instr-open-bg)}
+.sp-addform>.sp-lede{margin-top:0}
+.sp-addform>.sp-actions{justify-content:space-between}
+.sp-isorthelp{margin-bottom:var(--kh-space-3)}
+.sp-ithead{position:sticky;top:calc(var(--kh-header-height) + var(--kh-space-6));z-index:5;background:var(--kh-table-header-sticky-bg);border-bottom:var(--kh-border-width) solid var(--kh-table-header-border);padding:var(--kh-space-3) 0 var(--kh-space-2)}
+.sp-isort{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-2) var(--kh-space-4)}
+.sp-isortlab{color:var(--kh-label-text)}
+.sp-icols,.sp-itable .sp-ihead{display:grid;grid-template-columns:var(--kh-instr-marks-width) minmax(0,1fr) var(--kh-instr-weight-width) var(--kh-instr-edit-width);align-items:center;gap:var(--kh-space-2) var(--kh-space-5)}
+.sp-icols{margin-top:var(--kh-space-3);color:var(--kh-table-header-text);font-family:var(--kh-table-header-family),var(--kh-font-script);font-size:var(--kh-table-header-size);
+font-weight:var(--kh-table-header-weight);line-height:var(--kh-table-header-leading);letter-spacing:var(--kh-table-header-tracking);text-transform:var(--kh-table-header-case)}
+.sp-itable .sp-inst:first-child{border-top:0}
+.sp-gmarks{align-self:stretch;display:flex;gap:var(--kh-chart-bar-gap)}.sp-gmark{width:var(--kh-instr-mark-width);min-height:1.5em;border-radius:var(--kh-radius-round)}
+.sp-iname{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-2) var(--kh-space-4);min-width:0}
+.sp-iweight{display:flex;align-items:center;gap:var(--kh-space-3)}
+.sp-wtrack{flex:1;height:var(--kh-instr-weight-height);background:var(--kh-chart-grid);border-radius:var(--kh-radius-round);overflow:hidden}
+.sp-wfill{display:block;height:100%;border-radius:var(--kh-radius-round)}
+.sp-wnum{min-width:4.5em;text-align:end;font-size:var(--kh-meta-size)}
+.sp-itable .sp-edit{margin:0;justify-self:end}
+.sp-itable .sp-isum{padding-inline-start:calc(var(--kh-instr-marks-width) + var(--kh-space-5))}
+@media (max-width:640px){.sp-icols,.sp-itable .sp-ihead{grid-template-columns:var(--kh-instr-marks-width) minmax(0,1fr) auto}
+.sp-itable .sp-iweight{grid-column:2;grid-row:2}.sp-itable .sp-gmarks{grid-row:1/span 2}.sp-icol-weight{display:none}}
+.kh-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.krun-list{margin:var(--kh-space-2) 0 0;padding-inline-start:var(--kh-space-6);font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);overflow-wrap:anywhere}
+.sp-facthelp{display:block;margin:var(--kh-space-1) 0 0}
 /* A difference between two texts: a summary, removed lines on the bad surface, added lines on the good one, unchanged runs folded. */
 .kx{margin:var(--kh-space-3) 0 0}
 .kx-btn::after,.krow-toggle::after{content:"";width:.4em;height:.4em;margin-inline-start:var(--kh-space-3);border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-.15em) rotate(45deg)}

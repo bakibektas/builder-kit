@@ -1,0 +1,351 @@
+# ABOUTME: Checks Settings > Instructions as a weighted table and the Kit setup wording that says what each step does.
+# ABOUTME: Covers token weights, group totals, the filter counts, the three sort orders and the installer's check report.
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_language_tracker import load_tracker
+
+ROOT = Path(__file__).resolve().parents[1]
+TRACKER = ROOT / "tracker"
+KIT_GLOBAL = ROOT / "global"
+SETTINGS_JS = TRACKER / "templates" / "scripts" / "settings.js"
+NODE = shutil.which("node")
+sys.path.insert(0, str(TRACKER))
+
+import hub_kit  # noqa: E402
+import hub_service as hs  # noqa: E402
+import hub_theme as ht  # noqa: E402
+
+GROUP_TOKENS = ["--kh-chart-instr-" + k for k in ("global", "orchestrator", "helper", "reviewer", "on-request")]
+
+
+def interface(code):
+    text = (ROOT / "languages" / (code + ".md")).read_text(encoding="utf-8")
+    part = text.split("\n## Interface\n", 1)[1]
+    return dict(re.findall(r"(?m)^- (.+?) = (.*)$", part))
+
+
+class TestTokenEstimate(unittest.TestCase):
+    """An instruction's weight uses the estimate of the project page's session start context, so the two agree."""
+
+    def test_the_same_divisor_and_rounding_as_the_session_start_context(self):
+        trail = load_tracker()
+        self.assertEqual(hub_kit.TOKEN_DIV, trail.CTX_DIV)
+        for text in ("", "a", "abcd", "x" * 1000, "Ünïcödé text, " * 37):
+            with self.subTest(n=len(text)):
+                self.assertEqual(hub_kit.estimate_tokens(text), int(round(len(text) / trail.CTX_DIV)))
+        self.assertEqual(hub_kit.estimate_tokens(None), 0)
+
+
+class TestStateWeights(unittest.TestCase):
+    """The state gives every instruction and every own skill its weight, also when its text travels once by reference."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="builder-weights-")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve() / "home"
+        (self.home / ".builder").mkdir(parents=True)
+        (self.home / ".claude").mkdir()
+        (self.home / ".codex").mkdir()
+        shutil.copy(KIT_GLOBAL / "CLAUDE.md", self.home / ".claude" / "CLAUDE.md")
+        shutil.copy(KIT_GLOBAL / "AGENTS.md", self.home / ".codex" / "AGENTS.md")
+        self.skill = (ROOT / "skills" / "checkpoint" / "SKILL.md").read_text(encoding="utf-8")
+        self.claude_copy = self.skill + "\n" + "A longer line of Claude's own. " * 20 + "\n"
+        for path, text in ((self.home / ".claude" / "skills" / "checkpoint" / "SKILL.md", self.claude_copy),
+                           (self.home / ".agents" / "skills" / "checkpoint" / "SKILL.md", self.skill)):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(text.encode("utf-8"))
+        own = self.home / ".claude" / "skills" / "release-notes" / "SKILL.md"
+        own.parent.mkdir(parents=True)
+        self.own_text = hs.skill_text("release-notes", "When a release is cut.", "Write the notes.")
+        own.write_bytes(self.own_text.encode("utf-8"))
+        self.paths = hs.Paths(str(self.home), {"HOME": str(self.home), "USERPROFILE": str(self.home)}, str(KIT_GLOBAL))
+        self.st = hs.state(self.paths)
+
+    def test_every_instruction_has_a_weight(self):
+        self.assertTrue(self.st["copies"])
+        for e in self.st["copies"]:
+            with self.subTest(id=e["id"]):
+                self.assertIsInstance(e["tokens"], int)
+                for c in e["copies"].values():
+                    self.assertIsInstance(c["tokens"], int)
+
+    def test_a_copy_weighs_its_own_text_and_the_instruction_its_largest_active_copy(self):
+        e = next(x for x in self.st["copies"] if ":skill:checkpoint:" in x["id"])
+        # A copy this long travels once in the state's shared texts; its weight is the estimate of that text.
+        text = {k: self.st["texts"][c["tref"]] if c["tref"] else c["text"] for k, c in e["copies"].items()}
+        self.assertIn("A longer line of Claude's own.", text["claude"])
+        self.assertEqual(e["copies"]["claude"]["tokens"], hub_kit.estimate_tokens(text["claude"]))
+        self.assertEqual(e["copies"]["codex"]["tokens"], hub_kit.estimate_tokens(text["codex"]))
+        self.assertEqual(e["tokens"], e["copies"]["claude"]["tokens"])
+        self.assertGreater(e["tokens"], e["copies"]["codex"]["tokens"])
+
+    def test_a_paragraph_of_the_global_file_weighs_its_text(self):
+        e = next(x for x in self.st["copies"] if x["kind"] == "core")
+        c = e["copies"]["claude"]
+        self.assertEqual(c["tokens"], hub_kit.estimate_tokens(c["text"]))
+        self.assertGreater(c["tokens"], 0)
+
+    def test_an_own_skill_has_its_weight(self):
+        own = self.st["hosts"][0]["own_skills"][0]
+        self.assertEqual((own["name"], own["tokens"]), ("release-notes", hub_kit.estimate_tokens(self.own_text)))
+
+    def test_a_removed_copy_weighs_nothing(self):
+        self.assertEqual(hub_kit.copy_weight({"status": "removed", "tokens": 50}), 0)
+        self.assertEqual(hub_kit.copy_weight({"status": "changed", "tokens": 50}), 50)
+
+
+class TestRoleGroups(unittest.TestCase):
+    """Each text belongs to the roles that load it: the skills say so in their front matter, the rest by what loads them."""
+
+    def test_every_kit_skill_names_its_roles(self):
+        for path in sorted((ROOT / "skills").glob("*/SKILL.md")):
+            with self.subTest(skill=path.parent.name):
+                roles = hub_kit.front_matter_roles(path.read_text(encoding="utf-8"))
+                self.assertTrue(roles)
+                self.assertEqual([r for r in roles if r not in hub_kit.ROLE_GROUPS], [])
+
+    def test_front_matter_roles_reads_one_or_more(self):
+        text = "---\nname: x\ndescription: y\nroles: orchestrator, helper\n---\n\n# x\n\nroles: reviewer\n"
+        self.assertEqual(hub_kit.front_matter_roles(text), ["orchestrator", "helper"])
+        # A roles line below the front matter is part of the text, not a role.
+        self.assertEqual(hub_kit.front_matter_roles("---\nname: x\n---\n\nroles: helper\n"), [])
+        self.assertEqual(hub_kit.front_matter_roles("---\r\nname: x\r\nroles: on-request\r\n---\r\n"), ["on-request"])
+        self.assertEqual(hub_kit.front_matter_roles("---\nroles: helper, nobody\n---\n"), ["helper"])
+
+    def test_texts_without_front_matter_go_by_what_loads_them(self):
+        r = hub_kit.instruction_roles
+        self.assertEqual(r("core", "", "", "load protocol"), (["global"], True))
+        self.assertEqual(r("core", "", "folder check", "find the folder"), (["global"], True))
+        self.assertEqual(r("core", "", "", "language"), (["orchestrator"], True))
+        self.assertEqual(r("protocol", "protocol", "", ""), (["orchestrator"], True))
+        self.assertEqual(r("hooks", "hooks", "task rules", ""), (["global"], True))
+        self.assertEqual(r("language", "language:en", "", ""), (["on-request"], False))
+        self.assertEqual(r("roles", "role:builder-helper", "task rules", ""), (["helper"], True))
+        self.assertEqual(r("roles", "role:builder-reviewer", "task rules", ""), (["reviewer"], True))
+        # A role skill is what its role reads first; any other skill loads when it is needed.
+        self.assertEqual(r("roles", "skill:role-helper", "", "", ["helper"]), (["helper"], True))
+        self.assertEqual(r("skills", "skill:checkpoint", "", "", ["orchestrator"]), (["orchestrator"], False))
+        self.assertEqual(r("skills", "skill:mine", "", "", []), (["on-request"], False))
+
+    def test_the_state_carries_the_roles(self):
+        tmp = tempfile.TemporaryDirectory(prefix="builder-roles-")
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name).resolve() / "home"
+        (home / ".builder").mkdir(parents=True)
+        (home / ".claude").mkdir()
+        shutil.copy(KIT_GLOBAL / "CLAUDE.md", home / ".claude" / "CLAUDE.md")
+        for name in ("checkpoint", "role-helper", "create-theme"):
+            dest = home / ".claude" / "skills" / name / "SKILL.md"
+            dest.parent.mkdir(parents=True)
+            shutil.copy(ROOT / "skills" / name / "SKILL.md", dest)
+        own = home / ".claude" / "skills" / "release-notes" / "SKILL.md"
+        own.parent.mkdir(parents=True)
+        own.write_bytes(hs.skill_text("release-notes", "When a release is cut.", "Write the notes.").encode("utf-8"))
+        st = hs.state(hs.Paths(str(home), {"HOME": str(home), "USERPROFILE": str(home)}, str(KIT_GLOBAL)))
+        by = {e["id"].split(":")[2] if e["id"].startswith("kit:skill:") else e["id"]: e for e in st["copies"]}
+        self.assertEqual((by["checkpoint"]["roles"], by["checkpoint"]["start"]), (["orchestrator"], False))
+        self.assertEqual((by["role-helper"]["roles"], by["role-helper"]["start"]), (["helper"], True))
+        self.assertEqual(by["create-theme"]["roles"], ["on-request"])
+        self.assertEqual(by["core:your role first"]["roles"], ["global"])
+        self.assertEqual(by["core:your language"]["roles"], ["orchestrator"])
+        self.assertEqual(st["hosts"][0]["own_skills"][0]["roles"], ["on-request"])
+
+
+class TestTableCore(unittest.TestCase):
+    """The table's own code, run in Node: role groups and their weights, what each role starts with, the filter counts,
+    the filter and the sort orders."""
+
+    ROWS = [
+        {"id": "core:switch", "roles": ["global"], "start": True, "title": "Your role first", "tokens": 160, "mark": "kit", "order": 0},
+        {"id": "core:rail", "roles": ["global"], "start": True, "title": "No task, no work", "tokens": 70, "mark": "edited", "order": 1},
+        {"id": "core:lang", "roles": ["orchestrator"], "start": True, "title": "Your language", "tokens": 40, "mark": "kit", "order": 2},
+        {"id": "core:own", "roles": ["global"], "start": True, "title": "always answer briefly", "tokens": 20, "mark": "yours", "order": 3},
+        {"id": "kit:skill:role-orchestrator", "roles": ["orchestrator"], "start": True, "title": "Role orchestrator", "tokens": 1700, "mark": "kit", "order": 4},
+        {"id": "kit:protocol:1", "roles": ["orchestrator"], "start": True, "title": "Records", "tokens": 900, "mark": "kit", "order": 5},
+        {"id": "kit:skill:checkpoint", "roles": ["orchestrator"], "start": False, "title": "Checkpoint", "tokens": 1100, "mark": "edited", "order": 6},
+        {"id": "kit:skill:role-helper", "roles": ["helper"], "start": True, "title": "Role helper", "tokens": 420, "mark": "kit", "order": 7},
+        {"id": "kit:skill:tidy", "roles": ["orchestrator", "helper"], "start": False, "title": "Tidy records", "tokens": 3600, "mark": "kit", "order": 8},
+        {"id": "kit:skill:role-reviewer", "roles": ["reviewer"], "start": True, "title": "Role reviewer", "tokens": 510, "mark": "kit", "order": 9},
+        {"id": "kit:skill:theme", "roles": ["on-request"], "start": False, "title": "Create theme", "tokens": 990, "mark": "kit", "order": 10},
+        {"id": "own:release-notes", "roles": ["on-request"], "start": False, "title": "release-notes", "tokens": 60, "mark": "yours", "order": 11},
+    ]
+
+    def run_core(self, code):
+        if not NODE:
+            self.skipTest("Node.js is not installed; the page's table code runs only in a browser here")
+        script = SETTINGS_JS.read_text(encoding="utf-8")
+        core = re.search(r"/\*instr-core\*/(.*?)/\*/instr-core\*/", script, re.S).group(1)
+        with tempfile.TemporaryDirectory(prefix="builder-table-") as tmp:
+            runner = Path(tmp) / "table.js"
+            runner.write_text("var ROWS=%s;\n%s\nprocess.stdout.write(JSON.stringify(%s))" % (json.dumps(self.ROWS), core, code), encoding="utf-8")
+            out = subprocess.run([NODE, str(runner)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_role_groups_in_order_with_their_weight_and_count(self):
+        groups = self.run_core("kitInstrGroups(ROWS)")
+        self.assertEqual([(g["kind"], g["tokens"], g["count"]) for g in groups],
+                         [("global", 250, 3), ("orchestrator", 7340, 5), ("helper", 4020, 2), ("reviewer", 510, 1), ("on-request", 1050, 2)])
+
+    def test_a_text_of_two_roles_counts_once_in_the_total(self):
+        self.assertEqual(self.run_core("kitInstrTotal(ROWS)"), sum(r["tokens"] for r in self.ROWS))
+
+    def test_what_each_role_starts_with(self):
+        # Global plus the role's own texts read at its start; skills it loads later are not counted.
+        self.assertEqual(self.run_core("kitInstrStarts(ROWS)"), {"orchestrator": 250 + 40 + 1700 + 900, "helper": 250 + 420, "reviewer": 250 + 510})
+
+    def test_a_group_with_no_instruction_is_left_out(self):
+        groups = self.run_core("kitInstrGroups(ROWS.filter(r=>r.roles.indexOf('reviewer')<0))")
+        self.assertNotIn("reviewer", [g["kind"] for g in groups])
+
+    def test_counts_follow_the_group(self):
+        self.assertEqual(self.run_core("kitInstrCounts(ROWS,null)"), {"all": 12, "kit": 8, "custom": 4})
+        self.assertEqual(self.run_core("kitInstrCounts(ROWS,'global')"), {"all": 3, "kit": 1, "custom": 2})
+        self.assertEqual(self.run_core("kitInstrCounts(ROWS,'helper')"), {"all": 2, "kit": 2, "custom": 0})
+
+    def test_the_filter_keeps_kit_defaults_or_custom_texts(self):
+        ids = self.run_core("[kitInstrShow(ROWS,null,'custom'),kitInstrShow(ROWS,'global','kit'),kitInstrShow(ROWS,'helper','all')].map(l=>l.map(r=>r.id))")
+        self.assertEqual(ids[0], ["core:rail", "core:own", "kit:skill:checkpoint", "own:release-notes"])
+        self.assertEqual(ids[1], ["core:switch"])
+        self.assertEqual(ids[2], ["kit:skill:role-helper", "kit:skill:tidy"])
+
+    def test_weight_puts_the_most_tokens_first(self):
+        ids = self.run_core("kitInstrSort(ROWS,'weight','en').map(r=>r.id)")
+        self.assertEqual(ids[:3], ["kit:skill:tidy", "kit:skill:role-orchestrator", "kit:skill:checkpoint"])
+
+    def test_a_to_z_ignores_letter_case(self):
+        titles = self.run_core("kitInstrSort(ROWS,'az','en').map(r=>r.title)")
+        self.assertEqual(titles, ["always answer briefly", "Checkpoint", "Create theme", "No task, no work", "Records", "release-notes",
+                                  "Role helper", "Role orchestrator", "Role reviewer", "Tidy records", "Your language", "Your role first"])
+
+    def test_priority_is_the_order_the_texts_reach_an_assistant(self):
+        ids = self.run_core("kitInstrSort(ROWS,'prio','en').map(r=>r.id)")
+        self.assertEqual(ids, ["core:switch", "core:rail", "core:own", "core:lang", "kit:skill:role-orchestrator", "kit:protocol:1",
+                               "kit:skill:role-helper", "kit:skill:role-reviewer", "kit:skill:checkpoint", "kit:skill:tidy",
+                               "kit:skill:theme", "own:release-notes"])
+
+    def test_the_sort_leaves_the_rows_given_unchanged(self):
+        self.assertEqual(self.run_core("(kitInstrSort(ROWS,'weight','en'),ROWS.map(r=>r.id))"), [r["id"] for r in self.ROWS])
+
+
+class TestCheckReport(unittest.TestCase):
+    """Check the setup says what it checked, read from the installer's own report."""
+
+    def test_a_clean_check_counts_the_files(self):
+        out = "All 54 installed files match what you approved (kit 3.0.0, last update on 2026-11-30)."
+        self.assertEqual(hs.check_summary(out), {"checked": 54, "differ": 0, "problems": []})
+
+    def test_differences_are_listed_and_counted(self):
+        out = ("Changed: skill:checkpoint (Checkpoint). Review it in the kit hub, or run `install.py repair x accept|approved|kit`.\n"
+               "Missing: /home/a/.claude/skills/x/SKILL.md (the plan installed it, and it is gone).\n"
+               "52 file(s) match, 2 problem(s). A changed kit text may be your own edit: accept it, or put back the "
+               "approved version or the kit's text. Nothing was changed.")
+        got = hs.check_summary(out)
+        self.assertEqual((got["checked"], got["differ"]), (54, 2))
+        self.assertEqual(len(got["problems"]), 2)
+        self.assertTrue(got["problems"][1].startswith("Missing: "))
+
+    def test_an_unknown_report_gives_no_summary(self):
+        self.assertIsNone(hs.check_summary("No manifest at x, so there is nothing to check against."))
+
+    def test_the_installer_still_writes_the_lines_the_summary_reads(self):
+        src = (ROOT / "install.py").read_text(encoding="utf-8")
+        self.assertIn('"All %d installed files match what you approved', src)
+        self.assertIn('"%d file(s) match, %d problem(s).', src)
+
+
+class TestWording(unittest.TestCase):
+    """The owner's words for the Instructions table and Kit setup, in every pack."""
+
+    KEYS = ("add instruction", "add skill", "show all n", "show kit n", "show custom n", "weight heading", "weight help", "all groups",
+            "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "sort by", "sort weight", "sort az", "sort prio", "sort prio help",
+            "col instruction", "col weight", "update kit files", "update kit help", "updating kit", "kit updated", "update refused",
+            "plan waiting install", "plan waiting update", "plan waiting upgrade", "plan waiting migrate", "setup checked n",
+            "setup differs n", "check refused", "group selected", "add instruction help", "add skill help", "optional off help",
+            "group global", "group orchestrator", "group helper", "group reviewer", "group on-request", "group global help",
+            "group orchestrator help", "group helper help", "group reviewer help", "group on-request help", "starts lede",
+            "starts orchestrator", "starts helper", "starts reviewer", "starts on-request", "shared roles", "group selected one")
+
+    def test_english_says_what_the_owner_asked(self):
+        en = interface("en")
+        self.assertEqual(en["add instruction"], "+ Instruction")
+        self.assertEqual(en["add skill"], "+ Skill")
+        self.assertEqual(en["show all n"], "All ({n})")
+        self.assertEqual(en["show kit n"], "Kit defaults ({n})")
+        self.assertEqual(en["show custom n"], "Custom ({n})")
+        self.assertEqual(en["update kit files"], "Update the kit files")
+        self.assertEqual(en["update kit help"], "The installer listed above exactly what it would change. This backs up each file "
+                                                "first, then makes those changes.")
+        self.assertEqual(en["plan waiting update"], "Update to kit {version}, planned {when}: the changes below are waiting for you.")
+        self.assertEqual(en["setup checked n"], "Checked {n} kit files: all match the kit's text or your approved versions.")
+        self.assertEqual(en["starts helper"], "A helper starts with about {n} tokens.")
+        self.assertEqual([en["group " + g] for g in ("global", "orchestrator", "helper", "reviewer", "on-request")],
+                         ["Global", "Orchestrator", "Helper", "Reviewer", "On request"])
+        self.assertEqual(en["optional off help"], "Optional; turned off in your install answers. Turn them on in Kit setup or answer "
+                                                  "yes at the next update.")
+
+    def test_every_pack_has_every_key_and_the_keys_wait_for_translation(self):
+        for pack in sorted((ROOT / "languages").glob("*.md")):
+            if pack.name == "README.md":
+                continue
+            words = interface(pack.stem)
+            for key in self.KEYS:
+                with self.subTest(pack=pack.name, key=key):
+                    self.assertIn(key, words)
+        self.assertEqual([k for k in self.KEYS if k not in hs.UI_PENDING], [])
+
+    def test_the_old_words_are_gone(self):
+        js = SETTINGS_JS.read_text(encoding="utf-8")
+        for key in ("apply plan", "apply help", "add own instruction", "add own help", "own what", "plan made", "setup checked", "plan applied", "kind core", "kind core help", "kind own skills"):
+            with self.subTest(key=key):
+                self.assertNotIn('"%s"' % key, js)
+                for pack in (ROOT / "languages").glob("*.md"):
+                    self.assertIsNone(re.search(r"(?m)^- %s = " % re.escape(key), pack.read_text(encoding="utf-8")), pack.name)
+                self.assertNotIn(key, hs.UI_PENDING)
+
+
+class TestGroupColours(unittest.TestCase):
+    """Each instruction group has its own chart colour, and the theme check tells neighbours apart in both modes."""
+
+    def test_the_group_tokens_exist_and_are_checked(self):
+        css = (TRACKER / "themes" / "default" / "theme.css").read_text(encoding="utf-8")
+        doc = (TRACKER / "THEMING.md").read_text(encoding="utf-8")
+        for token in GROUP_TOKENS:
+            with self.subTest(token=token):
+                self.assertIn(token + ":", css)
+                self.assertIn("`%s`" % token, doc)
+        self.assertEqual(ht.INSTRUCTION_GROUPS, GROUP_TOKENS)
+
+    def test_the_page_paints_each_group_with_its_token(self):
+        css = (TRACKER / "templates" / "styles" / "base.css").read_text(encoding="utf-8")
+        for token in GROUP_TOKENS:
+            kind = token[len("--kh-chart-instr-"):]
+            self.assertRegex(css, r"\.sw-instr-%s\{[^}]*var\(%s\)" % (kind, re.escape(token)))
+
+
+class TestTableSource(unittest.TestCase):
+    """The table keeps the owner's layout: two add buttons, one form open at a time, a sticky header with the sort."""
+
+    def setUp(self):
+        self.js = SETTINGS_JS.read_text(encoding="utf-8")
+        self.css = (TRACKER / "templates" / "styles" / "base.css").read_text(encoding="utf-8")
+
+    def test_no_expander_for_adding(self):
+        self.assertNotIn("function ownForm", self.js)
+        self.assertIn('"add instruction"', self.js)
+        self.assertIn('"add skill"', self.js)
+
+    def test_the_header_is_sticky(self):
+        self.assertRegex(self.css, r"\.sp-ithead\{[^}]*position:sticky")
+
+
+if __name__ == "__main__":
+    unittest.main()

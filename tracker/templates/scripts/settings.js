@@ -27,6 +27,37 @@ function kitRecommended(m,role,plan){var r=((m&&m.recommend)||{})[role]||{};retu
 function kitDiffCount(rows){var add=0,del=0,chg=0,i=0;while(i<rows.length){var a=0,d=0;while(i<rows.length&&rows[i][0]==="-"){d++;i++}
 while(i<rows.length&&rows[i][0]==="+"){a++;i++}if(a||d){var c=Math.min(a,d);chg+=c;add+=a-c;del+=d-c}else i++}return{added:add,removed:del,changed:chg}}
 /*/prefs-core*/
+/*instr-core*/
+/* The rows of the Instructions table are {id, roles, start, title, tokens, mark, order}: roles names the groups of
+   KIT_GROUPS that load the text, start is true when a role reads it as it starts (not only when a task needs it),
+   mark is "kit" for the kit's text unchanged, "edited" or "yours", and order is the place the state gave it. */
+/* The groups by who loads a text, in the order the token bar lays them side by side. */
+var KIT_GROUPS=["global","orchestrator","helper","reviewer","on-request"];
+var KIT_ROLES=["orchestrator","helper","reviewer"];
+function kitInstrIn(r,group){return!group||r.roles.indexOf(group)>=0}
+/* Returns [{kind, tokens, count}] for each group that has an instruction, in the order of KIT_GROUPS. A text of two
+   roles counts in both. */
+function kitInstrGroups(rows){return KIT_GROUPS.map(function(k){var g={kind:k,tokens:0,count:0};rows.forEach(function(r){if(kitInstrIn(r,k)){g.tokens+=r.tokens||0;g.count++}});return g}).filter(function(g){return g.count})}
+/* Returns the tokens of all the rows, each text counted once. */
+function kitInstrTotal(rows){return rows.reduce(function(s,r){return s+(r.tokens||0)},0)}
+/* Returns {role: tokens} for each role of KIT_ROLES: what it reads as it starts, Global included, each text once. */
+function kitInstrStarts(rows){var out={};KIT_ROLES.forEach(function(k){out[k]=rows.reduce(function(s,r){return s+(r.start&&(kitInstrIn(r,"global")||kitInstrIn(r,k))?r.tokens||0:0)},0)});return out}
+/* Custom covers a kit text changed in any copy and a text of the user's own. */
+function kitInstrCustom(r){return r.mark!=="kit"}
+/* Returns how many rows of the group (every group for a null group) the filters All, Kit defaults and Custom keep. */
+function kitInstrCounts(rows,group){var n={all:0,kit:0,custom:0};rows.forEach(function(r){if(!kitInstrIn(r,group))return;n.all++;n[kitInstrCustom(r)?"custom":"kit"]++});return n}
+/* Returns the rows of the group (null for every group) that the filter show ("all", "kit" or "custom") keeps. */
+function kitInstrShow(rows,group,show){return rows.filter(function(r){return kitInstrIn(r,group)&&(show==="kit"?!kitInstrCustom(r):show==="custom"?kitInstrCustom(r):true)})}
+/* The place of a row in the order the texts reach an assistant: what every role gets, then what each role reads as
+   it starts, then each role's texts when a task needs them, then what any role loads on request. */
+function kitInstrRank(r){if(kitInstrIn(r,"global"))return 0;var i=KIT_ROLES.indexOf(r.roles[0]);return i<0?7:(r.start?1:4)+i}
+/* Returns a sorted copy of the rows: by "weight" (most tokens first), "az" (by title in the language lang, ignoring
+   letter case) or "prio" (kitInstrRank). Ties keep the priority order. */
+function kitInstrSort(rows,by,lang){var col=null;try{col=new Intl.Collator(lang,{sensitivity:"base",numeric:true})}catch(x){col=null}
+function prio(a,b){return kitInstrRank(a)-kitInstrRank(b)||a.order-b.order}
+function az(a,b){var x=String(a.title),y=String(b.title);return(col?col.compare(x,y):x.toLowerCase()<y.toLowerCase()?-1:x.toLowerCase()>y.toLowerCase()?1:0)||prio(a,b)}
+return rows.slice().sort(by==="weight"?function(a,b){return(b.tokens||0)-(a.tokens||0)||prio(a,b)}:by==="az"?az:prio)}
+/*/instr-core*/
 /* Settings is a page of the hub (#settings/<section>): sections on the left, the chosen section on the right. A view
    preference changes the page at once and is kept in hub-settings.md through the service, or in this browser without
    it. Every other change is saved through the service; opened as a file, those controls are off and one notice at the
@@ -258,7 +289,6 @@ function itemTitle(it){return it.tkey?kitT(it.tkey,it.targs||{}):it.title||it.na
 function itemSummary(it){return it.summary_key?kitT(it.summary_key):it.summary||""}
 
 /* ---- Instructions: each instruction once, with every enabled assistant's copy in a column of its own */
-var KINDS=["core","roles","skills","protocol","hooks","language"];
 function copyText(c){return c.tref?((st.texts||{})[c.tref]||""):c.text||""}
 /* The kit's original for one copy (hub_kit.copies): an unchanged copy is its own original, a changed or removed copy
    carries it, and a text of the user's own has none. */
@@ -280,19 +310,40 @@ function sameText(a,b){return String(a||"").replace(/\r\n/g,"\n")===String(b||""
 /* An assistant's name with the dot of its colour, the same colour as in the charts. */
 function hostTag(k){var t=el("span","htag");t.appendChild(el("i","dot sw-assistant-"+k));t.appendChild(el("span",null,hostLabel(k)));return t}
 var instOpen={};
-/* One instruction: its name, marks and the assistants where it is active, then its edit view, the one pattern of every
-   text with a kit original (tracker/DESIGN.md, "Editing a kit text"): a column per assistant with its file and the
-   difference between the kit's original and its copy, open, and its own Restore kit version; then Edit the text and
-   Restore all; the text box when opened; Cancel at the bottom left and Save at the bottom right. */
-function instRow(e){var core=e.kind==="core",it=entryItem(e),keys=copyHosts(e),mark=markOf(e),shared=sharedText(e),
+/* The name of an instruction as its row shows it: a paragraph of the global file by its kit name or its first
+   sentence, any other kit text by its title. */
+function entryTitle(e){if(e.kind!=="core")return itemTitle(entryItem(e));if(e.item)return kitT("instr "+e.item);
+var k=copyHosts(e).filter(function(x){return e.copies[x].status!=="removed"})[0]||copyHosts(e)[0];return k?firstSentence(copyText(e.copies[k])||copyOrig(e.copies[k])):""}
+function groupName(g){return kitT("group "+g)}
+/* The marks in the colours of an instruction's groups, the colours of the groups in the token bar; the legend names
+   them, and a text of two roles says so in words beside its name. */
+function groupMark(roles){var w=el("span","sp-gmarks");w.setAttribute("aria-hidden","true");roles.forEach(function(g){var m=el("i","sp-gmark sw-instr-"+g);m.title=groupName(g);w.appendChild(m)});return w}
+/* An instruction's weight: a small bar in its group's colour against the largest instruction (max tokens), then the
+   estimate, read aloud as "about n tokens". */
+function weightCell(tokens,max,kind){var w=el("span","sp-iweight"),tr=el("span","sp-wtrack"),f=el("span","sp-wfill sw-instr-"+kind);tr.setAttribute("aria-hidden","true");
+f.style.width=(max>0?Math.max(tokens>0?2:0,100*tokens/max):0).toFixed(2)+"%";tr.appendChild(f);w.appendChild(tr);
+var n=el("span","sp-wnum",kitT("about tokens",{n:kitNum(tokens)}));n.setAttribute("aria-hidden","true");w.appendChild(n);
+var sr=el("span","kh-sr",kitT("tokens about n",{n:kitNum(tokens)}));w.appendChild(sr);return w}
+/* The first cells of a table row: the group mark, then the name cell, which the caller fills; the weight cell and
+   the Edit button follow. */
+function rowCells(head,roles){head.appendChild(groupMark(roles));var nm=el("div","sp-iname");head.appendChild(nm);return nm}
+/* The note on a text that two or more roles load: it shows in each of their groups and counts once in the total. */
+function sharedNote(cell,roles){if(roles.length>1)cell.appendChild(el("span","sp-ishared",kitT("shared roles",{names:kitT("list and",{list:roles.slice(0,-1).map(groupName).join(", "),last:groupName(roles[roles.length-1])})})))}
+/* One instruction: its group marks, name, marks, the assistants where it is active and its weight against the
+   largest instruction (max), then its edit view, the one pattern of every text with a kit original (tracker/DESIGN.md,
+   "Editing a kit text"): a column per assistant with its file and the difference between the kit's original and its
+   copy, open, and its own Restore kit version; then Edit the text and Restore all; the text box when opened; Cancel
+   at the bottom left and Save at the bottom right. */
+function instRow(e,max){var core=e.kind==="core",it=entryItem(e),keys=copyHosts(e),mark=markOf(e),shared=sharedText(e),
 active=keys.filter(function(k){return e.copies[k].status!=="removed"}),first=active[0]||keys[0],
 li=el("li","sp-inst"+(mark==="yours"?" added":mark==="edited"?" changed":"")),head=el("div","sp-ihead");li.setAttribute("data-mark",mark);
-var title=el("span","sp-ititle",core?(e.item?kitT("instr "+e.item):firstSentence(copyText(e.copies[first])||copyOrig(e.copies[first]))):itemTitle(it));
-if(core?!e.item:!it.tkey)title.dir="auto";head.appendChild(title);
-if(e.rail){var rm=el("span","sp-railmark",kitT("rail mark"));rm.title=kitT("rail "+e.rail);head.appendChild(rm)}
-if(mark==="yours")head.appendChild(el("span","imark yours",kitT("mark yours")));
-else{head.appendChild(el("span","imark kit",kitT("mark kit")));if(mark==="edited")head.appendChild(el("span","imark edited",kitT(active.length?"mark customized":"badge removed")))}
-var tags=el("span","sp-htags");tags.setAttribute("aria-label",kitT("active in",{names:names(active)}));active.forEach(function(k){tags.appendChild(hostTag(k))});if(active.length)head.appendChild(tags);
+var roles=e.roles||["on-request"],cell=rowCells(head,roles),title=el("span","sp-ititle",entryTitle(e));
+if(core?!e.item:!it.tkey)title.dir="auto";cell.appendChild(title);
+if(e.rail){var rm=el("span","sp-railmark",kitT("rail mark"));rm.title=kitT("rail "+e.rail);cell.appendChild(rm)}
+if(mark==="yours")cell.appendChild(el("span","imark yours",kitT("mark yours")));
+else{cell.appendChild(el("span","imark kit",kitT("mark kit")));if(mark==="edited")cell.appendChild(el("span","imark edited",kitT(active.length?"mark customized":"badge removed")))}
+var tags=el("span","sp-htags");tags.setAttribute("aria-label",kitT("active in",{names:names(active)}));active.forEach(function(k){tags.appendChild(hostTag(k))});if(active.length)cell.appendChild(tags);sharedNote(cell,roles);
+head.appendChild(weightCell(e.tokens||0,max,roles[0]));
 var ed=el("div","sp-ibody");ed.hidden=!instOpen[e.id];
 /* Opening the view only shows texts, so it works in a file copy too; what saves is off there. */
 /* An open instruction is marked on its row and eases in and out; the closing body stays visible until its animation
@@ -352,24 +403,77 @@ ed.appendChild(conf);ed.appendChild(acts);li.appendChild(ed);return li}
 
 /* An own skill read back into its parts: when to use it (the description) and its steps (the text after its title). */
 function skillParts(t){t=String(t||"").replace(/\r\n/g,"\n");var m=/^---\n[\s\S]*?description:\s*(.*)\n[\s\S]*?---\n+(?:#[^\n]*\n+)?([\s\S]*)$/.exec(t);return m?{when:m[1].trim(),steps:m[2].trim()}:{when:"",steps:t.trim()}}
-function ownSkillRow(sk){var li=el("li","sp-inst yours"),head=el("div","sp-ihead"),pt=skillParts(sk.text);li.setAttribute("data-mark","yours");
-head.appendChild(lit("span","sp-ititle",sk.name));head.appendChild(el("span","imark yours",kitT("mark yours")));
-if(sk.hosts){var tg=el("span","sp-htags");sk.hosts.forEach(function(k){tg.appendChild(hostTag(k))});head.appendChild(tg)}
+/* A skill of the user's own as a table row, weighed against the largest instruction (max). */
+function ownSkillRow(sk,max){var li=el("li","sp-inst yours"),head=el("div","sp-ihead"),pt=skillParts(sk.text);li.setAttribute("data-mark","yours");
+var roles=sk.roles||["on-request"],cell=rowCells(head,roles);cell.appendChild(lit("span","sp-ititle",sk.name));cell.appendChild(el("span","imark yours",kitT("mark yours")));
+if(sk.hosts){var tg=el("span","sp-htags");sk.hosts.forEach(function(k){tg.appendChild(hostTag(k))});cell.appendChild(tg)}sharedNote(cell,roles);
+head.appendChild(weightCell(sk.tokens||0,max,roles[0]));
 var ed=el("div","sp-ibody");ed.hidden=true;var eb=needs(button(kitT("edit"),function(){ed.hidden=!ed.hidden;eb.setAttribute("aria-expanded",ed.hidden?"false":"true")},"sp-edit"));head.appendChild(eb);li.appendChild(head);
 li.appendChild(el("p","sp-isum",pt.when));li.appendChild(files(sk.paths||[sk.path]));
 var wi=input(pt.when),ta=area(pt.steps,8);ed.appendChild(row(kitT("own skill when"),wi));ed.appendChild(row(kitT("own skill steps"),ta));
 var acts=el("div","sp-actions");acts.appendChild(needs(button(kitT("save"),function(){send({kind:"own-skill",name:sk.name,when:wi.value,steps:ta.value},function(ok){if(ok)draw()},li)},"primary")));
 acts.appendChild(needs(button(kitT("delete own"),function(){send({kind:"own-skill",name:sk.name,"delete":true},function(ok){if(ok)draw()},li)},"danger")));ed.appendChild(acts);li.appendChild(ed);return li}
-/* Add your own instruction: a skill of your own, or a paragraph in every assistant's instructions. */
-function ownForm(p){var d=group(p,kitT("add own instruction"),kitT("add own help",{names:names((st.hosts||[]).map(function(x){return x.key}))}),true);d.classList.add("sp-own");
-var what="skill",box=el("div");d.appendChild(row(kitT("own what"),seg([["skill",kitT("own a skill")],["paragraph",kitT("own a paragraph")]],what,function(v){what=v;fill()},kitT("own what"))));d.appendChild(box);
-function add(fn){var bar=el("div","sp-actions");bar.appendChild(needs(button(kitT("add own"),fn,"primary")));box.appendChild(bar)}
-function fill(){box.textContent="";if(what==="skill"){var nm=input(""),wi=input(""),ta=area("",6);nm.placeholder="release-notes";nm.setAttribute("translate","no");
-box.appendChild(row(kitT("own skill name"),nm,kitT("own skill name help")));box.appendChild(row(kitT("own skill when"),wi,kitT("own skill when help")));box.appendChild(row(kitT("own skill steps"),ta));
-add(function(){send({kind:"own-skill",name:nm.value.trim(),when:wi.value,steps:ta.value},function(ok){if(ok)draw()},d)})}
-else{var tp=area("",4);box.appendChild(row(kitT("own paragraph text"),tp,kitT("own paragraph help")));
-add(function(){send({kind:"own-paragraph",text:tp.value},function(ok){if(ok)draw()},d)})}}
-fill();return d}
+/* + Instruction and + Skill side by side; each opens its own form in place under them, one form at a time, and
+   Cancel closes it. The form that is open stays open when the page is drawn again. */
+function addBlock(p){var w=el("div","sp-add"),bar=el("div","sp-addbar"),form=el("div","sp-addform"),who=names((st.hosts||[]).map(function(x){return x.key}));
+[["instruction","add instruction"],["skill","add skill"]].forEach(function(a){var b=needs(button(kitT(a[1]),function(){PAGES._add=PAGES._add===a[0]?null:a[0];fill(true)},"sp-addbtn"));
+b.setAttribute("data-add",a[0]);b.setAttribute("aria-controls","sp-addform");bar.appendChild(b)});form.id="sp-addform";
+function close(){var was=PAGES._add;PAGES._add=null;fill();var b=bar.querySelector('[data-add="'+was+'"]');if(b)b.focus()}
+function fill(focus){var open=PAGES._add||null;form.textContent="";form.hidden=!open;
+[].forEach.call(bar.children,function(b){b.setAttribute("aria-expanded",b.getAttribute("data-add")===open?"true":"false")});if(!open)return;
+form.appendChild(el("p","sp-lede",kitT(open==="skill"?"add skill help":"add instruction help",{names:who})));
+var acts=el("div","sp-actions"),first,go;
+if(open==="skill"){var nm=input(""),wi=input(""),ta=area("",6);nm.placeholder="release-notes";nm.setAttribute("translate","no");first=nm;
+form.appendChild(row(kitT("own skill name"),nm,kitT("own skill name help")));form.appendChild(row(kitT("own skill when"),wi,kitT("own skill when help")));form.appendChild(row(kitT("own skill steps"),ta));
+go=function(){send({kind:"own-skill",name:nm.value.trim(),when:wi.value,steps:ta.value},function(ok){if(ok){PAGES._add=null;draw()}},form)}}
+else{var tp=area("",4);first=tp;form.appendChild(row(kitT("own paragraph text"),tp));
+go=function(){send({kind:"own-paragraph",text:tp.value},function(ok){if(ok){PAGES._add=null;draw()}},form)}}
+acts.appendChild(button(kitT("cancel"),close));acts.appendChild(needs(button(kitT("add own"),go,"primary")));form.appendChild(acts);if(focus&&first)first.focus()}
+w.appendChild(bar);w.appendChild(form);p.appendChild(w);fill()}
+/* A share of a total as a percent in the interface language; a share under one percent keeps one decimal. */
+function pct(n,total){var v=total>0?n/total:0;try{return new Intl.NumberFormat(kitLang(),{style:"percent",maximumFractionDigits:v>0&&v<.01?1:0}).format(v)}catch(x){return Math.round(v*100)+"%"}}
+/* The token bar above the table: one part per group (Global, the three roles, On request), as long as the group's
+   tokens and in its colour, and a legend of buttons that name each group with its tokens; under it, what each role
+   reads as it starts. Selecting a group (a part or its legend button) shows that group's instructions as the parts
+   and in a list with their tokens, and the table shows only that group; selecting it again, the bar again, or All
+   groups shows every group. A text of two roles is in both groups and counts once in the total. */
+function weightBlock(p,rows,sel){var gs=kitInstrGroups(rows),total=kitInstrTotal(rows),starts=kitInstrStarts(rows);
+var g=group(p,kitT("weight heading"),kitT("weight help"));g.classList.add("sp-weight");
+function pick(kind){PAGES._group=kind;draw()}
+var mine=sel?kitInstrSort(kitInstrShow(rows,sel,"all"),"weight",kitLang()):[],selTotal=kitInstrTotal(mine);
+var wrap=el("div","ibar-wrap"),bar=el("div","ibar"+(sel?" one":"")),tip=el("div","ibar-tip");tip.hidden=true;tip.setAttribute("aria-hidden","true");
+bar.setAttribute("role","group");bar.setAttribute("aria-label",sel?kitT(mine.length===1?"group selected one":"group selected",{name:groupName(sel),n:kitNum(selTotal),count:kitNum(mine.length)}):kitT("weight aria",{n:kitNum(total)}));
+(sel?mine.map(function(r){return{kind:sel,name:r.title,tokens:r.tokens}}):gs.map(function(x){return{kind:x.kind,name:groupName(x.kind),tokens:x.tokens}})).forEach(function(x){
+if(!(x.tokens>0))return;var s=el("span","ibar-part sw-instr-"+x.kind);s.style.flexGrow=String(x.tokens);s.setAttribute("role","img");
+s.setAttribute("aria-label",kitT("weight of",{name:x.name,n:kitNum(x.tokens),share:pct(x.tokens,sel?selTotal:total)}));
+s.addEventListener("click",function(){pick(sel?null:x.kind)});bar.appendChild(s)});
+/* The pointer's part is named in a tooltip under it; the same words are each part's accessible label. */
+bar.addEventListener("pointermove",function(ev){var s=ev.target.closest?ev.target.closest(".ibar-part"):null;if(!s){tip.hidden=true;return}
+tip.textContent=s.getAttribute("aria-label");tip.hidden=false;var r=wrap.getBoundingClientRect(),x=ev.clientX-r.left,half=tip.offsetWidth/2;tip.style.left=Math.min(Math.max(x,half),r.width-half)+"px"});
+bar.addEventListener("pointerleave",function(){tip.hidden=true});wrap.appendChild(bar);wrap.appendChild(tip);g.appendChild(wrap);
+var leg=el("ul","ileg");leg.setAttribute("aria-label",kitT("weight heading"));
+function item(kind,name,tokens){var li=el("li"),b=button("",function(){pick(kind===sel?null:kind)},"chip ileg-btn");b.setAttribute("aria-pressed",(kind||null)===(sel||null)?"true":"false");
+if(kind)b.appendChild(el("i","msq sw-instr-"+kind));b.appendChild(el("span","ileg-name",name));b.appendChild(el("span","ileg-num",kitT("about tokens",{n:kitNum(tokens)})));
+b.setAttribute("aria-label",kitT("tokens of",{name:name,n:kitNum(tokens)}));if(kind)b.title=kitT("group "+kind+" help");li.appendChild(b);leg.appendChild(li)}
+item(null,kitT("all groups"),total);gs.forEach(function(x){item(x.kind,groupName(x.kind),x.tokens)});g.appendChild(leg);
+/* What each role is born with: Global and its own texts read at its start; on-request texts apart. */
+var born=el("ul","ileg-starts");born.setAttribute("aria-label",kitT("starts lede"));
+KIT_ROLES.forEach(function(k){if(!gs.some(function(x){return x.kind===k}))return;var li=el("li");li.appendChild(el("i","msq sw-instr-"+k));li.appendChild(el("span",null,kitT("starts "+k,{n:kitNum(starts[k])})));born.appendChild(li)});
+var req=gs.filter(function(x){return x.kind==="on-request"})[0];if(req){var li=el("li");li.appendChild(el("i","msq sw-instr-on-request"));li.appendChild(el("span",null,kitT("starts on-request",{n:kitNum(req.tokens)})));born.appendChild(li)}
+g.appendChild(el("p","sp-hint ileg-cap",kitT("starts lede")));g.appendChild(born);
+if(!sel)return;g.appendChild(el("p","sp-hint ileg-cap",kitT(mine.length===1?"group selected one":"group selected",{name:groupName(sel),n:kitNum(selTotal),count:kitNum(mine.length)})));
+var ol=el("ol","ileg-items");mine.forEach(function(r){var li=el("li");li.appendChild(el("i","msq sw-instr-"+sel));var t=el("span","ileg-name",r.title);t.dir="auto";li.appendChild(t);
+li.appendChild(el("span","ileg-num",kitT("about tokens",{n:kitNum(r.tokens)})));ol.appendChild(li)});g.appendChild(ol)}
+/* The table of instructions: a header that stays in view while the list scrolls, holding the sort and the column
+   names, then one row per instruction the filters keep, in the chosen order. */
+function instTable(p,rows,sel,show,by){var max=rows.reduce(function(m,r){return Math.max(m,r.tokens||0)},0),list=kitInstrSort(kitInstrShow(rows,sel,show),by,kitLang());
+p.appendChild(el("p","sp-hint sp-isorthelp",kitT("sort prio help")));
+var t=el("div","sp-itable"),hd=el("div","sp-ithead"),sort=el("div","sp-isort");
+sort.appendChild(el("span","sp-isortlab",kitT("sort by")));sort.appendChild(seg([["weight",kitT("sort weight")],["az",kitT("sort az")],["prio",kitT("sort prio")]],by,function(v){PAGES._sort=v;draw()},kitT("sort by")));
+hd.appendChild(sort);var cols=el("div","sp-icols");cols.setAttribute("aria-hidden","true");
+[["",""],["col instruction","sp-icol-name"],["col weight","sp-icol-weight"],["",""]].forEach(function(c){cols.appendChild(el("span",c[1]||null,c[0]?kitT(c[0]):""))});hd.appendChild(cols);t.appendChild(hd);
+if(!list.length){t.appendChild(el("p","empty",kitT("no texts of mark")));p.appendChild(t);return}
+var ul=el("ul","sp-ilist");ul.setAttribute("aria-label",kitT("cat instructions"));list.forEach(function(r){ul.appendChild(r.e?instRow(r.e,max):ownSkillRow(r.sk,max))});t.appendChild(ul);p.appendChild(t)}
 
 /* ---- Send feedback: an email in the format the kit's automation reads, opened in the owner's own email app */
 /* No kind is chosen until the person picks one: a guess would send a question as a bug report. */
@@ -448,7 +552,7 @@ function noticesBlock(p){var its=(st.integrity||{}).items||[];if(!its.length)ret
 var sec=group(p,kitT(its.length===1?"integrity title one":"integrity title",{n:kitNum(its.length)}),kitT("integrity help"));sec.classList.add("knotices");
 var ul=el("ul","krows");its.forEach(function(it){ul.appendChild(noticeRow(it))});sec.appendChild(ul)}
 
-/* ---- Kit setup: the plan's choices as rows like the notices, then one action that applies them */
+/* ---- Kit setup: the plan's choices as rows like the notices, then one action that updates the kit files */
 function actSentence(a){return kitT("act says "+a.action)}
 function planRow(a,choices,ready){var li=el("li","krow plan-"+a.action+(a.conflict?" conflict":"")),head=el("div","krow-head");
 var t=el("div","krow-what");t.appendChild(el("span","krow-title",actSentence(a)));head.appendChild(t);
@@ -463,9 +567,14 @@ if(a.diff)li.appendChild(expander(kitT("show difference"),function(){return diff
 var lastRun=null;
 function runInstaller(action,btn,after){if(!live)return;btn.disabled=true;lastRun={state:"",action:action,out:""};drawRun();
 svc.change({kind:"setup",action:action}).then(function(r){sync();btn.disabled=false;var inst=(r.body&&(((r.body.info||{}).installer)||r.body.installer))||{};
-lastRun={state:r.ok?"ok":"err",action:action,out:inst.output||(!r.ok?svc.err(r.body):"")};draw();if(after)after()})}
-function drawRun(){var box=document.getElementById("kit-run");if(!box)return;box.textContent="";box.hidden=!lastRun;if(!lastRun)return;var a=lastRun.action==="apply";
-box.className="krun "+lastRun.state;box.appendChild(el("p","krun-head",kitT(!lastRun.state?(a?"applying plan":"checking setup"):lastRun.state==="ok"?(a?"plan applied":"setup checked"):(a?"plan refused":"setup differs"))));
+lastRun={state:r.ok?"ok":"err",action:action,out:inst.output||(!r.ok?svc.err(r.body):""),check:inst.check||null};draw();if(after)after()})}
+/* A check says what it checked, from the installer's own report: the files it counted and each one that differs.
+   A report the hub cannot read (the installer refused, or another program answered) shows as it was written. */
+function drawRun(){var box=document.getElementById("kit-run");if(!box)return;box.textContent="";box.hidden=!lastRun;if(!lastRun)return;var a=lastRun.action==="apply",c=lastRun.check;
+box.className="krun "+lastRun.state;
+if(!a&&lastRun.state&&c){box.appendChild(el("p","krun-head",c.differ?kitT("setup differs n",{n:kitNum(c.differ),m:kitNum(c.checked)}):kitT("setup checked n",{n:kitNum(c.checked)})));
+if(c.problems.length){var ul=el("ul","krun-list");ul.setAttribute("translate","no");c.problems.forEach(function(x){ul.appendChild(el("li",null,x))});box.appendChild(ul)}return}
+box.appendChild(el("p","krun-head",kitT(!lastRun.state?(a?"updating kit":"checking setup"):a?(lastRun.state==="ok"?"kit updated":"update refused"):"check refused")));
 if(lastRun.out)box.appendChild(lit("pre","krun-out",lastRun.out))}
 function planView(p,P,S_){var acts=P.actions||[],conf=acts.filter(function(a){return a.conflict}),rest=acts.filter(function(a){return!a.conflict});
 var choices={},apply,need;conf.forEach(function(a){choices[a.id]=a.choice});
@@ -479,9 +588,9 @@ var al=el("ul","krows");rest.forEach(function(a){al.appendChild(planRow(a,choice
 var bar=el("div","sp-actions kplan-go");
 /* The installer runs inside the service and its own words come back; a refusal shows as it wrote it. */
 function run(action,btn){runInstaller(action,btn,ready)}
-apply=needs(button(kitT("apply plan"),function(){run("apply",apply)},"primary"));var verify=needs(button(kitT("check setup"),function(){run("verify",verify)}));
+apply=needs(button(kitT("update kit files"),function(){run("apply",apply)},"primary"));var verify=needs(button(kitT("check setup"),function(){run("verify",verify)}));
 need=el("span","sp-hint");bar.appendChild(apply);bar.appendChild(verify);bar.appendChild(need);p.appendChild(bar);
-p.appendChild(el("p","sp-hint",kitT("apply help")));ready()}
+p.appendChild(el("p","sp-hint",kitT("update kit help")));ready()}
 
 /* ---- Appearance > Adjust the theme: a searchable list of plain names, a control that fits the value, a live preview */
 var TKIND={colour:"tkind colour",length:"tkind length",font:"tkind font",text:"tkind text"};
@@ -674,30 +783,25 @@ var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo
 p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")));
 function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
 ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],a.plan,function(v){a.roles[r]=v;saveRoles()}));picks.push(mp);p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp)))})},
-/* Instructions: every text the kit installed, once, grouped by kind, with tags naming the assistants where it is
-   active. A shared text saves for every assistant that has it. Whether the texts match the kit is said once, under
-   the filter, counted per instruction; only changed texts are marked. */
+/* Instructions: every text the kit installed and every text of the user's own, once each, as one table: the Show
+   filter with its counts, the token bar of the groups, + Instruction and + Skill, then the rows with tags naming the
+   assistants where each is active. A shared text saves for every assistant that has it. Whether the texts match the
+   kit is said once, under the filter, counted per instruction; only changed texts are marked. */
 instructions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat instructions"),kitT("instructions lede"));
-if(noHosts(p))return;var open=PAGES._open||(PAGES._open={}),all=st.copies||[];
+if(noHosts(p))return;var all=st.copies||[];
 var kept=all.filter(function(e){return markOf(e)==="kit"}).length,status=[],h0=hs[0],defs=hs.some(function(h){return h.has_defaults});
 status.push(!defs?kitT("no kit copy"):kept===all.length?kitT("all match kit",{n:kitNum(all.length)}):kitT("some match kit",{n:kitNum(kept),m:kitNum(all.length)}));
 if(defs&&h0.version&&st.version&&h0.version!==st.version)status.push(kitT("version differs",{v:h0.version,kit:st.version}));
 if(all.some(function(e){return e.rail})){var rh=el("span");rh.appendChild(el("span","sp-railmark",kitT("rail mark")));rh.appendChild(document.createTextNode(" "+kitT("rail explained")));status.push(rh)}
 /* The user's own skills, once each, with the assistants that have them. */
-var own={},ownList=[];hs.forEach(function(h){(h.own_skills||[]).forEach(function(sk){var o=own[sk.name];if(!o){o=own[sk.name]={name:sk.name,text:sk.text,path:sk.path,paths:[],hosts:[]};ownList.push(o)}
-if(o.paths.indexOf(sk.path)<0)o.paths.push(sk.path);o.hosts.push(h.key)})});
-var mf=PAGES._mark||"all",fl=seg([["all",kitT("all")],["edited",kitT("mark customized")],["yours",kitT("mark yours")]],mf,function(v){PAGES._mark=v;draw()},kitT("show texts"));
-p.appendChild(row(kitT("show texts"),fl,status));ownForm(p);
-if(mf!=="all"&&!all.some(function(e){return markOf(e)===mf})&&!(mf==="yours"&&ownList.length))p.appendChild(el("p","empty",kitT("no texts of mark")));
-if(ownList.length&&mf!=="edited"){var od=el("details","sp-kind");od.open=true;var os=el("summary");os.appendChild(el("span","sp-kname",kitT("kind own skills")));os.appendChild(el("span","sp-kcount",kitNum(ownList.length)));od.appendChild(os);
-var ol=el("ul","sp-ilist");ownList.forEach(function(sk){ol.appendChild(ownSkillRow(sk))});od.appendChild(ol);p.appendChild(od)}
-KINDS.forEach(function(k){var es=all.filter(function(e){return e.kind===k&&(mf==="all"||markOf(e)===mf)});if(!es.length)return;var ch=es.filter(function(e){return markOf(e)!=="kit"}).length;
-var d=el("details","sp-kind");d.open=open[k]!=null?open[k]:ch>0;d.addEventListener("toggle",function(){open[k]=d.open});
-var sm=el("summary");sm.appendChild(el("span","sp-kname",kitT("kind "+k)));sm.appendChild(el("span","sp-kcount",kitNum(es.length)));
-if(ch)sm.appendChild(el("span","sp-badge changed",kitT("kind changed",{n:kitNum(ch)})));d.appendChild(sm);
-d.appendChild(el("p","sp-lede",kitT("kind "+k+" help")));
-if(k==="core")d.appendChild(files(hostFiles()));
-var list=el("ul","sp-ilist");es.forEach(function(e){list.appendChild(instRow(e))});d.appendChild(list);p.appendChild(d)})},
+var own={},ownList=[];hs.forEach(function(h){(h.own_skills||[]).forEach(function(sk){var o=own[sk.name];if(!o){o=own[sk.name]={name:sk.name,text:sk.text,path:sk.path,paths:[],hosts:[],tokens:0,roles:sk.roles};ownList.push(o)}
+if(o.paths.indexOf(sk.path)<0)o.paths.push(sk.path);o.hosts.push(h.key);o.tokens=Math.max(o.tokens,sk.tokens||0)})});
+/* One table row per instruction (instr-core above): the kit's texts and own paragraphs, then the own skills. */
+var rows=all.map(function(e,i){return{id:e.id,roles:e.roles||["on-request"],start:!!e.start,title:entryTitle(e),tokens:e.tokens||0,mark:markOf(e),order:i,e:e}})
+.concat(ownList.map(function(sk,i){return{id:"own:"+sk.name,roles:sk.roles||["on-request"],start:false,title:sk.name,tokens:sk.tokens,mark:"yours",order:all.length+i,sk:sk}}));
+var sel=PAGES._group&&rows.some(function(r){return kitInstrIn(r,PAGES._group)})?PAGES._group:null,show=PAGES._show||"all",by=PAGES._sort||"weight",n=kitInstrCounts(rows,sel);
+var fl=seg([["all",kitT("show all n",{n:kitNum(n.all)})],["kit",kitT("show kit n",{n:kitNum(n.kit)})],["custom",kitT("show custom n",{n:kitNum(n.custom)})]],show,function(v){PAGES._show=v;draw()},kitT("show texts"));
+p.appendChild(row(kitT("show texts"),fl,status));weightBlock(p,rows,sel);addBlock(p);instTable(p,rows,sel,show,by)},
 decisions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat decisions"),kitT("decisions lede"));
 if(noHosts(p))return;
 p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer"))),kitT("decisions help")));
@@ -724,7 +828,7 @@ if(P)p.appendChild(row(kitT("planned version"),shown(P.kit_version||kitT("unknow
 if(S_.last&&S_.tracking)p.appendChild(row(kitT("last change heading"),shown(kitT("last change short",{action:kitT("plan kind "+(S_.last.action||"install")),when:S_.last.when?kitDay(S_.last.when,true):kitT("unknown")}))));
 noticesBlock(p);
 var I=st.integrity||{};if(I.tracking&&!(I.items||[]).length)p.appendChild(el("p","sp-ok",I.error?kitT("integrity error",{reason:I.error}):kitT("integrity clean",{when:I.checked?kitDay(I.checked,true):kitT("unknown")})));
-var ps=group(p,kitT("plan heading"),!S_.installer?kitT("installer not ready"):!P?kitT("no plan"):kitT("plan made",{kind:kitT("plan kind "+P.kind),when:P.created?kitDay(P.created,true):kitT("unknown")}));
+var ps=group(p,kitT("plan heading"),!S_.installer?kitT("installer not ready"):!P?kitT("no plan"):kitT("plan waiting "+P.kind,{version:P.kit_version||kitT("unknown"),when:P.created?kitDay(P.created,true):kitT("unknown")}));
 if(S_.installer&&!P){var chk=needs(button(kitT("check setup"),function(){runInstaller("verify",chk)}));var bar=el("div","sp-actions");bar.appendChild(chk);ps.appendChild(bar)}
 else if(P)planView(ps,P,S_);
 var rb=el("div","krun");rb.id="kit-run";rb.setAttribute("aria-live","polite");ps.appendChild(rb);drawRun();
@@ -732,12 +836,12 @@ var rb=el("div","krun");rb.id="kit-run";rb.setAttribute("aria-live","polite");ps
 var det=group(p,kitT("installed heading"),kitT("installed lede"),true);det.classList.add("sp-installed");
 if(!hs.length)det.appendChild(el("p","empty",kitT("no global file")));
 hs.forEach(function(h_){var kit=h_.kit||[],dl=el("dl","sp-facts");det.appendChild(el("h5",null,h_.label));
-function fact(k,val,literal){var d=el("div");d.appendChild(el("dt",null,k));d.appendChild(literal?lit("dd",null,val):el("dd",null,val));dl.appendChild(d)}
+function fact(k,val,literal,help){var d=el("div"),dd=literal?lit("dd",null,val):el("dd",null,val);d.appendChild(el("dt",null,k));if(help)dd.appendChild(el("span","sp-hint sp-facthelp",help));d.appendChild(dd);dl.appendChild(d)}
 fact(kitT("kit version"),h_.version||kitT("unknown"));fact(kitT("setup global file"),tilde(h_.file),true);
 var sk=kit.filter(function(it){return it.skill}),have=sk.filter(function(it){return it.status!=="removed"}).length;
 fact(kitT("kind skills"),kitT("count of",{n:kitNum(have),m:kitNum(sk.length)}));
-var rf=kit.filter(function(it){return it.kind==="roles"&&!it.skill});fact(kitT("setup role files"),rf.length?rf.map(function(it){return it.name}).join(", "):kitT("not installed"),!!rf.length);
-var hk=kit.filter(function(it){return it.kind==="hooks"})[0];fact(kitT("kind hooks"),hk?kitT(hk.block?"hooks stop":"hooks warn"):kitT("not installed"));
+var rf=kit.filter(function(it){return it.kind==="roles"&&!it.skill});fact(kitT("setup role files"),rf.length?rf.map(function(it){return it.name}).join(", "):kitT("not installed"),!!rf.length,rf.length?"":kitT("optional off help"));
+var hk=kit.filter(function(it){return it.kind==="hooks"})[0];fact(kitT("kind hooks"),hk?kitT(hk.block?"hooks stop":"hooks warn"):kitT("not installed"),false,hk?"":kitT("optional off help"));
 var lp=kit.filter(function(it){return it.kind==="language"});fact(kitT("setup packs"),lp.map(function(it){return packName(it.code)}).join(", ")||kitT("unknown"));det.appendChild(dl)})},
 feedback:feedbackPage,
 about:function(p){sectionHead(p,kitT("cat about"),kitT("about lede"));

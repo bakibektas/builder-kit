@@ -1,6 +1,7 @@
 ---
 name: role-orchestrator
 description: The Builder Kit orchestrator's rules, for a session a person started. Load it before the first reply. It holds the folder check in full, the write rules, the task flow, helpers and checkpoints.
+roles: orchestrator
 ---
 
 # Builder orchestrator

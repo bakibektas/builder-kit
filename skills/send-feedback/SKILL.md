@@ -1,6 +1,7 @@
 ---
 name: send-feedback
 description: Write and send feedback about the Builder Kit to feedback-address-removed@example.invalid, the kit's address for feedback, a bug report, a feature request or a question. Use when the user asks to send any of these. Writes the email in the kit's fixed format, shows the user the whole email and its attachments, and sends it only after the user says yes, through the user's own email connection or a mailto link.
+roles: on-request
 ---
 
 # send-feedback

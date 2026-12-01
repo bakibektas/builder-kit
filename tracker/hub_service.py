@@ -1046,6 +1046,13 @@ def state(paths, version=""):
         listed = hub_theme.list_themes(paths.home, settings.get("themes"))
     except (OSError, hub_theme.ThemeError):
         listed = {}
+    # Each text's weight, and a skill's roles from its front matter, are read here while every text is still whole:
+    # the loop below moves long ones away. A removed skill keeps the roles of the kit's original.
+    for h in hosts:
+        for it in h["items"] + h["kit"] + h["own_skills"]:
+            it["tokens"] = hub_kit.estimate_tokens(it.get("text"))
+            if it in h["own_skills"] or it.get("skill"):
+                it["roles"] = hub_kit.front_matter_roles(it.get("text") or it.get("default") or "") or ["on-request"]
     # A long kit text is often the same for every assistant (a skill, the protocol, a pack), so it travels once.
     texts = {}
     for h in hosts:
@@ -1408,11 +1415,31 @@ def plan_project_change(paths, change, info):
     return {"status:" + key: lambda old: access.utility(proj, old, task)[0] or old}
 
 
+# The closing lines of install.py verify, clean and with differences; the words come from cmd_verify there.
+CHECK_CLEAN = re.compile(r"^All (\d+) installed files match what you approved", re.M)
+CHECK_DIFFERS = re.compile(r"^(\d+) file\(s\) match, (\d+) problem\(s\)\.", re.M)
+
+
+def check_summary(output):
+    """Return what Check the setup checked, read from install.py verify's own report, or None for another report.
+
+    The result is {"checked": files checked, "differ": how many differ, "problems": the installer's line for each}."""
+    output = str(output or "")
+    m = CHECK_CLEAN.search(output)
+    if m:
+        return {"checked": int(m.group(1)), "differ": 0, "problems": []}
+    m = CHECK_DIFFERS.search(output)
+    if not m:
+        return None
+    problems = [l.strip() for l in output[:m.start()].splitlines() if l.strip()]
+    return {"checked": int(m.group(1)) + int(m.group(2)), "differ": int(m.group(2)), "problems": problems}
+
+
 def installer_request(paths, change, info):
     """Run install.py for a Kit setup request: one plan choice, Apply or Verify. The installer writes its own files.
 
     It runs from the folder that holds the kit's copies, against this hub's home and assistant folders. info receives
-    {"installer": {action, code, output}}. Raises Refused 501 without an installer, 400 for a malformed request, and
+    {"installer": {action, code, output}}, and for Verify also "check", the check_summary of the output. Raises Refused 501 without an installer, 400 for a malformed request, and
     409 with the installer's own words when it refuses or verify finds differences."""
     root = hub_kit.kit_root(paths)
     script = os.path.join(root, hub_kit.INSTALLER_NAME) if root else ""
@@ -1436,6 +1463,8 @@ def installer_request(paths, change, info):
         raise Refused("The installer could not run: %s" % exc, 500)
     output = (res.stdout + res.stderr).strip()[-20000:]
     info["installer"] = {"action": args[0], "code": res.returncode, "output": output}
+    if args[0] == "verify":
+        info["installer"]["check"] = check_summary(output)
     if res.returncode != 0:
         # No interface key: the page then shows the installer's own words, which say what to do.
         raise Refused(output or "The installer stopped without saying why.", 409, installer=info["installer"])
@@ -2102,6 +2131,59 @@ UI_EN = {}
 # Keys every pack carries with the English text until a translation arrives. While a pack's string for such a key is
 # still the English one, the page marks it as English; remove a key once every pack has its own words for it.
 UI_PENDING = frozenset((
+    'group selected one',
+    'group global',
+    'group orchestrator',
+    'group helper',
+    'group reviewer',
+    'group on-request',
+    'group global help',
+    'group orchestrator help',
+    'group helper help',
+    'group reviewer help',
+    'group on-request help',
+    'starts lede',
+    'starts orchestrator',
+    'starts helper',
+    'starts reviewer',
+    'starts on-request',
+    'shared roles',
+    'add instruction',
+    'add skill',
+    'add instruction help',
+    'add skill help',
+    'show all n',
+    'show kit n',
+    'show custom n',
+    'weight heading',
+    'weight help',
+    'all groups',
+    'weight of',
+    'weight aria',
+    'tokens of',
+    'tokens about n',
+    'about tokens',
+    'group selected',
+    'sort by',
+    'sort weight',
+    'sort az',
+    'sort prio',
+    'sort prio help',
+    'col instruction',
+    'col weight',
+    'update kit files',
+    'update kit help',
+    'updating kit',
+    'kit updated',
+    'update refused',
+    'check refused',
+    'plan waiting install',
+    'plan waiting update',
+    'plan waiting upgrade',
+    'plan waiting migrate',
+    'setup checked n',
+    'setup differs n',
+    'optional off help',
     'copy same',
     'install facts missing',
     'active in',
@@ -2160,15 +2242,12 @@ UI_PENDING = frozenset((
     'act says update',
     'add a change',
     'add own',
-    'add own help',
-    'add own instruction',
     'adjust advanced',
     'adjust theme',
     'adjust theme help',
     'advanced',
     'applies to',
     'apply needs choices n',
-    'applying plan',
     'back to kit',
     'back to kit help',
     'back to kit same',
@@ -2225,7 +2304,6 @@ UI_PENDING = frozenset((
     'installed version',
     'keep text now',
     'keep text now help',
-    'kind own skills',
     'kit original',
     'kit original help',
     'last change short',
@@ -2263,9 +2341,6 @@ UI_PENDING = frozenset((
     'open file',
     'orchestrator mode',
     'orchestrator mode help',
-    'own a paragraph',
-    'own a skill',
-    'own paragraph help',
     'own paragraph rule',
     'own paragraph text',
     'own skill empty',
@@ -2275,10 +2350,6 @@ UI_PENDING = frozenset((
     'own skill steps',
     'own skill when',
     'own skill when help',
-    'own what',
-    'plan applied',
-    'plan made',
-    'plan refused',
     'planned version',
     'projects active only',
     'projects to show',
@@ -2295,8 +2366,6 @@ UI_PENDING = frozenset((
     'saves for',
     'saves only for',
     'settings with changes',
-    'setup checked',
-    'setup differs',
     'show name',
     'show texts',
     'show unchanged',

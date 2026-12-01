@@ -1,6 +1,7 @@
 ---
 name: session-start
 description: Check the session is in the right project folder, then restore that Builder project's context and identity from its files. Use at the start or resume of a session, or when asked where work left off.
+roles: orchestrator
 ---
 
 # session-start

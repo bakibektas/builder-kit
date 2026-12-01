@@ -1,6 +1,7 @@
 ---
 name: review-task
 description: Review a finished Builder task before it is marked done. Checks every Accept line, writes the findings in the journal under the task's title, sets the Review line, and sends failures back. Use whenever work on a task looks finished.
+roles: orchestrator
 ---
 
 # review-task

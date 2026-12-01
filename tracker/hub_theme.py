@@ -685,6 +685,8 @@ def size_findings(values):
                 break
     return out
 ASSISTANTS = ["--kh-chart-assistant-claude", "--kh-chart-assistant-codex", "--kh-chart-assistant-antigravity", "--kh-chart-assistant-grok"]
+# The instruction groups, by who loads a text, in the order the token bar of Settings > Instructions lays them out.
+INSTRUCTION_GROUPS = ["--kh-chart-instr-" + k for k in ("global", "orchestrator", "helper", "reviewer", "on-request")]
 # OKLab distances times 100 between neighbouring chart colours: below NORMAL_FLOOR people with full colour vision
 # confuse them; below CVD_FLOOR people with red or green colour blindness do; CVD_TARGET is comfortable.
 NORMAL_FLOOR, CVD_FLOOR, CVD_TARGET = 15.0, 6.0, 8.0
@@ -771,7 +773,7 @@ def check(name, home, legacy=None):
             if ratio < least:
                 err("%s mode: %s on %s has contrast %.2f to 1; it needs at least %.1f to 1 (%s on %s)." % (
                     mode, fg, bg, ratio, least, _hex(f), _hex(b)))
-        for names in (SERIES, ASSISTANTS):
+        for names in (SERIES, ASSISTANTS, INSTRUCTION_GROUPS):
             cols = [colour(n) for n in names]
             if None in cols:
                 err("%s mode: cannot measure the chart colours %s; use hex, rgb() or hsl() colours." % (mode, ", ".join(names)))

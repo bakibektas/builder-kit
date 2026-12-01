@@ -1,6 +1,7 @@
 ---
 name: tidy-records
 description: Compact docs/DECISIONS.md and docs/LESSONS.md so they show what is in force now, without losing a word of history. Merges entries on one subject into the rule in force, shortens wordy entries, archives replaced decisions and outdated lessons word for word, cleans up tags, checks new user rulings for conflicts, and proves with a fixed check that nothing was lost. Runs by itself when ten new entries have gathered since the last compaction, after a batch review, at 1,000 lines, or when the user presses Compact in the kit hub. Best run by a helper with a fresh context.
+roles: orchestrator
 ---
 
 # Tidy records (compaction)

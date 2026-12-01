@@ -1,6 +1,7 @@
 ---
 name: session-end
 description: Close owned Builder tasks, save deliverables and lessons, and write a verified handoff in the project's files. Use when wrapping up a working session.
+roles: orchestrator
 ---
 
 # session-end

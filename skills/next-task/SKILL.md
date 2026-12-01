@@ -1,6 +1,7 @@
 ---
 name: next-task
 description: Select and claim the next useful Builder task using priority, dependencies and current ownership. Use when asked to pick up work or choose what to do next.
+roles: orchestrator
 ---
 
 # next-task

@@ -1,6 +1,7 @@
 ---
 name: role-helper
 description: The Builder Kit helper's rules. Load it when another assistant started you with a brief that opens with Task: and Role: helper, or handed you any bounded task.
+roles: helper
 ---
 
 # Builder helper

@@ -62,6 +62,57 @@ def read_text(path):
         return None
 
 
+# Characters per token of the rough estimate. It is trail.CTX_DIV, the divisor of the session start context on the
+# project page, so an instruction's weight and that figure agree; tests/test_instructions_table.py fails if they part.
+TOKEN_DIV = 3.8
+
+
+def estimate_tokens(text):
+    """Return about how many tokens an assistant reads for text, by the session start context's estimate (0 for none)."""
+    return int(round(len(text or "") / TOKEN_DIV))
+
+
+# The groups of Settings > Instructions, by who loads a text: every role, one role, or any role when a task needs it.
+ROLE_GROUPS = ("global", "orchestrator", "helper", "reviewer", "on-request")
+_FRONT = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.S)
+_ROLES_LINE = re.compile(r"^roles:[ \t]*(.*?)[ \t]*$", re.M)
+
+
+def front_matter_roles(text):
+    """Return the roles a skill's front matter names on its `roles:` line, in its order; unknown names are left out."""
+    head = _FRONT.match(text or "")
+    line = _ROLES_LINE.search(head.group(1)) if head else None
+    names = [n.strip().lower() for n in line.group(1).split(",")] if line else []
+    return [n for n in dict.fromkeys(names) if n in ROLE_GROUPS]
+
+
+def instruction_roles(kind, name, rail, item, skill_roles=None):
+    """Return (roles, start) for an instruction: the groups that load it and whether a role reads it when it starts.
+
+    kind is the instruction's kind ("core", "protocol", "hooks", "language", "roles", "skills"), name its copy name
+    ("skill:checkpoint", "role:builder-helper"), rail its safety rail, item the global paragraph's item name, and
+    skill_roles a skill's front matter roles. The role switch and the safety rails of the global file reach every role;
+    its other paragraphs and the protocol are the orchestrator's; the hooks run for every role; a language pack is read
+    when the records need its words; a role file belongs to its role. A skill without roles is loaded on request."""
+    if kind == "core":
+        return (["global"], True) if rail or item == "load protocol" else (["orchestrator"], True)
+    if kind == "hooks":
+        return ["global"], True
+    if kind == "protocol":
+        return ["orchestrator"], True
+    if kind == "language":
+        return ["on-request"], False
+    if name.startswith("role:"):
+        return (["reviewer"] if "reviewer" in name else ["helper"]), True
+    roles = list(skill_roles or []) or ["on-request"]
+    return roles, name.startswith("skill:role-")
+
+
+def copy_weight(copy):
+    """Return the tokens one copy of an instruction adds: its own estimate, or 0 when it is removed and never read."""
+    return 0 if copy.get("status") == "removed" else int(copy.get("tokens") or 0)
+
+
 def _norm(s):
     return " ".join((s or "").split())
 
@@ -863,8 +914,9 @@ def copies(hosts):
     """Return every instruction once, with each enabled assistant's copy of it side by side.
 
     hosts is hub_service.state()'s "hosts" list. Each entry is {"id", "kind", "key", "title", "tkey", "item", "rail",
-    "hosts": the assistants that have it active, "differs": whether those copies differ, "copies": {host: {"path",
-    "file", "key", "status", "text", "tref", "default", "dref"}}}. "file" and "key" name the copy in a change; "default"
+    "hosts": the assistants that have it active, "differs": whether those copies differ, "tokens": the estimate of its
+    largest active copy, "roles" and "start" as instruction_roles gives them, "copies": {host: {"path", "file", "key", "status", "text", "tref", "default", "dref",
+    "tokens"}}}. "file" and "key" name the copy in a change; "default"
     is the kit's original for that copy where it differs from the copy, else empty. A long text travels as "tref" or
     "dref", the key of the state's shared "texts", as in "hosts"."""
     out, index = [], {}
@@ -874,17 +926,29 @@ def copies(hosts):
         for gid, kind, it, path, fid in rows:
             if gid not in index:
                 index[gid] = {"id": gid, "kind": kind, "key": it["key"], "title": it.get("title") or "", "tkey": it.get("tkey") or "",
-                              "item": it.get("item") or "", "rail": it.get("rail") or "", "copies": {}}
+                              "item": it.get("item") or "", "rail": it.get("rail") or "", "copies": {},
+                              "name": "" if kind == "core" else _copy_name(it["file"]), "skill_roles": []}
                 out.append(index[gid])
+            if not index[gid]["skill_roles"]:
+                index[gid]["skill_roles"] = list(it.get("roles") or [])
             # A paragraph of the global file always carries its kit text; an unchanged one needs none beside it.
             default = "" if kind == "core" and it.get("status") == "default" else it.get("default") or ""
+            # A long text has moved to the shared texts by now, so its weight comes from the estimate made before.
+            tokens = it["tokens"] if "tokens" in it else estimate_tokens(it.get("text"))
             index[gid]["copies"][h["key"]] = {"path": path, "file": fid, "key": it["key"], "status": it.get("status") or "",
                                              "text": it.get("text") or "", "tref": it.get("tref") or "", "default": default,
-                                             "dref": it.get("dref") or ""}
+                                             "dref": it.get("dref") or "", "tokens": tokens}
     for c in out:
         active = {k: v for k, v in c["copies"].items() if v["status"] != "removed"}
         c["hosts"] = list(active)
         c["differs"] = len({v["tref"] or _norm(v["text"]) for v in active.values()}) > 1
+        c["tokens"] = max([copy_weight(v) for v in c["copies"].values()] or [0])
+        c["roles"], c["start"] = instruction_roles(c["kind"], c.pop("name"), c["rail"], c["item"], c.pop("skill_roles"))
+    # A role file, where one is installed, is what its role starts with; the role skill then waits until it is needed.
+    filed = {r for c in out if c["start"] and c["kind"] == "roles" and c["id"].startswith("kit:role:") for r in c["roles"]}
+    for c in out:
+        if c["kind"] == "roles" and c["id"].startswith("kit:skill:role-") and set(c["roles"]) & filed:
+            c["start"] = False
     return out
 
 

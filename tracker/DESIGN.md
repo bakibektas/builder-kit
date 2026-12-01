@@ -96,7 +96,8 @@ texts in Settings > Instructions) is edited in one view. Source: owner's rulings
 
 - **Each instruction once.** The Instructions page has no assistant tabs. Each instruction is listed once, with small
   assistant tags (the name and a dot in the assistant's chart colour) for every assistant where it is active. The
-  filters All, Customized and Yours, and the count of texts that match the kit, are per instruction.
+  Show filter (All, Kit defaults, Custom, each with its count) and the count of texts that match the kit are per
+  instruction. How the list is laid out is in "The Instructions table" below.
 - **Marks.** A kit text carries the "Kit" pill. When any assistant's copy differs from the kit's original, a
   "Customized" pill stands next to it, in the same pill style.
 - **One column per assistant.** Under the text's name and description, the edit view shows one column for each
@@ -123,6 +124,61 @@ own choices and offers no edit. In the code, `instRow()` in `templates/scripts/s
 `tests/test_settings_rows.py` fails when another function builds its parts or when the difference hides behind a
 toggle.
 
+## The Instructions table
+
+Settings > Instructions shows every instruction as one table, so a person sees at a glance which texts weigh most.
+Source: owner's review, 1 December 2026.
+
+- **Groups are roles.** The owner's words: "create the list and the instructions according to roles, keeping common
+  ones as global, placing dedicated instructions of roles accordingly". The groups are Global (what every role gets),
+  Orchestrator, Helper, Reviewer and On request (skills any role loads only when a task needs them). A skill names its
+  groups on a `roles:` line in its front matter; the other texts go by what loads them (`hub_kit.instruction_roles`):
+  the role switch and the safety rails of the global file and the hooks are Global, the rest of the global file and
+  the protocol are the orchestrator's, a role file belongs to its role, and a language pack is On request. A text of
+  two roles shows in both groups with a note, and its tokens count once in the total.
+- **Show is the table's filter**, with live counts: "All (n)", "Kit defaults (n)" for the kit's texts unchanged, and
+  "Custom (n)" for texts changed in any copy and texts the person added. The counts follow the group chosen in the
+  token bar.
+- **A token bar above the table** has one part per group, each as long as the group's tokens and in its own colour
+  (`--kh-chart-instr-*`, told apart by the theme check like the chart series). Colour is never the only cue: a legend
+  of buttons names each group with its tokens, and each part has the same words as its accessible label and its
+  tooltip. Under the legend, one line per role says what it reads as it starts, Global included ("A helper starts
+  with about 1,900 tokens"), and one line gives the on-request texts apart. Selecting a group, by its part or its
+  legend button, shows that group's instructions as the parts and in a list with their tokens, and filters the table
+  to the group; selecting it again, the bar again, or All groups goes back. A short help line says what a token is.
+- **Token counts are estimates**, made like the session start context on a project page (`trail.CTX_DIV`, about 3.8
+  characters per token), so they are shown with ≈ and read aloud as "about n tokens". An instruction weighs as much as
+  its largest active copy; a removed copy weighs nothing.
+- **+ Instruction and + Skill** stand side by side above the table. Each opens its own form in place under them, one
+  form at a time, with Cancel at the bottom left and Add it at the bottom right.
+- **Each row** starts with a mark in each of its groups' colours, then the name with its marks (Kit, Customized, Yours, Safety
+  rail) and assistant tags, then a small bar of its tokens against the largest instruction with the number, then
+  Edit. Opening a row keeps the edit view of "Editing a kit text", full width under the row. On a phone the weight
+  moves under the name.
+- **Sort** by Weight (most tokens first), A to Z, or Priority: the order in which the texts reach an assistant. First
+  what every role gets (Global), then what each role reads as it starts, then each role's skills when a task needs
+  them, then what any role loads on request. A help line above the table says so. The header with the sort and the column names stays in view
+  while the list scrolls.
+
+In the code, the counts, the filter, the groups, each role's starting tokens and the sort orders are the
+`instr-core` part of
+`templates/scripts/settings.js`, which `tests/test_instructions_table.py` runs in Node; `hub_kit.estimate_tokens`
+gives the weights, and the same test fails when its divisor and the session start context's part.
+
+## Kit setup says what each step does
+
+Source: owner's review, 1 December 2026.
+
+- The plan's intro line says in one sentence what the plan is: "Update to kit 3.0.0, planned 30 Nov: the changes below
+  are waiting for you."
+- The main action is "Update the kit files", with the help line "The installer listed above exactly what it would
+  change. This backs up each file first, then makes those changes."
+- "Check the setup" says what it checked, from the installer's own report: "Checked 54 kit files: all match the kit's
+  text or your approved versions", or how many differ with the installer's line for each. A report the hub cannot
+  read shows word for word under "The installer could not check the setup."
+- In the Installed block, role files and hooks that are not installed carry a help line saying that they are optional
+  and how to turn them on.
+
 ## One look per kind of control
 
 Each kind of control has one look, set by its own design tokens, and is used the same way everywhere. Source: owner's
@@ -130,7 +186,7 @@ review, 30 November 2026, and the theming system.
 
 | Kind | Look | Used for |
 | --- | --- | --- |
-| Primary button | filled in the accent | the one main action of a place, such as Apply the plan |
+| Primary button | filled in the accent | the one main action of a place, such as Update the kit files |
 | Secondary button | outlined | every other action |
 | Tab | text with a line under the chosen tab | a project's sections |
 | Second-level tab | the same, smaller, inside a tab | views inside a section, such as List, By area, Ledger, Trail map; one tab per assistant in Settings > Assistants |
