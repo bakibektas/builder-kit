@@ -73,5 +73,9 @@
       ]
     }
   },
-  "plans_checked": "Plans and US monthly prices of The X Subscription as xAI lists them on 30 November 2026, on x.ai/pricing and x.ai/news/x-subscription; Free includes Grok Build with limited agent requests. Families from docs.grok.com/build/agents-window/help/models-and-usage/available-models: Grok (Grok 4.7 is the newest) and Composer (Grok Build's fast, cost-efficient model). Fast is a speed setting of a Grok model at twice the price (docs.grok.com/build/agents-window/models-and-pricing), so it is no family here. SuperGrok and the legacy plans stay plans of their own, so no plan has an earlier name here. Update with each kit release."
+  "billed_apart": {
+    "plan": "Premium",
+    "models": "Claude Fable, Haiku, Opus and Sonnet; Gemini Pro, Flash, Argon, Carbon, Hydrogen and Neon; Muse Wonder"
+  },
+  "plans_checked": "Plans and US monthly prices of The X Subscription as xAI lists them on 30 November 2026, on x.ai/pricing and x.ai/news/x-subscription; Free includes Grok Build with limited agent requests. Families from docs.grok.com/build/agents-window/help/models-and-usage/available-models, checked 2 December 2026: Grok (Grok 4.7 is the newest) and Composer (Grok Build's fast, cost-efficient model). On Premium and above, Claude Fable, Haiku, Opus and Sonnet, Gemini Pro, Flash, Argon, Carbon, Hydrogen and Neon, and Muse Wonder are billed separately, so they are not families here. Fast is a speed setting of a Grok model at twice the price (docs.grok.com/build/agents-window/models-and-pricing), so it is no family here. SuperGrok and the legacy plans stay plans of their own, so no plan has an earlier name here. Update with each kit release."
 }

@@ -1321,3 +1321,9 @@ Pack de langue du Builder Kit, traduit automatiquement. Les corrections sont les
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = Bureau
+- grok terminal = Terminal
+- imports off = Lorsque le kit est aussi activé pour Claude Code ou Codex, désactivez Third-Party Imports sous Settings, puis Agents, afin que l'application de bureau ne charge pas le kit une deuxième fois.
+- billed apart = Avec {plan} et au-dessus, ces modèles sont facturés séparément de l'abonnement : {models}.
+- app import duplicate = L'import de l'application a copié des textes du kit dans le module {plugin} : {files}. Retirez ces copies pour que le kit ne soit pas chargé deux fois. Les autres fichiers de ce module restent en place.
+- app usage not counted = Les conversations de l'application Antigravity ne sont pas encore comptées. Ce graphique utilise les journaux agy.

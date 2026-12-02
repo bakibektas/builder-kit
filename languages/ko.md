@@ -1321,3 +1321,9 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = 데스크톱
+- grok terminal = 터미널
+- imports off = 키트가 Claude Code 또는 Codex에도 켜져 있으면 Settings, 그다음 Agents에서 Third-Party Imports를 끄세요. 그러면 데스크톱 앱이 키트를 두 번 불러오지 않습니다.
+- billed apart = {plan} 이상에서는 이 모델이 구독과 별도로 청구됩니다: {models}.
+- app import duplicate = 앱의 가져오기가 키트 글을 {plugin} 플러그인으로 복사했습니다: {files}. 키트가 두 번 로드되지 않도록 그 복사본을 지우세요. 그 플러그인의 다른 파일은 그대로 둡니다.
+- app usage not counted = Antigravity 앱 대화는 아직 집계되지 않습니다. 이 차트는 agy 로그를 사용합니다.

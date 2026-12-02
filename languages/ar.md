@@ -1321,3 +1321,9 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = سطح المكتب
+- grok terminal = الطرفية
+- imports off = عندما تكون الحزمة مفعلة أيضا لـ Claude Code أو Codex، أوقف Third-Party Imports من Settings ثم Agents، حتى لا يحمل تطبيق سطح المكتب الحزمة مرة ثانية.
+- billed apart = في {plan} وما فوق، تحاسب هذه النماذج بشكل منفصل عن الاشتراك: {models}.
+- app import duplicate = نسخ استيراد التطبيق نصوص الحزمة إلى إضافة {plugin}: {files}. أزل هذه النسخ حتى لا تحمل الحزمة مرتين. تترك ملفات الإضافة الأخرى كما هي.
+- app usage not counted = محادثات تطبيق Antigravity لا تحسب بعد. يستخدم هذا الرسم سجلات agy.

@@ -306,9 +306,9 @@ where it can pay back.
 
 ## Requirements
 
-- **Claude Code, OpenAI Codex, Antigravity CLI or Grok Build on your computer.** The host
-  needs access to the project folder. Antigravity CLI is Google's `agy` command, which
-  replaced Gemini CLI for individual Google accounts. Grok Build is xAI's `grok` command.
+- **Claude Code, OpenAI Codex, Antigravity (App and CLI) or Grok Build on your computer.** The host
+  needs access to the project folder. Antigravity is the desktop app, and the optional `agy` command; both read `~/.gemini`. Grok Build is xAI's `grok` command
+  and, separately, the Grok Build desktop app, which the kit installs as a local plugin.
 - **Not sure you are in the right place?** Ask your assistant: *Can you see the folders on
   my computer?* If it lists them or offers to open one, you are. If it says it has no
   access to your files, open one of the supported coding assistants with the project folder.
@@ -483,7 +483,7 @@ a mark, not covered by that licence: see [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Files in this kit
 
-Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**, **Antigravity CLI** and **Grok Build**.
+Builder Kit v3 (3.0.0) · 2026-11-25. Supports **Claude Code**, **OpenAI Codex**, **Antigravity (App and CLI)** and **Grok Build**.
 
 | File | What's inside |
 |---|---|

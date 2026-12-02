@@ -1321,3 +1321,9 @@ Builder Kit மொழித் தொகுப்பு, இயந்திர �
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = டெஸ்க்டாப்
+- grok terminal = முனையம்
+- imports off = கிட் Claude Code அல்லது Codex க்கும் இயக்கத்தில் இருந்தால், Settings, பின்னர் Agents இல் Third-Party Imports ஐ அணைக்கவும், அதனால் டெஸ்க்டாப் செயலி கிட்டை இரண்டாம் முறை ஏற்றாது.
+- billed apart = {plan} மற்றும் அதற்கு மேல், இந்த மாதிரிகள் சந்தாவிலிருந்து தனியாக கட்டணம் விதிக்கப்படும்: {models}.
+- app import duplicate = பயன்பாட்டின் இறக்குமதி கிட் உரைகளை {plugin} செருகலில் நகலெடுத்தது: {files}. கிட் இருமுறை ஏறாமல் இருக்க அந்த நகல்களை நீக்குங்கள். அந்த செருகலின் பிற கோப்புகள் அப்படியே இருக்கும்.
+- app usage not counted = Antigravity பயன்பாட்டின் உரையாடல்கள் இன்னும் எண்ணப்படவில்லை. இந்த வரைபடம் agy பதிவுகளைப் பயன்படுத்துகிறது.

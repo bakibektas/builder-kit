@@ -39,6 +39,7 @@ import difflib
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -48,20 +49,35 @@ import zlib
 from datetime import date, datetime
 from pathlib import Path
 
-HOSTS = ("claude", "codex", "antigravity", "grok")
-HOST_LABEL = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI", "grok": "Grok Build"}
-ENTRY_NAME = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md", "grok": "AGENTS.md"}
+HOSTS = ("claude", "codex", "antigravity", "grok", "grok-desktop")
+HOST_LABEL = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI", "grok": "Grok Build",
+              "grok-desktop": "Grok Build Desktop"}
+ENTRY_NAME = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md", "grok": "AGENTS.md",
+              "grok-desktop": "plugins/local/builder-kit/rules/builder-kit.mdc"}
 # The kit's own file each entry comes from: Codex and Grok Build both read an AGENTS.md, in different words.
-KIT_ENTRY = {"claude": "global/CLAUDE.md", "codex": "global/AGENTS.md", "antigravity": "global/GEMINI.md", "grok": "global/GROK.md"}
+# The desktop app reads the same words as the terminal tool, with the rule front matter the app requires.
+KIT_ENTRY = {"claude": "global/CLAUDE.md", "codex": "global/AGENTS.md", "antigravity": "global/GEMINI.md",
+             "grok": "global/GROK.md", "grok-desktop": "global/GROK.md"}
 ROLE_FILES = {"claude": ("builder-helper.md", "builder-reviewer.md"),
               "codex": ("builder_helper.toml", "builder_reviewer.toml"),
               "antigravity": ("builder-helper.md", "builder-reviewer.md"),
-              "grok": ("builder-helper.md", "builder-reviewer.md")}
+              "grok": ("builder-helper.md", "builder-reviewer.md"),
+              "grok-desktop": ("builder-helper.md", "builder-reviewer.md")}
+# The desktop app's helpers are the terminal tool's role files; there is no second copy of those words.
+ROLE_SOURCE = {"grok-desktop": "grok"}
 HOOK_TEMPLATE = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json",
-                 "grok": "grok-hooks.json"}
+                 "grok": "grok-hooks.json", "grok-desktop": "grok-desktop-hooks.json"}
 # The key whose object maps hook events to entries. Antigravity CLI reads each top-level key as a named hook, so the
 # kit's events sit under a name of their own there and the user's named hooks stay apart.
-HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit", "grok": "hooks"}
+HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit", "grok": "hooks", "grok-desktop": "hooks"}
+# The desktop app applies every file in a plugin's rules folder. One file, with this front matter, is the whole rule.
+DESKTOP_RULE_HEAD = ("---\n"
+                     "description: Builder Kit instructions for the Grok Build desktop app\n"
+                     "alwaysApply: true\n"
+                     "---\n")
+# The app's own bundle. A folder named like the app is not enough; the identifier is.
+GROK_APP_BUNDLE = "com.todesktop.230313mzl4w4u92"
+DESKTOP_APP_NAMES = ("Grok Build.app", "Cursor.app")
 OPTIONAL_SKILLS = ("full-audit", "job-search-research")
 RECORDS = ("STATUS.md", "JOURNAL.md", "DECISIONS.md", "LESSONS.md", "RESEARCH.md")
 ARCHIVE_OF = {"STATUS.md": "journal-archive.md", "JOURNAL.md": "journal-archive.md",
@@ -82,7 +98,8 @@ EXIT_OK, EXIT_REFUSED, EXIT_USAGE, EXIT_DIFFERS, EXIT_ROLLED_BACK = 0, 1, 2, 3, 
 VERSION_RE = re.compile(r"(?m)^Kit version (\d+(?:\.\d+)*)")
 PERSONALIZE_RE = re.compile(r"(<!--\s*PERSONALIZE\b.*?-->)(.*?)(<!--\s*/PERSONALIZE\s*-->)", re.S)
 IMPORT_RE = re.compile(r"(?m)^@(?:\./)?builder-protocol\.md[ \t\r]*$")
-KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity|grok)\b")
+# grok-desktop before grok: a hyphen is a word boundary, so grok alone would also match the desktop command.
+KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity|grok-desktop|grok)\b")
 # The projects list is the one kit file the assistants edit by themselves, so it is the only one they get a standing
 # permission for. Earlier versions granted the whole ~/.builder folder, which holds the integrity records too.
 NARROW_GRANT = "Edit(~/.builder/projects/**)"
@@ -94,11 +111,20 @@ class Refused(Exception):
 
 # ---------------------------------------------------------------- text helpers
 
+def plain_ends(text):
+    """Return text with Windows line ends made plain, so a line pattern matches the whole line.
+
+    A checkout on Windows may keep a carriage return before each line end. A `$` anchor stops
+    before that return, and the line looks unchanged."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def norm(text):
     """Return text with Windows line ends made plain, trailing spaces cut and trailing blank lines dropped.
 
     Every comparison with the kit's own text goes through this, so a copy that only gained
-    different line ends still counts as the kit's text."""
+    different line ends still counts as the kit's text. A bare carriage return is trailing
+    space, not a new line: a file whose line ends were converted twice must still match."""
     return "\n".join(l.rstrip() for l in text.replace("\r\n", "\n").split("\n")).rstrip("\n")
 
 
@@ -510,7 +536,8 @@ def grok_config(text, skip_claude_skills, grant):
 class Profile:
     """The home folder and each assistant's own folder, with the paths the kit installs into."""
 
-    def __init__(self, home=None, claude_dir=None, codex_dir=None, gemini_dir=None, env=None, grok_dir=None):
+    def __init__(self, home=None, claude_dir=None, codex_dir=None, gemini_dir=None, env=None, grok_dir=None,
+                 cursor_dir=None):
         env = os.environ if env is None else env
         given_home = home or env.get("BUILDER_KIT_HOME")
         self.home = Path(given_home or Path.home()).resolve()
@@ -523,17 +550,20 @@ class Profile:
             "antigravity": Path(gemini_dir or env.get("BUILDER_KIT_GEMINI_DIR") or self.home / ".gemini").resolve(),
             "grok": Path(grok_dir or env.get("BUILDER_KIT_GROK_DIR")
                          or (own and env.get("GROK_HOME")) or self.home / ".grok").resolve(),
+            # The desktop app's settings folder is ~/.cursor. There is no separate home variable on its pages.
+            "grok-desktop": Path(cursor_dir or env.get("BUILDER_KIT_CURSOR_DIR") or self.home / ".cursor").resolve(),
         }
 
     @classmethod
     def from_record(cls, rec):
         # A record written before the kit knew Grok Build has no "grok" key; its default folder is then the right one.
         return cls(home=rec["home"], claude_dir=rec["claude"], codex_dir=rec["codex"], gemini_dir=rec["antigravity"],
-                   grok_dir=rec.get("grok"), env={})
+                   grok_dir=rec.get("grok"), cursor_dir=rec.get("grok-desktop"), env={})
 
     def record(self):
         return {"home": fwd(self.home), "claude": fwd(self.dirs["claude"]), "codex": fwd(self.dirs["codex"]),
-                "antigravity": fwd(self.dirs["antigravity"]), "grok": fwd(self.dirs["grok"])}
+                "antigravity": fwd(self.dirs["antigravity"]), "grok": fwd(self.dirs["grok"]),
+                "grok-desktop": fwd(self.dirs["grok-desktop"])}
 
     @property
     def builder(self):
@@ -558,14 +588,20 @@ class Profile:
     def skills_dir(self, host):
         if host == "claude":
             return self.dirs["claude"] / "skills"
-        if host in ("codex", "grok"):
-            # Grok Build reads ~/.agents/skills beside its own folder, so with Codex both share one copy, not two.
+        if host in ("codex", "grok", "grok-desktop"):
+            # The terminal tool and the desktop app both read ~/.agents/skills, so with Codex all three share one copy.
             return self.home / ".agents" / "skills"
         return self.dirs["antigravity"] / "config" / "skills"
+
+    def plugin_dir(self, host):
+        """The desktop app's local plugin. Other assistants have no plugin folder."""
+        return self.dirs[host] / "plugins" / "local" / "builder-kit"
 
     def agents_dir(self, host):
         if host == "antigravity":
             return self.dirs["antigravity"] / "config" / "agents"
+        if host == "grok-desktop":
+            return self.plugin_dir(host) / "agents"
         return self.dirs[host] / "agents"
 
     def hooks_file(self, host):
@@ -576,6 +612,9 @@ class Profile:
         if host == "grok":
             # Grok Build reads every JSON file in this folder, so the kit's hooks get a file of their own.
             return self.dirs["grok"] / "hooks" / "builder-kit.json"
+        if host == "grok-desktop":
+            # Plugin hooks are discovered at this path. A manifest hooks field would replace that discovery.
+            return self.plugin_dir(host) / "hooks" / "hooks.json"
         return self.dirs["antigravity"] / "config" / "hooks.json"
 
     def kit_dir(self, host):
@@ -843,7 +882,7 @@ def map_preferences(block, packs):
 # ---------------------------------------------------------------- the answers file
 
 FIELDS = [
-    ("Assistants", "", "Which assistants to set up: Claude Code, Codex, Antigravity CLI, Grok Build, or several separated by commas. They keep their instructions in different folders."),
+    ("Assistants", "", "Which assistants to set up: Claude Code, Codex, Antigravity (App and CLI), Grok Build, Grok Build Desktop, or several separated by commas. They keep their instructions in different folders. Antigravity CLI is the earlier name and still works. Grok Build is the terminal tool; Grok Build Desktop is the desktop app."),
     ("Assistant locations", "none", "Where an assistant is installed when the installer cannot find it by itself: `Codex=<folder or program>`, several separated by `;`, or `none`. The kit hub writes it when you point to an assistant."),
     ("Name", "", "What the assistant calls you, so it never has to ask again."),
     ("Role", "not given", "What you do, so the assistant pitches its answers at the right level."),
@@ -854,8 +893,9 @@ FIELDS = [
     ("Plans", "skip", "The plans or tiers you use, for example `Claude Code=Max; Codex=Plus`, or `skip`. Used only to suggest models; no billing details."),
     ("Role models Claude Code", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The model family for each role in Claude Code: `<family> latest`, `auto` or `host default`."),
     ("Role models Codex", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Codex. A model id here goes into the role files; a family name stays a preference."),
-    ("Role models Antigravity CLI", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Antigravity CLI, where a role file takes a tier: flash or pro."),
+    ("Role models Antigravity CLI", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Antigravity (App and CLI). The line keeps this earlier name so an answers file already written still applies."),
     ("Role models Grok Build", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Grok Build. A model id here, such as grok-build-0.1, goes into the role files; a family name stays a preference."),
+    ("Role models Grok Build Desktop", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for the Grok Build desktop app. It uses the same model ids as the terminal tool."),
     ("Decision review", "auto", "After the number set in the kit hub (10 unless you change it) new decisions, the assistant reviews them. `auto` saves `every 10, with a blind reviewer`, or `every 10, no blind reviewer` when you work solo."),
     ("Lesson compaction", "every 10", "After the number set in the kit hub (10 unless you change it) new lessons, the assistant compacts them. `every N`, with N a whole number from 3 to 50."),
     ("Kit hub", "off", "`on` installs the kit hub: one page on your computer that shows all your projects. It needs Python, which the kit's release package brings on Windows and macOS."),
@@ -871,16 +911,34 @@ FIELDS = [
 FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
 REQUIRED = ("Assistants", "Name")
 # Lines an answers file written before the kit knew an assistant lacks; their defaults stand in.
-LATER_LINES = ("Role models Grok Build", "Assistant locations", "Lesson compaction")
+LATER_LINES = ("Role models Grok Build", "Role models Grok Build Desktop", "Assistant locations", "Lesson compaction")
 
 
 def host_from_word(word):
     w = word.strip().lower()
-    for h in HOSTS:
-        if w in (h, HOST_LABEL[h].lower()) or (h == "antigravity" and w in ("agy", "antigravity cli", "gemini")) or (
-                h == "grok" and w in ("grok cli", "grok build cli")):
+    # The desktop label contains the terminal label, so the longer name is tried first.
+    order = ("grok-desktop",) + tuple(h for h in HOSTS if h != "grok-desktop")
+    for h in order:
+        if w in (h, HOST_LABEL[h].lower()) or (h == "antigravity" and w in ("agy", "antigravity cli", "antigravity (app and cli)", "gemini")) or (
+                h == "grok" and w in ("grok cli", "grok build cli")) or (
+                h == "grok-desktop" and w in ("grok build app", "desktop")):
             return h
     return None
+
+
+def _assistant_words(value):
+    """Split an Assistants answer on commas, semicolons and the word `and`.
+
+    `Antigravity (App and CLI)` contains that word, so the whole name stays one word."""
+    held = "Antigravity (App and CLI)"
+    token = "\x00antigravity-visible\x00"
+    text = re.sub(re.escape(held), token, value or "", flags=re.IGNORECASE)
+    words = []
+    for word in re.split(r"[,;]| and ", text):
+        word = word.replace(token, held).strip()
+        if word:
+            words.append(word)
+    return words
 
 
 def parse_answers(text):
@@ -933,10 +991,26 @@ def yes(value):
     return (value or "").strip().lower() in ("yes", "on", "true", "y")
 
 
+def _fold_antigravity_labels(raw):
+    """Map the visible Antigravity name onto the answers line the kit already stores.
+
+    An answers file written with `Role models Antigravity (App and CLI)` is the same
+    answer as `Role models Antigravity CLI`. The stored line is the earlier name, so
+    a file that has it is left as it was."""
+    raw = dict(raw or {})
+    visible = "Role models Antigravity (App and CLI)"
+    stored = "Role models Antigravity CLI"
+    if visible in raw:
+        raw.setdefault(stored, raw[visible])
+        raw.pop(visible, None)
+    return raw
+
+
 class Answers:
     """The answers, checked. Every refusal names the line to fix."""
 
     def __init__(self, raw, kit, path=None):
+        raw = _fold_antigravity_labels(raw)
         self.raw, self.path = raw, path
         problems = []
         unknown = sorted(set(raw) - set(FIELD_DEFAULTS))
@@ -954,12 +1028,10 @@ class Answers:
         if problems:
             raise Refused("The answers file is incomplete (%s). Fill it in and run plan again." % "; ".join(problems))
         hosts = []
-        for word in re.split(r"[,;]| and ", raw["Assistants"]):
-            if not word.strip():
-                continue
+        for word in _assistant_words(raw["Assistants"]):
             h = host_from_word(word)
             if h is None:
-                raise Refused("`Assistants` names something I do not know: %s. Use Claude Code, Codex, Antigravity CLI or Grok Build." % word.strip())
+                raise Refused("`Assistants` names something I do not know: %s. Use Claude Code, Codex, Antigravity (App and CLI), Grok Build or Grok Build Desktop." % word.strip())
             if h not in hosts:
                 hosts.append(h)
         self.hosts = [h for h in HOSTS if h in hosts]
@@ -1066,9 +1138,13 @@ def installed_answers(profile, kit):
         vals, _own = map_preferences(block, kit.packs)
         for k, v in vals.items():
             if k == "Role models":
-                m = re.search(r"%s\s*\(([^)]*)\)" % re.escape(HOST_LABEL[h]), v)
-                if m:
-                    values["Role models %s" % HOST_LABEL[h]] = m.group(1)
+                # The visible name has its own parentheses, so it is tried as a whole label before the stored name.
+                labels = ("Antigravity (App and CLI)", HOST_LABEL[h]) if h == "antigravity" else (HOST_LABEL[h],)
+                for label in labels:
+                    m = re.search(r"%s\s*\(([^)]*)\)" % re.escape(label), v)
+                    if m:
+                        values["Role models %s" % HOST_LABEL[h]] = m.group(1)
+                        break
             elif k == "Plans":
                 part = [p.strip() for p in v.split(";") if p.strip() and not p.strip().endswith("=unknown")]
                 if part:
@@ -1212,6 +1288,19 @@ class Planner:
         return stored_text(self.p.builder, rec.get("sha256")) if rec and rec.get("form") in ("entry", "text", "role") else None
 
     def add(self, act):
+        if act.host == "grok-desktop":
+            rule = self.p.entry("grok-desktop")
+
+            def wrap(mapping):
+                if not isinstance(mapping, dict):
+                    return
+                for path, data in list(mapping.items()):
+                    if data and Path(path) == rule:
+                        mapping[path] = desktop_rule_bytes(data)
+            for outcome in act.outcomes.values():
+                wrap(outcome)
+            wrap(act.base)
+            wrap(act.approve)
         self.actions.append(act)
 
     def same(self, path):
@@ -1461,6 +1550,9 @@ class Planner:
         p, entry = self.p, self.p.entry(host)
         side = p.entry_dir(host) / ENTRY_SIDE
         cur = read_text(entry)
+        if host == "grok-desktop" and cur is not None:
+            # The rule file's front matter is not part of the kit text the other assistants share.
+            cur = strip_rule_head(cur)
         proto = read_text(p.entry_dir(host) / "builder-protocol.md")
         if side.is_file():
             target, text = side, read_text(side) or ""
@@ -1595,6 +1687,8 @@ class Planner:
         """An adapted setup is one whose instructions are the kit's in shape but mostly in the user's own words."""
         for path in (self.p.entry(host), self.p.entry_dir(host) / "builder-protocol.md"):
             text = read_text(path)
+            if host == "grok-desktop" and text:
+                text = strip_rule_head(text)
             if not text or not (VERSION_RE.search(text) or PERSONALIZE_RE.search(text)):
                 continue
             paras = [q for q in paragraphs(PERSONALIZE_RE.sub("", text)) if len(q.split()) >= 6]
@@ -1610,6 +1704,9 @@ class Planner:
 
     # -- one assistant
     def plan_host(self, host):
+        if host == "grok-desktop":
+            # The app loads a local plugin. The protocol, template and language packs stay out of its settings folder.
+            return self.plan_desktop()
         p, kit, a = self.p, self.kit, self.a
         d = p.entry_dir(host)
         self.detect_adapted(host)
@@ -1627,11 +1724,42 @@ class Planner:
                 self.kit_file(p.skills_dir(host) / rel[len("skills/"):], kit.read(rel), host, "skills", rel)
         if a.roles.get(host):
             for f in ROLE_FILES[host]:
-                rel = "roles/%s/%s" % (host, f)
+                rel = "roles/%s/%s" % (ROLE_SOURCE.get(host, host), f)
                 text = set_role_model(kit.read(rel).decode("utf-8"), host,
                                       a.role_models[host]["Helper" if "helper" in f else "Reviewer"])
                 self.kit_file(p.agents_dir(host) / f, text.encode("utf-8"), host, "roles", rel)
         self.kit_file(p.kit_dir(host) / "install.py", kit.read("install.py"), host, "", "install.py", "installer")
+        if a.needs_python(host) and kit.tracker:
+            self.tree(self.tracker_dir(host), self.tracker_sources(), host, "",
+                      "The kit hub's program and the kit's own copies of its texts, which the hub and the hooks use.")
+        self.plan_settings(host)
+
+    def plan_desktop(self):
+        """Install the desktop app's local plugin: one always-applied rule, the helpers, the hooks and the shared skills.
+
+        The manifest names no rules, agents or hooks path. Those fields replace the folder discovery the app uses,
+        and a skills folder inside the plugin would load the shared skills a second time."""
+        host = "grok-desktop"
+        p, kit, a = self.p, self.kit, self.a
+        self.detect_adapted(host)
+        self.plan_entry(host)
+        manifest = {"name": "builder-kit",
+                    "description": "Builder Kit instructions, helpers and hooks for the Grok Build desktop app.",
+                    "version": kit.version}
+        raw = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        self.kit_file(p.plugin_dir(host) / ".cursor-plugin" / "plugin.json", raw, host, "",
+                      ".cursor-plugin/plugin.json", "plugin")
+        for name in kit.skills():
+            if name in OPTIONAL_SKILLS and name not in a.optional.get(host, []):
+                continue
+            for rel in kit.files("skills/" + name):
+                self.kit_file(p.skills_dir(host) / rel[len("skills/"):], kit.read(rel), host, "skills", rel)
+        if a.roles.get(host):
+            for f in ROLE_FILES[host]:
+                rel = "roles/%s/%s" % (ROLE_SOURCE[host], f)
+                text = set_role_model(kit.read(rel).decode("utf-8"), host,
+                                      a.role_models[host]["Helper" if "helper" in f else "Reviewer"])
+                self.kit_file(p.agents_dir(host) / f, text.encode("utf-8"), host, "roles", rel)
         if a.needs_python(host) and kit.tracker:
             self.tree(self.tracker_dir(host), self.tracker_sources(), host, "",
                       "The kit hub's program and the kit's own copies of its texts, which the hub and the hooks use.")
@@ -1702,6 +1830,9 @@ class Planner:
             for event, entries in events.items():
                 kept = [e for e in box.get(event, []) if not is_kit_hook(e)]
                 box[event] = kept + entries
+            if host == "grok-desktop":
+                # The app ignores a hooks file that has no version. One the owner already numbered stays as it is.
+                new.setdefault("version", filled.get("version", 1))
             changes.append("the kit's hooks (%s)" % ("warn and stop" if a.block else "warn only"))
         if host == "claude" and a.keep_chats:
             if not isinstance(new.get("cleanupPeriodDays"), int) or new["cleanupPeriodDays"] < 365:
@@ -2001,6 +2132,7 @@ def _block_lines(block):
 
 def set_role_model(text, host, choice):
     """Return a role file with its model line set from the Role models answer; auto and host default leave it unset."""
+    text = plain_ends(text)
     c = (choice or "").strip()
     low = c.lower()
     if low in ("auto", "host default", ""):
@@ -2013,7 +2145,7 @@ def set_role_model(text, host, choice):
         if " " in family or low.endswith("latest"):
             return text
         return re.sub(r'(?m)^# model = ""$', 'model = "%s"' % family, text, count=1)
-    if host == "grok":
+    if host in ("grok", "grok-desktop"):
         # Only an exact Grok Build model id goes into the file; a family such as "Grok latest" stays a preference.
         if not re.match(r"^grok-[a-z0-9.\-]+$", family):
             return text
@@ -2046,7 +2178,9 @@ def fill_hooks(tmpl, host, python, trail, block, system=None):
         if isinstance(v, str):
             v = v.replace("{PYTHON}", python).replace("{TRAIL}", trail)
             if block:
-                v = re.sub(r"(hook %s (?:PreToolUse|Stop))\b" % host, r"\1 --block", v)
+                # sessionStart stays without --block. subagentStart is a permission hook: an empty answer must not
+                # be forced with "|| exit 0", which the desktop app treats as a refusal.
+                v = re.sub(r"(hook %s (?:PreToolUse|Stop|subagentStart|stop))\b" % re.escape(host), r"\1 --block", v)
             if posix:
                 v = re.sub(r"\|\| echo (\{[^']*\})$", r"|| echo '\1'", v)
             return v
@@ -2056,6 +2190,7 @@ def fill_hooks(tmpl, host, python, trail, block, system=None):
 
 def fill_project_block(text, folder, today, code, words):
     w = lambda k: words.get(k, k)
+    text = plain_ends(text)
     text = text.replace("<short-name>-<YYYY-MM-DD>", "%s-%s" % (folder.name, today))
     text = text.replace("<absolute path of the folder that contains this docs/ folder>", fwd(folder))
     text = re.sub(r"(?m)^- Records language: en$", "- %s: %s" % (w("Records language"), code), text)
@@ -2772,6 +2907,8 @@ def managed_path(profile, host, path):
     d = profile.entry_dir(host).resolve()
     if rp in (profile.entry(host).resolve(), d / ENTRY_SIDE, d / "builder-protocol.md", profile.hooks_file(host).resolve()):
         return True
+    if host == "grok-desktop" and rp == (profile.plugin_dir(host) / ".cursor-plugin" / "plugin.json").resolve():
+        return True
     if rp.parent == d / "builder-languages" and rp.suffix == ".md":
         return True
     if rp.parent == profile.agents_dir(host).resolve() and rp.name in ROLE_FILES[host]:
@@ -3044,7 +3181,8 @@ def _as_text(data):
     if data is None:
         return None
     t = decode(data)
-    return t if t is not None else "(not text: %d bytes)" % len(data)
+    # The report is read as text. A checkout that stores carriage returns still shows the lines as the file reads.
+    return plain_ends(t) if t is not None else "(not text: %d bytes)" % len(data)
 
 
 def run_check(profile, kit=None, write=True):
@@ -3406,7 +3544,7 @@ LOCATIONS = "Assistant locations"
 # A program file may carry one of these endings on Windows; elsewhere it has none.
 PROGRAM_SUFFIXES = ("", ".exe", ".cmd", ".bat", ".ps1")
 # Used when installers.json is missing: the command names alone, which every maker's page gives.
-HOST_COMMAND = {"claude": "claude", "codex": "codex", "antigravity": "agy", "grok": "grok"}
+HOST_COMMAND = {"claude": "claude", "codex": "codex", "antigravity": "agy", "grok": "grok", "grok-desktop": "Cursor"}
 _INSTALLER_FACTS = {}
 
 
@@ -3486,15 +3624,223 @@ def _looks_like(host, folder, facts):
 
 
 def default_dir(profile, host):
-    """Return the assistant's settings folder when nothing moves it: ~/.claude, ~/.codex, ~/.gemini or ~/.grok."""
+    """Return the assistant's settings folder when nothing moves it: ~/.claude, ~/.codex, ~/.gemini, ~/.grok or ~/.cursor."""
+    if host == "grok-desktop":
+        return (profile.home / ".cursor").resolve()
     return (profile.home / (".gemini" if host == "antigravity" else "." + host)).resolve()
+
+
+_RULE_HEAD = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.S)
+
+
+def strip_rule_head(text):
+    """Return text without one leading rule front matter block."""
+    if not text:
+        return text or ""
+    found = _RULE_HEAD.match(text)
+    return text[found.end():] if found else text
+
+
+def desktop_rule_bytes(data):
+    """Return the desktop rule file: the shared kit text with the front matter the app requires, once."""
+    if not data or data.startswith(b"---"):
+        return data
+    body = strip_rule_head(data.decode("utf-8"))
+    return (DESKTOP_RULE_HEAD + body).encode("utf-8")
+
+
+def _plist_bundle(path):
+    """Return an app bundle's identifier, or "" when the file is missing or not a property list."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError:
+        return ""
+    try:
+        data = plistlib.loads(raw)
+    except Exception:
+        return ""
+    ident = data.get("CFBundleIdentifier") if isinstance(data, dict) else ""
+    return ident if isinstance(ident, str) else ""
+
+
+def _desktop_support(profile, system, machine):
+    """The app's Application Support folder. It supports a find; by itself it does not mean the app is installed."""
+    root = Path(machine) if machine else None
+    if system == "macos":
+        return (root / "Library" / "Application Support" / "Cursor") if root else (
+            profile.home / "Library" / "Application Support" / "Cursor")
+    if system == "windows":
+        if root:
+            return root / "AppData" / "Roaming" / "Cursor"
+        appdata = os.environ.get("APPDATA", "")
+        return Path(appdata) / "Cursor" if appdata else None
+    return (root / ".config" / "Cursor") if root else (profile.home / ".config" / "Cursor")
+
+
+def _desktop_apps(system, machine):
+    """Return the app binary or bundle when its identifier or vendor folder says the desktop app is installed.
+
+    grok-build is the small launcher inside the app. It is never one of these paths, and it is never the terminal tool."""
+    root = Path(machine) if machine else None
+    found = []
+    if system == "macos":
+        apps = (root / "Applications") if root else Path("/Applications")
+        for name in DESKTOP_APP_NAMES:
+            bundle = apps / name
+            if _plist_bundle(bundle / "Contents" / "Info.plist") == GROK_APP_BUNDLE:
+                found.append(bundle)
+    elif system == "windows":
+        folders = []
+        if root:
+            folders = [root / "LocalAppData" / "Programs" / "cursor", root / "ProgramFiles" / "cursor"]
+        else:
+            local, programs = os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", "")
+            if local:
+                folders.append(Path(local) / "Programs" / "cursor")
+            if programs:
+                folders.append(Path(programs) / "cursor")
+        for folder in folders:
+            exe = folder / "Cursor.exe"
+            try:
+                if exe.is_file():
+                    found.append(exe)
+            except OSError:
+                continue
+    return found
+
+
+def _detect_desktop(profile, system, machine):
+    """Whether the Grok Build desktop app is installed. The terminal tool's command is not evidence, nor is grok-build."""
+    facts = host_facts("grok-desktop")
+    system = system or system_name()
+    loc = host_locations(profile).get("grok-desktop", {})
+    settings = located_profile(profile).dirs["grok-desktop"]
+    command, found_by = None, None
+    recorded = loc.get("command")
+    if recorded and recorded.is_file() and recorded.name.lower() in ("cursor.exe", "cursor"):
+        command, found_by = recorded.resolve(), "location"
+    elif recorded and recorded.is_dir() and _plist_bundle(recorded / "Contents" / "Info.plist") == GROK_APP_BUNDLE:
+        command, found_by = recorded.resolve(), "location"
+    elif loc.get("settings") and _looks_like("grok-desktop", loc["settings"], facts):
+        found_by = "location"
+    if found_by is None:
+        apps = _desktop_apps(system, machine)
+        if apps:
+            command, found_by = apps[0].resolve(), "folder"
+    if found_by is None and _looks_like("grok-desktop", settings, facts):
+        found_by = "settings"
+    support = _desktop_support(profile, system, machine)
+    try:
+        support_found = bool(support and support.is_dir())
+    except OSError:
+        support_found = False
+    down = facts["download"]
+    return {"host": "grok-desktop", "installed": found_by is not None, "command": fwd(command) if command else None,
+            "version_command": list(facts["version"]) if facts["version"] else None, "settings_dir": fwd(settings),
+            "found_by": found_by, "support_dir": fwd(support) if support_found else None,
+            "download": {"page": down.get("page"), "command": down.get(system), "system": system,
+                         "checked": facts.get("checked") or installers().get("checked", "")}}
+
+
+def _plist_value(path, key):
+    """Return one string from a property list, or "" when the file is missing or the key is not a string."""
+    try:
+        data = plistlib.loads(Path(path).read_bytes())
+    except Exception:
+        return ""
+    val = data.get(key) if isinstance(data, dict) else ""
+    return val if isinstance(val, str) else ""
+
+
+def _antigravity_bundle(path):
+    """True when path is Antigravity.app and its Info.plist names the app.
+
+    The getting started page says to launch the app from the applications menu and does not
+    publish a bundle identifier, so the name in the property list is the check."""
+    try:
+        path = Path(path)
+        if not path.is_dir() or path.name != "Antigravity.app":
+            return False
+    except OSError:
+        return False
+    plist = path / "Contents" / "Info.plist"
+    return any(_plist_value(plist, key) == "Antigravity" for key in ("CFBundleName", "CFBundleExecutable", "CFBundleDisplayName"))
+
+
+def _antigravity_app(system, machine):
+    """Return the macOS app bundle when it names Antigravity, else None.
+
+    machine, when set, stands in for the disk root so a test does not see this computer.
+    Windows and Linux have no documented install folder."""
+    if system != "macos":
+        return None
+    root = Path(machine) if machine else None
+    bundle = ((root / "Applications") if root else Path("/Applications")) / "Antigravity.app"
+    return bundle if _antigravity_bundle(bundle) else None
+
+
+def _find_agy(profile, facts, system, search_path):
+    """Return the agy program in search_path or in the folders the vendor's installer uses, or None."""
+    path = os.environ.get("PATH", "") if search_path is None else search_path
+    found = _find_program(facts["command"], [d for d in path.split(os.pathsep) if d.strip()], system)
+    if found:
+        return found
+    folders = [_home_path(profile, f) for f in (facts["folders"].get(system) or [])]
+    return _find_program(facts["command"], folders, system)
+
+
+def _antigravity_flags(profile, facts, settings, system, machine, command, search_path):
+    """Return whether the app, the agy command, or both are present.
+
+    ~/.gemini/config and GEMINI.md are the app when agy is absent, because the app reads
+    them and the command is optional. Next to agy they are the shared settings, not a second
+    app. ~/.gemini/antigravity is the app's own data. A lone ~/.gemini/antigravity-cli is the
+    CLI's folder."""
+    bundle = _antigravity_app(system, machine)
+    command_is_bundle = False
+    if command is not None:
+        try:
+            command_is_bundle = _antigravity_bundle(Path(command))
+        except OSError:
+            command_is_bundle = False
+        if command_is_bundle:
+            bundle = Path(command)
+    agy = None if command_is_bundle or command is None else command
+    if agy is None:
+        agy = _find_agy(profile, facts, system, search_path)
+    try:
+        has_app_data = (settings / "antigravity").is_dir()
+        has_config = (settings / "config").exists()
+        has_md = (settings / "GEMINI.md").is_file()
+        has_cli_dir = (settings / "antigravity-cli").exists()
+    except OSError:
+        has_app_data = has_config = has_md = has_cli_dir = False
+    cli = agy is not None or (has_cli_dir and bundle is None and not has_app_data and not has_config and not has_md)
+    app = bundle is not None or has_app_data or ((has_config or has_md) and agy is None)
+    surfaces = []
+    if app:
+        surfaces.append("app")
+    if cli:
+        surfaces.append("cli")
+    return {"app": app, "cli": cli, "surfaces": surfaces}
+
+
+def _recorded_kind(host, path):
+    """Return "command" or "settings" for a path the owner recorded.
+
+    A directory is the settings folder. An app bundle is a directory too, and it is the program."""
+    if host == "grok-desktop" and path.is_dir() and _plist_bundle(path / "Contents" / "Info.plist") == GROK_APP_BUNDLE:
+        return "command"
+    if host == "antigravity" and _antigravity_bundle(path):
+        return "command"
+    return "settings" if path.is_dir() else "command"
 
 
 def host_locations(profile):
     """Return {host: {"command": Path, "settings": Path}} from the `Assistant locations` answer in ~/.builder.
 
-    A recorded folder is a settings folder; any other recorded path is the program. An answer that cannot be read
-    counts as none, so a broken line never stops detection."""
+    A recorded folder is a settings folder, except the desktop app bundle, which is the program. Any other recorded
+    path is the program. An answer that cannot be read counts as none, so a broken line never stops detection."""
     raw = parse_answers(read_text(profile.builder / ANSWERS_MD) or "").get(LOCATIONS, "")
     try:
         pairs = parse_locations(raw)
@@ -3503,7 +3849,7 @@ def host_locations(profile):
     out = {}
     for host, text in pairs:
         p = Path(text).expanduser()
-        out.setdefault(host, {})["settings" if p.is_dir() else "command"] = p
+        out.setdefault(host, {})[_recorded_kind(host, p)] = p
     return out
 
 
@@ -3518,21 +3864,25 @@ def located_profile(profile):
     return Profile.from_record(rec)
 
 
-def detect_host(profile, host, search_path=None, system=None):
+def detect_host(profile, host, search_path=None, system=None, machine=None):
     """Find whether an assistant is installed on this computer, without running it.
 
     Looks, in this order, at the location the owner recorded, the command on search_path (default: PATH), the folders
     the maker's installer uses on system (default: this computer's), and the assistant's settings folder. Returns
     {"host", "installed", "command": the program's path or None, "version_command": the maker's version command as a
-    list, or None where the maker documents none, "settings_dir", "found_by": "location", "path", "folder", "settings"
-    or None, "download": {"page", "command", "system", "checked"}}. Raises Refused for an assistant the kit does not
-    know."""
+    list, or None where the maker documents none, "settings_dir", "found_by": "location", "path", "folder", "settings",
+    "app" or None, "download": {"page", "command", "system", "checked"}}. Antigravity also returns "app", "cli" and
+    "surfaces" ("app", "cli" or both). Raises Refused for an assistant the kit does not know."""
+    if host == "grok-desktop":
+        return _detect_desktop(profile, system, machine)
     facts = host_facts(host)
     system = system or system_name()
     loc = host_locations(profile).get(host, {})
     settings = located_profile(profile).dirs[host]
     command, found_by = None, None
     if loc.get("command") and loc["command"].is_file():
+        command, found_by = loc["command"].resolve(), "location"
+    elif host == "antigravity" and loc.get("command") and _antigravity_bundle(loc["command"]):
         command, found_by = loc["command"].resolve(), "location"
     elif loc.get("settings") and _looks_like(host, loc["settings"], facts):
         found_by = "location"
@@ -3544,14 +3894,143 @@ def detect_host(profile, host, search_path=None, system=None):
         folders = [_home_path(profile, f) for f in (facts["folders"].get(system) or [])]
         command = _find_program(facts["command"], folders, system)
         found_by = found_by or ("folder" if command else None)
+    if command is None and host == "antigravity":
+        bundle = _antigravity_app(system, machine)
+        if bundle is not None:
+            command, found_by = bundle.resolve(), found_by or "app"
+        else:
+            try:
+                app_data = (settings / "antigravity").is_dir()
+            except OSError:
+                app_data = False
+            if app_data:
+                found_by = found_by or "app"
     if found_by is None and _looks_like(host, settings, facts):
         found_by = "settings"
     down = facts["download"]
-    return {"host": host, "installed": found_by is not None, "command": fwd(command) if command else None,
-            "version_command": list(facts["version"]) if facts["version"] else None, "settings_dir": fwd(settings),
-            "found_by": found_by,
-            "download": {"page": down.get("page"), "command": down.get(system), "system": system,
-                         "checked": installers().get("checked", "")}}
+    result = {"host": host, "installed": found_by is not None, "command": fwd(command) if command else None,
+              "version_command": list(facts["version"]) if facts["version"] else None, "settings_dir": fwd(settings),
+              "found_by": found_by,
+              "download": {"page": down.get("page"), "command": down.get(system), "system": system,
+                           "checked": facts.get("checked") or installers().get("checked", "")}}
+    if host == "antigravity":
+        result.update(_antigravity_flags(profile, facts, settings, system, machine, command, search_path))
+    return result
+
+
+def _norm_text(text):
+    return "\n".join(line.rstrip() for line in (text or "").replace("\r\n", "\n").split("\n")).strip()
+
+
+def _role_opening(text):
+    """Return the kit role's opening line, or "" when the file is not one."""
+    for line in (text or "").replace("\r\n", "\n").split("\n"):
+        s = line.strip()
+        if s.startswith("You are a helper:") or s.startswith("You are a reviewer:"):
+            return s
+    return ""
+
+
+def _under(root, path):
+    """Return path relative to root, or "" when it is outside root. A link that leaves root is outside."""
+    try:
+        return Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    except (OSError, ValueError):
+        return ""
+
+
+def import_duplicates(profile, kit_root):
+    """Return kit texts an Antigravity migration copied into a plugin, or None.
+
+    The app can copy Claude Code's and Codex's global instructions, skills and agents into
+    ~/.gemini/config/plugins/<name>/. The vendor lets the owner leave items out before that
+    write, and documents no file that keeps the kit's own copies out. A rules file counts when
+    it carries the kit version line. A skill counts when its folder name is a kit skill and the
+    body matches that skill. An agent counts when its name is a kit role file and its opening
+    line matches. Any other plugin file is ignored. Nothing here is deleted or rewritten."""
+    root = Path(kit_root) if kit_root else None
+    plugins = profile.dirs["antigravity"] / "config" / "plugins"
+    try:
+        if root is None or not root.is_dir() or not plugins.is_dir():
+            return None
+    except OSError:
+        return None
+    skills = {}
+    try:
+        skill_dir = root / "skills"
+        if skill_dir.is_dir():
+            for folder in skill_dir.iterdir():
+                body = read_text(folder / "SKILL.md")
+                if body:
+                    skills[folder.name] = _norm_text(body)
+    except OSError:
+        pass
+    openings = set()
+    try:
+        role_root = root / "roles"
+        if role_root.is_dir():
+            for path in role_root.rglob("*"):
+                if not path.is_file() or path.suffix.lower() not in (".md", ".toml"):
+                    continue
+                if path.stem not in ("builder-helper", "builder-reviewer", "builder_helper", "builder_reviewer"):
+                    continue
+                opening = _role_opening(read_text(path) or "")
+                if opening:
+                    openings.add(opening)
+    except OSError:
+        pass
+    found = {}
+    try:
+        plugin_dirs = sorted((p for p in plugins.iterdir() if p.is_dir() and _under(plugins, p)), key=lambda p: p.name)
+    except OSError:
+        return None
+    for plugin in plugin_dirs:
+        hits = []
+        try:
+            paths = [p for p in plugin.rglob("*") if p.is_file()]
+        except OSError:
+            continue
+        for path in paths:
+            rel = _under(plugin, path)
+            if not rel:
+                continue
+            try:
+                if path.stat().st_size > (1 << 20):
+                    continue
+            except OSError:
+                continue
+            text = read_text(path)
+            if not text:
+                continue
+            parts = rel.split("/")
+            if parts[0] == "rules" and VERSION_RE.search(text):
+                hits.append(rel)
+            elif (len(parts) == 3 and parts[0] == "skills" and parts[2] == "SKILL.md" and parts[1] in skills
+                    and _norm_text(text) == skills[parts[1]]):
+                hits.append(rel)
+            elif parts[0] == "agents" and path.name in ("builder-helper.md", "builder-reviewer.md"):
+                opening = _role_opening(text)
+                if opening and opening in openings:
+                    hits.append(rel)
+        if hits:
+            found[plugin.name] = sorted(set(hits))
+    if not found:
+        return None
+    names = sorted(found)
+    if len(names) == 1:
+        plugin_name, files = names[0], found[names[0]]
+    else:
+        plugin_name = ", ".join(names)
+        files = ["%s/%s" % (name, rel) for name in names for rel in found[name]]
+    shown, rest = files[:8], files[8:]
+    listing = ", ".join(shown)
+    if rest:
+        listing += ", and %d more" % len(rest)
+
+    def clean(value):
+        return " ".join(str(value).replace("<", "").replace(">", "").split())[:500]
+
+    return {"plugin": clean(plugin_name), "files": clean(listing)}
 
 
 def set_answer(profile, label, value):
@@ -3584,8 +4063,12 @@ def set_host_location(profile, host, path):
     if not str(path).strip() or not p.exists():
         raise Refused("%s: there is no file or folder there, so nothing was recorded." % fwd(p))
     p = p.resolve()
-    if p.is_file():
-        if p.stem.lower() != name or p.suffix.lower() not in PROGRAM_SUFFIXES:
+    if host == "grok-desktop" and p.is_dir() and _plist_bundle(p / "Contents" / "Info.plist") == GROK_APP_BUNDLE:
+        kind, target = "command", p
+    elif host == "antigravity" and _antigravity_bundle(p):
+        kind, target = "command", p
+    elif p.is_file():
+        if p.stem.lower() != name.lower() or p.suffix.lower() not in PROGRAM_SUFFIXES:
             raise Refused("%s is not the %s program, which is called %s. Nothing was recorded." % (p.name, label, name))
         kind, target = "command", p
     else:
@@ -3608,7 +4091,7 @@ def set_host_location(profile, host, path):
         pairs = parse_locations(raw)
     except Refused:
         pairs = []
-    same_kind = lambda text: Path(text).expanduser().is_dir() == (kind == "settings")
+    same_kind = lambda text: _recorded_kind(host, Path(text).expanduser()) == kind
     pairs = [(h, t) for h, t in pairs if not (h == host and same_kind(t))] + [(host, fwd(target))]
     set_answer(profile, LOCATIONS, "; ".join("%s=%s" % (HOST_LABEL[h], t) for h, t in pairs))
     return {"host": host, "kind": kind, "path": fwd(target)}
@@ -3634,7 +4117,7 @@ def host_states(profile):
 
 
 def _listed_hosts(value):
-    return [h for h in (host_from_word(w) for w in re.split(r"[,;]| and ", value or "") if w.strip()) if h]
+    return [h for h in (host_from_word(w) for w in _assistant_words(value)) if h]
 
 
 def set_assistants(profile, host, on):
@@ -3695,7 +4178,7 @@ def _restore_host(profile, m, host, undo=None):
     return out
 
 
-def enable_host(profile, kit, host, today=None, choices=None, search_path=None):
+def enable_host(profile, kit, host, today=None, choices=None, search_path=None, machine=None):
     """Turn one assistant on: install everything the kit gives it, through the same plan and apply as an install.
 
     Texts an earlier turn off backed up are put back first, and the installer's usual rules keep the owner's
@@ -3707,7 +4190,7 @@ def enable_host(profile, kit, host, today=None, choices=None, search_path=None):
     incomplete, or when a write failed (then every file is back as it was)."""
     if not kit.full:
         raise Refused("This copy of the installer can only migrate projects and verify. Fetch the kit to turn an assistant on.")
-    found = detect_host(profile, host, search_path=search_path)
+    found = detect_host(profile, host, search_path=search_path, machine=machine)
     label = HOST_LABEL[host]
     if not found["installed"]:
         down = found["download"]
@@ -3981,6 +4464,8 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
             plan[entry] = _without_read_line(cur).encode("utf-8")
     else:
         cur = read_text(entry)
+        if host == "grok-desktop" and cur is not None:
+            cur = strip_rule_head(cur)
         if cur is not None and (VERSION_RE.search(cur) or PERSONALIZE_RE.search(cur)):
             own = [p for p in Planner(kit, prof, None, "").own_paragraphs(cur) if p.strip() != KEPT_MARK] if keep_yours else []
             plan[entry] = ("\n\n".join(p.strip("\r\n") for p in own) + "\n").encode("utf-8") if own else None
@@ -4016,6 +4501,10 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
     for f in ROLE_FILES[host]:
         if (prof.agents_dir(host) / f).is_file():
             plan[prof.agents_dir(host) / f] = None
+    if host == "grok-desktop":
+        manifest = prof.plugin_dir(host) / ".cursor-plugin" / "plugin.json"
+        if manifest.is_file():
+            plan[manifest] = None
     hooks = prof.hooks_file(host)
     cur = read_bytes(hooks)
     part = kit_hook_part(cur, host) if cur is not None else b""
@@ -4028,6 +4517,12 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
         if host == "grok" and json.loads(decode(new) or "{}") in ({}, {"hooks": {}}):
             # The kit's own file: Grok Build reads every file in that folder, so the kit's hooks got one of their own.
             new = None
+        if host == "grok-desktop":
+            parsed = json.loads(decode(new) or "{}")
+            events = parsed.get("hooks") if isinstance(parsed, dict) else None
+            if not isinstance(events, dict) or not any(isinstance(v, list) and v for v in events.values()):
+                # The plugin file holds only the kit's events. An empty one would still be discovered.
+                new = None
         if new != cur:
             plan[hooks] = new
     config = prof.dirs[host] / "config.toml"
@@ -4134,7 +4629,7 @@ def make_profile(args):
         raise Refused("BUILDER_KIT_HOME names %s, so --home cannot name another folder." % fwd(Path(fixed).resolve()))
     # A settings folder the owner pointed the kit to is used wherever no option or variable names another.
     return located_profile(Profile(home=args.home, claude_dir=args.claude_dir, codex_dir=args.codex_dir,
-                                   gemini_dir=args.gemini_dir, grok_dir=args.grok_dir))
+                                   gemini_dir=args.gemini_dir, grok_dir=args.grok_dir, cursor_dir=args.cursor_dir))
 
 
 def today_of(args):
@@ -4508,12 +5003,14 @@ def cmd_verify(args, kit, out):
         ver = VERSION_RE.search(text)
         if not ver or ver.group(1) != m.get("kit_version"):
             problems.append("%s does not name Kit version %s." % (fwd(target), m.get("kit_version")))
-        d = profile.entry_dir(h)
-        if not (d / "builder-protocol.md").is_file():
-            problems.append("No builder-protocol.md beside %s." % fwd(target))
-        packs = list((d / "builder-languages").glob("*.md")) if (d / "builder-languages").is_dir() else []
-        if len(packs) < len(kit.packs):
-            problems.append("builder-languages beside %s holds %d packs, not %d." % (fwd(target), len(packs), len(kit.packs)))
+        # The desktop app reads a plugin rule, not a protocol file or language packs in its settings folder.
+        if h != "grok-desktop":
+            d = profile.entry_dir(h)
+            if not (d / "builder-protocol.md").is_file():
+                problems.append("No builder-protocol.md beside %s." % fwd(target))
+            packs = list((d / "builder-languages").glob("*.md")) if (d / "builder-languages").is_dir() else []
+            if len(packs) < len(kit.packs):
+                problems.append("builder-languages beside %s holds %d packs, not %d." % (fwd(target), len(packs), len(kit.packs)))
         for sk in sorted(profile.skills_dir(h).glob("*/SKILL.md")) if profile.skills_dir(h).is_dir() else []:
             if fwd(sk) not in m["files"]:
                 continue
@@ -4741,6 +5238,7 @@ def main(argv=None, out=None):
     ap.add_argument("--codex-dir", help="Codex's folder (default ~/.codex, or CODEX_HOME)")
     ap.add_argument("--gemini-dir", help="Antigravity CLI's folder (default ~/.gemini)")
     ap.add_argument("--grok-dir", help="Grok Build's folder (default ~/.grok, or GROK_HOME)")
+    ap.add_argument("--cursor-dir", help="the Grok Build desktop app's settings folder (default ~/.cursor)")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("answers", help="write the answers file with defaults")
     s.add_argument("--answers", help="where to write it (default ~/.builder/install-answers.md)")
@@ -4799,400 +5297,414 @@ def main(argv=None, out=None):
 
 # BEGIN EARLIER RELEASES (written by release/earlier_releases.py from the kit's Git history; do not edit by hand)
 EARLIER = json.loads(
-    "{\"files\":{\"002f6ec2dbd7\":\"3.0.0\",\"0054324a3c18\":\"3.0.0\",\"0094edec591c\":\"3.0.0\",\"00ae92cc8dc3\":\"3.0.0\",\"01d3f77"
-    "63015\":\"3.0.0\",\"01fcdb539cf2\":\"3.0.0\",\"02952d4238b8\":\"1.4\",\"02ceaca20169\":\"3.0.0\",\"02f5415f26f4\":\"2.2.0\",\"02fa"
-    "756dd228\":\"3.0.0\",\"03cf6ba59b35\":\"3.0.0\",\"041475c921d0\":\"3.0.0\",\"041ee433711e\":\"3.0.0\",\"04ec9a6907f6\":\"3.0.0\","
-    "\"04f4fddb175a\":\"3.0.0\",\"05058c03ae0b\":\"3.0.0\",\"052f462cbd33\":\"3.0.0\",\"058e950276d1\":\"2.2.0\",\"05fed326982f\":\"3."
-    "0.0\",\"063656d8b19c\":\"2.2.0\",\"069fccddd36e\":\"3.0.0\",\"06aa9e995259\":\"3.0.0\",\"06fc2bfef6c9\":\"2.0.1\",\"07019fca5640"
-    "\":\"3.0.0\",\"07813dbcdfae\":\"3.0.0\",\"07e4a15de403\":\"3.0.0\",\"07ed2e28a493\":\"3.0.0\",\"07ee42fff88c\":\"3.0.0\",\"0938da0"
-    "5f3a2\":\"3.0.0\",\"09849b504917\":\"3.0.0\",\"09b20bed7f14\":\"3.0.0\",\"09eb89384ff7\":\"3.0.0\",\"09f89196867b\":\"3.0.0\",\"0a"
-    "461d8240da\":\"3.0.0\",\"0a630a7ac543\":\"3.0.0\",\"0ab7fec7799a\":\"3.0.0\",\"0b2bde4c6f47\":\"3.0.0\",\"0bcb923850ee\":\"2.2.0"
-    "\",\"0be76903302a\":\"3.0.0\",\"0c55894f3f4e\":\"3.0.0\",\"0d3b1dd0a167\":\"3.0.0\",\"0d4ddeec330b\":\"3.0.0\",\"0dd26f22da05\":\""
-    "3.0.0\",\"0e137c106a74\":\"3.0.0\",\"0e6703a6e9c2\":\"3.0.0\",\"0e9c989139d4\":\"3.0.0\",\"0ec36d3639e2\":\"3.0.0\",\"0f27e9cbc2"
-    "aa\":\"3.0.0\",\"10a631a304cb\":\"3.0.0\",\"10d7ab8d87a2\":\"3.0.0\",\"1135c37419bf\":\"3.0.0\",\"116747df5ad6\":\"2.2.0\",\"11f8a"
-    "9ba3523\":\"3.0.0\",\"128b7db49bdd\":\"3.0.0\",\"1329351c00dc\":\"3.0.0\",\"137ffba4a84e\":\"3.0.0\",\"13c98ab48d06\":\"3.0.0\",\""
-    "14386a3e73e5\":\"1.4\",\"146093b7e245\":\"2.1.0\",\"146b33e34f69\":\"3.0.0\",\"1485eda3cc2c\":\"3.0.0\",\"14c79dc6a565\":\"2.2.0"
-    "\",\"14ebac4146c6\":\"3.0.0\",\"14faa3c65d0b\":\"3.0.0\",\"14fe7064e026\":\"3.0.0\",\"154dd500fc08\":\"3.0.0\",\"15c59bc0e52b\":\""
-    "3.0.0\",\"161a2ae5bc1c\":\"3.0.0\",\"172eb3c97da7\":\"2.1.0\",\"1820c98fc36f\":\"3.0.0\",\"190ce28b32b6\":\"2.2.0\",\"191ac7e258"
-    "ff\":\"3.0.0\",\"191ae7a6380c\":\"3.0.0\",\"19e7d611e9c8\":\"3.0.0\",\"19f405c093bb\":\"3.0.0\",\"1a2a1a3cf927\":\"3.0.0\",\"1a826"
-    "cb01fc8\":\"3.0.0\",\"1acbca1fafeb\":\"3.0.0\",\"1b12f0e4492f\":\"3.0.0\",\"1b4bdbb4b1e5\":\"3.0.0\",\"1b71a42d933e\":\"2.1.0\",\""
-    "1b7949f0f040\":\"3.0.0\",\"1bf82e26d4ca\":\"3.0.0\",\"1c4a98464bef\":\"3.0.0\",\"1c58fd4d10e8\":\"3.0.0\",\"1cf2543aa126\":\"3.0"
-    ".0\",\"1d202c0e8abc\":\"3.0.0\",\"1d36452a55c7\":\"3.0.0\",\"1d6b3fe96f15\":\"3.0.0\",\"1d7af8a5bd2b\":\"3.0.0\",\"1e0225ec45bd\""
-    ":\"3.0.0\",\"1e185094365e\":\"3.0.0\",\"1e45afbbd30d\":\"3.0.0\",\"1e6a72733894\":\"3.0.0\",\"1fdb39056be9\":\"3.0.0\",\"1fdead52"
-    "b23e\":\"2.0.1\",\"1fea6daad622\":\"3.0.0\",\"20c577b45863\":\"3.0.0\",\"2147db6cb5a3\":\"3.0.0\",\"2212af7b492a\":\"3.0.0\",\"23a"
-    "7fdcdbfb6\":\"3.0.0\",\"23e6d13d63ed\":\"3.0.0\",\"23f13e125658\":\"2.2.0\",\"24799d0bc900\":\"3.0.0\",\"2588359bfaa8\":\"3.0.0\""
-    ",\"2592007d8b15\":\"3.0.0\",\"26387949aa1b\":\"3.0.0\",\"26c56ddd5f34\":\"3.0.0\",\"270455a22f4a\":\"3.0.0\",\"272240880d39\":\"3"
-    ".0.0\",\"27638cf5280d\":\"3.0.0\",\"27a09c259860\":\"3.0.0\",\"27c51bd49253\":\"3.0.0\",\"27d0890d7468\":\"3.0.0\",\"280bb0f682b"
-    "8\":\"2.3.1\",\"286d3e5507e3\":\"3.0.0\",\"28da47840317\":\"3.0.0\",\"2a11d6783c0c\":\"3.0.0\",\"2a507d065b15\":\"3.0.0\",\"2aa5f0"
-    "2988e4\":\"3.0.0\",\"2acf0d1b13b5\":\"3.0.0\",\"2ad951d2e596\":\"3.0.0\",\"2af7aaad94d8\":\"3.0.0\",\"2b26d88f390e\":\"2.2.0\",\"2"
-    "c540698c46f\":\"3.0.0\",\"2cb2f9eeceb5\":\"3.0.0\",\"2d89c9e9d8ac\":\"2.1.1\",\"2e2fbc563272\":\"3.0.0\",\"2e3799f6d239\":\"2.1."
-    "0\",\"2e55897663d1\":\"3.0.0\",\"2e7cca19e76c\":\"3.0.0\",\"2e94ab667e61\":\"2.2.0\",\"2f95e452760d\":\"3.0.0\",\"2f9c5e730763\":"
-    "\"2.1.0\",\"2ff448567650\":\"3.0.0\",\"2ff826201320\":\"3.0.0\",\"3003f0a14e6c\":\"3.0.0\",\"302e466ea684\":\"3.0.0\",\"30a9cc572"
-    "5f3\":\"2.2.0\",\"30b84e1eeb14\":\"2.2.0\",\"30d3467cccb2\":\"3.0.0\",\"30e2e46e4b3e\":\"3.0.0\",\"31512cbe3a3f\":\"3.0.0\",\"3167"
-    "154009ce\":\"2.2.0\",\"32a62f01ffa4\":\"3.0.0\",\"32ecdd92538f\":\"3.0.0\",\"32eeb8287de1\":\"2.2.0\",\"331670187346\":\"3.0.0\","
-    "\"3356e603f2e1\":\"3.0.0\",\"33863814663f\":\"2.2.0\",\"33ecfaac1b4f\":\"3.0.0\",\"34db5146fe9d\":\"3.0.0\",\"34f9c20a0d1c\":\"3."
-    "0.0\",\"3540d0d92dbc\":\"3.0.0\",\"357237d4ebac\":\"2.2.0\",\"3578a037e1cb\":\"3.0.0\",\"359396f0bdf4\":\"3.0.0\",\"36133d785df4"
-    "\":\"3.0.0\",\"3665dff7fbf6\":\"2.1.0\",\"37ad5f47e117\":\"3.0.0\",\"37b4de9c955e\":\"3.0.0\",\"392ae8d4fa52\":\"3.0.0\",\"3a24e81"
-    "a3939\":\"3.0.0\",\"3a673691629f\":\"3.0.0\",\"3aa174260c31\":\"3.0.0\",\"3ba572154efe\":\"3.0.0\",\"3bec60bbf4c4\":\"3.0.0\",\"3b"
-    "f33ba258f2\":\"3.0.0\",\"3c71076c3f8c\":\"3.0.0\",\"3d1646a621b4\":\"3.0.0\",\"3d2d260f972e\":\"3.0.0\",\"3d64a102fc4d\":\"2.2.0"
-    "\",\"3d9a0f287fc4\":\"2.1.0\",\"3da7d46041ba\":\"2.1.0\",\"3dcbba8c60e6\":\"3.0.0\",\"3f1cfedf3490\":\"2.1.0\",\"3f2ee872b668\":\""
-    "3.0.0\",\"3f4234a531b3\":\"3.0.0\",\"3f5ce889331b\":\"2.2.0\",\"3f85fd3b5e41\":\"3.0.0\",\"3f95bd3fb38a\":\"3.0.0\",\"4005863739"
-    "38\":\"2.2.0\",\"400898dccd25\":\"3.0.0\",\"40a54ef02117\":\"2.0.1\",\"40b93e5db8b5\":\"2.1.0\",\"40e2d0c5e9ed\":\"3.0.0\",\"40e54"
-    "1a8b860\":\"3.0.0\",\"417f4428f78a\":\"3.0.0\",\"418143f03349\":\"2.0.1\",\"42ca6f8d87f8\":\"3.0.0\",\"43393aa8e9bd\":\"1.4\",\"43"
-    "91bcb7a623\":\"3.0.0\",\"43cc6338ffd1\":\"3.0.0\",\"440a84eb2bf6\":\"3.0.0\",\"443abbcc3683\":\"3.0.0\",\"4457a9ed8b6b\":\"2.0.1"
-    "\",\"4473164a8e48\":\"3.0.0\",\"447ada6e4c90\":\"2.2.0\",\"44a02ddc49b9\":\"3.0.0\",\"45aef3f73407\":\"3.0.0\",\"45bf26e94980\":\""
-    "3.0.0\",\"460c22168139\":\"2.3.1\",\"4657158c43af\":\"3.0.0\",\"4690f37ba0f8\":\"3.0.0\",\"47013a388418\":\"3.0.0\",\"472726b259"
-    "01\":\"3.0.0\",\"4743dfc93f9b\":\"3.0.0\",\"476de8c0eefb\":\"3.0.0\",\"47978bbe539e\":\"3.0.0\",\"479fb55d51dd\":\"3.0.0\",\"47cce"
-    "fe2d243\":\"3.0.0\",\"47da8c45d2e2\":\"3.0.0\",\"48297a853070\":\"1.4\",\"48aa6ee7a449\":\"3.0.0\",\"491871f48de7\":\"3.0.0\",\"49"
-    "8bb33c25b8\":\"3.0.0\",\"49e78ea07344\":\"3.0.0\",\"4a06fe7a13e2\":\"3.0.0\",\"4a16261e534b\":\"3.0.0\",\"4a6ec35df425\":\"2.2.0"
-    "\",\"4a9b328467fa\":\"3.0.0\",\"4b0189abf1fb\":\"2.0.1\",\"4b5078980a18\":\"3.0.0\",\"4c1164c01470\":\"3.0.0\",\"4c1821e31791\":\""
-    "2.2.0\",\"4d05e53f2812\":\"3.0.0\",\"4dfd5579ce84\":\"2.1.1\",\"4e0476f50f09\":\"2.0.1\",\"4e5a02e1ba9f\":\"3.0.0\",\"4e79556ad3"
-    "38\":\"3.0.0\",\"4ea4ca1124da\":\"2.0.1\",\"4ea4e89102e3\":\"2.2.0\",\"4ea69af02e4e\":\"3.0.0\",\"4edbf71a90c5\":\"3.0.0\",\"4fe15"
-    "a2ed0b4\":\"3.0.0\",\"500d682a1106\":\"3.0.0\",\"515021243c4a\":\"3.0.0\",\"51fa84a14e17\":\"3.0.0\",\"522ab5ddde1f\":\"2.2.0\",\""
-    "52571821656b\":\"3.0.0\",\"52c91462e91b\":\"3.0.0\",\"5305bd88be48\":\"2.2.0\",\"53bf3ad6792a\":\"3.0.0\",\"54c224780200\":\"2.0"
-    ".1\",\"5594de8b90fb\":\"2.0.1\",\"55fb81d309a8\":\"3.0.0\",\"56e63aacbaca\":\"3.0.0\",\"56ea73ef51b3\":\"2.2.0\",\"57086c60db3c\""
-    ":\"3.0.0\",\"5741226d6c00\":\"2.2.0\",\"575866e7ca47\":\"3.0.0\",\"57a47dd60d2b\":\"3.0.0\",\"57ba846c5b5e\":\"3.0.0\",\"57dc0aa2"
-    "e5c1\":\"3.0.0\",\"57f89034b7fa\":\"3.0.0\",\"5801b3048425\":\"3.0.0\",\"5812f327b3a2\":\"3.0.0\",\"5831ea58fb5f\":\"2.1.0\",\"587"
-    "dda5f77e9\":\"3.0.0\",\"58cd5aa39330\":\"3.0.0\",\"58f1155cddb6\":\"3.0.0\",\"5917e831a5bf\":\"3.0.0\",\"5930c6c5e13c\":\"3.0.0\""
-    ",\"59ef53373e9a\":\"3.0.0\",\"5a1d3ad487f6\":\"3.0.0\",\"5a246a0c018b\":\"3.0.0\",\"5a4e0ca9d40f\":\"2.2.0\",\"5ad3ec528c44\":\"3"
-    ".0.0\",\"5afe6549acf8\":\"3.0.0\",\"5b44fe084877\":\"3.0.0\",\"5b6160f8efb7\":\"3.0.0\",\"5b7e1ac51cee\":\"3.0.0\",\"5ba326d89cd"
-    "5\":\"3.0.0\",\"5be98d7f5f4a\":\"3.0.0\",\"5c3711f19b06\":\"3.0.0\",\"5ca275eb11d8\":\"3.0.0\",\"5cbbbfeb811d\":\"3.0.0\",\"5cbd92"
-    "4094c9\":\"3.0.0\",\"5cc3dc3735a1\":\"3.0.0\",\"5cd861ac9bca\":\"3.0.0\",\"5d8283d9d6e8\":\"3.0.0\",\"5d8c1aed0f3e\":\"3.0.0\",\"5"
-    "dd0030ba955\":\"3.0.0\",\"5df73c01de65\":\"2.1.1\",\"5e01ffcb17a5\":\"2.2.0\",\"5e0acfe2c0b7\":\"2.3.0\",\"5e1d58234249\":\"3.0."
-    "0\",\"5e6d8be21ae5\":\"3.0.0\",\"5e831c97d8e3\":\"3.0.0\",\"5eaebedcf33f\":\"3.0.0\",\"5f7d091bf551\":\"3.0.0\",\"60086f6fb5e8\":"
-    "\"3.0.0\",\"603a3037e871\":\"3.0.0\",\"60585d8d69b2\":\"1.4\",\"6070bc88c03f\":\"2.2.0\",\"607d2a94247c\":\"3.0.0\",\"6095c668df1"
-    "7\":\"3.0.0\",\"60f88e55d1e4\":\"3.0.0\",\"618ca4409e94\":\"2.2.0\",\"6249b3bf5e8a\":\"3.0.0\",\"624a155cc4ca\":\"3.0.0\",\"6273cb"
-    "26bf3d\":\"2.2.0\",\"62e35cdc4dfc\":\"3.0.0\",\"6363d3e7860d\":\"3.0.0\",\"638834b64010\":\"2.2.0\",\"63c352db4417\":\"3.0.0\",\"6"
-    "3e62153e0a6\":\"3.0.0\",\"640553b38683\":\"3.0.0\",\"6411437af8cb\":\"3.0.0\",\"642ecd859bec\":\"3.0.0\",\"642f71f1822c\":\"3.0."
-    "0\",\"6461f42bab37\":\"3.0.0\",\"64ce80c21113\":\"3.0.0\",\"64e670d8439a\":\"3.0.0\",\"6502c3aaf44e\":\"3.0.0\",\"6505dfd2438e\":"
-    "\"2.0.1\",\"652d09f46013\":\"3.0.0\",\"65cd6f569c9f\":\"3.0.0\",\"66b0ee3fe7f8\":\"1.4\",\"66b5ae02ad37\":\"3.0.0\",\"6749a2a3399"
-    "1\":\"3.0.0\",\"679b1dcc2bc0\":\"3.0.0\",\"67eb4f529350\":\"3.0.0\",\"67eefa5c95f0\":\"3.0.0\",\"68123e0b2bb7\":\"3.0.0\",\"68b3dd"
-    "9d8b85\":\"3.0.0\",\"698ace9a9116\":\"3.0.0\",\"699f33111093\":\"3.0.0\",\"6a01401d2db6\":\"3.0.0\",\"6a6f72b23a27\":\"3.0.0\",\"6"
-    "a80fa9f4bdc\":\"3.0.0\",\"6aaa9b7bb765\":\"2.2.0\",\"6ab2dfee0f29\":\"3.0.0\",\"6b02eb5142a3\":\"2.2.0\",\"6b09133a2964\":\"3.0."
-    "0\",\"6ba7d047c03e\":\"3.0.0\",\"6c3db9258bd3\":\"3.0.0\",\"6c9d69bbe51d\":\"2.2.0\",\"6cbc42c517cc\":\"3.0.0\",\"6cd8d47ee2e2\":"
-    "\"3.0.0\",\"6cd9150cc1ed\":\"3.0.0\",\"6cf6ec264bfc\":\"3.0.0\",\"6d8e0974f8f4\":\"3.0.0\",\"6f9f0083a9b4\":\"3.0.0\",\"6fad3ca42"
-    "e6a\":\"3.0.0\",\"711e6da4abc2\":\"3.0.0\",\"71606075e3ed\":\"3.0.0\",\"717ebe096edd\":\"3.0.0\",\"71b64e9dfb0c\":\"3.0.0\",\"71e0"
-    "29621d04\":\"3.0.0\",\"7203db652d59\":\"2.2.0\",\"720dd3334e6e\":\"3.0.0\",\"72a845e66fc6\":\"3.0.0\",\"72bc329869c2\":\"3.0.0\","
-    "\"72bdc484e83f\":\"3.0.0\",\"72d665c7b286\":\"3.0.0\",\"730f9e55b2d9\":\"3.0.0\",\"731f182d5ecf\":\"3.0.0\",\"73f24bf08d14\":\"3."
-    "0.0\",\"748de7d1a866\":\"3.0.0\",\"74d5842307a5\":\"1.4\",\"75ae26921a32\":\"3.0.0\",\"76201ba235a2\":\"2.3.0\",\"7661c2f83ace\":"
-    "\"2.2.0\",\"7693e3ca5c71\":\"3.0.0\",\"76d2beca698e\":\"3.0.0\",\"778a9274d184\":\"3.0.0\",\"78038c9069ef\":\"3.0.0\",\"787a384f0"
-    "091\":\"3.0.0\",\"78a691797d2e\":\"3.0.0\",\"7935fb2f0445\":\"2.2.0\",\"7960e099b68e\":\"3.0.0\",\"79633f3a0e54\":\"2.2.0\",\"7a13"
-    "1972b01b\":\"3.0.0\",\"7a9dc6c1a694\":\"3.0.0\",\"7ab452c2d76e\":\"3.0.0\",\"7b561ac752e1\":\"2.0.1\",\"7bb199f3cd61\":\"2.0.1\","
-    "\"7c14318113e1\":\"3.0.0\",\"7cf27582a5f3\":\"2.3.1\",\"7d50ad5dbbb0\":\"3.0.0\",\"7dc07600bf55\":\"3.0.0\",\"7e0db49d7238\":\"2."
-    "0.1\",\"7e55d5aa8415\":\"3.0.0\",\"7e90b08f2c59\":\"3.0.0\",\"7eb64cec8fdd\":\"3.0.0\",\"7ee2d2a53a21\":\"3.0.0\",\"7ee679ad887a"
-    "\":\"3.0.0\",\"7f5251462225\":\"3.0.0\",\"7f59a516559d\":\"3.0.0\",\"7fc78b78241b\":\"3.0.0\",\"80250d5b4afb\":\"1.4\",\"802e0ba4e"
-    "178\":\"3.0.0\",\"8054c49d26b1\":\"3.0.0\",\"80afc3523d9d\":\"3.0.0\",\"80e26697f21e\":\"1.4\",\"80e76163a333\":\"3.0.0\",\"80f42a"
-    "9f547f\":\"3.0.0\",\"80f732098af6\":\"3.0.0\",\"82ac6e09589b\":\"3.0.0\",\"831670069ce9\":\"3.0.0\",\"832788139dc9\":\"3.0.0\",\"8"
-    "3a8eed27981\":\"2.2.0\",\"83b6489dfaf5\":\"2.1.0\",\"8439588b7553\":\"3.0.0\",\"84511dddcdcc\":\"3.0.0\",\"84ab3d426db6\":\"1.4\""
-    ",\"84eddc326fbd\":\"3.0.0\",\"8533ef447219\":\"2.0.1\",\"859a9bf55875\":\"3.0.0\",\"8628c7ecf383\":\"3.0.0\",\"86676d9c50cf\":\"3"
-    ".0.0\",\"86faf488fbb5\":\"2.2.0\",\"873494e34a56\":\"3.0.0\",\"873e482b91ea\":\"3.0.0\",\"8752fa597a21\":\"3.0.0\",\"87615fc4dec"
-    "4\":\"3.0.0\",\"876b8084eba8\":\"3.0.0\",\"889b13d52c50\":\"3.0.0\",\"88d0a3545aea\":\"3.0.0\",\"8a78602d8178\":\"3.0.0\",\"8b1b16"
-    "5189ee\":\"3.0.0\",\"8b2e38540aa8\":\"3.0.0\",\"8c662f83088f\":\"2.0.1\",\"8c66bd352973\":\"2.2.0\",\"8c8e3a174edd\":\"3.0.0\",\"8"
-    "d69157ad224\":\"3.0.0\",\"8d7937780e48\":\"3.0.0\",\"8d9410814689\":\"3.0.0\",\"8da2f46c285c\":\"3.0.0\",\"8dd63489f473\":\"3.0."
-    "0\",\"8e07e998109c\":\"3.0.0\",\"8e8da29a4d02\":\"3.0.0\",\"8e9a4caa12c8\":\"3.0.0\",\"8f3477beaaf4\":\"3.0.0\",\"8f7a75d0619d\":"
-    "\"3.0.0\",\"8fffd25198d8\":\"2.1.0\",\"9009a9f481f8\":\"3.0.0\",\"905f6987472f\":\"3.0.0\",\"90c490ad53d7\":\"2.2.0\",\"90e8c0ba0"
-    "0e1\":\"3.0.0\",\"9193e81c9dee\":\"3.0.0\",\"91e3d692489c\":\"2.2.0\",\"92ca8be00258\":\"3.0.0\",\"93111574a8c3\":\"3.0.0\",\"933a"
-    "bd2d3267\":\"3.0.0\",\"9384828f0961\":\"3.0.0\",\"93cd4cf55121\":\"2.1.0\",\"9421b73781ed\":\"3.0.0\",\"94a26afe0e46\":\"1.4\",\"9"
-    "4b11a395343\":\"3.0.0\",\"94b7103b2c37\":\"3.0.0\",\"94cb2d6f0891\":\"3.0.0\",\"959d853dd202\":\"3.0.0\",\"95c8e73904b0\":\"3.0."
-    "0\",\"95f0a207afd0\":\"2.2.0\",\"96232ebc7b12\":\"3.0.0\",\"968afaf3353e\":\"3.0.0\",\"970641780ca0\":\"3.0.0\",\"974bb0d6fd25\":"
-    "\"2.2.0\",\"97a52293598e\":\"3.0.0\",\"97a982373ad5\":\"3.0.0\",\"97bbd7cbf9d1\":\"2.2.0\",\"97ecb9fd351d\":\"2.3.0\",\"9878db78f"
-    "1d6\":\"3.0.0\",\"996c4da0826a\":\"3.0.0\",\"99f79133c7d8\":\"3.0.0\",\"99fa9978d2b9\":\"2.3.1\",\"99fbb0363e6f\":\"3.0.0\",\"9a36"
-    "7d307e0f\":\"3.0.0\",\"9aa10044849b\":\"3.0.0\",\"9aeb56ab3008\":\"3.0.0\",\"9aff60806b85\":\"3.0.0\",\"9b1c19806014\":\"3.0.0\","
-    "\"9b8b96c29942\":\"3.0.0\",\"9b8eccefc838\":\"3.0.0\",\"9bb57ddd1012\":\"3.0.0\",\"9ce57d1a88a7\":\"2.3.1\",\"9d635c63997b\":\"3."
-    "0.0\",\"9d914e220426\":\"3.0.0\",\"9e3ae7925279\":\"3.0.0\",\"9e4505cc2151\":\"2.1.0\",\"9eb6be038d29\":\"2.2.0\",\"9f2223d9f594"
-    "\":\"3.0.0\",\"9f985336d1e4\":\"3.0.0\",\"9f9d6365ff8d\":\"3.0.0\",\"9f9fea0c0460\":\"3.0.0\",\"9fdf3871875e\":\"3.0.0\",\"a03e04c"
-    "c2b1c\":\"3.0.0\",\"a24e439c4f08\":\"3.0.0\",\"a2913c3c5876\":\"3.0.0\",\"a2e77f03f548\":\"3.0.0\",\"a2f0f82013f1\":\"3.0.0\",\"a3"
-    "93b343d895\":\"3.0.0\",\"a3a486210e88\":\"3.0.0\",\"a3a55622895b\":\"2.2.0\",\"a3c6092b8b62\":\"3.0.0\",\"a41e766ccb14\":\"2.2.0"
-    "\",\"a431fcd37efb\":\"2.2.0\",\"a5293388fc5b\":\"2.1.0\",\"a530708f277c\":\"3.0.0\",\"a58263da536e\":\"3.0.0\",\"a5940970dab5\":\""
-    "3.0.0\",\"a5eddfcbf99f\":\"1.4\",\"a682c915f7fc\":\"2.3.0\",\"a68743e04307\":\"3.0.0\",\"a6920cef78bc\":\"2.2.0\",\"a6b91cc7f13e"
-    "\":\"3.0.0\",\"a6c90d2376cd\":\"3.0.0\",\"a6da2ec2ec1d\":\"3.0.0\",\"a782b411c860\":\"3.0.0\",\"a857d7fc223f\":\"3.0.0\",\"a865fa5"
-    "77213\":\"2.2.0\",\"a86ab171d595\":\"3.0.0\",\"a872ee560b05\":\"2.2.0\",\"a8df2ad6b2ec\":\"3.0.0\",\"a927216f7575\":\"3.0.0\",\"a9"
-    "4dae26291a\":\"3.0.0\",\"a95465da3dec\":\"2.1.0\",\"a9a97e6d0a22\":\"2.3.0\",\"a9b8685dd91a\":\"2.0.1\",\"a9edfe6d4369\":\"3.0.0"
-    "\",\"aa5272b48b88\":\"3.0.0\",\"aa7540320da1\":\"3.0.0\",\"aad382db2f89\":\"3.0.0\",\"aaf237c50e51\":\"3.0.0\",\"ab1a90398c7c\":\""
-    "3.0.0\",\"ab98762d2c0f\":\"3.0.0\",\"ac3edbbe6193\":\"3.0.0\",\"ac7c120dde07\":\"3.0.0\",\"acb5a5805611\":\"3.0.0\",\"acf0e2d261"
-    "7f\":\"3.0.0\",\"ad7d9ce3df36\":\"3.0.0\",\"aec5914c26d7\":\"2.3.0\",\"af3b9b73fa6f\":\"3.0.0\",\"af68a1fe38a2\":\"3.0.0\",\"af6b3"
-    "135994f\":\"2.0.1\",\"af7db3bf14ce\":\"3.0.0\",\"afa7eea64a10\":\"3.0.0\",\"b023c6acd994\":\"3.0.0\",\"b065bc030d7e\":\"3.0.0\",\""
-    "b08cd6e87a34\":\"3.0.0\",\"b106f9347836\":\"3.0.0\",\"b1303762d9be\":\"3.0.0\",\"b1ae9c1c8185\":\"3.0.0\",\"b224b5af8a42\":\"3.0"
-    ".0\",\"b2e96141b5fe\":\"3.0.0\",\"b3323613858b\":\"3.0.0\",\"b34bdbebcee2\":\"3.0.0\",\"b409c53e36f8\":\"2.2.0\",\"b42d1e893ecf\""
-    ":\"2.3.0\",\"b43143df7a8d\":\"3.0.0\",\"b4adbf8550ad\":\"2.0.1\",\"b4eea428ee15\":\"3.0.0\",\"b502f88a5881\":\"2.2.0\",\"b51fc9d9"
-    "6911\":\"3.0.0\",\"b561b722025d\":\"3.0.0\",\"b5d9c08a7080\":\"3.0.0\",\"b5e0feaabfed\":\"3.0.0\",\"b65deeec9bd3\":\"2.1.1\",\"b70"
-    "b37aa795d\":\"3.0.0\",\"b792bb3f31cd\":\"3.0.0\",\"b858d127f4f8\":\"2.0.1\",\"b8fce85afff7\":\"3.0.0\",\"b9f80d3d0e0f\":\"3.0.0\""
-    ",\"baf4e69a3161\":\"3.0.0\",\"bb25121fc759\":\"3.0.0\",\"bb882364f2ee\":\"2.2.0\",\"bc1514e3fa9d\":\"3.0.0\",\"bc40469c3bc2\":\"3"
-    ".0.0\",\"bcbafea112e3\":\"3.0.0\",\"bcd171edff00\":\"3.0.0\",\"bcde33b957e9\":\"3.0.0\",\"bced0fba8f13\":\"2.0.1\",\"bd62ae8a870"
-    "2\":\"2.0.1\",\"bd6f226fbf26\":\"3.0.0\",\"bd7d8cc2286e\":\"2.0.1\",\"bda5e725fe00\":\"3.0.0\",\"bdeff74f47e1\":\"3.0.0\",\"be422d"
-    "eba473\":\"3.0.0\",\"bea6a667733f\":\"3.0.0\",\"bed4a468b3dc\":\"3.0.0\",\"bf046c1d436f\":\"3.0.0\",\"bf8c28a6e487\":\"3.0.0\",\"c"
-    "037f6a117ea\":\"2.1.0\",\"c0553822ee18\":\"3.0.0\",\"c075480099ad\":\"3.0.0\",\"c0c176048ef3\":\"3.0.0\",\"c176b937506c\":\"2.3."
-    "1\",\"c1bfd725497b\":\"3.0.0\",\"c21446f1c234\":\"2.2.0\",\"c2346f800edd\":\"3.0.0\",\"c2492f1928f0\":\"2.2.0\",\"c24cbc323ce7\":"
-    "\"3.0.0\",\"c2678591cd94\":\"1.4\",\"c2805d64c4bd\":\"3.0.0\",\"c2cc1587a84d\":\"3.0.0\",\"c371762b92d8\":\"3.0.0\",\"c37ba2094aa"
-    "d\":\"3.0.0\",\"c3862b3fb3db\":\"3.0.0\",\"c46dd9fe0436\":\"3.0.0\",\"c537419f47dc\":\"3.0.0\",\"c5a0561d0043\":\"2.3.0\",\"c5e3d9"
-    "4cdb5e\":\"3.0.0\",\"c633d295d4c9\":\"1.4\",\"c63feed9604c\":\"2.1.0\",\"c7a0ecd12187\":\"3.0.0\",\"c8766c357784\":\"3.0.0\",\"c87"
-    "93226d867\":\"3.0.0\",\"c8e7f7fb55cd\":\"3.0.0\",\"c95aaa45d827\":\"3.0.0\",\"c96ddb10c3fa\":\"3.0.0\",\"c979c75bd5ee\":\"3.0.0\""
-    ",\"c9a219e84c32\":\"2.1.1\",\"c9e7a989babe\":\"3.0.0\",\"ca4fd17c1616\":\"3.0.0\",\"ca778a40905a\":\"3.0.0\",\"caf220e72b33\":\"3"
-    ".0.0\",\"cb2485a635a9\":\"3.0.0\",\"cbe659159efa\":\"3.0.0\",\"cbf1bccab271\":\"3.0.0\",\"cc1584623d90\":\"3.0.0\",\"cc168b314d4"
-    "b\":\"3.0.0\",\"cd663dc3831a\":\"3.0.0\",\"cdcf9d2ee97a\":\"2.2.0\",\"ce31ee496dc3\":\"3.0.0\",\"ce7c1078090a\":\"2.0.1\",\"ce83c9"
-    "975cdb\":\"3.0.0\",\"d0017f737421\":\"3.0.0\",\"d01c82126249\":\"3.0.0\",\"d085e351d798\":\"2.2.0\",\"d115f8d9e5ff\":\"2.2.0\",\"d"
-    "126d45596a4\":\"2.3.0\",\"d1375b7e6489\":\"3.0.0\",\"d16758fcbdca\":\"3.0.0\",\"d175807d8cda\":\"3.0.0\",\"d1e2bfdb20c6\":\"3.0."
-    "0\",\"d1f7a337e5ce\":\"2.1.1\",\"d26d7fc632e6\":\"2.2.0\",\"d299a53e8408\":\"3.0.0\",\"d29ca80c68aa\":\"2.2.0\",\"d2eab5695476\":"
-    "\"3.0.0\",\"d31b6e01470b\":\"2.1.0\",\"d32af6ab3d45\":\"2.3.0\",\"d35c18424e0d\":\"3.0.0\",\"d483449c959c\":\"3.0.0\",\"d486be799"
-    "207\":\"2.2.0\",\"d4fadcadefef\":\"3.0.0\",\"d51fa80e9280\":\"3.0.0\",\"d53ef3b320b5\":\"3.0.0\",\"d54fd0af4fc4\":\"3.0.0\",\"d676"
-    "8a81935b\":\"3.0.0\",\"d6a69beabd65\":\"3.0.0\",\"d727b17dfd96\":\"3.0.0\",\"d73aee8ee0b1\":\"3.0.0\",\"d773c3d1c077\":\"2.3.1\","
-    "\"d7825648de92\":\"3.0.0\",\"d82b2cb2c753\":\"3.0.0\",\"d86ff763b1f9\":\"3.0.0\",\"d8d7e6d48dff\":\"3.0.0\",\"d8e334bd4b8d\":\"3."
-    "0.0\",\"d8f3050e461a\":\"3.0.0\",\"d90ff2b72ef6\":\"3.0.0\",\"d94dc7d229a0\":\"3.0.0\",\"d9c92a223812\":\"3.0.0\",\"da84e9820ee4"
-    "\":\"3.0.0\",\"da8c4661d173\":\"3.0.0\",\"daadb1845088\":\"3.0.0\",\"dacdf983e346\":\"2.0.1\",\"dad47c55a20f\":\"3.0.0\",\"dc18ac1"
-    "6ca4a\":\"2.2.0\",\"dc44c243880b\":\"2.2.0\",\"dc512df93fab\":\"3.0.0\",\"dcb9c8d11cbb\":\"3.0.0\",\"dcbce1d28506\":\"3.0.0\",\"dc"
-    "e6966da43a\":\"3.0.0\",\"dd1e7fbc4372\":\"3.0.0\",\"de51c0b6846c\":\"3.0.0\",\"de89571cb53f\":\"3.0.0\",\"df3ca4fde8bb\":\"3.0.0"
-    "\",\"df40e6e139f8\":\"3.0.0\",\"df4914fba163\":\"3.0.0\",\"dfb66f674b0b\":\"3.0.0\",\"dfea19ce3340\":\"3.0.0\",\"dfecbb90f4bc\":\""
-    "3.0.0\",\"e00f84965fc3\":\"3.0.0\",\"e0653b6f0438\":\"3.0.0\",\"e0991a9f6917\":\"3.0.0\",\"e12c881646f2\":\"3.0.0\",\"e12e842751"
-    "49\":\"3.0.0\",\"e13dc3ebd709\":\"3.0.0\",\"e17846b54857\":\"3.0.0\",\"e1c092a4b918\":\"3.0.0\",\"e1c8b0cb1222\":\"3.0.0\",\"e1e1e"
-    "4fdead0\":\"3.0.0\",\"e207fd30a854\":\"3.0.0\",\"e259c25a12d8\":\"2.2.0\",\"e2bdebe9336d\":\"3.0.0\",\"e2e13e2f046b\":\"3.0.0\",\""
-    "e2f237943b01\":\"3.0.0\",\"e30567b7eb06\":\"3.0.0\",\"e44c30700085\":\"3.0.0\",\"e4606705e325\":\"3.0.0\",\"e48e5d344431\":\"3.0"
-    ".0\",\"e4b31e269325\":\"3.0.0\",\"e55b14172abc\":\"3.0.0\",\"e57e1cd2d5e8\":\"3.0.0\",\"e580eca78fea\":\"3.0.0\",\"e5c80bf801d1\""
-    ":\"3.0.0\",\"e67d9d1a46c6\":\"2.2.0\",\"e6a77939895c\":\"3.0.0\",\"e72988ce485e\":\"3.0.0\",\"e73d6a1a2e16\":\"3.0.0\",\"e77b7c29"
-    "c44a\":\"3.0.0\",\"e81974a91a13\":\"3.0.0\",\"e874c9ddd6ed\":\"3.0.0\",\"e8cbbe3f16bc\":\"3.0.0\",\"e91eb53d4279\":\"3.0.0\",\"e94"
-    "554d90784\":\"3.0.0\",\"e985436e991f\":\"2.0.1\",\"e9a04f1d3769\":\"3.0.0\",\"e9d6ae1bc2ee\":\"3.0.0\",\"e9ef990f3415\":\"3.0.0\""
-    ",\"ea0f974ff35e\":\"3.0.0\",\"ea1413244da4\":\"2.2.0\",\"ea1c713b58e6\":\"2.1.0\",\"ea47ef654a8e\":\"2.2.0\",\"ea4cd8d7b2a5\":\"3"
-    ".0.0\",\"eafbb75e451f\":\"3.0.0\",\"ec758b8f3978\":\"1.4\",\"ec86f33669fd\":\"2.1.0\",\"ec9006c8fb81\":\"3.0.0\",\"ecbcf055508b\""
-    ":\"3.0.0\",\"ecf0b684ca0f\":\"3.0.0\",\"ed9488701735\":\"3.0.0\",\"edf425ef1555\":\"3.0.0\",\"ee2ff3e641ac\":\"3.0.0\",\"ee669171"
-    "60a6\":\"3.0.0\",\"ee91956c4498\":\"2.1.0\",\"eeb00ee42e94\":\"3.0.0\",\"ef62017a146d\":\"3.0.0\",\"f01a7356758c\":\"3.0.0\",\"f05"
-    "f15ad9df1\":\"3.0.0\",\"f087598e574d\":\"3.0.0\",\"f08a987e3c52\":\"3.0.0\",\"f0caed2a8a3f\":\"2.3.1\",\"f1263cf9f4d9\":\"2.2.0\""
-    ",\"f23c25839275\":\"3.0.0\",\"f27c66ecb609\":\"3.0.0\",\"f283dcfd3923\":\"3.0.0\",\"f286b7b43e0a\":\"3.0.0\",\"f2ee103b14f2\":\"3"
-    ".0.0\",\"f2f6a7d258ca\":\"3.0.0\",\"f31090b027bf\":\"3.0.0\",\"f361bc3c37ea\":\"3.0.0\",\"f3cb8ac74897\":\"2.2.0\",\"f418f1259f7"
-    "6\":\"3.0.0\",\"f4e1666b9844\":\"3.0.0\",\"f505817efc5b\":\"3.0.0\",\"f5926501bd54\":\"3.0.0\",\"f5974e81e91e\":\"3.0.0\",\"f5bcc3"
-    "113fd0\":\"3.0.0\",\"f61d61ec7969\":\"3.0.0\",\"f6987d90539a\":\"2.2.0\",\"f6e84c054393\":\"3.0.0\",\"f72c2db5fd44\":\"3.0.0\",\"f"
-    "7867a084dbe\":\"3.0.0\",\"f7aef634fb32\":\"3.0.0\",\"f7c37703b5cc\":\"2.3.0\",\"f7d30d6dd185\":\"3.0.0\",\"f825d2127773\":\"3.0."
-    "0\",\"f8b93aeaa8bf\":\"3.0.0\",\"f91b1e876024\":\"3.0.0\",\"f96c3d25ed6d\":\"3.0.0\",\"f99b25a08ba5\":\"3.0.0\",\"f9accc682b6d\":"
-    "\"3.0.0\",\"f9e85fa1985e\":\"3.0.0\",\"fa13a8dcde28\":\"2.1.0\",\"fa32d0d8ef3d\":\"3.0.0\",\"fa6a39b62b5e\":\"3.0.0\",\"fa9dc7a60"
-    "fdb\":\"3.0.0\",\"faae16334428\":\"1.5\",\"fb23cc103b4f\":\"2.2.0\",\"fb3a9b10ddf5\":\"3.0.0\",\"fb527c3e90f9\":\"3.0.0\",\"fb72e2"
-    "ac1b9a\":\"3.0.0\",\"fbd148023b77\":\"3.0.0\",\"fc5989d72bf6\":\"3.0.0\",\"fc5fa225fbe9\":\"2.0.1\",\"fc6b25ed1578\":\"2.1.0\",\"f"
-    "cd602acb869\":\"3.0.0\",\"fd2853c50f06\":\"3.0.0\",\"fd2a7e7ebd88\":\"3.0.0\",\"fda458318d18\":\"3.0.0\",\"ff0e2aba5a59\":\"3.0."
-    "0\",\"ff3872f1ba5f\":\"3.0.0\",\"ffd385aad300\":\"3.0.0\",\"ffe4693263ac\":\"2.3.1\"},\"paras\":\"00fea2e26a97 0127601b5e21 02"
-    "cdd23584b5 038abcf736a7 039c35a6aa9f 041a4cd45978 04791e196227 04968df86c4c 04b69cb7312b 04e336041e59 05502276"
-    "d5cc 05ceb32a41b7 0622fa7e5774 067ce578a2d8 0681e4913079 06c460993f6e 06de3d335654 074fd939e86a 07d9d0002c2e 0"
-    "8d77ab49c25 091dcb59ef70 0a4e49a7bc11 0af44497583b 0bcdfc4a62e6 0be51230a127 0c3c65fea15f 0c920d53367f 0ccd0ef"
-    "4001e 0dcb51dd7a08 0dcc337ef3d7 0dd9524e6ce2 0fdcac99351e 11423c3d20aa 119871961cbe 11aed30cfc0a 11ba9fc53998 "
-    "16f9bf5f81d0 174644c15283 1892b58e65e8 18a4ceec050d 19317a73a25b 19e40785f983 1ab8aa53b3c2 1b598b7233cd 1beb20"
-    "9bcf4e 1bf70350e66c 1c64e454831a 1d40ce775fc9 1e07d2be010a 1f4b44599ecf 201c3265182f 208f32b750e1 21a35d4855ac"
-    " 227364bd5031 22e900047562 23a80eb128f7 263b8d2a77b3 266ddb310239 269daf0d7d4f 2712c095843f 27d4bea10be2 2913b"
-    "1fc308e 29a01115f91c 29bbe508c087 2a216c9ff9ef 2a53acc5de00 2a748a7fe047 2c98442b9169 2e28c078d196 2f1a60c611f"
-    "7 2f2cb0825ba6 302d0aa36f10 30805fc641e1 309ac8a39493 30b86ab18db4 3189c12d51f2 31eab9bbd652 33a1505b8a83 3452"
-    "78e5448c 346f8857f6b6 34feaee230a2 352d84056328 35ea45a1dd04 35ff901e3bdd 366036149a41 36aee3c30b07 36dd085eb6"
-    "76 3715f7b4bbe9 372cb200738d 37a4f3984941 380211a41d35 3834477243cd 387e1dea35db 3bbaeed3049a 3cc5f0a6307e 3d7"
-    "9c0687eaa 3dcd027770be 3ed03030a396 40ab48d429f7 41f132520a91 423ce67de839 4246e704e749 425eb005d965 43512d2ef"
-    "445 4357d4b1e9d0 441e4d98fa02 453eb90ea8f4 462ea92f514b 46328e438367 46851102c412 46953f95b181 47e9e50a67a0 48"
-    "14ffe57e46 49113e7e933c 49ba5648e659 4b5403ab7085 4bde8c3cfeb2 4dd1c54d61ab 4ddba91509ce 4ee8889a5d00 5066f45f"
-    "5cc4 50ffb353084a 51c2f08213b7 51dd36f6a6fc 5259afc78c25 52ba04f07525 5341c40de2ed 53ae40a53ce6 53c042a65162 5"
-    "4b3682fe4ff 5520d88a63dd 569149ef41e3 56df7c0bb58a 5734c0504287 573de9439652 576f0fcf656d 57af156627ca 57c6e0e"
-    "45fe6 57cfe13a16d0 57d3190f63ae 583e8dd1e084 5a715219919a 5bb55937145c 5c17968482c4 5c8721d01f0f 5cb6139a581c "
-    "5e1ccac42846 5e49c7d3ee99 5ea7ee363037 60edeed1f38c 615046feaf2b 61825e1dbf5f 61a29d845a09 6257f31f000f 62a0a1"
-    "590b79 63622ae3634e 63fb4f33259c 666b4262e6bb 679bc5978a39 67b87b5d1275 68170aa9c635 68d9d684eeb9 697040f3d293"
-    " 6baf5b17f873 6c6833d69fba 6c9060c7baab 6ca66b3e19aa 6d6d29d2b1c3 6d7ba8f85891 6d94bd84f7ad 6dee0eabbbe2 6e235"
-    "dbc6450 6f17c2786d32 6f7f50af37d2 7076d4388caf 730c16093724 741bc2f2fb11 745d97ff6403 74f80a8c30bf 76453e4eb3e"
-    "3 76728126e1bb 7896232bd3ad 79d5cff41050 7b6262e3ec5b 7b72ced254d6 7b91355229cc 7c7a90832b28 7c981991a058 7cac"
-    "2f36bc6c 7e5ec8bf1be5 7e7fcb26eee0 7f67ea4b4596 7f8f99e12b03 8024bf85c9fe 808fb1b35489 80e147deda61 80efbca87a"
-    "97 8165015df24e 8195b8d0cd4f 8207e0d8456c 850a866e7ef3 8513619e947c 85c2ffe9b198 8730d2788c58 876fe690f657 882"
-    "35cf82370 89cef7dd21c1 89d4969c4079 8a0827f5facb 8a7f106d23e7 8a8cd49ec179 8a96239b7521 8b48b0f01776 8c29c82e9"
-    "200 8c84181e968b 8e69d44c8226 8fb50c2fbfd7 904cda51b10e 907edaf3a6a2 9141225d6077 935c3f62821e 937e304740ef 93"
-    "bacdc16851 95b338f12cab 966e4151680b 97e5803b48f3 98bc6a29ba54 98d2e2e40914 996614df94a0 99b42696726f 9a9562dc"
-    "be25 9b865b3447de 9bb963faffa7 9bfed98f8067 9c005ac9ea05 9c0d78e9fe6d 9c5bc646d252 9ccf99303b41 9d55a3ff9f01 9"
-    "dfc140ef3e4 9e29bc62d6ca 9e4fd655aba1 9e976fd57b1b 9f8e58ada184 9fe3c0b356c0 a1052208f636 a2066ccff000 a2ba57a"
-    "8cfed a2ff6140622e a37febf75fa1 a437a772705e a4fa3429354b a51edc72e709 a6328822e95e a93338c605ba a9952679ef70 "
-    "aaf1ba382561 ab5d86478a7e abab42451140 abd2c8e4eaaf acde84b656e4 ad2d4141c456 ad5d529c0028 adad4ecbd4d0 adec64"
-    "22e353 ae0adcf7829b ae24066b6863 ae3c17c12d23 aecabb13eb89 af6e411e417e af9513ed449d afa773d01d07 b00794968476"
-    " b0421a405065 b05beb462726 b159b23fcd17 b313204b66dc b38f2666658f b3e3dfc4325f b4556eaba000 b47d207bcabf b4a68"
-    "ec7c004 b4ab5c0ebaf7 b5f69f278c1f b608b5d30211 b629c8ec35c7 b62f2dea43ff b67961314948 b6933c81a938 b77db7ee216"
-    "0 b88aebed8409 b8d64ffff361 b95d5c61c2f2 ba20d720ab10 ba818db0109b bbcf66b51de0 bc474bd9aa6a bc96baaf1e7a bcdd"
-    "501a832b be643ea42fb3 be803d43a5b0 bf41d132e57d c0ae21fd5cc3 c10761c15040 c143385b757d c1e4c98dc92f c28c653306"
-    "e8 c2d6c11252ce c457f08a8ed8 c4798f17d904 c4872a60979a c557aef2190f c5b704e88693 c65213d382fc c685d351246c c69"
-    "ea5f7b78a c6cdfed6b3d3 c6e92e425ea6 c7653307d579 c78fb83ee1da c88da7f6bf8e c8c894242e3f c91349c4f3ca c932c3084"
-    "188 c9cd994d0e8b c9fc20aed1ce ca05e09868a2 ca39366247e5 ca41f8738762 ccb2a08c8a45 cea2a0dd87f7 cecf31c5fe69 ce"
-    "d9384b1962 cef06829695e cf2de40b7e2f cf5282307706 cf5e0c833e84 cf80a034b9e5 cf8a054500ce cf8c18d13c72 d12e7414"
-    "2583 d159556b4842 d19c06355068 d2103f0c0795 d2d1fcae87d0 d2e03cfcb5b8 d3803212809e d46d0a3f4256 d50feb66b817 d"
-    "5b3733a5048 d5f9cf66230d d629dd759e51 d6da9bbc5272 d80d2a55b31e da5292c8727b da92ccd4a805 dab5b0152383 dc6952a"
-    "2b34b dd691839bffe ded4874fe01e df54ccadb61f dfeee3e9e718 e0033f49822d e08dd5ad1586 e08e7102d431 e1217eab2fa0 "
-    "e1fd59030811 e31ffe1d891a e34c0ef27079 e3f5d022201f e461658b42e0 e4b5f293bd7c e53d083d838e e6628f803657 e6b117"
-    "5485c9 e83e7a982a1d e8874948fcac e9f4184787bd eb8696f7bbd8 eba39264d90d eca81950aac0 ecbef71a86a4 eef2e5c29a9c"
-    " f1493350d198 f26216514964 f368b9dd7504 f37c827d1980 f3c6ce44b6be f45fe130697c f4e3001149e9 f5059eb44149 f5710"
-    "6e0caf9 f5c4cafa08ad f6966d4538e4 f736ca4d8999 f82aca5d29ac f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa1d5f3cb3b"
-    "f fa2e6c038031 fa5a26938c14 faed43245357 fb5d1da9f312 fc8c681af93d fe5c497b700a fe72ea01c199 fecef393d4e9 fed9"
-    "2b77487e feff9aee7e92 ff254f84e195 ff6ca7c848dd\",\"texts\":\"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\"}")
+    "{\"files\":{\"002f6ec2dbd7\":\"3.0.0\",\"0054324a3c18\":\"3.0.0\",\"008ee718d248\":\"3.0.0\",\"0094edec591c\":\"3.0.0\",\"00ae92c"
+    "c8dc3\":\"3.0.0\",\"01d3f7763015\":\"3.0.0\",\"01fcdb539cf2\":\"3.0.0\",\"02952d4238b8\":\"1.4\",\"02ceaca20169\":\"3.0.0\",\"02f5"
+    "415f26f4\":\"2.2.0\",\"02fa756dd228\":\"3.0.0\",\"03cf6ba59b35\":\"3.0.0\",\"041475c921d0\":\"3.0.0\",\"041ee433711e\":\"3.0.0\","
+    "\"04ec9a6907f6\":\"3.0.0\",\"04f4fddb175a\":\"3.0.0\",\"05058c03ae0b\":\"3.0.0\",\"052f462cbd33\":\"3.0.0\",\"058e950276d1\":\"2."
+    "2.0\",\"05fed326982f\":\"3.0.0\",\"0611bf87beb1\":\"3.0.0\",\"063656d8b19c\":\"2.2.0\",\"066499da3f34\":\"3.0.0\",\"069fccddd36e"
+    "\":\"3.0.0\",\"06aa9e995259\":\"3.0.0\",\"06fc2bfef6c9\":\"2.0.1\",\"07019fca5640\":\"3.0.0\",\"07813dbcdfae\":\"3.0.0\",\"07e4a15"
+    "de403\":\"3.0.0\",\"07ed2e28a493\":\"3.0.0\",\"07ee42fff88c\":\"3.0.0\",\"0938da05f3a2\":\"3.0.0\",\"09849b504917\":\"3.0.0\",\"09"
+    "b20bed7f14\":\"3.0.0\",\"09eb89384ff7\":\"3.0.0\",\"09f89196867b\":\"3.0.0\",\"0a461d8240da\":\"3.0.0\",\"0a50a56db8f2\":\"3.0.0"
+    "\",\"0a630a7ac543\":\"3.0.0\",\"0ab7fec7799a\":\"3.0.0\",\"0b2bde4c6f47\":\"3.0.0\",\"0bcb923850ee\":\"2.2.0\",\"0be76903302a\":\""
+    "3.0.0\",\"0c55894f3f4e\":\"3.0.0\",\"0d3b1dd0a167\":\"3.0.0\",\"0d4ddeec330b\":\"3.0.0\",\"0dd26f22da05\":\"3.0.0\",\"0e137c106a"
+    "74\":\"3.0.0\",\"0e6703a6e9c2\":\"3.0.0\",\"0e9c989139d4\":\"3.0.0\",\"0ec36d3639e2\":\"3.0.0\",\"0ed1901762af\":\"3.0.0\",\"0f27e"
+    "9cbc2aa\":\"3.0.0\",\"10a631a304cb\":\"3.0.0\",\"10d7ab8d87a2\":\"3.0.0\",\"1135c37419bf\":\"3.0.0\",\"116747df5ad6\":\"2.2.0\",\""
+    "11f8a9ba3523\":\"3.0.0\",\"128b7db49bdd\":\"3.0.0\",\"12d8852dedd1\":\"3.0.0\",\"1329351c00dc\":\"3.0.0\",\"137ffba4a84e\":\"3.0"
+    ".0\",\"13c98ab48d06\":\"3.0.0\",\"14386a3e73e5\":\"1.4\",\"146093b7e245\":\"2.1.0\",\"146b33e34f69\":\"3.0.0\",\"1485eda3cc2c\":\""
+    "3.0.0\",\"14c79dc6a565\":\"2.2.0\",\"14ebac4146c6\":\"3.0.0\",\"14faa3c65d0b\":\"3.0.0\",\"14fe7064e026\":\"3.0.0\",\"154dd500fc"
+    "08\":\"3.0.0\",\"15c59bc0e52b\":\"3.0.0\",\"161a2ae5bc1c\":\"3.0.0\",\"172eb3c97da7\":\"2.1.0\",\"1820c98fc36f\":\"3.0.0\",\"190ce"
+    "28b32b6\":\"2.2.0\",\"191ac7e258ff\":\"3.0.0\",\"191ae7a6380c\":\"3.0.0\",\"19e7d611e9c8\":\"3.0.0\",\"19f405c093bb\":\"3.0.0\",\""
+    "1a2a1a3cf927\":\"3.0.0\",\"1a826cb01fc8\":\"3.0.0\",\"1acbca1fafeb\":\"3.0.0\",\"1b12f0e4492f\":\"3.0.0\",\"1b4bdbb4b1e5\":\"3.0"
+    ".0\",\"1b71a42d933e\":\"2.1.0\",\"1b7949f0f040\":\"3.0.0\",\"1bf82e26d4ca\":\"3.0.0\",\"1c4a98464bef\":\"3.0.0\",\"1c58fd4d10e8\""
+    ":\"3.0.0\",\"1c99785fcd2c\":\"3.0.0\",\"1cf2543aa126\":\"3.0.0\",\"1d202c0e8abc\":\"3.0.0\",\"1d36452a55c7\":\"3.0.0\",\"1d6b3fe9"
+    "6f15\":\"3.0.0\",\"1d7af8a5bd2b\":\"3.0.0\",\"1e0225ec45bd\":\"3.0.0\",\"1e185094365e\":\"3.0.0\",\"1e1c1ce948d4\":\"3.0.0\",\"1e4"
+    "5afbbd30d\":\"3.0.0\",\"1e6a72733894\":\"3.0.0\",\"1fdb39056be9\":\"3.0.0\",\"1fdead52b23e\":\"2.0.1\",\"1fea6daad622\":\"3.0.0\""
+    ",\"20829bfac4db\":\"3.0.0\",\"20bc43c532e4\":\"3.0.0\",\"20c577b45863\":\"3.0.0\",\"2147db6cb5a3\":\"3.0.0\",\"2212af7b492a\":\"3"
+    ".0.0\",\"23a7fdcdbfb6\":\"3.0.0\",\"23e6d13d63ed\":\"3.0.0\",\"23f13e125658\":\"2.2.0\",\"2463c23ba8cd\":\"3.0.0\",\"24799d0bc90"
+    "0\":\"3.0.0\",\"2588359bfaa8\":\"3.0.0\",\"2592007d8b15\":\"3.0.0\",\"25f5bbc62541\":\"3.0.0\",\"26387949aa1b\":\"3.0.0\",\"26c56d"
+    "dd5f34\":\"3.0.0\",\"270455a22f4a\":\"3.0.0\",\"272240880d39\":\"3.0.0\",\"27638cf5280d\":\"3.0.0\",\"27a09c259860\":\"3.0.0\",\"2"
+    "7c51bd49253\":\"3.0.0\",\"27d0890d7468\":\"3.0.0\",\"280bb0f682b8\":\"2.3.1\",\"286d3e5507e3\":\"3.0.0\",\"28da47840317\":\"3.0."
+    "0\",\"2a11d6783c0c\":\"3.0.0\",\"2a507d065b15\":\"3.0.0\",\"2aa5f02988e4\":\"3.0.0\",\"2acf0d1b13b5\":\"3.0.0\",\"2ad951d2e596\":"
+    "\"3.0.0\",\"2af7aaad94d8\":\"3.0.0\",\"2b26d88f390e\":\"2.2.0\",\"2c540698c46f\":\"3.0.0\",\"2cb2f9eeceb5\":\"3.0.0\",\"2d89c9e9d"
+    "8ac\":\"2.1.1\",\"2e2fbc563272\":\"3.0.0\",\"2e3799f6d239\":\"2.1.0\",\"2e55897663d1\":\"3.0.0\",\"2e7cca19e76c\":\"3.0.0\",\"2e94"
+    "ab667e61\":\"2.2.0\",\"2f95e452760d\":\"3.0.0\",\"2f9c5e730763\":\"2.1.0\",\"2ff448567650\":\"3.0.0\",\"2ff826201320\":\"3.0.0\","
+    "\"3003f0a14e6c\":\"3.0.0\",\"302e466ea684\":\"3.0.0\",\"30a9cc5725f3\":\"2.2.0\",\"30b84e1eeb14\":\"2.2.0\",\"30d3467cccb2\":\"3."
+    "0.0\",\"30e2e46e4b3e\":\"3.0.0\",\"31512cbe3a3f\":\"3.0.0\",\"3167154009ce\":\"2.2.0\",\"31c26749dd9e\":\"3.0.0\",\"32a62f01ffa4"
+    "\":\"3.0.0\",\"32ecdd92538f\":\"3.0.0\",\"32eeb8287de1\":\"2.2.0\",\"331670187346\":\"3.0.0\",\"33470dfcc470\":\"3.0.0\",\"3356e60"
+    "3f2e1\":\"3.0.0\",\"33863814663f\":\"2.2.0\",\"33ecfaac1b4f\":\"3.0.0\",\"34db5146fe9d\":\"3.0.0\",\"34f9c20a0d1c\":\"3.0.0\",\"35"
+    "40d0d92dbc\":\"3.0.0\",\"357237d4ebac\":\"2.2.0\",\"3578a037e1cb\":\"3.0.0\",\"359396f0bdf4\":\"3.0.0\",\"36133d785df4\":\"3.0.0"
+    "\",\"36389a7ecf5a\":\"3.0.0\",\"3665dff7fbf6\":\"2.1.0\",\"373a3fa54f54\":\"3.0.0\",\"37ad5f47e117\":\"3.0.0\",\"37b4de9c955e\":\""
+    "3.0.0\",\"392ae8d4fa52\":\"3.0.0\",\"3a24e81a3939\":\"3.0.0\",\"3a673691629f\":\"3.0.0\",\"3aa174260c31\":\"3.0.0\",\"3ba572154e"
+    "fe\":\"3.0.0\",\"3bec60bbf4c4\":\"3.0.0\",\"3bf33ba258f2\":\"3.0.0\",\"3c71076c3f8c\":\"3.0.0\",\"3d1646a621b4\":\"3.0.0\",\"3d2d2"
+    "60f972e\":\"3.0.0\",\"3d64a102fc4d\":\"2.2.0\",\"3d9a0f287fc4\":\"2.1.0\",\"3da7d46041ba\":\"2.1.0\",\"3dcbba8c60e6\":\"3.0.0\",\""
+    "3f1cfedf3490\":\"2.1.0\",\"3f2ee872b668\":\"3.0.0\",\"3f4234a531b3\":\"3.0.0\",\"3f5ce889331b\":\"2.2.0\",\"3f85fd3b5e41\":\"3.0"
+    ".0\",\"3f95bd3fb38a\":\"3.0.0\",\"3fb8ec9facd3\":\"3.0.0\",\"400586373938\":\"2.2.0\",\"400898dccd25\":\"3.0.0\",\"40a54ef02117\""
+    ":\"2.0.1\",\"40b93e5db8b5\":\"2.1.0\",\"40e2d0c5e9ed\":\"3.0.0\",\"40e541a8b860\":\"3.0.0\",\"417f4428f78a\":\"3.0.0\",\"418143f0"
+    "3349\":\"2.0.1\",\"42ca6f8d87f8\":\"3.0.0\",\"43393aa8e9bd\":\"1.4\",\"4391bcb7a623\":\"3.0.0\",\"43cc6338ffd1\":\"3.0.0\",\"440a8"
+    "4eb2bf6\":\"3.0.0\",\"443abbcc3683\":\"3.0.0\",\"4457a9ed8b6b\":\"2.0.1\",\"4473164a8e48\":\"3.0.0\",\"447ada6e4c90\":\"2.2.0\",\""
+    "44a02ddc49b9\":\"3.0.0\",\"45aef3f73407\":\"3.0.0\",\"45bf26e94980\":\"3.0.0\",\"460c22168139\":\"2.3.1\",\"4657158c43af\":\"3.0"
+    ".0\",\"4690f37ba0f8\":\"3.0.0\",\"46d501dbf6ea\":\"3.0.0\",\"47013a388418\":\"3.0.0\",\"472726b25901\":\"3.0.0\",\"4743dfc93f9b\""
+    ":\"3.0.0\",\"476de8c0eefb\":\"3.0.0\",\"47978bbe539e\":\"3.0.0\",\"479fb55d51dd\":\"3.0.0\",\"47ccefe2d243\":\"3.0.0\",\"47da8c45"
+    "d2e2\":\"3.0.0\",\"48297a853070\":\"1.4\",\"48aa6ee7a449\":\"3.0.0\",\"491871f48de7\":\"3.0.0\",\"498bb33c25b8\":\"3.0.0\",\"49e78"
+    "ea07344\":\"3.0.0\",\"4a06fe7a13e2\":\"3.0.0\",\"4a16261e534b\":\"3.0.0\",\"4a6ec35df425\":\"2.2.0\",\"4a9b328467fa\":\"3.0.0\",\""
+    "4b0189abf1fb\":\"2.0.1\",\"4b5078980a18\":\"3.0.0\",\"4ba419320690\":\"3.0.0\",\"4c1164c01470\":\"3.0.0\",\"4c1821e31791\":\"2.2"
+    ".0\",\"4d05e53f2812\":\"3.0.0\",\"4d29fed37d49\":\"3.0.0\",\"4dfd5579ce84\":\"2.1.1\",\"4e0476f50f09\":\"2.0.1\",\"4e5a02e1ba9f\""
+    ":\"3.0.0\",\"4e79556ad338\":\"3.0.0\",\"4ea4ca1124da\":\"2.0.1\",\"4ea4e89102e3\":\"2.2.0\",\"4ea69af02e4e\":\"3.0.0\",\"4edbf71a"
+    "90c5\":\"3.0.0\",\"4fe15a2ed0b4\":\"3.0.0\",\"4ff327daf27e\":\"3.0.0\",\"500d682a1106\":\"3.0.0\",\"515021243c4a\":\"3.0.0\",\"51f"
+    "a84a14e17\":\"3.0.0\",\"522ab5ddde1f\":\"2.2.0\",\"5249b3d249c7\":\"3.0.0\",\"52571821656b\":\"3.0.0\",\"52c91462e91b\":\"3.0.0\""
+    ",\"5305bd88be48\":\"2.2.0\",\"53bf3ad6792a\":\"3.0.0\",\"54c224780200\":\"2.0.1\",\"5594de8b90fb\":\"2.0.1\",\"55fb81d309a8\":\"3"
+    ".0.0\",\"56cfc2eb00be\":\"3.0.0\",\"56e63aacbaca\":\"3.0.0\",\"56ea73ef51b3\":\"2.2.0\",\"57086c60db3c\":\"3.0.0\",\"570a8e6903d"
+    "6\":\"3.0.0\",\"5741226d6c00\":\"2.2.0\",\"575866e7ca47\":\"3.0.0\",\"57a47dd60d2b\":\"3.0.0\",\"57ba846c5b5e\":\"3.0.0\",\"57dc0a"
+    "a2e5c1\":\"3.0.0\",\"57f89034b7fa\":\"3.0.0\",\"5801b3048425\":\"3.0.0\",\"5812f327b3a2\":\"3.0.0\",\"5831ea58fb5f\":\"2.1.0\",\"5"
+    "87dda5f77e9\":\"3.0.0\",\"58cd5aa39330\":\"3.0.0\",\"58f1155cddb6\":\"3.0.0\",\"5917e831a5bf\":\"3.0.0\",\"5930c6c5e13c\":\"3.0."
+    "0\",\"59ef53373e9a\":\"3.0.0\",\"5a1d3ad487f6\":\"3.0.0\",\"5a246a0c018b\":\"3.0.0\",\"5a4e0ca9d40f\":\"2.2.0\",\"5a7842fe8323\":"
+    "\"3.0.0\",\"5ad3ec528c44\":\"3.0.0\",\"5afe6549acf8\":\"3.0.0\",\"5b44fe084877\":\"3.0.0\",\"5b6160f8efb7\":\"3.0.0\",\"5b7e1ac51"
+    "cee\":\"3.0.0\",\"5ba326d89cd5\":\"3.0.0\",\"5be98d7f5f4a\":\"3.0.0\",\"5c3711f19b06\":\"3.0.0\",\"5ca275eb11d8\":\"3.0.0\",\"5cbb"
+    "bfeb811d\":\"3.0.0\",\"5cbd924094c9\":\"3.0.0\",\"5cc3dc3735a1\":\"3.0.0\",\"5cd861ac9bca\":\"3.0.0\",\"5d8283d9d6e8\":\"3.0.0\","
+    "\"5d8c1aed0f3e\":\"3.0.0\",\"5dd0030ba955\":\"3.0.0\",\"5df73c01de65\":\"2.1.1\",\"5e01ffcb17a5\":\"2.2.0\",\"5e0acfe2c0b7\":\"2."
+    "3.0\",\"5e1d58234249\":\"3.0.0\",\"5e6d8be21ae5\":\"3.0.0\",\"5e831c97d8e3\":\"3.0.0\",\"5eaebedcf33f\":\"3.0.0\",\"5f7d091bf551"
+    "\":\"3.0.0\",\"60086f6fb5e8\":\"3.0.0\",\"603a3037e871\":\"3.0.0\",\"60585d8d69b2\":\"1.4\",\"6070bc88c03f\":\"2.2.0\",\"607d2a942"
+    "47c\":\"3.0.0\",\"6095c668df17\":\"3.0.0\",\"60f88e55d1e4\":\"3.0.0\",\"618ca4409e94\":\"2.2.0\",\"61f77ef44149\":\"3.0.0\",\"6249"
+    "b3bf5e8a\":\"3.0.0\",\"624a155cc4ca\":\"3.0.0\",\"6273cb26bf3d\":\"2.2.0\",\"62e35cdc4dfc\":\"3.0.0\",\"6363d3e7860d\":\"3.0.0\","
+    "\"638834b64010\":\"2.2.0\",\"63c352db4417\":\"3.0.0\",\"63e62153e0a6\":\"3.0.0\",\"640553b38683\":\"3.0.0\",\"6411437af8cb\":\"3."
+    "0.0\",\"642ecd859bec\":\"3.0.0\",\"642f71f1822c\":\"3.0.0\",\"6456dc2570d4\":\"3.0.0\",\"6461f42bab37\":\"3.0.0\",\"64ce80c21113"
+    "\":\"3.0.0\",\"64e670d8439a\":\"3.0.0\",\"6502c3aaf44e\":\"3.0.0\",\"6505dfd2438e\":\"2.0.1\",\"652d09f46013\":\"3.0.0\",\"65cd6f5"
+    "69c9f\":\"3.0.0\",\"660221459542\":\"3.0.0\",\"66b0ee3fe7f8\":\"1.4\",\"66b5ae02ad37\":\"3.0.0\",\"6749a2a33991\":\"3.0.0\",\"679b"
+    "1dcc2bc0\":\"3.0.0\",\"67eb4f529350\":\"3.0.0\",\"67eefa5c95f0\":\"3.0.0\",\"68123e0b2bb7\":\"3.0.0\",\"68b3dd9d8b85\":\"3.0.0\","
+    "\"698ace9a9116\":\"3.0.0\",\"699f33111093\":\"3.0.0\",\"6a01401d2db6\":\"3.0.0\",\"6a6f72b23a27\":\"3.0.0\",\"6a80fa9f4bdc\":\"3."
+    "0.0\",\"6aaa9b7bb765\":\"2.2.0\",\"6ab2dfee0f29\":\"3.0.0\",\"6b02eb5142a3\":\"2.2.0\",\"6b09133a2964\":\"3.0.0\",\"6ba7d047c03e"
+    "\":\"3.0.0\",\"6c3db9258bd3\":\"3.0.0\",\"6c9d69bbe51d\":\"2.2.0\",\"6cbc42c517cc\":\"3.0.0\",\"6cd8d47ee2e2\":\"3.0.0\",\"6cd9150"
+    "cc1ed\":\"3.0.0\",\"6cf6ec264bfc\":\"3.0.0\",\"6d8e0974f8f4\":\"3.0.0\",\"6edd11e27abd\":\"3.0.0\",\"6f9f0083a9b4\":\"3.0.0\",\"6f"
+    "ad3ca42e6a\":\"3.0.0\",\"711e6da4abc2\":\"3.0.0\",\"71606075e3ed\":\"3.0.0\",\"717ebe096edd\":\"3.0.0\",\"71b64e9dfb0c\":\"3.0.0"
+    "\",\"71e029621d04\":\"3.0.0\",\"7203db652d59\":\"2.2.0\",\"720dd3334e6e\":\"3.0.0\",\"7251143e2495\":\"3.0.0\",\"72a845e66fc6\":\""
+    "3.0.0\",\"72bc329869c2\":\"3.0.0\",\"72bdc484e83f\":\"3.0.0\",\"72d665c7b286\":\"3.0.0\",\"730f9e55b2d9\":\"3.0.0\",\"731f182d5e"
+    "cf\":\"3.0.0\",\"73f24bf08d14\":\"3.0.0\",\"748de7d1a866\":\"3.0.0\",\"74c32ea3feb8\":\"3.0.0\",\"74d5842307a5\":\"1.4\",\"75ae269"
+    "21a32\":\"3.0.0\",\"76201ba235a2\":\"2.3.0\",\"7661c2f83ace\":\"2.2.0\",\"7693e3ca5c71\":\"3.0.0\",\"76d2beca698e\":\"3.0.0\",\"77"
+    "8a9274d184\":\"3.0.0\",\"78038c9069ef\":\"3.0.0\",\"787a384f0091\":\"3.0.0\",\"78a691797d2e\":\"3.0.0\",\"79228e919229\":\"3.0.0"
+    "\",\"7935fb2f0445\":\"2.2.0\",\"7960e099b68e\":\"3.0.0\",\"79633f3a0e54\":\"2.2.0\",\"7a131972b01b\":\"3.0.0\",\"7a9dc6c1a694\":\""
+    "3.0.0\",\"7ab452c2d76e\":\"3.0.0\",\"7b561ac752e1\":\"2.0.1\",\"7bb199f3cd61\":\"2.0.1\",\"7c14318113e1\":\"3.0.0\",\"7c789ee216"
+    "ae\":\"3.0.0\",\"7cf27582a5f3\":\"2.3.1\",\"7d374c7ee5d0\":\"3.0.0\",\"7d50ad5dbbb0\":\"3.0.0\",\"7dc07600bf55\":\"3.0.0\",\"7e0db"
+    "49d7238\":\"2.0.1\",\"7e55d5aa8415\":\"3.0.0\",\"7e90b08f2c59\":\"3.0.0\",\"7eb64cec8fdd\":\"3.0.0\",\"7ee2d2a53a21\":\"3.0.0\",\""
+    "7ee679ad887a\":\"3.0.0\",\"7f5251462225\":\"3.0.0\",\"7f59a516559d\":\"3.0.0\",\"7fc78b78241b\":\"3.0.0\",\"80250d5b4afb\":\"1.4"
+    "\",\"802e0ba4e178\":\"3.0.0\",\"80468fce6ef1\":\"3.0.0\",\"8054c49d26b1\":\"3.0.0\",\"80afc3523d9d\":\"3.0.0\",\"80e26697f21e\":\""
+    "1.4\",\"80e76163a333\":\"3.0.0\",\"80f42a9f547f\":\"3.0.0\",\"80f732098af6\":\"3.0.0\",\"82ac6e09589b\":\"3.0.0\",\"831670069ce9"
+    "\":\"3.0.0\",\"832788139dc9\":\"3.0.0\",\"83a8eed27981\":\"2.2.0\",\"83b6489dfaf5\":\"2.1.0\",\"8439588b7553\":\"3.0.0\",\"84511dd"
+    "dcdcc\":\"3.0.0\",\"84ab3d426db6\":\"1.4\",\"84eddc326fbd\":\"3.0.0\",\"8533ef447219\":\"2.0.1\",\"859a9bf55875\":\"3.0.0\",\"8628"
+    "c7ecf383\":\"3.0.0\",\"862dfd351e3e\":\"3.0.0\",\"86676d9c50cf\":\"3.0.0\",\"86faf488fbb5\":\"2.2.0\",\"873494e34a56\":\"3.0.0\","
+    "\"873e482b91ea\":\"3.0.0\",\"8752fa597a21\":\"3.0.0\",\"87615fc4dec4\":\"3.0.0\",\"876b8084eba8\":\"3.0.0\",\"889b13d52c50\":\"3."
+    "0.0\",\"88d0a3545aea\":\"3.0.0\",\"89634e6c58d1\":\"3.0.0\",\"8a78602d8178\":\"3.0.0\",\"8b1b165189ee\":\"3.0.0\",\"8b2e38540aa8"
+    "\":\"3.0.0\",\"8c662f83088f\":\"2.0.1\",\"8c66bd352973\":\"2.2.0\",\"8c8a3493e441\":\"3.0.0\",\"8c8e3a174edd\":\"3.0.0\",\"8d69157"
+    "ad224\":\"3.0.0\",\"8d7937780e48\":\"3.0.0\",\"8d9410814689\":\"3.0.0\",\"8da2f46c285c\":\"3.0.0\",\"8dd63489f473\":\"3.0.0\",\"8e"
+    "07e998109c\":\"3.0.0\",\"8e8da29a4d02\":\"3.0.0\",\"8e9a4caa12c8\":\"3.0.0\",\"8f3477beaaf4\":\"3.0.0\",\"8f7a75d0619d\":\"3.0.0"
+    "\",\"8fffd25198d8\":\"2.1.0\",\"9009a9f481f8\":\"3.0.0\",\"905f6987472f\":\"3.0.0\",\"90c490ad53d7\":\"2.2.0\",\"90e8c0ba00e1\":\""
+    "3.0.0\",\"9193e81c9dee\":\"3.0.0\",\"91e3d692489c\":\"2.2.0\",\"91e810b5ce54\":\"3.0.0\",\"92ca8be00258\":\"3.0.0\",\"93111574a8"
+    "c3\":\"3.0.0\",\"933abd2d3267\":\"3.0.0\",\"9384828f0961\":\"3.0.0\",\"93cd4cf55121\":\"2.1.0\",\"9421b73781ed\":\"3.0.0\",\"94a26"
+    "afe0e46\":\"1.4\",\"94b11a395343\":\"3.0.0\",\"94b7103b2c37\":\"3.0.0\",\"94cb2d6f0891\":\"3.0.0\",\"959d853dd202\":\"3.0.0\",\"95"
+    "c8e73904b0\":\"3.0.0\",\"95f0a207afd0\":\"2.2.0\",\"96232ebc7b12\":\"3.0.0\",\"968afaf3353e\":\"3.0.0\",\"970641780ca0\":\"3.0.0"
+    "\",\"974bb0d6fd25\":\"2.2.0\",\"97a52293598e\":\"3.0.0\",\"97a982373ad5\":\"3.0.0\",\"97bbd7cbf9d1\":\"2.2.0\",\"97ecb9fd351d\":\""
+    "2.3.0\",\"9878db78f1d6\":\"3.0.0\",\"996c4da0826a\":\"3.0.0\",\"99f79133c7d8\":\"3.0.0\",\"99fa9978d2b9\":\"2.3.1\",\"99fbb0363e"
+    "6f\":\"3.0.0\",\"9a367d307e0f\":\"3.0.0\",\"9aa10044849b\":\"3.0.0\",\"9aeb56ab3008\":\"3.0.0\",\"9aff60806b85\":\"3.0.0\",\"9b1c1"
+    "9806014\":\"3.0.0\",\"9b8b96c29942\":\"3.0.0\",\"9b8eccefc838\":\"3.0.0\",\"9bb57ddd1012\":\"3.0.0\",\"9c9508264d5a\":\"3.0.0\",\""
+    "9ce57d1a88a7\":\"2.3.1\",\"9d47fccf6d62\":\"3.0.0\",\"9d635c63997b\":\"3.0.0\",\"9d914e220426\":\"3.0.0\",\"9e3ae7925279\":\"3.0"
+    ".0\",\"9e4505cc2151\":\"2.1.0\",\"9eb6be038d29\":\"2.2.0\",\"9f2223d9f594\":\"3.0.0\",\"9f985336d1e4\":\"3.0.0\",\"9f9d6365ff8d\""
+    ":\"3.0.0\",\"9f9fea0c0460\":\"3.0.0\",\"9fdf3871875e\":\"3.0.0\",\"a03e04cc2b1c\":\"3.0.0\",\"a24e439c4f08\":\"3.0.0\",\"a2913c3c"
+    "5876\":\"3.0.0\",\"a2e77f03f548\":\"3.0.0\",\"a2f0f82013f1\":\"3.0.0\",\"a393b343d895\":\"3.0.0\",\"a3a486210e88\":\"3.0.0\",\"a3a"
+    "55622895b\":\"2.2.0\",\"a3c6092b8b62\":\"3.0.0\",\"a41e766ccb14\":\"2.2.0\",\"a431fcd37efb\":\"2.2.0\",\"a5293388fc5b\":\"2.1.0\""
+    ",\"a530708f277c\":\"3.0.0\",\"a58263da536e\":\"3.0.0\",\"a5940970dab5\":\"3.0.0\",\"a5eddfcbf99f\":\"1.4\",\"a682c915f7fc\":\"2.3"
+    ".0\",\"a68743e04307\":\"3.0.0\",\"a6920cef78bc\":\"2.2.0\",\"a6b91cc7f13e\":\"3.0.0\",\"a6c90d2376cd\":\"3.0.0\",\"a6da2ec2ec1d\""
+    ":\"3.0.0\",\"a782b411c860\":\"3.0.0\",\"a857d7fc223f\":\"3.0.0\",\"a865fa577213\":\"2.2.0\",\"a86ab171d595\":\"3.0.0\",\"a872ee56"
+    "0b05\":\"2.2.0\",\"a8df2ad6b2ec\":\"3.0.0\",\"a927216f7575\":\"3.0.0\",\"a94dae26291a\":\"3.0.0\",\"a95465da3dec\":\"2.1.0\",\"a9a"
+    "97e6d0a22\":\"2.3.0\",\"a9b8685dd91a\":\"2.0.1\",\"a9edfe6d4369\":\"3.0.0\",\"aa5272b48b88\":\"3.0.0\",\"aa7540320da1\":\"3.0.0\""
+    ",\"aad382db2f89\":\"3.0.0\",\"aaf237c50e51\":\"3.0.0\",\"ab1a90398c7c\":\"3.0.0\",\"ab98762d2c0f\":\"3.0.0\",\"ac3edbbe6193\":\"3"
+    ".0.0\",\"ac7c120dde07\":\"3.0.0\",\"acb5a5805611\":\"3.0.0\",\"acf0e2d2617f\":\"3.0.0\",\"ad7d9ce3df36\":\"3.0.0\",\"ad854abdec6"
+    "6\":\"3.0.0\",\"ad89db3a0a03\":\"3.0.0\",\"aec5914c26d7\":\"2.3.0\",\"af3b9b73fa6f\":\"3.0.0\",\"af68a1fe38a2\":\"3.0.0\",\"af6b31"
+    "35994f\":\"2.0.1\",\"af7db3bf14ce\":\"3.0.0\",\"afa7eea64a10\":\"3.0.0\",\"b023c6acd994\":\"3.0.0\",\"b0466d24c134\":\"3.0.0\",\"b"
+    "065bc030d7e\":\"3.0.0\",\"b08cd6e87a34\":\"3.0.0\",\"b106f9347836\":\"3.0.0\",\"b1303762d9be\":\"3.0.0\",\"b1ae9c1c8185\":\"3.0."
+    "0\",\"b224b5af8a42\":\"3.0.0\",\"b2e96141b5fe\":\"3.0.0\",\"b3323613858b\":\"3.0.0\",\"b34bdbebcee2\":\"3.0.0\",\"b37e1b818e91\":"
+    "\"3.0.0\",\"b409c53e36f8\":\"2.2.0\",\"b42d1e893ecf\":\"2.3.0\",\"b43143df7a8d\":\"3.0.0\",\"b4adbf8550ad\":\"2.0.1\",\"b4eea428e"
+    "e15\":\"3.0.0\",\"b502f88a5881\":\"2.2.0\",\"b51fc9d96911\":\"3.0.0\",\"b561b722025d\":\"3.0.0\",\"b5d9c08a7080\":\"3.0.0\",\"b5e0"
+    "feaabfed\":\"3.0.0\",\"b641a322afbd\":\"3.0.0\",\"b65deeec9bd3\":\"2.1.1\",\"b65e0676a897\":\"3.0.0\",\"b70b37aa795d\":\"3.0.0\","
+    "\"b792bb3f31cd\":\"3.0.0\",\"b858d127f4f8\":\"2.0.1\",\"b89dd7e34d2e\":\"3.0.0\",\"b8fce85afff7\":\"3.0.0\",\"b9f80d3d0e0f\":\"3."
+    "0.0\",\"baf4e69a3161\":\"3.0.0\",\"bb25121fc759\":\"3.0.0\",\"bb882364f2ee\":\"2.2.0\",\"bc033b0648f0\":\"3.0.0\",\"bc1514e3fa9d"
+    "\":\"3.0.0\",\"bc40469c3bc2\":\"3.0.0\",\"bcbafea112e3\":\"3.0.0\",\"bcd171edff00\":\"3.0.0\",\"bcde33b957e9\":\"3.0.0\",\"bced0fb"
+    "a8f13\":\"2.0.1\",\"bd62ae8a8702\":\"2.0.1\",\"bd6f226fbf26\":\"3.0.0\",\"bd7d8cc2286e\":\"2.0.1\",\"bda5e725fe00\":\"3.0.0\",\"bd"
+    "eff74f47e1\":\"3.0.0\",\"be422deba473\":\"3.0.0\",\"bea6a667733f\":\"3.0.0\",\"bed4a468b3dc\":\"3.0.0\",\"bf046c1d436f\":\"3.0.0"
+    "\",\"bf8c28a6e487\":\"3.0.0\",\"c037f6a117ea\":\"2.1.0\",\"c0553822ee18\":\"3.0.0\",\"c075480099ad\":\"3.0.0\",\"c0c176048ef3\":\""
+    "3.0.0\",\"c176b937506c\":\"2.3.1\",\"c1bfd725497b\":\"3.0.0\",\"c21446f1c234\":\"2.2.0\",\"c2346f800edd\":\"3.0.0\",\"c2492f1928"
+    "f0\":\"2.2.0\",\"c24cbc323ce7\":\"3.0.0\",\"c2678591cd94\":\"1.4\",\"c2805d64c4bd\":\"3.0.0\",\"c2cc1587a84d\":\"3.0.0\",\"c371762"
+    "b92d8\":\"3.0.0\",\"c37ba2094aad\":\"3.0.0\",\"c3862b3fb3db\":\"3.0.0\",\"c46dd9fe0436\":\"3.0.0\",\"c537419f47dc\":\"3.0.0\",\"c5"
+    "a0561d0043\":\"2.3.0\",\"c5e3d94cdb5e\":\"3.0.0\",\"c633d295d4c9\":\"1.4\",\"c63eb2cf06f5\":\"3.0.0\",\"c63feed9604c\":\"2.1.0\","
+    "\"c7a0ecd12187\":\"3.0.0\",\"c8766c357784\":\"3.0.0\",\"c8793226d867\":\"3.0.0\",\"c8e7f7fb55cd\":\"3.0.0\",\"c95aaa45d827\":\"3."
+    "0.0\",\"c96ddb10c3fa\":\"3.0.0\",\"c979c75bd5ee\":\"3.0.0\",\"c9a219e84c32\":\"2.1.1\",\"c9e7a989babe\":\"3.0.0\",\"ca4fd17c1616"
+    "\":\"3.0.0\",\"ca778a40905a\":\"3.0.0\",\"cab1fecc4903\":\"3.0.0\",\"caf220e72b33\":\"3.0.0\",\"cb2485a635a9\":\"3.0.0\",\"cbe6591"
+    "59efa\":\"3.0.0\",\"cbf1bccab271\":\"3.0.0\",\"cc1584623d90\":\"3.0.0\",\"cc168b314d4b\":\"3.0.0\",\"cd663dc3831a\":\"3.0.0\",\"cd"
+    "cf9d2ee97a\":\"2.2.0\",\"ce31ee496dc3\":\"3.0.0\",\"ce7c1078090a\":\"2.0.1\",\"ce83c9975cdb\":\"3.0.0\",\"d0017f737421\":\"3.0.0"
+    "\",\"d01c82126249\":\"3.0.0\",\"d085e351d798\":\"2.2.0\",\"d115f8d9e5ff\":\"2.2.0\",\"d126d45596a4\":\"2.3.0\",\"d1375b7e6489\":\""
+    "3.0.0\",\"d16758fcbdca\":\"3.0.0\",\"d175807d8cda\":\"3.0.0\",\"d1e2bfdb20c6\":\"3.0.0\",\"d1f7a337e5ce\":\"2.1.1\",\"d26d7fc632"
+    "e6\":\"2.2.0\",\"d299a53e8408\":\"3.0.0\",\"d29ca80c68aa\":\"2.2.0\",\"d2c8b8b0d81a\":\"3.0.0\",\"d2eab5695476\":\"3.0.0\",\"d31b6"
+    "e01470b\":\"2.1.0\",\"d32af6ab3d45\":\"2.3.0\",\"d35c18424e0d\":\"3.0.0\",\"d483449c959c\":\"3.0.0\",\"d486be799207\":\"2.2.0\",\""
+    "d4fadcadefef\":\"3.0.0\",\"d50cedd1ad40\":\"3.0.0\",\"d51fa80e9280\":\"3.0.0\",\"d53ef3b320b5\":\"3.0.0\",\"d54fd0af4fc4\":\"3.0"
+    ".0\",\"d6768a81935b\":\"3.0.0\",\"d6a69beabd65\":\"3.0.0\",\"d727b17dfd96\":\"3.0.0\",\"d73aee8ee0b1\":\"3.0.0\",\"d773c3d1c077\""
+    ":\"2.3.1\",\"d7825648de92\":\"3.0.0\",\"d82b2cb2c753\":\"3.0.0\",\"d830cdc8f57c\":\"3.0.0\",\"d86ff763b1f9\":\"3.0.0\",\"d8d7e6d4"
+    "8dff\":\"3.0.0\",\"d8e334bd4b8d\":\"3.0.0\",\"d8f3050e461a\":\"3.0.0\",\"d90ff2b72ef6\":\"3.0.0\",\"d94dc7d229a0\":\"3.0.0\",\"d9c"
+    "92a223812\":\"3.0.0\",\"da84e9820ee4\":\"3.0.0\",\"da8c4661d173\":\"3.0.0\",\"daadb1845088\":\"3.0.0\",\"dacdf983e346\":\"2.0.1\""
+    ",\"dad47c55a20f\":\"3.0.0\",\"dbb7e628dc10\":\"3.0.0\",\"dc18ac16ca4a\":\"2.2.0\",\"dc44c243880b\":\"2.2.0\",\"dc512df93fab\":\"3"
+    ".0.0\",\"dcb9c8d11cbb\":\"3.0.0\",\"dcbce1d28506\":\"3.0.0\",\"dce6966da43a\":\"3.0.0\",\"dd1e7fbc4372\":\"3.0.0\",\"dd458d0cb06"
+    "b\":\"3.0.0\",\"de51c0b6846c\":\"3.0.0\",\"de89571cb53f\":\"3.0.0\",\"df3ca4fde8bb\":\"3.0.0\",\"df40e6e139f8\":\"3.0.0\",\"df4914"
+    "fba163\":\"3.0.0\",\"dfb66f674b0b\":\"3.0.0\",\"dfea19ce3340\":\"3.0.0\",\"dfecbb90f4bc\":\"3.0.0\",\"e00f84965fc3\":\"3.0.0\",\"e"
+    "0653b6f0438\":\"3.0.0\",\"e0991a9f6917\":\"3.0.0\",\"e1225f8bf864\":\"3.0.0\",\"e12c881646f2\":\"3.0.0\",\"e12e84275149\":\"3.0."
+    "0\",\"e13dc3ebd709\":\"3.0.0\",\"e17846b54857\":\"3.0.0\",\"e1c092a4b918\":\"3.0.0\",\"e1c8b0cb1222\":\"3.0.0\",\"e1e1e4fdead0\":"
+    "\"3.0.0\",\"e207fd30a854\":\"3.0.0\",\"e259c25a12d8\":\"2.2.0\",\"e2bdebe9336d\":\"3.0.0\",\"e2e13e2f046b\":\"3.0.0\",\"e2f237943"
+    "b01\":\"3.0.0\",\"e30567b7eb06\":\"3.0.0\",\"e3cb5d30f091\":\"3.0.0\",\"e44c30700085\":\"3.0.0\",\"e4606705e325\":\"3.0.0\",\"e48e"
+    "5d344431\":\"3.0.0\",\"e4b31e269325\":\"3.0.0\",\"e50e16b73099\":\"3.0.0\",\"e55b14172abc\":\"3.0.0\",\"e57e1cd2d5e8\":\"3.0.0\","
+    "\"e580eca78fea\":\"3.0.0\",\"e5c80bf801d1\":\"3.0.0\",\"e67d9d1a46c6\":\"2.2.0\",\"e6a77939895c\":\"3.0.0\",\"e72988ce485e\":\"3."
+    "0.0\",\"e73d6a1a2e16\":\"3.0.0\",\"e77b7c29c44a\":\"3.0.0\",\"e81974a91a13\":\"3.0.0\",\"e874c9ddd6ed\":\"3.0.0\",\"e8cbbe3f16bc"
+    "\":\"3.0.0\",\"e91eb53d4279\":\"3.0.0\",\"e94554d90784\":\"3.0.0\",\"e985436e991f\":\"2.0.1\",\"e9a04f1d3769\":\"3.0.0\",\"e9d6ae1"
+    "bc2ee\":\"3.0.0\",\"e9ef990f3415\":\"3.0.0\",\"ea0f974ff35e\":\"3.0.0\",\"ea1413244da4\":\"2.2.0\",\"ea1c713b58e6\":\"2.1.0\",\"ea"
+    "47ef654a8e\":\"2.2.0\",\"ea4cd8d7b2a5\":\"3.0.0\",\"ead905c2de20\":\"3.0.0\",\"eafbb75e451f\":\"3.0.0\",\"ec758b8f3978\":\"1.4\","
+    "\"ec86f33669fd\":\"2.1.0\",\"ec9006c8fb81\":\"3.0.0\",\"ecbcf055508b\":\"3.0.0\",\"ecc20885347b\":\"3.0.0\",\"ecf0b684ca0f\":\"3."
+    "0.0\",\"ed9488701735\":\"3.0.0\",\"edf425ef1555\":\"3.0.0\",\"ee2ff3e641ac\":\"3.0.0\",\"ee66917160a6\":\"3.0.0\",\"ee8696b6a889"
+    "\":\"3.0.0\",\"ee91956c4498\":\"2.1.0\",\"eeb00ee42e94\":\"3.0.0\",\"ef62017a146d\":\"3.0.0\",\"f01a7356758c\":\"3.0.0\",\"f05f15a"
+    "d9df1\":\"3.0.0\",\"f087598e574d\":\"3.0.0\",\"f08a987e3c52\":\"3.0.0\",\"f0caed2a8a3f\":\"2.3.1\",\"f1263cf9f4d9\":\"2.2.0\",\"f2"
+    "3c25839275\":\"3.0.0\",\"f27c66ecb609\":\"3.0.0\",\"f283dcfd3923\":\"3.0.0\",\"f286b7b43e0a\":\"3.0.0\",\"f2ee103b14f2\":\"3.0.0"
+    "\",\"f2f6a7d258ca\":\"3.0.0\",\"f31090b027bf\":\"3.0.0\",\"f361bc3c37ea\":\"3.0.0\",\"f3cb8ac74897\":\"2.2.0\",\"f418f1259f76\":\""
+    "3.0.0\",\"f4e1666b9844\":\"3.0.0\",\"f505817efc5b\":\"3.0.0\",\"f5926501bd54\":\"3.0.0\",\"f5974e81e91e\":\"3.0.0\",\"f5bcc3113f"
+    "d0\":\"3.0.0\",\"f61d61ec7969\":\"3.0.0\",\"f64a8ab6eefc\":\"3.0.0\",\"f6987d90539a\":\"2.2.0\",\"f6e84c054393\":\"3.0.0\",\"f72c2"
+    "db5fd44\":\"3.0.0\",\"f7867a084dbe\":\"3.0.0\",\"f7aef634fb32\":\"3.0.0\",\"f7c37703b5cc\":\"2.3.0\",\"f7d30d6dd185\":\"3.0.0\",\""
+    "f825d2127773\":\"3.0.0\",\"f8b93aeaa8bf\":\"3.0.0\",\"f91b1e876024\":\"3.0.0\",\"f96c3d25ed6d\":\"3.0.0\",\"f984ff353dc9\":\"3.0"
+    ".0\",\"f99b25a08ba5\":\"3.0.0\",\"f9accc682b6d\":\"3.0.0\",\"f9e85fa1985e\":\"3.0.0\",\"fa13a8dcde28\":\"2.1.0\",\"fa32d0d8ef3d\""
+    ":\"3.0.0\",\"fa6a39b62b5e\":\"3.0.0\",\"fa9dc7a60fdb\":\"3.0.0\",\"faae16334428\":\"1.5\",\"fb23cc103b4f\":\"2.2.0\",\"fb3a9b10dd"
+    "f5\":\"3.0.0\",\"fb527c3e90f9\":\"3.0.0\",\"fb72e2ac1b9a\":\"3.0.0\",\"fbd148023b77\":\"3.0.0\",\"fc5989d72bf6\":\"3.0.0\",\"fc5fa"
+    "225fbe9\":\"2.0.1\",\"fc6b25ed1578\":\"2.1.0\",\"fcd602acb869\":\"3.0.0\",\"fd2853c50f06\":\"3.0.0\",\"fd2a7e7ebd88\":\"3.0.0\",\""
+    "fda458318d18\":\"3.0.0\",\"fee0de249a50\":\"3.0.0\",\"ff0e2aba5a59\":\"3.0.0\",\"ff3872f1ba5f\":\"3.0.0\",\"ffd385aad300\":\"3.0"
+    ".0\",\"ffe4693263ac\":\"2.3.1\"},\"paras\":\"00fea2e26a97 0127601b5e21 02cdd23584b5 038abcf736a7 039c35a6aa9f 041a4cd4"
+    "5978 04791e196227 04968df86c4c 04b69cb7312b 04e336041e59 05502276d5cc 05ceb32a41b7 0622fa7e5774 067ce578a2d8 0"
+    "681e4913079 06c460993f6e 06de3d335654 074fd939e86a 07d9d0002c2e 08d77ab49c25 091dcb59ef70 0a4e49a7bc11 0af4449"
+    "7583b 0bcdfc4a62e6 0be51230a127 0c3c65fea15f 0c920d53367f 0ccd0ef4001e 0dcb51dd7a08 0dcc337ef3d7 0dd9524e6ce2 "
+    "0fdcac99351e 11423c3d20aa 119871961cbe 11aed30cfc0a 11ba9fc53998 16f9bf5f81d0 174644c15283 1892b58e65e8 18a4ce"
+    "ec050d 19317a73a25b 19e40785f983 1ab8aa53b3c2 1b598b7233cd 1beb209bcf4e 1bf70350e66c 1c64e454831a 1d40ce775fc9"
+    " 1e07d2be010a 1f4b44599ecf 201c3265182f 208f32b750e1 21a35d4855ac 227364bd5031 22e900047562 23a80eb128f7 263b8"
+    "d2a77b3 266ddb310239 269daf0d7d4f 2712c095843f 27d4bea10be2 2913b1fc308e 29a01115f91c 29bbe508c087 2a216c9ff9e"
+    "f 2a53acc5de00 2a748a7fe047 2c98442b9169 2e28c078d196 2f1a60c611f7 2f2cb0825ba6 302d0aa36f10 30805fc641e1 309a"
+    "c8a39493 30b86ab18db4 3189c12d51f2 31eab9bbd652 33a1505b8a83 345278e5448c 346f8857f6b6 34feaee230a2 352d840563"
+    "28 35ea45a1dd04 35ff901e3bdd 366036149a41 36aee3c30b07 36dd085eb676 3715f7b4bbe9 372cb200738d 37a4f3984941 380"
+    "211a41d35 3834477243cd 387e1dea35db 3bbaeed3049a 3cc5f0a6307e 3d79c0687eaa 3dcd027770be 3ed03030a396 40ab48d42"
+    "9f7 41f132520a91 423ce67de839 4246e704e749 425eb005d965 43512d2ef445 4357d4b1e9d0 441e4d98fa02 453eb90ea8f4 46"
+    "2ea92f514b 46328e438367 46851102c412 46953f95b181 47e9e50a67a0 4814ffe57e46 49113e7e933c 49ba5648e659 4b5403ab"
+    "7085 4bde8c3cfeb2 4dd1c54d61ab 4ddba91509ce 4ee8889a5d00 5066f45f5cc4 50ffb353084a 51c2f08213b7 51dd36f6a6fc 5"
+    "259afc78c25 52ba04f07525 5341c40de2ed 53ae40a53ce6 53c042a65162 54b3682fe4ff 5520d88a63dd 569149ef41e3 56df7c0"
+    "bb58a 5734c0504287 573de9439652 576f0fcf656d 57af156627ca 57c6e0e45fe6 57cfe13a16d0 57d3190f63ae 583e8dd1e084 "
+    "5a715219919a 5bb55937145c 5c17968482c4 5c8721d01f0f 5cb6139a581c 5e1ccac42846 5e49c7d3ee99 5ea7ee363037 60edee"
+    "d1f38c 615046feaf2b 61825e1dbf5f 61a29d845a09 6257f31f000f 62a0a1590b79 63622ae3634e 63fb4f33259c 666b4262e6bb"
+    " 679bc5978a39 67b87b5d1275 68170aa9c635 68d9d684eeb9 697040f3d293 6baf5b17f873 6c6833d69fba 6c9060c7baab 6ca66"
+    "b3e19aa 6d6d29d2b1c3 6d7ba8f85891 6d94bd84f7ad 6dee0eabbbe2 6e235dbc6450 6f17c2786d32 6f7f50af37d2 7076d4388ca"
+    "f 730c16093724 741bc2f2fb11 745d97ff6403 74f80a8c30bf 76453e4eb3e3 76728126e1bb 7896232bd3ad 79d5cff41050 7b62"
+    "62e3ec5b 7b72ced254d6 7b91355229cc 7c7a90832b28 7c981991a058 7cac2f36bc6c 7e5ec8bf1be5 7e7fcb26eee0 7f67ea4b45"
+    "96 7f8f99e12b03 8024bf85c9fe 808fb1b35489 80e147deda61 80efbca87a97 8165015df24e 8195b8d0cd4f 8207e0d8456c 850"
+    "a866e7ef3 8513619e947c 85c2ffe9b198 8730d2788c58 876fe690f657 88235cf82370 89cef7dd21c1 89d4969c4079 8a0827f5f"
+    "acb 8a7f106d23e7 8a8cd49ec179 8a96239b7521 8b48b0f01776 8c29c82e9200 8c84181e968b 8e69d44c8226 8fb50c2fbfd7 90"
+    "4cda51b10e 907edaf3a6a2 9141225d6077 935c3f62821e 937e304740ef 93bacdc16851 95b338f12cab 966e4151680b 97e5803b"
+    "48f3 98bc6a29ba54 98d2e2e40914 996614df94a0 99b42696726f 9a9562dcbe25 9b865b3447de 9bb963faffa7 9bfed98f8067 9"
+    "c005ac9ea05 9c0d78e9fe6d 9c5bc646d252 9ccf99303b41 9d55a3ff9f01 9dfc140ef3e4 9e29bc62d6ca 9e4fd655aba1 9e976fd"
+    "57b1b 9f8e58ada184 9fe3c0b356c0 a1052208f636 a2066ccff000 a2ba57a8cfed a2ff6140622e a37febf75fa1 a437a772705e "
+    "a4fa3429354b a51edc72e709 a6328822e95e a93338c605ba a9952679ef70 aaf1ba382561 ab5d86478a7e abab42451140 abd2c8"
+    "e4eaaf acde84b656e4 ad2d4141c456 ad5d529c0028 adad4ecbd4d0 adec6422e353 ae0adcf7829b ae24066b6863 ae3c17c12d23"
+    " aecabb13eb89 af6e411e417e af9513ed449d afa773d01d07 b00794968476 b0421a405065 b05beb462726 b159b23fcd17 b3132"
+    "04b66dc b38f2666658f b3e3dfc4325f b4556eaba000 b47d207bcabf b4a68ec7c004 b4ab5c0ebaf7 b5f69f278c1f b608b5d3021"
+    "1 b629c8ec35c7 b62f2dea43ff b67961314948 b6933c81a938 b77db7ee2160 b88aebed8409 b8d64ffff361 b95d5c61c2f2 ba20"
+    "d720ab10 ba818db0109b bbcf66b51de0 bc474bd9aa6a bc96baaf1e7a bcdd501a832b be643ea42fb3 be803d43a5b0 bf41d132e5"
+    "7d c0ae21fd5cc3 c10761c15040 c143385b757d c1e4c98dc92f c28c653306e8 c2d6c11252ce c457f08a8ed8 c4798f17d904 c48"
+    "72a60979a c557aef2190f c5b704e88693 c65213d382fc c685d351246c c69ea5f7b78a c6cdfed6b3d3 c6e92e425ea6 c7653307d"
+    "579 c78fb83ee1da c88da7f6bf8e c8c894242e3f c91349c4f3ca c932c3084188 c9cd994d0e8b c9fc20aed1ce ca05e09868a2 ca"
+    "39366247e5 ca41f8738762 ccb2a08c8a45 cea2a0dd87f7 cecf31c5fe69 ced9384b1962 cef06829695e cf2de40b7e2f cf528230"
+    "7706 cf5e0c833e84 cf80a034b9e5 cf8a054500ce cf8c18d13c72 d12e74142583 d159556b4842 d19c06355068 d2103f0c0795 d"
+    "2d1fcae87d0 d2e03cfcb5b8 d3803212809e d46d0a3f4256 d50feb66b817 d5b3733a5048 d5f9cf66230d d629dd759e51 d6da9bb"
+    "c5272 d80d2a55b31e da5292c8727b da92ccd4a805 dab5b0152383 dc6952a2b34b dd691839bffe ded4874fe01e df54ccadb61f "
+    "dfeee3e9e718 e0033f49822d e08dd5ad1586 e08e7102d431 e1217eab2fa0 e1fd59030811 e31ffe1d891a e34c0ef27079 e3f5d0"
+    "22201f e461658b42e0 e4b5f293bd7c e53d083d838e e6628f803657 e6b1175485c9 e83e7a982a1d e8874948fcac e9f4184787bd"
+    " eb8696f7bbd8 eba39264d90d eca81950aac0 ecbef71a86a4 eef2e5c29a9c f1493350d198 f26216514964 f368b9dd7504 f37c8"
+    "27d1980 f3c6ce44b6be f45fe130697c f4e3001149e9 f5059eb44149 f57106e0caf9 f5c4cafa08ad f6966d4538e4 f736ca4d899"
+    "9 f82aca5d29ac f87b21fe7019 f9e1f7c42f09 f9f6a10fe717 fa1d5f3cb3bf fa2e6c038031 fa5a26938c14 faed43245357 fb5d"
+    "1da9f312 fc8c681af93d fe5c497b700a fe72ea01c199 fecef393d4e9 fed92b77487e feff9aee7e92 ff254f84e195 ff6ca7c848"
+    "dd\",\"texts\":\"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\"}")
 # END EARLIER RELEASES
 EARLIER_PARAS = frozenset(EARLIER["paras"].split())
 

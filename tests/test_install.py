@@ -728,8 +728,8 @@ class TestCommandLine(unittest.TestCase):
     def test_the_installer_uses_only_the_standard_library(self):
         text = (ROOT / "install.py").read_text(encoding="utf-8")
         mods = set(re.findall(r"(?m)^(?:import|from) (\w+)", text))
-        self.assertLessEqual(mods, {"argparse", "base64", "difflib", "hashlib", "json", "os", "re", "shutil", "subprocess",
-                                    "sys", "tempfile", "zlib", "datetime", "pathlib"})
+        self.assertLessEqual(mods, {"argparse", "base64", "difflib", "hashlib", "json", "os", "plistlib", "re", "shutil",
+                                    "subprocess", "sys", "tempfile", "zlib", "datetime", "pathlib"})
 
 
 

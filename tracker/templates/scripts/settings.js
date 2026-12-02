@@ -153,7 +153,7 @@ pop.hidden=false;b.setAttribute("aria-expanded","true");infoOpen=api});
 var w=el("span","sp-info-wrap");w.appendChild(b);w.appendChild(pop);return w}
 function hostFiles(){return(st.hosts||[]).map(function(h){return h.file})}
 function hostLabel(k){var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;var rs=st.assistants||[];for(i=0;i<rs.length;i++)if(rs[i].key===k)return rs[i].label;
-return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity CLI",grok:"Grok Build"}[k]||k}
+return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity (App and CLI)",grok:"Grok Build"}[k]||k}
 function names(keys){var l=keys.map(hostLabel);return l.length<2?l.join(""):kitT("list and",{list:l.slice(0,-1).join(", "),last:l[l.length-1]})}
 
 /* View preferences kept in this browser, laid over the settings the page was built with when there is no service. */
@@ -1082,22 +1082,41 @@ p.appendChild(row(kitT("sort projects by"),select([["project",kitT("project name
 p.appendChild(row(kitT("projects to show"),seg([["active",kitT("projects active only")],["all",kitT("all")]],d["Projects to show"]==="active"?"active":"all",function(v){d["Projects to show"]=v;if(window.kitHome)window.kitHome.setShow(v);kitLs("kit-show",v);hub("Dashboard","Projects to show",v)},kitT("projects to show")),kitT("inactive help")))},
 assistants:function(p){var rs=asRows();sectionHead(p,kitT("cat assistants"),kitT("assistants help"));
 if(!rs.length){p.appendChild(el("p","empty",kitT("no global file")));return}
-var r=asOf(asHost)||rs.filter(function(x){return x.state==="on"})[0]||rs[0];asHost=r.key;
-var h=(st.hosts||[]).filter(function(x){return x.key===r.key})[0];
-var tabs=subTabs(rs.map(function(x){return[x.key,x.label,kitT(x.state==="on"?"assistant on mark":"assistant off mark")]}),r.key,function(v){asHost=v;asPanel=null;draw()},kitT("assistant"));
-var wrap=el("div","sp-tabrow");wrap.appendChild(tabs);
-if(r.state==="on"&&h)wrap.appendChild(infoButton(kitT("where saved"),files([h.file])));
+/* One Grok Build tab. Desktop and Terminal are two switches: the owner has one product, and the two installs share plans, models and skills. */
+var desk=asOf("grok-desktop"),term=asOf("grok");
+var otherOn=((asOf("claude")||{}).state==="on")||((asOf("codex")||{}).state==="on");
+if(asHost==="grok-desktop")asHost="grok";
+var tabs=rs.filter(function(x){return x.key!=="grok-desktop"}).map(function(x){
+if(x.key!=="grok"||!desk)return x;
+var on=x.state==="on"||desk.state==="on";
+return Object.assign({},x,{state:on?"on":(x.state==="off"||desk.state==="off"?"off":"never")})});
+var r=tabs.filter(function(x){return x.key===asHost})[0]||tabs.filter(function(x){return x.state==="on"})[0]||tabs[0];asHost=r.key;
+var wrap=el("div","sp-tabrow");wrap.appendChild(subTabs(tabs.map(function(x){return[x.key,x.label,kitT(x.state==="on"?"assistant on mark":"assistant off mark")]}),r.key,function(v){asHost=v;asPanel=null;draw()},kitT("assistant")));
+/* Where the selected assistant's kit text is saved: both Grok Build surfaces for the Grok Build tab. */
+var saved=[];(st.hosts||[]).forEach(function(x){if((x.key===r.key||(r.key==="grok"&&x.key==="grok-desktop"))&&saved.indexOf(x.file)<0)saved.push(x.file)});
+if(r.state==="on"&&saved.length)wrap.appendChild(infoButton(kitT("where saved"),files(saved)));
 p.appendChild(row(kitT("assistant"),wrap,kitT("assistant tab help")));
-switchRow(p,r);
-/* An assistant that is off shows only its switch and its state. */
+/* After the first row, so the page still opens heading, intro, row. The app imports Claude Code's hooks unless this is off. */
+if(desk&&desk.state==="on"&&otherOn)p.appendChild(el("p","sp-hint",kitT("imports off")));
+function surface(row,name){return Object.assign({},row,{label:name})}
+if(r.key==="grok"&&desk&&term){switchRow(p,surface(desk,kitT("grok desktop")));switchRow(p,surface(term,kitT("grok terminal")))}
+else switchRow(p,r);
+/* The app's one-time import can copy the kit into a plugin. The line says which copies to remove, and it stays when the switch is off. */
+if(r.key==="antigravity"&&r.import_duplicate)p.appendChild(el("p","sp-hint",kitT("app import duplicate",{plugin:r.import_duplicate.plugin,files:r.import_duplicate.files})));
+/* An assistant that is off shows only its switch and its state. Both Grok Build switches stay, so either surface can be turned on. */
 if(r.state!=="on")return;
+var h=(st.hosts||[]).filter(function(x){return x.key===r.key})[0];
+if(r.key==="grok"&&!h)h=(st.hosts||[]).filter(function(x){return x.key==="grok-desktop"})[0];
 if(!h){p.appendChild(el("p","sp-hint",kitT("on not read yet",{name:r.label})));return}var a=h.assistant;
-var picks=[],plan=needs(planPick(h.key,a.plan,function(v){a.plan=v;planAccess(v);picks.forEach(function(x){x.recommend(v)});send({kind:"assistant",host:h.key,field:"plan",value:v})}));
-var planRow=row(kitT("subscription plan"),plan,kitT("subscription plan help"));p.appendChild(planRow);/* A plan whose maker does not include the coding assistant, or includes it with a small allowance, gets a warning line. */function planAccess(v){var M=(st.models||{})[h.key]||{plans:[]},c=kitPlanChoice(v,M),pl=(M.plans||[]).filter(function(x){return x.name===c.name})[0],k=pl&&pl.access;planRow.help(k?kitT("plan access "+k,{assistant:h.label,plan:pl.name}):"","warn",1)}planAccess(a.plan);
+var modelHost=r.key==="grok"?"grok":h.key;
+var picks=[],plan=needs(planPick(modelHost,a.plan,function(v){a.plan=v;planAccess(v);picks.forEach(function(x){x.recommend(v)});send({kind:"assistant",host:h.key,field:"plan",value:v})}));
+var planRow=row(kitT("subscription plan"),plan,kitT("subscription plan help"));p.appendChild(planRow);/* A plan whose maker does not include the coding assistant, or includes it with a small allowance, gets a warning line. */function planAccess(v){var M=(st.models||{})[modelHost]||{plans:[]},c=kitPlanChoice(v,M),pl=(M.plans||[]).filter(function(x){return x.name===c.name})[0],k=pl&&pl.access;planRow.help(k?kitT("plan access "+k,{assistant:r.label,plan:pl.name}):"","warn",1)}planAccess(a.plan);
+var bill=r.key==="grok"&&(st.models||{}).grok&&st.models.grok.billed_apart;
+if(bill)p.appendChild(el("p","sp-hint",kitT("billed apart",{plan:bill.plan,models:bill.models})));
 var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo";send({kind:"assistant",host:h.key,field:"helpers",value:a.helpers})}));
 p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")));
-function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
-ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],a.plan,function(v){a.roles[r]=v;saveRoles()}));picks.push(mp);p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp)))})},
+function saveRoles(){var rv={};for(var rk in a.roles)rv[rk]=a.roles[rk];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
+ROLE_KEYS.forEach(function(rk){var mp=needs(modelPick(modelHost,rk,a.roles[rk],a.plan,function(v){a.roles[rk]=v;saveRoles()}));picks.push(mp);p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+rk.toLowerCase())}),mp)))})},
 instructions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat instructions"),kitT("instructions lede"),["instruction","add instruction"]);
 youGroup(p);if(noHosts(p))return;addForm(p,"instruction");
 var h0=hs[0],defs=hs.some(function(h){return h.has_defaults});

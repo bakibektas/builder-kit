@@ -279,7 +279,7 @@ class TestRenderedRows(unittest.TestCase):
                                                           "Decision and lesson audit model"])
 
     def test_every_supported_assistant_has_a_tab_with_its_on_or_off_mark(self):
-        self.assertEqual(self.out["assistants"]["tabs"], ["Claude Code On", "Codex Off", "Antigravity CLI Off", "Grok Build Off"])
+        self.assertEqual(self.out["assistants"]["tabs"], ["Claude Code On", "Codex Off", "Antigravity (App and CLI) Off", "Grok Build Off"])
         # The place under the switch where its answers open, empty until the switch is used.
         self.assertEqual(self.out["assistants"]["panel"], 1)
 

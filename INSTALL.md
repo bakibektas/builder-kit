@@ -121,14 +121,20 @@ nothing, put their folder in the `Set up a project` answer, and carry on with th
 below. The plan then shows them both parts before anything is written; if they decline the
 user-wide part there, apply nothing. Never invent a project path.
 
-For Antigravity CLI, check that the user's `agy` is signed in and can run a fresh session;
-do not install `agy`, change its sign-in or add an API key. The same holds for Grok Build's
-`grok`: check with `grok version`, and never set `XAI_API_KEY`, which is billed per use. For Codex, the plan names any
+For Antigravity (App and CLI), the desktop app is enough: do not require `agy`, and do not install it, change its sign-in or add an API key. When the app asks what to import from Claude Code or Codex, leave out the kit's global instructions, skills and agents. The app's Customizations view lists the kit's rules and skills. Check `agy` only when the user uses the CLI. The same holds for Grok Build's
+`grok`: check with `grok version`, and never set `XAI_API_KEY`, which is billed per use.
+Grok Build has two installs. The terminal tool is the `grok` command, and its settings are in
+`~/.grok`. The desktop app is separate. The kit installs it as a local plugin at
+`~/.cursor/plugins/local/builder-kit/`, and the skills stay in `~/.agents/skills/` with Codex
+and the terminal tool. `grok-build` inside the app is only a launcher, not the terminal tool.
+When the kit is on for the desktop app and also for Claude Code or Codex, turn off
+Third-Party Imports under Settings, then Agents, so the app does not load the kit a second time.
+For Codex, the plan names any
 `AGENTS.override.md` that takes precedence over the kit; say so, and change nothing about it.
 
 The installer writes to these places, and nowhere else:
 
-| Source | Claude Code destination | Codex destination | Antigravity CLI destination | Grok Build destination |
+| Source | Claude Code destination | Codex destination | Antigravity destination | Grok Build destination |
 |---|---|---|---|---|
 | Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` | `global/GROK.md` → `$GROK_HOME/AGENTS.md`, default `~/.grok/AGENTS.md` |
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
@@ -425,7 +431,7 @@ command for your system:
 |---|---|---|---|
 | Claude Code | [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup) | `claude` | `~/.claude`, or `CLAUDE_CONFIG_DIR` |
 | Codex | [developers.openai.com/codex/cli](https://developers.openai.com/codex/cli) | `codex` | `~/.codex`, or `CODEX_HOME` |
-| Antigravity CLI | [antigravity.google/docs/getting-started](https://antigravity.google/docs/getting-started?tab=cli) | `agy` | `~/.gemini` |
+| Antigravity (App and CLI) | [antigravity.google/docs/getting-started](https://antigravity.google/docs/getting-started) | `agy`, optional | `~/.gemini` |
 | Grok Build | [docs.x.ai/build/overview](https://docs.x.ai/build/overview) | `grok` | `~/.grok`, or `GROK_HOME` |
 
 The install commands for each system are in the kit's `tracker/installers.json`, as each

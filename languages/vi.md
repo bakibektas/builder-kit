@@ -1321,3 +1321,9 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = Máy tính
+- grok terminal = Dòng lệnh
+- imports off = Khi bộ kit cũng bật cho Claude Code hoặc Codex, hãy tắt Third-Party Imports trong Settings, rồi Agents, để ứng dụng máy tính không tải bộ kit lần thứ hai.
+- billed apart = Từ {plan} trở lên, các mô hình này được tính phí riêng với gói đăng ký: {models}.
+- app import duplicate = Việc nhập của ứng dụng đã chép văn bản của bộ công cụ vào plugin {plugin}: {files}. Gỡ các bản sao đó để bộ công cụ không được tải hai lần. Các tệp khác trong plugin đó được giữ nguyên.
+- app usage not counted = Hội thoại của ứng dụng Antigravity chưa được tính. Biểu đồ này dùng nhật ký agy.

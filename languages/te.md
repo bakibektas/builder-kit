@@ -1321,3 +1321,9 @@ Builder Kit భాషా ప్యాక్, యంత్ర అనువాద�
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = డెస్క్టాప్
+- grok terminal = టర్మినల్
+- imports off = కిట్ Claude Code లేదా Codex కోసం కూడా ఆన్ ఉంటే, Settings, తర్వాత Agents లో Third-Party Imports ఆఫ్ చేయండి, తద్వారా డెస్క్టాప్ యాప్ కిట్ ను రెండోసారి లోడ్ చేయదు.
+- billed apart = {plan} మరియు అంతకంటే పైన, ఈ మోడల్స్ సబ్స్క్రిప్షన్ కు వేరుగా బిల్ అవుతాయి: {models}.
+- app import duplicate = యాప్ దిగుమతి కిట్ పాఠాలను {plugin} ప్లగిన్ లోకి కాపీ చేసింది: {files}. కిట్ రెండుసార్లు లోడ్ కాకుండా ఆ కాపీలను తీసివేయండి. ఆ ప్లగిన్ లోని ఇతర ఫైళ్లు అలాగే ఉంటాయి.
+- app usage not counted = Antigravity యాప్ సంభాషణలు ఇంకా లెక్కించబడవు. ఈ చార్ట్ agy లాగ్ లను వాడుతుంది.

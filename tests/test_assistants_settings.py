@@ -22,7 +22,9 @@ ROLES = ["Orchestrator", "Helper", "Reviewer", "Decision audit"]
 
 
 class TestModelsFiles(unittest.TestCase):
-    """The owner's lists, 30 November 2026: plans per maker, families top first, no versions and no other names."""
+    """The owner's lists: plans per maker, families top first, no versions and no other names.
+
+    Antigravity was checked again on 2 December 2026. The other lists stay as checked on 30 November 2026."""
 
     @classmethod
     def setUpClass(cls):
@@ -40,8 +42,8 @@ class TestModelsFiles(unittest.TestCase):
         self.assertEqual(self.plans("codex"), [("Free", "base"), ("Go", "base"), ("Plus", "base"), ("Pro 100", "high"),
                                                ("Pro 200", "high"), ("Pro 500", "high"), ("Business", "base"),
                                                ("Business Premium", "high"), ("Enterprise", "high")])
-        self.assertEqual(self.plans("antigravity"), [("Free", "base"), ("Google AI Plus", "base"), ("Google AI Pro", "base"),
-                                                     ("Google AI Ultra 5x", "high"), ("Google AI Ultra 20x", "high")])
+        self.assertEqual(self.plans("antigravity"), [("Free", "base"), ("Google AI Plus", "base"), ("Google AI Pro trial", "base"),
+                                                     ("Google AI Pro paid", "high"), ("Google AI Ultra", "high"), ("Gemini Enterprise", "high")])
         self.assertEqual(self.plans("grok"), [("Free", "base"), ("Plus", "base"), ("Premium", "high"), ("Super", "high"), ("Ultra", "high")])
 
     def test_grok_plans_are_the_x_subscription_with_its_prices_and_no_earlier_names(self):
@@ -76,11 +78,15 @@ class TestModelsFiles(unittest.TestCase):
     def test_only_families_top_first_and_no_versions_or_patterns(self):
         self.assertEqual(self.families("claude"), [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")])
         self.assertEqual(self.families("codex"), [("astra", "Astra"), ("sol", "Sol"), ("terra", "Terra"), ("luna", "Luna")])
-        self.assertEqual(self.families("antigravity"), [("argon", "Argon"), ("neon", "Neon"), ("hydrogen", "Hydrogen"), ("flash", "Flash")])
+        self.assertEqual(self.families("antigravity"), [("neon", "Neon"), ("carbon", "Carbon"), ("opus", "Opus"), ("sonnet", "Sonnet"),
+                                                       ("hydrogen", "Hydrogen"), ("argon", "Argon"), ("flash", "Flash")])
         # Grok Build is the app; xAI lists Grok and Composer as the models it offers.
         self.assertEqual(self.families("grok"), [("grok", "Grok"), ("composer", "Composer")])
         for host, data in self.models.items():
-            self.assertEqual(sorted(data), ["families", "plans", "recommend"], host)
+            self.assertEqual(sorted(k for k in data if k != "billed_apart"), ["families", "plans", "recommend"], host)
+        # Premium and above can use models the subscription does not include. They stay out of the family list.
+        self.assertEqual(self.models["grok"]["billed_apart"]["plan"], "Premium")
+        self.assertIn("Muse Wonder", self.models["grok"]["billed_apart"]["models"])
         raw = "".join(p.read_text(encoding="utf-8") for p in (TRACKER / "models").glob("*.json"))
         self.assertNotIn("gpt", raw.lower())
         self.assertNotIn('"versions"', raw)
@@ -91,8 +97,8 @@ class TestModelsFiles(unittest.TestCase):
                        "Reviewer": (["opus"], ["opus"]), "Decision audit": (["opus"], ["opus"])},
             "codex": {"Orchestrator": (["astra", "sol"], ["astra", "sol"]), "Helper": (["terra"], ["sol"]),
                       "Reviewer": (["astra"], ["astra"]), "Decision audit": (["astra"], ["astra"])},
-            "antigravity": {"Orchestrator": (["argon", "neon"], ["argon", "neon"]), "Helper": (["hydrogen"], ["argon"]),
-                            "Reviewer": (["argon"], ["argon"]), "Decision audit": (["argon"], ["argon"])},
+            "antigravity": {"Orchestrator": (["hydrogen"], ["neon", "carbon"]), "Helper": (["hydrogen"], ["hydrogen"]),
+                            "Reviewer": (["hydrogen"], ["neon"]), "Decision audit": (["hydrogen"], ["neon"])},
             "grok": {"Orchestrator": (["grok"], ["grok"]), "Helper": (["composer"], ["grok"]),
                      "Reviewer": (["grok"], ["grok"]), "Decision audit": (["grok"], ["grok"])},
         }
@@ -101,6 +107,35 @@ class TestModelsFiles(unittest.TestCase):
             self.assertEqual(sorted(rec), sorted(ROLES), host)
             for role, (base, high) in roles.items():
                 self.assertEqual((rec[role]["base"], rec[role]["high"]), (base, high), "%s %s" % (host, role))
+
+    def test_each_antigravity_recommendation_is_a_family_that_plan_offers(self):
+        data = json.loads((TRACKER / "models" / "antigravity.json").read_text(encoding="utf-8"))
+        families = {f["id"] for f in data["families"]}
+        by_tier = {}
+        for plan in data["plans"]:
+            offers = set(plan["offers"])
+            self.assertTrue(offers <= families, plan["name"])
+            self.assertTrue(offers, plan["name"])
+            by_tier.setdefault(plan["tier"], []).append((plan["name"], offers))
+        for role, tiers in data["recommend"].items():
+            for tier, ids in tiers.items():
+                self.assertTrue(ids, "%s %s" % (role, tier))
+                for fam in ids:
+                    for name, offers in by_tier[tier]:
+                        self.assertIn(fam, offers, "%s on %s (%s) is not offered" % (fam, name, role))
+        self.assertIn("2 December 2026", data["plans_checked"])
+        self.assertIn("https://antigravity.google/docs/models/", data["plans_checked"])
+        self.assertIn("https://antigravity.google/docs/plans/", data["plans_checked"])
+        # An earlier plan name still selects a plan, and that plan's tier is the one the recommendations use.
+        named = {}
+        for plan in self.models["antigravity"]["plans"]:
+            named[plan["name"].lower()] = plan
+            for alias in plan["aliases"]:
+                named[alias.lower()] = plan
+        self.assertEqual(named["google ai pro"]["tier"], "base")
+        self.assertEqual(named["google ai ultra 5x"]["name"], "Google AI Ultra")
+        self.assertEqual(named["google ai ultra 20x"]["tier"], "high")
+        self.assertNotIn("$", json.dumps(data["plans"]))
 
     def test_a_malformed_file_offers_nothing(self):
         with tempfile.TemporaryDirectory(prefix="builder-models-") as tmp:
@@ -185,7 +220,7 @@ class TestPageChoices(unittest.TestCase):
                  ["antigravity", "Orchestrator", "Free"], ["grok", "Helper", "Plus"], ["grok", "Helper", "Super"]]
         page = self.run_page("process.stdout.write(JSON.stringify(%s.map(c=>kitRecommended(MODELS[c[0]],c[1],c[2]))))" % json.dumps(cases))
         self.assertEqual(page, [["fable", "opus"], ["opus"], ["sonnet"], ["sonnet"], ["sonnet"], ["opus"], ["opus"],
-                                ["sol"], ["terra"], ["argon"], ["argon", "neon"], ["composer"], ["grok"]])
+                                ["sol"], ["terra"], ["hydrogen"], ["hydrogen"], ["composer"], ["grok"]])
 
     def test_turning_on_sends_the_owners_pick_or_the_recommended_choice(self):
         asks = [{"id": "a1", "target": "/h/.agents/skills/checkpoint/SKILL.md", "choices": ["mine", "kit"], "recommend": "kit"},

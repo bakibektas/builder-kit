@@ -1321,3 +1321,9 @@ Paket bahasa Builder Kit, diterjemahkan mesin. Koreksi dipersilakan.
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = Desktop
+- grok terminal = Terminal
+- imports off = Jika kit juga menyala untuk Claude Code atau Codex, matikan Third-Party Imports di Settings, lalu Agents, agar aplikasi desktop tidak memuat kit untuk kedua kalinya.
+- billed apart = Pada {plan} dan di atasnya, model ini ditagih terpisah dari langganan: {models}.
+- app import duplicate = Impor aplikasi menyalin teks kit ke plugin {plugin}: {files}. Hapus salinan itu agar kit tidak dimuat dua kali. Berkas lain di plugin itu dibiarkan apa adanya.
+- app usage not counted = Percakapan aplikasi Antigravity belum dihitung. Grafik ini memakai log agy.

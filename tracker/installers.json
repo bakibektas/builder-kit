@@ -38,14 +38,27 @@
       "settings_env": null,
       "markers": ["config", "GEMINI.md", "antigravity-cli"],
       "folders": {"windows": ["~/AppData/Local/agy/bin"], "macos": ["~/.local/bin"], "linux": ["~/.local/bin"]},
-      "version": ["agy", "--version"],
-      "download": {
-        "page": "https://antigravity.google/docs/getting-started?tab=cli",
-        "windows": "irm https://antigravity.google/cli/install.ps1 | iex",
-        "macos": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-        "linux": "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+      "app": {
+        "macos": "/Applications/Antigravity.app",
+        "windows": null,
+        "linux": null
       },
-      "sources": ["https://antigravity.google/docs/getting-started?tab=cli", "https://antigravity.google/docs/customization-discovery"]
+      "version": ["agy", "--version"],
+      "checked": "2026-12-02",
+      "download": {
+        "page": "https://antigravity.google/docs/getting-started",
+        "windows": "Download the Antigravity app installer from the getting started page and launch it from the applications menu. The vendor does not document the installed folder. The agy command is optional: irm https://antigravity.google/cli/install.ps1 | iex",
+        "macos": "Download the Antigravity app installer from the getting started page and launch it from the applications menu. The app bundle is /Applications/Antigravity.app. The agy command is optional: curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        "linux": "Download the Antigravity app installer from the getting started page and launch it from the applications menu. The vendor does not document the installed folder. The agy command is optional: curl -fsSL https://antigravity.google/cli/install.sh | bash"
+      },
+      "sources": [
+        "https://antigravity.google/docs/getting-started",
+        "https://antigravity.google/docs/models",
+        "https://antigravity.google/docs/plans",
+        "https://antigravity.google/docs/hooks",
+        "https://antigravity.google/docs/migration/claude-code",
+        "https://antigravity.google/docs/migration/codex"
+      ]
     },
     "grok": {
       "command": "grok",
@@ -61,6 +74,34 @@
         "linux": "curl -fsSL https://x.ai/cli/install.sh | bash"
       },
       "sources": ["https://docs.x.ai/build/overview", "https://docs.x.ai/build/cli/reference", "https://docs.x.ai/build/settings/reference"]
+    },
+    "grok-desktop": {
+      "command": "Cursor",
+      "settings": "~/.cursor",
+      "settings_env": null,
+      "markers": ["skills-cursor", "agents", "plugins", "projects", "extensions"],
+      "folders": {
+        "windows": ["%LOCALAPPDATA%/Programs/cursor", "%ProgramFiles%/cursor"],
+        "macos": ["/Applications/Grok Build.app", "/Applications/Cursor.app"],
+        "linux": []
+      },
+      "version": null,
+      "bundle": "com.todesktop.230313mzl4w4u92",
+      "checked": "2026-12-02",
+      "download": {
+        "page": "https://docs.grok.com/build/agents-window/help/getting-started/install",
+        "windows": "Download the Grok Build desktop app from its install page. The program is Cursor.exe in %LOCALAPPDATA%\\Programs\\cursor or %ProgramFiles%\\cursor. grok-build in that app is only a launcher.",
+        "macos": "Download the Grok Build desktop app from its install page. It is /Applications/Grok Build.app, bundle id com.todesktop.230313mzl4w4u92. grok-build in that app is only a launcher.",
+        "linux": "The desktop app's install page documents macOS and Windows."
+      },
+      "sources": [
+        "https://docs.grok.com/build/agents-window/help/getting-started/install",
+        "https://docs.grok.com/build/agents-window/enterprise/endpoint-security",
+        "https://docs.grok.com/build/agents-window/plugins",
+        "https://docs.grok.com/build/agents-window/reference/plugins",
+        "https://docs.grok.com/build/agents-window/hooks",
+        "https://docs.grok.com/build/agents-window/reference/third-party-hooks"
+      ]
     }
   }
 }

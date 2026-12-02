@@ -1321,3 +1321,9 @@ Builder Kit زبان پیک، مشینی ترجمہ۔ اصلاحات کا خیر
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = ڈیسک ٹاپ
+- grok terminal = ٹرمینل
+- imports off = جب کٹ Claude Code یا Codex کے لیے بھی آن ہو، Settings پھر Agents میں Third-Party Imports بند کریں، تاکہ ڈیسک ٹاپ ایپ کٹ کو دوسری بار لوڈ نہ کرے۔
+- billed apart = {plan} اور اس سے اوپر، یہ ماڈل سبسکرپشن سے الگ بل ہوتے ہیں: {models}.
+- app import duplicate = ایپ کی درآمد نے کٹ کے متن {plugin} پلگ ان میں نقل کیے: {files}. یہ نقلیں ہٹا دیں تاکہ کٹ دو بار لوڈ نہ ہو. اس پلگ ان کی باقی فائلیں اپنی جگہ رہتی ہیں.
+- app usage not counted = Antigravity ایپ کی گفتگو ابھی شمار نہیں ہوتی. یہ چارٹ agy کے لاگ استعمال کرتا ہے.

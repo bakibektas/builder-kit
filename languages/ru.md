@@ -1321,3 +1321,9 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = Рабочий стол
+- grok terminal = Терминал
+- imports off = Если набор также включён для Claude Code или Codex, выключите Third-Party Imports в Settings, затем Agents, чтобы приложение не загружало набор второй раз.
+- billed apart = На {plan} и выше эти модели оплачиваются отдельно от подписки: {models}.
+- app import duplicate = Импорт приложения скопировал тексты комплекта в плагин {plugin}: {files}. Удалите эти копии, чтобы комплект не загружался дважды. Остальные файлы этого плагина не меняются.
+- app usage not counted = Разговоры приложения Antigravity пока не считаются. Этот график использует журналы agy.

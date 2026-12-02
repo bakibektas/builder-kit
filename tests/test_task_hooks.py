@@ -312,6 +312,10 @@ class TestAntigravityHooks(Base):
 class TestFailOpen(Base):
     def run_hook(self, *args, stdin="{}"):
         env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.sandbox / "cfg"), CODEX_HOME=str(self.sandbox / "codex"))
+        # The desktop app sets CURSOR_VERSION, and the terminal tool sets GROK_HOOK_EVENT. A suite run inside either
+        # must not make these hooks step aside unless the test says so.
+        env.pop("GROK_HOOK_EVENT", None)
+        env.pop("CURSOR_VERSION", None)
         return subprocess.run([sys.executable, str(TRAIL), "hook", *args], input=stdin, capture_output=True, text=True,
                               encoding="utf-8", env=env, timeout=120)
 
@@ -425,8 +429,9 @@ class TestShippedFiles(unittest.TestCase):
                             self.assertNotIn("metadata", fallback)
                         if host == "codex":
                             self.assertIn("hook codex %s " % event, h["commandWindows"] + " ")
+                        clean = {k: v for k, v in os.environ.items() if k not in ("GROK_HOOK_EVENT", "CURSOR_VERSION")}
                         out = subprocess.run([sys.executable, str(TRAIL), "hook", host, event], input='{"cwd": "."}',
-                                             capture_output=True, text=True, timeout=120)
+                                             capture_output=True, text=True, timeout=120, env=clean)
                         self.assertEqual(out.returncode, 0, out.stderr)
 
     def test_the_guide_says_what_runs_without_a_window_cannot_show(self):

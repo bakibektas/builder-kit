@@ -1321,3 +1321,9 @@ Builder Kit language pack, machine-translated. Corrections are welcome.
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = رومیزی
+- grok terminal = پایانه
+- imports off = وقتی کیت برای Claude Code یا Codex هم روشن است، Third-Party Imports را در Settings و سپس Agents خاموش کنید تا برنامه رومیزی کیت را بار دوم بارگذاری نکند.
+- billed apart = در {plan} و بالاتر، این مدلها جدا از اشتراک صورتحساب می شوند: {models}.
+- app import duplicate = درون برد برنامه متن های کیت را در افزونه {plugin} کپی کرد: {files}. آن نسخه ها را بردارید تا کیت دو بار بارگذاری نشود. فایل های دیگر آن افزونه دست نخورده می مانند.
+- app usage not counted = گفتگوهای برنامه Antigravity هنوز شمرده نمی شوند. این نمودار از گزارش های agy استفاده می کند.

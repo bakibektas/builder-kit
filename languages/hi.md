@@ -1321,3 +1321,9 @@ Builder Kit भाषा पैक, मशीन से अनुवादित
 - theme contrast = Contrast is {ratio} to 1 here. The theme check wants at least {need} to 1. The colour is kept, because it is your choice.
 - theme area count = {name} ({n})
 - token search = Search the parts of the theme
+- grok desktop = डेस्कटॉप
+- grok terminal = टर्मिनल
+- imports off = जब किट Claude Code या Codex के लिए भी चालू हो, तो Settings, फिर Agents में Third-Party Imports बंद करें, ताकि डेस्कटॉप ऐप किट को दूसरी बार न लोड करे।
+- billed apart = {plan} और उससे ऊपर, ये मॉडल सदस्यता से अलग बिल होते हैं: {models}.
+- app import duplicate = ऐप के आयात ने किट के पाठ {plugin} प्लगइन में कॉपी कर दिए: {files}. इन प्रतियों को हटाएं ताकि किट दो बार न लोड हो. उस प्लगइन की बाकी फाइलें ज्यों की त्यों रहती हैं.
+- app usage not counted = Antigravity ऐप की बातचीत अभी नहीं गिनी जाती. यह चार्ट agy के लॉग इस्तेमाल करता है.
