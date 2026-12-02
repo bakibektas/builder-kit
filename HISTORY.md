@@ -4,126 +4,30 @@ What changed in each release, and why. Newest first.
 
 ## 3.0.0 (2026-11-25)
 
-- **Antigravity CLI.** The kit now works with Google's Antigravity CLI (`agy`) alongside
-  Claude Code and Codex, because Google moved individual accounts from Gemini CLI to it.
-  It reads its instructions from `GEMINI.md`, the project's shared `AGENTS.md` and records,
-  and the same skills. Select models separately for each host. [Installation targets](INSTALL.md#1-establish-the-target)
-- **Grok Build.** The kit also works with xAI's Grok Build (`grok`), with its own entry,
-  role files, hooks and token reading, set up so that it does not load the kit twice
-  beside Claude Code. [Roles and hooks](INSTALL.md#roles-and-hooks)
-- **Grok Build desktop app.** The kit also installs for the Grok Build desktop app, as a local plugin beside the `grok` terminal tool.
-- **Antigravity app.** The kit recognises the Antigravity desktop app as well as the optional `agy` command. Both read the same files under `~/.gemini`, and the model list follows Google's model and plan pages.
-- **Installed for all your projects.** The kit is always installed user-wide, so every
-  project gets it. The install first checks that it runs in Claude Code, Codex or
-  Antigravity CLI on your computer, because a chat window in a browser cannot install it.
-- **An installer that works from a plan.** The kit's own program, `install.py`, installs
-  and updates it: it writes an answers file, then a plan of every file with the reason and
-  the exact difference, asks keep mine, use the kit's or merge where you have text of your
-  own, backs up every file it changes and keeps a record of what you approved. The
-  assistant only runs it and passes its questions on, so an install is the same every
-  time and nothing is written that you have not seen. [Run the installer](INSTALL.md#2-run-the-installer)
-- **Upgrades from every earlier version.** The installer recognises every release from 1.4
-  on, carries the old preferences into the current lines, and moves each project's notes to
-  the current format with a plan of its own, after copying each changed note word for word
-  into its archive, so no earlier project is left behind.
-- **Kit texts are checked.** At the start of every session and each time the kit hub is
-  refreshed, the installer compares each kit text with the version you approved. A change
-  made outside the kit hub and the kit's routines is reported, and put right only on your
-  choice: keep it, restore the approved version or restore the kit's text, with a backup
-  first. Without this, a text changed by another program would change how the assistant
-  works without anyone noticing.
-- **No task, no work.** Every piece of work has a task under a plan, with an owner and
-  `Accept:` lines written before the first change. Finished work goes to review, a reviewer
-  checks every Accept line and writes its findings in the journal, and only a passed review
-  closes the task. This lets someone other than the one who did the work check it.
-  [No task, no work](README.md#no-task-no-work)
-- **Roles with their own rules.** Each assistant's instruction file is now a short core
-  that starts by asking who started the session. The orchestrator, helper and reviewer
-  rules are skills of their own, with two routines, start-helper and review-task. A helper
-  no longer loads the orchestrator's long instructions, because with them it acted like an
-  orchestrator and edited the project's notes.
-- **Role files and hooks for each assistant.** Optional role files start a helper or a
-  reviewer with only its role's rules and the model you chose. Optional hooks load the
-  right role's rules, check that a helper's brief names a task, and warn when a task is
-  closed without a review; they only warn unless you choose to stop the work. `trail.py
-  check` reports the same problems for one project. [Roles and hooks](INSTALL.md#roles-and-hooks)
-- **New folders set up by any model.** The project template is installed beside the
-  protocol, and the assistant copies the notes from there, because small models often
-  failed to set up a new folder without it.
-- **Your language.** Replies, the names of the notes, what is written in them and the
-  closing phrases follow the language you choose, and the notes can have a language of
-  their own. Twenty languages come pre-translated as language packs, all installed, so
-  every install uses the same words; corrections are welcome. Each project keeps its own
-  notes language, and the switch-language routine renames and translates a project's
-  notes when you change it. [Your language](README.md#your-language)
-- **Hub texts apart from the packs.** A language pack now holds the words of the records and the phrases the assistant says. The hub's buttons and labels live in `languages/interface/`, which the assistant is not sent to read.
-- **A local commit at every checkpoint.** Where Git is installed, each checkpoint commits
-  the files it changed, so any change can be undone. The install suggests Git when it is
-  missing, and fetches the kit by clone, archive download or file by file, asking the user
-  to allow the network when the assistant's sandbox blocks it.
-- **Questions keep their number.** Every question for you has a number that never changes,
-  such as `Q-23`, with lettered options and a recommendation, so you can answer days later
-  with just `Q-23-B`.
-- **Kit hub.** One local page, `~/.builder/kit-hub.html`, shows every Builder project from
-  all three hosts, with each project's full view one click away. It replaces the
-  per-project `trail-map.html` pages and the per-host overviews, so you no longer open
-  one page per project. It is off by default; a desktop shortcut is made only when you
-  ask. A search box finds any decision, lesson, task, question, research or journal entry,
-  and each project lists its decisions and lessons in force by area tag. It reads every
-  pack's script, including full-width punctuation, and lays the page out right to left for
-  Arabic, Urdu and Persian. Its interface follows the language you choose, it reads
-  records in all 21 language packs, and each project can ask for its own notes language.
-  Opened from its shortcut, it saves by itself: your answers to questions go into the
-  project's decisions, requests for the assistant become tasks, and settings save at once.
-  Its look comes from themes, folders of design tokens that you or your assistant can
-  make, with your own name and logo in the header if you like.
-  [Installation choice](INSTALL.md#kit-hub) · [Tracker guide](tracker/README.md)
-- **Work ledger and plan usage.** The kit hub counts, for every task, who worked on it and
-  in which role, its sessions, tokens, estimated cost, tool uses, decisions and reviews,
-  read from each assistant's own logs. Plans add up their tasks and the project adds up its
-  plans and the work not tied to a task, so the figures always match. The home page shows
-  how much of the plan's usage limits is used, for Codex and, with the optional status
-  line, for Claude Code. [Work ledger](tracker/README.md#work-ledger)
-- **The kit's own texts in the kit hub.** Its settings list every text the kit installed,
-  in six groups, each with its difference from the kit's text and a reset. A notice names
-  the texts changed outside the kit, with the three repairs, and the Kit setup page shows
-  the installer's plan with Apply and Verify, so the kit can be looked after without
-  opening its files. [Kit texts](tracker/README.md#kit-texts-change-notices-and-kit-setup)
-- **No Python to install on Windows and macOS.** Each release has one package per system
-  (Windows, Mac with Apple chip, Mac with Intel) that carries its own Python, because
-  installing Python fails for many people who do not program. The assistant downloads the
-  package for the computer, checks its fingerprint and unpacks only its Python to
-  `~/.builder/python`. Linux keeps the system's Python. [Release packages](tracker/README.md#release-packages)
-- **Project records.** STATUS supports project descriptions, related projects, task
-  grouping, and a list of open questions by number. Completed tasks can leave STATUS once their
-  outcomes are recorded in project history.
-- **Decision tracking.** Decisions carry numbers and area tags such as design or code, so
-  they can be read by area. Every ten decisions the assistant reviews them, with a blind
-  reviewer where the host can start one, because unchecked decisions drift over a long
-  project.
-- **How many before a review.** The hub sets how many decisions gather before a review and how many lessons before a compaction. Each number is 10 unless you change it, from 3 to 50, and it holds for every project.
-- **Tidy notes, nothing lost.** A new routine, tidy-records, runs by itself after each
-  review, after every ten of your rulings and when the decisions or lessons pass 1,000
-  lines. It checks your rulings for conflicts and asks you about each one, shortens and
-  merges entries where that reads better, and keeps every original word for word in an
-  archive. It runs in a helper where the host allows, so the main chat stays focused.
-  [Decision reviews](README.md#decision-reviews)
-- **Model preferences.** Set models for the Orchestrator, Helper, Reviewer and Decision
-  audit separately for each host. Plans or tiers are optional. Updates keep the existing
-  block unless you approve a change. [Personal preferences](INSTALL.md#personal-preferences)
-- **The projects list has a folder of its own.** It is `~/.builder/projects/projects.md`,
-  and the assistant's edit permission covers only that folder, because the rest of
-  `~/.builder` holds the record of approved texts and the backups. An update moves an
-  earlier list and narrows its permission.
-- **Project handoffs.** Authorized moves between projects can include a `MOVED.md`
-  note in the previous location.
-- **Evidence and verification.** Research records support local source paths and source
-  versions. The shared protocol adds guidance on validating generated outputs, checking
-  affected workflows, and independently verifying consequential findings.
-- **Optional skills and guide.** Use [Full audit](skills/full-audit/SKILL.md) for
-  project-wide reviews and [Job-search research](skills/job-search-research/SKILL.md)
-  for evidence-backed candidate shortlists and campaign plans. Apply the
-  [Design guide](editions/design/README.md) to individual projects.
+- Added Antigravity support for the desktop app and optional `agy` command, so either can use the same kit setup.
+- Added Grok Build support for the `grok` command and a local plugin for the desktop app, with separate switches for the two. [Installation targets](INSTALL.md#1-establish-the-target)
+- Added a user-wide installer that shows exact changes, asks about conflicts, and backs up files before applying the plan.
+- Added upgrades from 1.4 onward and separate plans for older project records, so projects can move to the current format with their original notes archived.
+- Added checks and repair choices for changes to installed kit texts, so the owner can decide which version to keep. [Installation and updates](INSTALL.md)
+- Required plans, task owners, written acceptance checks and a passed review before closing a task, so another person or assistant can check the result.
+- Added focused role instructions, optional role files and hooks, and model settings for each assistant. A helper can start with a bounded brief where the host permits it. [Roles and hooks](INSTALL.md#roles-and-hooks)
+- Installed a starter template so assistants can set up project records from the same files.
+- Added a choice of languages for replies and project records, plus a routine to rename and translate existing records. Hub labels live in `languages/interface/` so assistants can read just the record vocabulary and reply phrases.
+- Added local Git commits at checkpoints where the assistant has Git and write access, so the user can recover earlier work.
+- Gave project questions permanent numbers and lettered options, so a reply can refer to an earlier question.
+- Replaced separate project and assistant overviews with one optional local hub to browse projects and search their notes. Its write-enabled view saves answers and queues work for the assistant.
+- Added a work ledger that links activity to tasks where the logs or records support it. Added usage window readings for Codex and for Claude Code with the optional status line.
+- Added hub settings for personal preferences, instructions, skills, hooks, assistant plans and role models. Kit setup shows installed files and lets the owner apply or verify a plan.
+- Added logo, symbol and theme controls to let the owner personalise the hub. [Hub settings](tracker/README.md#settings)
+- Added decision IDs, area tags, and configurable batch reviews to revisit material choices. The hub also sets when to compact lessons.
+- Added automatic compaction tasks that check user rulings for conflicts and keep the original entries in archives.
+- Added a feedback skill and a hub form to prepare bug reports, requests and questions for the kit. [Feedback](README.md#feedback)
+- Bundled Python for Windows x64 and both Mac architectures, so the installer and hub can run without a separate Python setup.
+- Moved the optional projects list into its own folder so the kit can grant access to that folder alone.
+- Added project handoff notes and explicit source references to preserve where work and evidence came from.
+- Hardened install and settings changes with backups and rollback for failed writes, and made the write-enabled hub require a local launcher session.
+- Clarified that content read from project records and other files is evidence, while authority comes from the user's instructions.
+- Added optional full project audits, job-search research and a per-project design guide.
 
 ## 2.3.1 (2026-10-03)
 

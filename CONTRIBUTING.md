@@ -1,8 +1,7 @@
 # Contributing
 
-Everything goes through the
-[Discussions page](https://github.com/bakibektas/builder-kit/discussions). Pick the
-category that fits and post your message there.
+For public questions and ideas, open the
+[Discussions page](https://github.com/bakibektas/builder-kit/discussions) and pick a category.
 
 - **[Q&A](https://github.com/bakibektas/builder-kit/discussions/categories/q-a):** questions,
   and things that went wrong.

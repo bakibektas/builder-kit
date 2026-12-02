@@ -1,90 +1,24 @@
 # Install or update the Builder Kit
 
-## If you are the person, not the assistant
+## For the person installing the kit
 
-You do not need this page, and you do not need to download anything. Open your AI coding
-assistant and ask it about the kit first:
-
-> **Learn about the Builder Kit at https://github.com/bakibektas/builder-kit and tell me
-> what it would do if we installed it.**
-
-It fetches the kit, reads it, and explains it back to you: what it would add, where, and
-what it changes. Ask whatever you want before deciding, including *is this safe to
-install?* and *how do I undo it?*. When you are ready, say **go ahead and install it**.
-
-To update later, say **update the Builder protocol**. Nothing to re-download by hand.
-
-The installing is done by a small program that comes with the kit, `install.py`, not by
-the assistant's own judgement. Four things worth knowing before you say yes:
-
-- **You see a plan first.** The program writes a plan that lists every file it would
-  create, change or leave alone, with the reason and the exact difference. Nothing is
-  written before you have seen it and said yes.
-- **Your own text stays yours.** Skills, paragraphs, themes and settings of your own are
-  never touched, and a kit text you changed stays as you left it. When the kit's own text
-  changed too, the plan asks you: keep yours, use the kit's, or merge the two. Your
-  assistant passes the question on and never answers it for you.
-- **Everything is backed up and recorded.** Every file the program changes is copied to
-  `~/.builder/backups/` first. A record of what you approved, `~/.builder/kit-manifest.json`,
-  lets the program check the install later: at the start of each session, and each time
-  the kit hub opens, it compares every kit text with the version you approved. When
-  something else changed one, you are told which, and nothing is put back until you choose.
-- **You can read and edit both files.** Your answers are in `~/.builder/install-answers.md`
-  and the plan in `~/.builder/install-plan.md`. You or your assistant may change them by
-  hand before the plan is applied.
-
-### What it will ask you, and why
-
-Each question is a line in the answers file, with its reason under it. Your assistant
-fills in what you have already told it and asks only for what is missing.
-
-| It asks | Because |
-|---|---|
-| Are you talking to me in Claude Code, Codex, Antigravity CLI or Grok Build on your computer? | The kit is files on your computer. A chat window in a browser or phone app cannot install it. |
-| Which assistants should I set up? | They keep their instructions in different folders. |
-| What should I call you, what do you do, and how should I talk to you? | So it speaks to you by name, at your level, in the tone you like. |
-| Which language do you speak, and which language should your project notes use? | Replies and the kit hub use the first; new projects' notes use the second. |
-| One assistant in charge with helpers, or work solo? Which models for each role? | So you choose whether the assistant can delegate, and to which models. You can leave the models to the host. |
-| Keep the role files and the hooks on? Should the hooks only warn, or also stop the work? | On by default. Role files give a helper only its task and its rules. Hooks load each session's role at the start and run small checks, such as a warning when a task is closed without a review. Warn is the default. |
-| Turn on the kit hub? | Off by default. One page on your computer that shows all your projects. |
-| Claude Code deletes chats after 30 days: may I keep them for a year? | A project you come back to after a month still has its chats and their token counts. |
-| May I keep a list of your projects? | So that from any project you can ask what else is going on. It needs one edit permission for one small folder. |
-| Which folders hold your existing projects? | So the plan can list them and say which ones need moving to the current format. |
-| Which project folder, if you want one set up now? | It never guesses a folder. |
-
-If it asks you something that is not on this list, it is fair to ask why before you
-answer.
-
-When it finishes it tells you what the program wrote, what it backed up, and what it
-checked. If it claims the installation "works" without having opened a new session to
-check, that part is unverified: ask it to say so plainly.
-
----
+Start with [How to install](README.md#how-to-install). Your assistant fetches the kit,
+explains the plan and asks for approval. The manual steps depend on
+[which assistant you use](#choose-the-assistant).
 
 ## For the assistant doing the installation
 
-You run the kit's installer and pass its questions to the user. You never write a kit
-file yourself, never edit the user's instruction, skill or settings files during an
-install, and never decide a choice the plan leaves to the user. If something here seems
-to call for writing a file by hand, stop and say so.
+Run the installer and relay the user's choices. Use the installer for the kit's files.
+You fill in the answers file with the user's preferences and may enter their choices
+in the plan. Let the user decide each conflict.
 
 ## 0. Fetch the kit, then explain it before installing anything
 
-The user's first message is usually a question, not an order: "learn about the Builder Kit
-at `<address>` and tell me what it would do if we installed it." Treat it as a question.
-
-**First check where you are, and ask.** The kit installs only from a coding assistant that
-runs on the user's computer with access to its files: Claude Code, Codex, Antigravity CLI
-or Grok Build. Check your own tools first. If this host gives you no way to read and write
-files on the user's computer (a chat window in an app or a browser, a phone app), say so
-in one line and do not walk through an install you cannot perform: "I can't open folders
-on your computer from here, so the kit can't be installed in this window. Open Claude
-Code, Codex, Antigravity CLI or Grok Build on your computer and ask me again there." You
-may still explain what the kit does. Never offer files to copy and paste as a substitute
-install. If you can write files, still ask the user in your first answer which of the four
-they are using, with its reason: "The kit lives in files on your computer, so it needs one
-of these." A chat window with a file tool of its own can look like a local host; the
-user's answer settles it.
+Treat the first question about the kit as a request to read and explain it. Check for
+local file and shell access and confirm which assistant the user is in. Explain that
+the kit's instructions and notes live on their computer. If this session cannot reach
+those files or run the installer, explain the kit and direct the user to a supported
+local session in [Requirements](README.md#requirements).
 
 1. Fetch the kit yourself from the address the user gave, into a scratch folder. The user
    downloads nothing, unzips nothing, and never works inside the kit's folder. Try these
@@ -93,8 +27,9 @@ user's answer settles it.
    - without Git, download the archive with the shell and unpack it:
      `https://github.com/bakibektas/builder-kit/archive/refs/heads/main.zip`
      (`curl -L -o` on macOS and Linux, `Invoke-WebRequest -OutFile` in PowerShell);
-   - read the files one by one with the host's web tools from
-     `https://raw.githubusercontent.com/bakibektas/builder-kit/main/<path>`.
+   - for the initial explanation, read the files with the host's web tools at
+     `https://raw.githubusercontent.com/bakibektas/builder-kit/main/<path>`. To install,
+     you need the full tree or a matching release package.
    If the host's sandbox blocks the network, ask the user to approve that one command and
    say why: "I need to download the kit from GitHub; your assistant runs commands without
    internet unless you allow it." Only when every route is refused, tell the user what
@@ -102,39 +37,57 @@ user's answer settles it.
 2. Read README.md, INSTALL.md and PROTOCOL.md before you describe them. Describe what you
    read, not what a kit like this usually contains.
 3. Answer in plain words, leading with what was asked: what it would add, which folders it
-   would write in (the assistant's own settings folder, and a project folder only when
-   the user names one), what it changes about the way you work, and what it does not do.
-4. Answer "is it safe?" specifically: the installer shows a plan before it writes, backs up
-   every file it changes, and keeps the user's own text unless the user chooses otherwise.
-   The kit hub and the hooks run local Python code; say so if the user asks about them.
+   would write in (the assistant's settings folder, `~/.builder/`, and any project
+   folder the user names), and what changes about the way you work.
+4. Explain that the plan lists proposed install changes. The kit hub and hooks run local
+   Python code. See [what the plan does with existing files](#what-the-plan-does-with-the-users-existing-setup).
 5. Install nothing until the user says yes. "Tell me about it" is not a yes.
 6. If the network fetch is unavailable or denied, say so plainly and stop. Do not
    reconstruct the kit from memory, and do not describe a version you have not read.
 
 ## 1. Establish the target
 
-The kit is installed user-wide in every case, so it works in every project the user opens.
-A project folder the user names is set up on top of it, never instead of it; the installer
-has no project-only mode. When the user asks for one project only, say in one line that the
-kit is made to be installed user-wide and that their other projects would otherwise get
-nothing, put their folder in the `Set up a project` answer, and carry on with the steps
-below. The plan then shows them both parts before anything is written; if they decline the
-user-wide part there, apply nothing. Never invent a project path.
+The installer sets up each chosen assistant for the current user. If the user names a
+project, put its path in `Set up a project` so the plan can add the project files too.
+The user-wide setup and the project setup appear in the same plan. If the user
+declines the user-wide setup, apply nothing.
 
-For Antigravity (App and CLI), the desktop app is enough: do not require `agy`, and do not install it, change its sign-in or add an API key. When the app asks what to import from Claude Code or Codex, leave out the kit's global instructions, skills and agents. The app's Customizations view lists the kit's rules and skills. Check `agy` only when the user uses the CLI. The same holds for Grok Build's
-`grok`: check with `grok version`, and never set `XAI_API_KEY`, which is billed per use.
-Grok Build has two installs. The terminal tool is the `grok` command, and its settings are in
-`~/.grok`. The desktop app is separate. The kit installs it as a local plugin at
-`~/.cursor/plugins/local/builder-kit/`, and the skills stay in `~/.agents/skills/` with Codex
-and the terminal tool. `grok-build` inside the app is only a launcher, not the terminal tool.
-When the kit is on for the desktop app and also for Claude Code or Codex, turn off
-Third-Party Imports under Settings, then Agents, so the app does not load the kit a second time.
-For Codex, the plan names any
-`AGENTS.override.md` that takes precedence over the kit; say so, and change nothing about it.
+### Choose the assistant
 
-The installer writes to these places, and nowhere else:
+Before planning, check that the user can open a local session in the assistant they
+want to set up. When the location is unclear, run `<python> <kit>/install.py detect <host>`.
+See [how to record a location](#turn-one-assistant-on-or-off) if detection needs help.
+Set `Assistants` to the corresponding label below. Separate multiple labels with commas.
+The last column shows what needs the user after you apply the plan.
 
-| Source | Claude Code destination | Codex destination | Antigravity destination | Grok Build destination |
+| Assistant | Answer and detection key | Fresh-session check |
+|---|---|---|
+| Claude Code | `Claude Code` (`claude`) | Open a fresh local session in the project. Verify the instructions and a kit skill load. The user approves any file or shell permission prompt. |
+| Codex | `Codex` (`codex`) | If hooks are enabled, the user opens a fresh interactive session, runs `/hooks` and trusts the listed kit hooks. Check for `AGENTS.override.md`. It can take precedence over the kit entry. Leave it as it is and explain the plan's warning. |
+| Antigravity | `Antigravity (App and CLI)` (`antigravity`) | The app alone is enough. Open **Customizations**, then **Installed**, to verify the rule and a skill. Use `agy` only if the user also uses the terminal tool. |
+| Grok Build terminal | `Grok Build` (`grok`) | Confirm the terminal tool with `grok version`. Start a fresh session in the project and use `grok inspect` to see which instructions it loads. |
+| Grok Build desktop | `Grok Build Desktop` (`grok-desktop`) | The user reloads the desktop window or restarts the app, opens **Customize** and checks that the kit's rule is always applied and the shared skill appears once. Check the local plugin permission if it is missing. |
+
+For Antigravity, leave kit rules, skills and agents out if the app offers to import
+Claude Code or Codex customizations. For an existing import, the hub's **Assistants**
+page can name duplicate kit files inside the imported plugin. Show the user which
+copies to remove and leave their unrelated files in place. The app and command use
+one kit configuration. [Antigravity rules](https://antigravity.google/docs/rules/)
+
+For Grok Build desktop, allow local plugin imports if the app requires it. On a
+managed Enterprise installation, an administrator controls that setting. If the kit is
+also on for Claude Code or Codex, the user turns off **Third-Party Imports** under
+**Settings**, **Agents**, to avoid loading the kit twice. The desktop app's
+`grok-build` launcher and the `grok` terminal tool are separate. Installing the desktop
+plugin needs only the app. [Grok Build local plugins](https://docs.grok.com/build/agents-window/plugins)
+
+### Installation locations
+
+The table covers the standard Claude Code, Codex, Antigravity and Grok Build terminal
+installations. The plan shows the paths on the user's computer, including any settings
+folder the user moved.
+
+| Source | Claude Code destination | Codex destination | Antigravity destination | Grok Build terminal destination |
 |---|---|---|---|---|
 | Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` | `global/GROK.md` → `$GROK_HOME/AGENTS.md`, default `~/.grok/AGENTS.md` |
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
@@ -150,13 +103,22 @@ The installer writes to these places, and nowhere else:
 | Projects list (optional) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
 | Grok Build settings (only when needed) | none | none | none | `$GROK_HOME/config.toml`: `skills = false` under `[compat.claude]` beside Claude Code, and the projects list folder in the `[permission]` allow list |
 
+For the Grok Build desktop app, the plan uses `~/.cursor/plugins/local/builder-kit/` by
+default. It installs `.cursor-plugin/plugin.json`, the always-applied rule
+`rules/builder-kit.mdc`, and the selected role files and `hooks/hooks.json`. Skills go in
+`~/.agents/skills/`, shared with Codex and Grok Build terminal. With hooks or the hub on,
+the tracker and its kit source files go in `~/.cursor/builder-kit/tracker-<version>/`.
+A desktop-only install has no separate protocol, template, language-pack or installer
+file beside its rule.
+
 The sixteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
 log-lesson, next-task, premortem, research-method, review-task, role-helper,
 role-orchestrator, role-reviewer, send-feedback, session-end, session-start, start-helper,
-switch-language and tidy-records. The send-feedback skill writes the user's feedback, bug
-report, feature request or question as an email to feedback-address-removed@example.invalid and sends it only after
-the user has seen it and said yes. A project you set up gets the template's `AGENTS.md`,
-five `docs/` records and `artifacts/` starter, plus `CLAUDE.md` when Claude Code is chosen.
+switch-language and tidy-records. For the feedback skill, the kit's address is
+feedback-address-removed@example.invalid. [How feedback is sent](README.md#feedback)
+
+A project you set up gets the template's `AGENTS.md`, five `docs/` records and an
+`artifacts/` starter, plus `CLAUDE.md` when Claude Code is chosen.
 
 ## 2. Run the installer
 
@@ -172,8 +134,9 @@ Do these steps in order. Each command prints what it did; read it before the nex
    and `builder-kit-<version>-macos-arm64.tar.gz` or `-macos-x64.tar.gz` when `uname -m`
    prints `arm64` or `x86_64`. Check its SHA-256 against its line in `SHA256SUMS.txt`
    (`Get-FileHash -Algorithm SHA256` in PowerShell, `shasum -a 256` on macOS); if they
-   differ, delete both downloads, use nothing, and tell the user. Unpack it into the
-   scratch folder and run the package's own `install.py` with its `python/python.exe`
+   differ, stop and tell the user. If the package for this version is unavailable, use
+   system Python and the fetched kit if possible. Otherwise see section 7. Unpack a
+   verified package into the scratch folder and run its `install.py` with `python/python.exe`
    (Windows) or `python/bin/python3` (macOS). The installer then copies that Python to
    `~/.builder/python/` for the kit hub. No Python at all: see section 7.
 2. **Write the answers file.** Run `<python> <kit>/install.py answers`. It writes
@@ -194,22 +157,25 @@ Do these steps in order. Each command prints what it did; read it before the nex
 5. **Change the plan only as the user says.** For each choice the user makes, run
    `<python> <kit>/install.py choose <id> <mine|kit|merge>`, or write it after `Choice:` in
    `install-plan.md`. When the user wants something else installed or left out, change
-   that answer in the answers file and run `plan` again. A user who says "use the
-   defaults" or "go with your recommendation" has chosen the recommended ones; say which.
+   that answer in the answers file and run `plan` again. If the user approves the recommended choices you showed, record each one.
 6. **Apply.** Run `<python> <kit>/install.py apply`. It refuses while a choice is empty, or
    when a file changed since the plan was made; then run `plan` again and show what
    changed. Otherwise it backs up every file it touches, writes exactly what the plan
    lists, records the manifest and prints each file.
 7. **Verify.** Run `<python> <kit>/install.py verify` and pass on what it says.
-8. **Report.** Say where the files went, what was backed up, any choice the user made, and
-   what is left to do. Then start a fresh session for each assistant if you can, ask it to
-   name the files it loaded, and check that its first reply opens with `<Codename> [O]`
-   and that its skills are listed (`/skills` in Claude Code and Codex). Where you could not,
-   report **files verified; fresh-session loading unverified**.
+8. **Check a fresh session.** Use the host's checks in [Choose the assistant](#choose-the-assistant).
+   In a known project, ask the assistant which files it actually read. Check the opening
+   for the codename and, in orchestrator mode, `[O]`. If you can test with an empty folder
+   the user authorizes, check that it can also create the five records. Report file
+   verification and fresh-session behavior separately. Say which checks remain unverified.
 
-Exit codes: 0 done; 1 refused, nothing written; 2 a command-line mistake; 3 verify found
-differences; 4 apply failed and put every file back. To undo an install, restore the files
-listed in the `backups.txt` of its folder under `~/.builder/backups/`.
+**Exit codes.** Codes 0 and 1 mean success and refusal. Code 2 means a command-line error.
+Code 3 means the verification found differences. Code 4 means apply failed. Read its
+rollback report for any path it could not restore.
+
+**Undo.** Use the matching `backups.txt` under `~/.builder/backups/` to restore files the
+installer replaced or removed. Review `install-plan.md` before removing any files the
+plan created, especially if you have edited them since.
 
 ### What the plan does with the user's existing setup
 
@@ -220,14 +186,13 @@ one of these cases:
 | What is there | What the plan does |
 |---|---|
 | Nothing | Creates the kit's file. |
-| The kit's file, as any earlier release wrote it | Updates it without a question. |
-| The user's own file, such as a skill they added | Leaves it alone. |
+| An unedited kit file recognized from an earlier release | Updates it as part of the plan. |
+| A user file at a path a kit file would use | Recommends keeping it and shows the available choices. |
 | The kit's file as the user changed it, while the kit's own text stayed the same | Leaves it alone; the notes name it. |
 | The kit's file with paragraphs the user only added, while the kit's own text changed | Takes the kit's new text and keeps each of the user's paragraphs after the paragraph it followed, with no question. |
 | The kit's file as the user changed it, while the kit's own text changed too | A choice: `merge` keeps the user's changes and takes the kit's, `kit` uses the kit's, `mine` keeps the user's. A role file or project template installed before the kit kept its earlier text gets that text from the installer's record of earlier releases; without it, only `mine` or `kit`. |
 | A theme the user changed in the kit hub's folder | Kept the same way; a new version's folder gets the user's theme. |
 | The user's own instruction file, without the kit | A choice: `merge` keeps it and adds one line that reads the kit's entry, `kit` replaces it, `mine` leaves it and installs no kit for that assistant. |
-| The kit's entry with paragraphs the user added | Takes the kit's new text and keeps each of the user's paragraphs after the kit paragraph it followed, with no question. |
 | Hook settings with the user's own hooks | Adds the kit's entries and keeps every other entry and setting, with no question. |
 | A file an earlier version wrote that this version no longer uses | A choice: `mine` keeps it, `kit` removes it (a backup is kept). A file the user changed is never offered for removal; the notes name it. |
 
@@ -237,8 +202,8 @@ file in the manifest.
 
 ### After the install: the checks and the user's changes
 
-The manifest records the approved version of every kit text: the instruction file, the
-protocol, each skill, the role files, the kit's hooks and the language packs. A copy of
+The manifest records approved versions of installed kit texts, such as the instruction
+file, protocol, skills, roles, kit hooks and language packs. A copy of
 each approved text is kept in `~/.builder/kit-texts/`, so it can be put back. Below,
 `<installer>` is the installed copy, `builder-kit/install.py` beside the instruction file,
 and `<python>` the Python of step 1. Two things keep the manifest current: the installer
@@ -246,11 +211,11 @@ and the kit hub's settings (each save there is approved). A kit text the assista
 even at the user's request, stays reported until the user accepts it in the kit hub.
 
 `<python> <installer> check` compares each kit text with its approved version and writes
-`~/.builder/kit-integrity.json`, which the kit hub's notice reads. It runs at the start of
-every session, through the session-start hook where the kit's hooks are installed and as a
-step of the session-start skill everywhere, and each time the kit hub is rendered or its
-settings open. A deleted skill, a hook removed from the settings and a file that cannot be
-read count as changes too. `verify` uses the same check, so the two always agree. When the
+`~/.builder/kit-integrity.json`, which the kit hub's notice reads. The session-start hook
+can run it. The session-start skill asks the assistant to run it if the hook gave no
+result and the installer is available. The hub checks when it renders or opens settings
+with the installer available. A deleted skill, a hook removed from the settings and a file that cannot be
+read count as changes too. `verify` also reports integrity differences. When the
 check cannot run, it says so in one line and the session carries on.
 
 For each change, the user chooses one of three repairs in the kit hub, or runs
@@ -272,15 +237,15 @@ asking the user to pick models:
 | Orchestrator | Leads the work, plans it, talks with you and checks the result. |
 | Helper | Implements a bounded task with a clear deliverable. |
 | Reviewer | Checks a deliverable against its requirements and evidence. |
-| Decision audit | Reviews a batch of decisions. In blind mode it gets the decision statements and underlying evidence in fresh context, without the original reasoning. |
+| Decision audit | Checks batches of decisions and handles record compaction when delegated. In blind mode it gets the decision statements and evidence in fresh context. |
 
-For each role the answer is a model family as `<family> latest`, `auto` (the kit picks an
-available model where the host allows it) or `host default`. With ample allowance, the
-strongest model in every role works well; to save allowance, a strong orchestrator and
-lighter helpers. Plan names are optional and used only to suggest models; ask for no
-billing details, credentials or API keys. Decision review needs no question: `auto` saves
-a blind reviewer, or none when the user works solo. The count is the number set in the kit hub (10 unless you change it).
-`Lesson compaction` is `every N` for how many new lessons gather before they are compacted, with the same number.
+Choose a rolling family as `<family> latest`, a supported exact model ID, `auto` to
+choose a suitable available model, or `host default`. Plan names help suggest models.
+Ask for no billing details or credentials. `Decision review: auto` uses the default
+count and selects a blind review, or self review in solo mode. You can set
+`Decision review: every N, with a blind reviewer` or `every N, no blind reviewer`, and
+`Lesson compaction: every N` independently. See [what the counts do](tracker/README.md#decision-ledger).
+
 Language and Records language take one
 of the language packs listed in `languages/README.md`; when the user's language has none,
 say so and ask which listed language to use instead. The pack holds the record words and
@@ -290,31 +255,28 @@ languages can be changed later in the kit hub's settings, or by asking the assis
 
 ### Roles and hooks
 
-**Role files** make the host start a helper or reviewer with only its task and its role's
-rules, so it does not carry the user's long instructions. The installer sets each file's
-model from the Helper and Reviewer answers; with `auto` or `host default` it leaves the
-model to the orchestrator or the host.
+**Role files** give a purpose-built helper or reviewer its role instructions. How much
+context the host adds depends on the host. The installer sets a model in the file
+where the host supports it and the answer provides a suitable selector.
 
 | Host | What the role files can do | What they cannot do |
 |---|---|---|
 | Claude Code (2.1.271 or later) | Keep the global and project instruction files away from the helper (`omitClaudeMd`); limit its tools; set its model and leave out the helper tool, so a helper starts no helpers | Limit the reviewer's edits to two files: the reviewer hook does that |
 | Codex | Give the helper its role's rules and model | Keep the global `AGENTS.md` away from a helper; limit tools or make a role read-only |
 | Antigravity CLI | Keep rules, skills and hooks away from the helper (`inheritCustomizations: false`); give it the tools its role needs (without a tools line a helper gets only a few read-only tools); set a model tier | Set an exact model; run the kit's hooks inside the helper |
-| Grok Build | Give the helper its role's rules and, from a model id such as `grok-build-0.1`, its model | Grok Build does not document whether a helper of a kit type still loads the global `AGENTS.md`; that file's first rule sends a helper to its brief, so the helper keeps to its role either way |
+| Grok Build terminal | Give the helper its role's rules and, from a model id such as `grok-build-0.1`, its model | Grok Build does not document whether a helper of a kit type still loads the global `AGENTS.md`; that file's first rule sends a helper to its brief, so the helper is instructed to keep to its role |
+| Grok Build desktop | Install helper and reviewer definitions in the local plugin | A fresh app session must confirm the role is available and the intended model actually ran |
 
-**Hooks** are small checks the assistant runs by itself: at the start they load the right
-role's rules, when a helper starts they check its brief names a task, and when a turn ends
-they warn if a task was closed without a review. They need Python, which the installer
-takes care of. `Hooks mode: stop` also refuses a helper start that breaks the rules and
-keeps a turn going once while a rule is broken. The installer merges only the kit's
+**Hooks** are small checks the assistant runs by itself: depending on the host, they can load the right role's
+rules, check a helper's brief, or warn about a missing task review. They use Python.
+`Hooks mode: stop` enables blocking on the events that support it. The installer merges only the kit's
 entries into the settings file and keeps every other entry. In Codex the user must trust
 each hook once with `/hooks`. Antigravity CLI has no helper start or stop event, and keeps
 the kit's entries under their own hook name, `builder-kit`, beside the user's named hooks.
-On Antigravity CLI, a helper of any type other than the kit's two runs the session's
-hooks, so the start text only says: follow the `Role:` line of the first message when
-there is one, and otherwise load the orchestrator's rules.
+For Antigravity's kit helper types, keep `inheritCustomizations: false`. Use the kit's
+bounded brief and check what the current session can launch.
 
-Grok Build reads the kit's hooks from a file of their own, `~/.grok/hooks/builder-kit.json`.
+Grok Build terminal reads the kit's hooks from `~/.grok/hooks/builder-kit.json` by default.
 Its documentation says it shows the assistant no text from a hook: it ignores what a
 session start hook prints, and only a refusal before a tool stops anything. So on Grok
 Build the hooks refuse a helper start that breaks the rules when `Hooks mode` is `stop`,
@@ -322,7 +284,9 @@ and do nothing visible with `warn`. The role switch, the model check and the int
 check come from the instructions and the session-start skill instead, and
 `trail.py check <project>` lists what the warnings would have said. Grok Build runs a
 project's own hooks only after the user trusts the folder with `/hooks-trust`; the kit's
-hooks are personal ones, which need no trust.
+hooks are personal ones, which need no project trust. The desktop plugin has separate
+`sessionStart`, `subagentStart` and `stop` hooks. In stop mode the last two can block.
+The kit's Claude Code hooks step aside if either Grok Build surface runs them.
 
 **Grok Build beside Claude Code.** Grok Build also reads Claude Code's instruction files,
 skills, role files and hook settings. The kit keeps the two apart:
@@ -365,19 +329,17 @@ Two Codex settings decide whether the kit's work can run there:
   sandbox.
 - In its usual `workspace-write` mode, on every system, Codex keeps each project's `.git`
   folder read-only, so the assistant cannot commit. The user commits, or allows that one
-  session full access (`sandbox_mode = "danger-full-access"`).
+  session the access it needs. Report a checkpoint as uncommitted if the host blocks Git.
 
 `trail.py check <project>` prints the task rules a project breaks and exits with 0 when
 none is broken, 3 when some are, and 1 when it cannot check.
 
 ### Kit hub
 
-With `Kit hub: on`, the installer copies the kit hub's program beside each assistant's
-entry and, on Windows and macOS, the kit's own Python to `~/.builder/python/`. Then render
-a project as the [tracker guide](tracker/README.md#render-a-project) says, and offer once:
-"May I put a shortcut to the kit hub on your desktop? One click opens every project." Make
-it only on a yes, with the [shortcut command](tracker/README.md#desktop-shortcut). The
-hub's settings page also shows the installer's plan, with Apply and Verify buttons.
+Set `Kit hub: on` to include the tracker. After apply, render a registered project from
+the installed tracker. Offer to add a desktop shortcut that opens the writable hub.
+Create it if the user agrees. [Render a project](tracker/README.md#render-a-project)
+and [create a shortcut](tracker/README.md#desktop-shortcut).
 
 ### Full audit and Design guide
 
@@ -398,10 +360,8 @@ kit hub. Fetch the current kit and run `answers` only if no answers file exists.
 any missing answers, then run `plan`, show the plan, choose, `apply`, `verify`, and report.
 The installer recognises every earlier version from 1.4 on,
 moves the old preferences into the current lines (for example `Trail HTML` becomes `Kit
-hub`, `Address` becomes the preferred name), keeps the user's own preference lines and
-paragraphs, updates the kit's own text where the user had not changed it, and asks only
-where both the user and the kit changed the same file. Files an earlier version wrote that this one no longer uses, such as old hub
-pages, are listed for removal only as a choice.
+hub` and `Address` becomes the preferred name), and uses the same
+[file choices](#what-the-plan-does-with-the-users-existing-setup) as a first install.
 
 **A setup the user has translated is left alone.** When the instructions are in the user's
 own words, the plan says so and makes every file a choice, with keeping theirs
@@ -411,9 +371,9 @@ and install the official version only if the user chooses it.
 
 ### Turn one assistant on or off
 
-Each assistant can be turned on or off by itself: on installs everything the kit gives that
-assistant, and off takes all of it out again. The kit hub has a switch for each assistant
-at the top of its tab under Settings, Assistants, and these commands do the same:
+Open **Settings**, **Assistants** to turn kit support on or off for an assistant.
+Grok Build has separate **Desktop** and **Terminal**
+switches on one tab. The same operations are available on the command line:
 
 ```sh
 python3 install.py detect codex             # is it installed, and where to get it if not
@@ -436,13 +396,12 @@ command for your system:
 | Claude Code | [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup) | `claude` | `~/.claude`, or `CLAUDE_CONFIG_DIR` |
 | Codex | [developers.openai.com/codex/cli](https://developers.openai.com/codex/cli) | `codex` | `~/.codex`, or `CODEX_HOME` |
 | Antigravity (App and CLI) | [antigravity.google/docs/getting-started](https://antigravity.google/docs/getting-started) | `agy`, optional | `~/.gemini` |
-| Grok Build | [docs.x.ai/build/overview](https://docs.x.ai/build/overview) | `grok` | `~/.grok`, or `GROK_HOME` |
+| Grok Build terminal | See `tracker/installers.json` | `grok` | `~/.grok`, or `GROK_HOME` |
+| Grok Build desktop | See `tracker/installers.json` | Grok Build desktop app | `~/.cursor` by default |
 
-The install commands for each system are in the kit's `tracker/installers.json`, as each
-maker's page gave them on the date it names. Then the kit installs that assistant's global
-file, protocol, language packs, project template, skills, and the role files and hooks your
-answers ask for, through the same plan as an install, and adds the assistant to your
-`Assistants` answer. Your earlier changes stay by the rules above. Where the plan would ask
+The kit's [installer catalogue](tracker/installers.json) records the setup guidance for
+each system. Turning an assistant on plans the files for that target and adds it to your
+`Assistants` answer after apply. Where the plan would ask
 you a question, turning on changes nothing until you choose: the hub shows each choice under
 the switch with the recommended one selected, and `enable` asks in your terminal and refuses
 without one.
@@ -456,7 +415,7 @@ exact lines), and the kit's program folder. It keeps:
 
 - your own hooks, settings and paragraphs; your own paragraphs stay in your instruction file, and those of the protocol wait in `~/.builder/yours/<assistant>-protocol.md` until you turn it on again;
 - your own skills, unless you choose to remove them too;
-- a skills folder that another assistant still on uses as well (Codex and Grok Build share one);
+- a skills folder still used by Codex or either Grok Build surface;
 - the kit's program folder while the kit hub runs from it.
 
 Every file it removes or changes is copied first into `~/.builder/backups/<date>-<assistant>/`.
@@ -495,21 +454,22 @@ the user which one is the original: "Two folders with identical notes are usuall
 copied from the other, and getting this right is what stops an old chat editing the copy
 by mistake." Migrate the original first, then each copy with
 `--copy-of <original folder>`, which gives the copy the original's identity, so the first
-session there asks whether it was moved or copied. If the user does not know, treat the
-folder whose records changed least recently as the original, and say so. Projects outside
-the named folders are offered the move by the assistant at their first session.
+session there asks whether it was moved or copied. If the user cannot identify the
+original, leave those folders pending. The assistant can offer to migrate other older
+projects when the user opens a session in them.
 
 ## 6. Claude Code chat history and the projects list
 
 `Keep Claude Code chats for a year: yes` sets `cleanupPeriodDays` to 365 in Claude Code's
-`settings.json` and keeps every other setting. `Projects list: yes` creates
+`settings.json` when there is no valid retention setting. An existing valid value stays.
+
+`Projects list: yes` creates
 `~/.builder/projects/projects.md`, names it in each instruction file, adds the projects
 found, and adds one edit permission for that folder only: `Edit(~/.builder/projects/**)`
 for Claude Code, the folder in `writable_roots` of Codex's `config.toml`, and an allow
 rule with the folder's full path in the `[permission]` list of Grok Build's `config.toml`.
-Antigravity CLI uses its normal permission prompts. The rest of `~/.builder` stays outside every
-permission, because it holds the manifest, the answers given in the kit hub and the
-backups, which no assistant should change by itself. An earlier install kept the list in
+Antigravity uses its normal permission prompts. The rest of `~/.builder` stays outside the
+kit's grant. It holds the manifest, the installer answers and the backups. Earlier installs kept the list in
 `~/.builder/projects.md` and granted all of `~/.builder`: the plan moves the list, changes
 the line in each instruction file, and narrows that permission to the projects folder. To
 undo: set the answer to `no` and run the installer again, which sets the instruction
@@ -518,25 +478,18 @@ files' line back to `none`; then remove the permission line by hand and delete
 
 ## 7. No Python at all
 
-This is rare: Linux without `python3`, or a release package that cannot be downloaded.
-Say so, with the reason: "The kit's installer is a small Python program, so it needs
-Python 3 on this computer." Offer the official route and install nothing without the
-user's yes: `winget search Python.Python` then `winget install --id <that id> -e` on
-Windows, `xcode-select --install` on macOS, the distribution's package manager on Linux.
-After an install, open a new terminal and start again at section 2.
-
-Only as a last resort, when the user says no, install by hand: write the plan yourself in
-`~/.builder/install-plan.md`, one line per file of the target table in section 1 with its
-action and reason, show it to the user, and on a yes carry it out one file at a time,
-showing each step. Back up every existing file first, and keep the user's own text exactly
-as the installer would: show each conflict and wait for the user's choice.
+Explain that the installer needs Python 3.8 or later. First try the matching release
+package on Windows or macOS. If the user agrees to install Python separately, use
+[Python.org](https://www.python.org/downloads/) on Windows or macOS, or the Linux
+distribution's package manager. Once Python is available, resume at section 2.
 
 ## 8. Offer the browser version, once, at the end
 
 After a successful install, offer once: "Do you also use an assistant in a browser? I can
 write you a short personalised version of these habits to paste into its custom
 instructions." On yes, write a plain text file named `builder-browser-instructions.txt`
-into the project the user chose, and tell them where it is. Build it from their answers:
+into the project the user chose, and tell them where it is. If they chose no project,
+ask where to put it or give them the text in chat. Build it from their answers:
 their name, role, tone and language, then the few habits that work with no files at all,
 in the second person. `PREFERENCES.txt` in the kit is the longer reference to draw from.
 Say that a plain browser assistant cannot read or write their project, and that pasting it
