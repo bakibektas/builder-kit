@@ -1032,12 +1032,11 @@
   --kh-chart-instr-orchestrator: var(--kh-data-2); /* The orchestrator's texts in the instructions token bar. */
   --kh-chart-instr-helper: var(--kh-data-3); /* A helper's texts in the instructions token bar. */
   --kh-chart-instr-reviewer: var(--kh-data-4); /* A reviewer's texts in the instructions token bar. */
-  --kh-chart-instr-on-request: var(--kh-data-5); /* Texts any role loads on request, in the instructions token bar. */
+  --kh-chart-instr-any: var(--kh-color-neutral-500); /* Texts any role loads on request, one neutral part of the token bar. */
   --kh-instr-bar-height: 22px; /* The height of the token bar above the instructions table. */
   --kh-instr-part-min: 4px; /* The least width of a part of the token bar, so a small group stays visible and can be selected. */
-  --kh-instr-mark-width: 4px; /* The width of one mark in a group colour at the start of an instruction row. */
-  --kh-instr-marks-width: 10px; /* The width of the column of group marks, room for the marks of two groups. */
-  --kh-instr-weight-width: 9rem; /* The width of the weight column of the instructions table. */
+  --kh-instr-mark-width: 4px; /* The width of one mark in a group colour beside a row's name. */
+  --kh-instr-weight-width: 9rem; /* The width of the weight column of the shared settings table. */
   --kh-instr-weight-height: 6px; /* The height of the small weight bar in an instruction row. */
   --kh-instr-edit-width: 5.5rem; /* The width of the column of Edit buttons in the instructions table. */
   --kh-chart-epic-neutral: var(--kh-data-neutral); /* Epics without a colour of their own. */

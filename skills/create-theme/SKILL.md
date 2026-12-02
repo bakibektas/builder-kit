@@ -1,7 +1,7 @@
 ---
 name: create-theme
 description: Make a theme for the kit hub, the local page that shows every Builder project, when the user asks for one, for example "make my hub look like my brand" or "give the hub darker colours". Starts a theme with `trail.py theme new`, sets its design tokens and logo, runs `trail.py theme check` until it passes and shows the result. Needs the kit hub's tracker.
-roles: on-request
+roles: any
 ---
 
 # Create a theme

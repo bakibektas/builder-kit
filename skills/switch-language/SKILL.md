@@ -1,7 +1,7 @@
 ---
 name: switch-language
 description: Move one project's records to another records language. Commits first, renames the records folder, the record files and the artifacts folder to the target language pack's names, translates headings, labels, keywords, tags, ID prefixes and the text of entries, keeps archives word for word, sets the project's Records language and commits again. Runs as the first task when ~/.builder/hub-settings.md asks for a switch, or when the user asks.
-roles: on-request
+roles: any
 ---
 
 # Switch language

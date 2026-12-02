@@ -21,7 +21,7 @@ from log_fixtures import claude_message, codex_count, codex_session, jsonl, writ
 
 
 # The sections of the Settings page; a #settings/<section> link names one of them.
-SETTINGS_SECTIONS = ("appearance", "language", "dashboard", "assistants", "instructions", "decisions", "projects", "data", "setup",
+SETTINGS_SECTIONS = ("appearance", "language", "dashboard", "assistants", "instructions", "skills", "hooks", "decisions", "projects", "data", "setup",
                      "feedback", "about")
 TRACKER_SOURCE = Path(__file__).resolve().parents[1] / "tracker"
 PROJECT_NAME = "Ceramic Gauge & Notes"

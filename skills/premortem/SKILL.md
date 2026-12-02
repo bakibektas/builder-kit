@@ -1,7 +1,7 @@
 ---
 name: premortem
 description: Test a plan by imagining how it could fail, identifying warning signs and responses, and deciding when to stop. Use for a premortem, "what could go wrong", "wargame this", or before a costly or hard-to-reverse action.
-roles: on-request
+roles: any
 ---
 
 # premortem

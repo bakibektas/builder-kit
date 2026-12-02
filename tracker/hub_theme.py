@@ -686,7 +686,7 @@ def size_findings(values):
     return out
 ASSISTANTS = ["--kh-chart-assistant-claude", "--kh-chart-assistant-codex", "--kh-chart-assistant-antigravity", "--kh-chart-assistant-grok"]
 # The instruction groups, by who loads a text, in the order the token bar of Settings > Instructions lays them out.
-INSTRUCTION_GROUPS = ["--kh-chart-instr-" + k for k in ("global", "orchestrator", "helper", "reviewer", "on-request")]
+INSTRUCTION_GROUPS = ["--kh-chart-instr-" + k for k in ("global", "orchestrator", "helper", "reviewer", "any")]
 # OKLab distances times 100 between neighbouring chart colours: below NORMAL_FLOOR people with full colour vision
 # confuse them; below CVD_FLOOR people with red or green colour blindness do; CVD_TARGET is comfortable.
 NORMAL_FLOOR, CVD_FLOOR, CVD_TARGET = 15.0, 6.0, 8.0

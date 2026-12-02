@@ -1,7 +1,7 @@
 ---
 name: research-method
 description: Investigate a question from different expert perspectives, check original sources, and explain disagreements and missing evidence. Use for research or comparisons that benefit from multiple perspectives; work directly or delegate when authorized.
-roles: on-request
+roles: any
 ---
 
 # research-method

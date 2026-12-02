@@ -72,8 +72,10 @@ def estimate_tokens(text):
     return int(round(len(text or "") / TOKEN_DIV))
 
 
-# The groups of Settings > Instructions, by who loads a text: every role, one role, or any role when a task needs it.
-ROLE_GROUPS = ("global", "orchestrator", "helper", "reviewer", "on-request")
+# The groups of the shared settings table, by who loads a text: every role, one role, or any role when a task needs it.
+# An older skill file may still say on-request; that name is the any group.
+ROLE_GROUPS = ("global", "orchestrator", "helper", "reviewer", "any")
+_ROLE_ALIAS = {"on-request": "any"}
 _FRONT = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.S)
 _ROLES_LINE = re.compile(r"^roles:[ \t]*(.*?)[ \t]*$", re.M)
 
@@ -82,7 +84,7 @@ def front_matter_roles(text):
     """Return the roles a skill's front matter names on its `roles:` line, in its order; unknown names are left out."""
     head = _FRONT.match(text or "")
     line = _ROLES_LINE.search(head.group(1)) if head else None
-    names = [n.strip().lower() for n in line.group(1).split(",")] if line else []
+    names = [_ROLE_ALIAS.get(n.strip().lower(), n.strip().lower()) for n in line.group(1).split(",")] if line else []
     return [n for n in dict.fromkeys(names) if n in ROLE_GROUPS]
 
 
@@ -101,10 +103,10 @@ def instruction_roles(kind, name, rail, item, skill_roles=None):
     if kind == "protocol":
         return ["orchestrator"], True
     if kind == "language":
-        return ["on-request"], False
+        return ["any"], False
     if name.startswith("role:"):
         return (["reviewer"] if "reviewer" in name else ["helper"]), True
-    roles = list(skill_roles or []) or ["on-request"]
+    roles = list(skill_roles or []) or ["any"]
     return roles, name.startswith("skill:role-")
 
 

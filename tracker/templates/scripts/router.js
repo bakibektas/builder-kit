@@ -55,13 +55,18 @@ if(n.hidden){var f=n.closest("[data-filter]");if(f&&f.kitReveal)f.kitReveal(n)}
 if(n.tagName==="DETAILS")n.open=true;if(lastHit)lastHit.classList.remove("hit");n.classList.add("hit");lastHit=n;if(n.scrollIntoView)n.scrollIntoView({block:"center"})}
 function showHome(){if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=false;cur=null;document.title=baseTitle;setScope();
 if(window.kitSettings)window.kitSettings.hide();if(window.kitHome)window.kitHome.draw()}
-/* Settings is a page of its own: home and the project view step aside while it shows. */
-function showSettings(sec){if(!window.kitSettings)return;if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=true;cur=null;
+/* Settings is a page of its own: home and the project view step aside while it shows. row is the id after the
+   page name, from an older link that opened one instruction. */
+function showSettings(sec,row){if(!window.kitSettings)return;if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=true;cur=null;
 document.title=kitT("settings")+" · "+baseTitle;setScope();
 /* An older address for User personalization opens Instructions, where that group sits, so a saved link still lands on it. */
-var focusYou=sec==="you";if(focusYou){sec="instructions";try{history.replaceState(null,"","#settings/instructions")}catch(x){}}
+var focusYou=sec==="you";if(focusYou){sec="instructions";row="";try{history.replaceState(null,"","#settings/instructions")}catch(x){}}
+/* A skill or hook row used to live on Instructions. Open the page that lists it now, and open that row. */
+if(row&&window.kitRowPage){var homePage=kitRowPage(row);if(homePage!=="instructions"&&(sec==="instructions"||!sec)){sec=homePage;try{history.replaceState(null,"","#settings/"+sec)}catch(x){}}}
+if(row&&window.kitOpenRow)window.kitOpenRow(row);
 window.kitSettings.show(sec||"appearance",true);window.scrollTo(0,0);
 if(focusYou){var g=document.getElementById("sp-you");if(g&&g.scrollIntoView)g.scrollIntoView({block:"start"})}
+else if(row){var opened=document.querySelector(".sp-inst.sp-open");if(opened&&opened.scrollIntoView)opened.scrollIntoView({block:"center"})}
 remember("settings"+(sec?"/"+sec:""))}
 function openProject(key){if(window.kitSettings)window.kitSettings.hide();if(cur===key){pv.hidden=false;home.hidden=true;return true}var t=tpl(key);if(!t)return false;
 if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
@@ -79,7 +84,7 @@ pv.setAttribute("data-pkey",key);window.kitInit(pv,ac?ac.signal:null,hk);if(wind
 if(window.kitProjectView)window.kitProjectView(pv,key,hk);window.scrollTo(0,0);return true}
 function route(){var h=(location.hash||"").slice(1);try{h=decodeURIComponent(h)}catch(x){}
 var p=h.split("/");
-if(p[0]==="settings"){showSettings(p[1]||"");return}
+if(p[0]==="settings"){showSettings(p[1]||"",p.slice(2).join("/"));return}
 if(p[0]==="project"&&p[1]){if(!openProject(p[1])){showHome();return}
 var m=p[2]||"",s=hk.sel;
 /* Tasks live inside their plans: an older link to the tasks opens the plans. */

@@ -1,7 +1,7 @@
 ---
 name: job-search-research
 description: Research and evaluate current job opportunities for a candidate in a target market. Use for a candidate-specific job shortlist, an overseas job-search plan, a CV-to-market fit check, or a refresh of an existing campaign. Check actual job ads, pay and work-authorisation requirements, then provide an evidence-backed plan or the requested subset.
-roles: on-request
+roles: any
 ---
 
 # Job-search research

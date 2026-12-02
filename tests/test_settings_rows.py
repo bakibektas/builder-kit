@@ -205,7 +205,7 @@ return{value:s.value,options:[].map.call(s.options,function(o){return o.textCont
 if(c==="decisions")out.decisions=[].map.call(page.querySelectorAll(".sp-row>:first-child"),txt);
 if(c==="instructions"){var yg=page.querySelector("#sp-you");out.you={title:txt(yg&&yg.querySelector(".sp-sub")),info:!!(yg&&yg.querySelector("button.sp-info")),rows:yg?[].map.call(yg.querySelectorAll(".sp-row>:first-child"),txt):[]};
 var li=page.querySelector('li.sp-inst[data-mark="edited"]'),ins={pills:[],differs:page.querySelectorAll(".sp-differs").length,same:/make them the same/i.test(page.textContent)};
-if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);ins.origin=txt(li.querySelector(".sp-iorigin"));ins.tags=[].map.call(li.querySelectorAll(".sp-ihead .htag"),txt);ins.hosttabs=page.querySelectorAll("[role=tab]").length;var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
+if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);ins.origin=txt(li.querySelector(".sp-iorigin"));ins.tags=[].map.call(li.querySelectorAll(".sp-ihead .sp-iadots [aria-label]"),function(n){return n.getAttribute("aria-label")||""});ins.hosttabs=page.querySelectorAll("[role=tab]").length;var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
 if(ed&&!ed.hidden){ins.order=[].map.call(ed.children,function(k){return k.hidden?"":k.classList.contains("sp-idiff")?"diff":k.classList.contains("sp-itools")?"tools":k.classList.contains("sp-itext")?"text":k.classList.contains("sp-iacts")?"actions":k.className}).filter(Boolean);
 var dk=ed.querySelector(".sp-idiff .kdiff");ins.diff=dk?{del:dk.querySelectorAll(".kd-del.kd").length,add:dk.querySelectorAll(".kd-add.kd").length,sum:txt(dk.querySelector(".kdiff-sum")),toggle:!!ed.querySelector(".sp-idiff .kx-btn")}:null;
 ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);ins.cols=[].map.call(ed.querySelectorAll(".sp-col"),function(c){var h=c.querySelector(".sp-colhead .htag"),q=c.querySelector(".sp-colhead .sp-colpath"),r=c.querySelector(":scope>button");return[txt(h),!!q,r?txt(r):""]});var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
@@ -262,7 +262,8 @@ class TestRenderedRows(unittest.TestCase):
 
     def test_every_section_has_heading_intro_and_rows_in_the_one_layout(self):
         self.assertGreaterEqual(len(self.out["sections"]), 10)
-        self.assertEqual([c for c, n in self.out["count"].items() if not n], [])
+        # Skills and Hooks are the shared table. Their rows are not settings rows, so a closed page can have none.
+        self.assertEqual([c for c, n in self.out["count"].items() if not n and c not in ("skills", "hooks")], [])
         problems = [p for c in self.out["sections"].values() for p in c]
         self.assertEqual(problems, [])
 

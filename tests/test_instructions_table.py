@@ -23,7 +23,7 @@ import hub_kit  # noqa: E402
 import hub_service as hs  # noqa: E402
 import hub_theme as ht  # noqa: E402
 
-GROUP_TOKENS = ["--kh-chart-instr-" + k for k in ("global", "orchestrator", "helper", "reviewer", "on-request")]
+GROUP_TOKENS = ["--kh-chart-instr-" + k for k in ("global", "orchestrator", "helper", "reviewer", "any")]
 
 
 def interface(code):
@@ -117,7 +117,8 @@ class TestRoleGroups(unittest.TestCase):
         self.assertEqual(hub_kit.front_matter_roles(text), ["orchestrator", "helper"])
         # A roles line below the front matter is part of the text, not a role.
         self.assertEqual(hub_kit.front_matter_roles("---\nname: x\n---\n\nroles: helper\n"), [])
-        self.assertEqual(hub_kit.front_matter_roles("---\r\nname: x\r\nroles: on-request\r\n---\r\n"), ["on-request"])
+        self.assertEqual(hub_kit.front_matter_roles("---\r\nname: x\r\nroles: on-request\r\n---\r\n"), ["any"])
+        self.assertEqual(hub_kit.front_matter_roles("---\nroles: any\n---\n"), ["any"])
         self.assertEqual(hub_kit.front_matter_roles("---\nroles: helper, nobody\n---\n"), ["helper"])
 
     def test_texts_without_front_matter_go_by_what_loads_them(self):
@@ -127,13 +128,13 @@ class TestRoleGroups(unittest.TestCase):
         self.assertEqual(r("core", "", "", "language"), (["orchestrator"], True))
         self.assertEqual(r("protocol", "protocol", "", ""), (["orchestrator"], True))
         self.assertEqual(r("hooks", "hooks", "task rules", ""), (["global"], True))
-        self.assertEqual(r("language", "language:en", "", ""), (["on-request"], False))
+        self.assertEqual(r("language", "language:en", "", ""), (["any"], False))
         self.assertEqual(r("roles", "role:builder-helper", "task rules", ""), (["helper"], True))
         self.assertEqual(r("roles", "role:builder-reviewer", "task rules", ""), (["reviewer"], True))
         # A role skill is what its role reads first; any other skill loads when it is needed.
         self.assertEqual(r("roles", "skill:role-helper", "", "", ["helper"]), (["helper"], True))
         self.assertEqual(r("skills", "skill:checkpoint", "", "", ["orchestrator"]), (["orchestrator"], False))
-        self.assertEqual(r("skills", "skill:mine", "", "", []), (["on-request"], False))
+        self.assertEqual(r("skills", "skill:mine", "", "", []), (["any"], False))
 
     def test_the_state_carries_the_roles(self):
         tmp = tempfile.TemporaryDirectory(prefix="builder-roles-")
@@ -153,10 +154,10 @@ class TestRoleGroups(unittest.TestCase):
         by = {e["id"].split(":")[2] if e["id"].startswith("kit:skill:") else e["id"]: e for e in st["copies"]}
         self.assertEqual((by["checkpoint"]["roles"], by["checkpoint"]["start"]), (["orchestrator"], False))
         self.assertEqual((by["role-helper"]["roles"], by["role-helper"]["start"]), (["helper"], True))
-        self.assertEqual(by["create-theme"]["roles"], ["on-request"])
+        self.assertEqual(by["create-theme"]["roles"], ["any"])
         self.assertEqual(by["core:your role first"]["roles"], ["global"])
         self.assertEqual(by["core:your language"]["roles"], ["orchestrator"])
-        self.assertEqual(st["hosts"][0]["own_skills"][0]["roles"], ["on-request"])
+        self.assertEqual(st["hosts"][0]["own_skills"][0]["roles"], ["any"])
 
 
 class TestTableCore(unittest.TestCase):
@@ -173,8 +174,8 @@ class TestTableCore(unittest.TestCase):
         {"id": "kit:skill:role-helper", "roles": ["helper"], "start": True, "title": "Role helper", "tokens": 420, "mark": "kit", "order": 7},
         {"id": "kit:skill:tidy", "roles": ["orchestrator", "helper"], "start": False, "title": "Tidy records", "tokens": 3600, "mark": "kit", "order": 8},
         {"id": "kit:skill:role-reviewer", "roles": ["reviewer"], "start": True, "title": "Role reviewer", "tokens": 510, "mark": "kit", "order": 9},
-        {"id": "kit:skill:theme", "roles": ["on-request"], "start": False, "title": "Create theme", "tokens": 990, "mark": "kit", "order": 10},
-        {"id": "own:release-notes", "roles": ["on-request"], "start": False, "title": "release-notes", "tokens": 60, "mark": "yours", "order": 11},
+        {"id": "kit:skill:theme", "roles": ["any"], "start": False, "title": "Create theme", "tokens": 990, "mark": "kit", "order": 10},
+        {"id": "own:release-notes", "roles": ["any"], "start": False, "title": "release-notes", "tokens": 60, "mark": "yours", "order": 11},
     ]
 
     def run_core(self, code):
@@ -192,7 +193,7 @@ class TestTableCore(unittest.TestCase):
     def test_role_groups_in_order_with_their_weight_and_count(self):
         groups = self.run_core("kitInstrGroups(ROWS)")
         self.assertEqual([(g["kind"], g["tokens"], g["count"]) for g in groups],
-                         [("global", 250, 3), ("orchestrator", 7340, 5), ("helper", 4020, 2), ("reviewer", 510, 1), ("on-request", 1050, 2)])
+                         [("global", 250, 3), ("orchestrator", 7340, 5), ("helper", 4020, 2), ("reviewer", 510, 1), ("any", 1050, 2)])
 
     def test_a_text_of_two_roles_counts_once_in_the_total(self):
         self.assertEqual(self.run_core("kitInstrTotal(ROWS)"), sum(r["tokens"] for r in self.ROWS))
@@ -252,10 +253,33 @@ class TestTableCore(unittest.TestCase):
         en = json.dumps({k: v for k, v in interface("en").items() if k.startswith("priority ")})
         labels = self.run_core(f"(globalThis.kitT=k=>({en})[k],globalThis.kitNum=String,ROWS.map(kitInstrPriority))")
         self.assertEqual(labels, ["1 Always", "1 Always", "2 At start", "1 Always", "2 At start", "2 At start",
-                                  "3 When needed", "2 At start", "3 When needed", "2 At start", "4 On request", "4 On request"])
+                                  "3 Kit ritual", "2 At start", "3 Kit ritual", "2 At start", "4 On request", "4 On request"])
 
     def test_the_sort_leaves_the_rows_given_unchanged(self):
         self.assertEqual(self.run_core("(kitInstrSort(ROWS,'weight','en'),ROWS.map(r=>r.id))"), [r["id"] for r in self.ROWS])
+
+    def test_a_row_with_no_weight_sorts_last(self):
+        order = self.run_core("kitInstrSort(ROWS.concat([{id:'h',roles:['global'],start:true,title:'Stop check',tokens:null,mark:'kit',order:20,event:'Stop'}]),'weight','en').map(r=>r.id)")
+        self.assertEqual(order[-1], "h")
+        self.assertNotEqual(order[0], "h")
+
+    def test_hook_priority_and_weight(self):
+        en = json.dumps({k: v for k, v in interface("en").items() if k.startswith("priority ")})
+        got = self.run_core(
+            "(globalThis.kitT=k=>(%s)[k],globalThis.kitNum=String,"
+            "{start:kitHookPriority('SessionStart'),before:kitHookPriority('PreToolUse'),after:kitHookPriority('PostToolUse'),stop:kitHookPriority('Stop'),"
+            "text:kitHookTokens('SessionStart',()=>80),help:kitHookTokens('SubagentStart',()=>40),none:kitHookTokens('PreToolUse',()=>80),"
+            "floor:kitHookTokens('SessionStart',()=>0)})" % en)
+        self.assertEqual(got, {"start": "1 Session start", "before": "2 Before a tool", "after": "3 After a tool", "stop": "4 Stop",
+                               "text": 80, "help": 40, "none": None, "floor": 12})
+
+    def test_rows_land_on_their_pages(self):
+        pages = self.run_core("({skill:kitTextPage('skills','kit:skill:checkpoint:'),roleSkill:kitTextPage('roles','kit:skill:role-helper:'),"
+                              "own:kitRowPage('own:release-notes'),roleFile:kitRowPage('kit:role:builder-helper'),hook:kitRowPage('kit:hooks:'),"
+                              "entry:kitRowPage('hook:claude:SessionStart:0'),core:kitRowPage('core:your role first'),"
+                              "lang:kitTextPage('language','kit:language:en:')})")
+        self.assertEqual(pages, {"skill": "skills", "roleSkill": "skills", "own": "skills", "roleFile": "instructions",
+                                 "hook": "hooks", "entry": "hooks", "core": "instructions", "lang": "instructions"})
 
 
 class TestCheckReport(unittest.TestCase):
@@ -287,30 +311,40 @@ class TestCheckReport(unittest.TestCase):
 class TestWording(unittest.TestCase):
     """The owner's words for the Instructions table and Kit setup, in every pack."""
 
-    KEYS = ("add instruction", "add skill", "weight heading", "all groups", "no instructions yet",
-            "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "col instruction", "col origin", "col priority", "col weight",
+    KEYS = ("add instruction", "add skill", "weight heading", "all roles", "no instructions yet", "no skills yet", "no hooks yet",
+            "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "weight none",
+            "col instruction", "col name", "col role", "col origin", "col priority", "col weight",
             "origin kit", "origin custom",
-            "priority always", "priority at start", "priority when needed", "priority on request",
+            "priority always", "priority at start", "priority kit ritual", "priority kit ritual help", "priority on request",
+            "priority session start", "priority before tool", "priority after tool", "priority stop",
+            "cat skills", "cat hooks", "skills lede", "hooks lede", "instructions lede",
+            "hook off now", "hook off confirm", "hook session start", "hook prompt", "hook helper start",
+            "hook before tool", "hook before run", "hook after tool", "hook helper stop", "hook stop",
             "update kit files", "update kit help", "updating kit", "kit updated", "update refused",
             "plan waiting install", "plan waiting update", "plan waiting upgrade", "plan waiting migrate", "setup checked n",
             "setup differs n", "check refused", "group selected", "add instruction help", "add skill help", "optional off help",
-            "group global", "group orchestrator", "group helper", "group reviewer", "group on-request", "group global help",
-            "group orchestrator help", "group helper help", "group reviewer help", "group on-request help",
+            "group global", "group orchestrator", "group helper", "group reviewer", "group any", "group global help",
+            "group orchestrator help", "group helper help", "group reviewer help", "group any help",
             "shared roles", "group selected one")
 
     def test_english_says_what_the_owner_asked(self):
         en = interface("en")
         self.assertEqual(en["add instruction"], "+ Instruction")
         self.assertEqual(en["add skill"], "+ Skill")
+        self.assertEqual(en["weight heading"], "Token counts")
+        self.assertEqual(en["hooks lede"], "Hooks are small checks the assistant runs by itself.")
+        self.assertEqual((en["cat skills"], en["cat hooks"]), ("Skills", "Hooks"))
         self.assertEqual((en["col origin"], en["origin kit"], en["origin custom"]), ("Origin", "Kit default", "Custom"))
         self.assertEqual(en["col priority"], "Priority")
+        self.assertEqual(en["priority kit ritual"], "Kit ritual")
+        self.assertEqual(en["priority kit ritual help"], "A skill of the kit's own routine that a role runs when its task needs it.")
         self.assertEqual(en["update kit files"], "Update the kit files")
         self.assertEqual(en["update kit help"], "The installer listed above exactly what it would change. This backs up each file "
                                                 "first, then makes those changes.")
         self.assertEqual(en["plan waiting update"], "Update to kit {version}, planned {when}: the changes below are waiting for you.")
         self.assertEqual(en["setup checked n"], "Checked {n} kit files: all match the kit's text or your approved versions.")
-        self.assertEqual([en["group " + g] for g in ("global", "orchestrator", "helper", "reviewer", "on-request")],
-                         ["Global", "Orchestrator", "Helper", "Reviewer", "On request"])
+        self.assertEqual([en["group " + g] for g in ("global", "orchestrator", "helper", "reviewer", "any")],
+                         ["Global", "Orchestrator", "Helper", "Reviewer", "Any role"])
         self.assertEqual(en["optional off help"], "Optional; turned off in your install answers. Turn them on in Kit setup or answer "
                                                   "yes at the next update.")
 
@@ -326,7 +360,8 @@ class TestWording(unittest.TestCase):
     def test_removed_instructions_keys_are_gone_from_all_packs(self):
         removed = {"sort prio help", "weight help", "all match kit", "some match kit", "rail explained",
                    "sort by", "sort weight", "sort az", "sort prio", "show texts", "show all n", "show kit n",
-                   "show custom n", "no texts of mark", "mark kit"}
+                   "show custom n", "no texts of mark", "mark kit", "all groups", "group on-request",
+                   "group on-request help", "priority when needed"}
         for pack in sorted((ROOT / "languages").glob("*.md")):
             if pack.name != "README.md":
                 with self.subTest(pack=pack.name):
@@ -378,9 +413,25 @@ class TestTableSource(unittest.TestCase):
         self.assertRegex(self.css, r"\.sp-ithead\{[^}]*position:sticky")
 
     def test_instructions_have_no_show_control_or_state(self):
-        page = self.js.split("instructions:function(p){", 1)[1].split("\ndecisions:function", 1)[0]
+        page = self.js.split("instructions:function(p){", 1)[1].split("\nskills:function", 1)[0]
         self.assertNotRegex(page, r'PAGES\._show\b|\bseg\(|"show (?:texts|all n|kit n|custom n)"')
         self.assertNotIn("kitInstrCounts", self.js)
+
+    def test_the_three_pages_draw_their_lists_only_through_the_shared_table(self):
+        edges = (("instructions", "skills"), ("skills", "hooks"), ("hooks", "decisions"))
+        for name, nxt in edges:
+            body = self.js.split(name + ":function(p){", 1)[1].split("\n" + nxt + ":function", 1)[0]
+            with self.subTest(page=name):
+                self.assertIn("listTable(", body)
+                for banned in ("instRow(", "ownSkillRow(", "weightBlock(", "instTable(", "addBlock("):
+                    self.assertNotIn(banned, body)
+        self.assertIn('["instructions","cat instructions"],["skills","cat skills"],["hooks","cat hooks"]', self.js)
+
+    def test_an_old_instruction_link_opens_the_rows_page(self):
+        router = (TRACKER / "templates" / "scripts" / "router.js").read_text(encoding="utf-8")
+        self.assertIn("kitRowPage(row)", router)
+        self.assertIn("kitOpenRow", router)
+        self.assertIn('p.slice(2).join("/")', router)
 
     def test_decisions_settings_omit_global_file_paths(self):
         page = self.js.split("decisions:function(p){", 1)[1].split("\nprojects:function", 1)[0]

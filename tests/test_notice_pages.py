@@ -53,22 +53,26 @@ class TestNoticeMapping(unittest.TestCase):
 
     def test_each_kind_of_change_concerns_its_pages_and_every_change_kit_setup(self):
         pages = self.run_page("process.stdout.write(JSON.stringify(ITEMS.map(kitNoticePages)))")
-        self.assertEqual(pages, [["instructions", "setup"], ["instructions", "setup"], ["assistants", "setup"],
-                                 ["assistants", "setup"], ["instructions", "setup"], ["instructions", "setup"],
+        self.assertEqual(pages, [["skills", "setup"], ["skills", "setup"], ["assistants", "setup"],
+                                 ["hooks", "setup"], ["instructions", "setup"], ["instructions", "setup"],
                                  ["appearance", "setup"]])
 
     def test_the_side_menu_counts_the_changes_of_each_page(self):
         counts = self.run_page("process.stdout.write(JSON.stringify(kitNoticeCounts(ITEMS)))")
-        self.assertEqual(counts, {"instructions": 4, "assistants": 2, "appearance": 1, "setup": 7})
+        self.assertEqual(counts, {"skills": 2, "assistants": 1, "hooks": 1, "instructions": 2, "appearance": 1, "setup": 7})
         self.assertEqual(self.run_page("process.stdout.write(JSON.stringify(kitNoticeCounts([])))"), {})
 
     def test_an_instruction_row_concerns_the_changes_of_its_file_and_of_its_own_paragraph(self):
+        # The changed paragraph is the only global paragraph on Instructions. The skill and the hook belong to their pages.
         rows = self.run_page("process.stdout.write(JSON.stringify(kitNoticeRows(ITEMS,COPIES,"
                              "function(c){return c.tref?TEXTS[c.tref]:c.text})))")
-        # The skill's path is written with backslashes in one place and slashes in the other; it is the same file.
-        # The changed paragraph is the only global paragraph concerned; the hook change belongs to Assistants.
-        self.assertEqual(rows, {"kit:skill:checkpoint:": ["claude:skill:checkpoint"],
-                                "core:before your first edit": ["claude:entry:builder-kit-entry.md"]})
+        self.assertEqual(rows, {"core:before your first edit": ["claude:entry:builder-kit-entry.md"]})
+        skills = self.run_page("process.stdout.write(JSON.stringify(kitNoticeRows(ITEMS,COPIES,"
+                               "function(c){return c.tref?TEXTS[c.tref]:c.text},'skills')))")
+        self.assertEqual(skills, {"kit:skill:checkpoint:": ["claude:skill:checkpoint"]})
+        hooks = self.run_page("process.stdout.write(JSON.stringify(kitNoticeRows(ITEMS,COPIES,"
+                              "function(c){return c.tref?TEXTS[c.tref]:c.text},'hooks')))")
+        self.assertEqual(hooks, {"kit:hooks:": ["codex:hooks:hooks.json"]})
 
 
 class TestNoticeIcons(unittest.TestCase):
@@ -83,4 +87,4 @@ class TestNoticeIcons(unittest.TestCase):
         self.assertTrue("noticeOpen[x]=true" in link)
         row = re.search(r"function instRow\([^)]*\)\{.*?\n(?=function )", js, re.S).group(0)
         self.assertTrue("noticeLink(e.id)" in row)
-        self.assertTrue("noticeRows=kitNoticeRows((st.integrity||{}).items,all,copyText)" in js)
+        self.assertTrue("kitNoticeRows((st.integrity||{}).items,copies,copyText,page)" in js)

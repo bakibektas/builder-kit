@@ -76,6 +76,10 @@ was nearest. In the code, `row()` and `pair()` in `templates/scripts/settings.js
 a label of its own, or leaves a text field narrower than its column. It also renders the hub in a browser and checks
 every row it draws.
 
+Instructions, Skills and Hooks share one list builder, `listTable()` in the same file. Each page passes its own
+rows. The builder draws the token bar, the sticky sortable header and the rows, including the edit view under a row.
+`tests/test_instructions_table.py` fails when one of those pages draws its list any other way.
+
 ## Assistants on and off
 
 Settings > Assistants turns the kit on or off for each assistant. Source: owner's review, 30 November 2026.
@@ -100,8 +104,8 @@ Settings > Assistants turns the kit on or off for each assistant. Source: owner'
 Every text that has a kit original (the paragraphs of the global files, the skills, role files and the other kit
 texts in Settings > Instructions) is edited in one view. Source: owner's rulings, 30 November 2026.
 
-- **Each instruction once.** Each instruction is listed once, with small assistant tags (the name and a dot in
-  the assistant's chart colour) for every assistant where it is active.
+- **Each instruction once.** Each instruction is listed once. The Assistants column holds one coloured dot, in
+  that assistant's chart colour, for every assistant where it is active. The dot's name is its label and its tooltip.
 - **Marks.** A text with an active copy that differs from the kit's original is marked Customized, and a text
   the person added is marked Yours.
 - **One column per assistant.** Under the text's name and description, the edit view shows one column for each
@@ -128,41 +132,42 @@ own choices and offers no edit. In the code, `instRow()` in `templates/scripts/s
 `tests/test_settings_rows.py` fails when another function builds its parts or when the difference hides behind a
 toggle.
 
-## The Instructions table
+## The shared settings table
 
-Settings > Instructions shows every instruction as one table, so a person sees at a glance which texts weigh most.
-Source: owner's review, 1 December 2026.
+Settings lists instructions, skills and hooks on three pages, in that order, and each page draws its list through
+the one builder `listTable()`. Source: owner's review, 2 December 2026: detach skills and hooks from Instructions
+and give each the same table.
 
-- **Groups are roles.** The owner's words: "create the list and the instructions according to roles, keeping common
-  ones as global, placing dedicated instructions of roles accordingly". The groups are Global (what every role gets),
-  Orchestrator, Helper, Reviewer and On request (skills any role loads only when a task needs them). A skill names its
-  groups on a `roles:` line in its front matter; the other texts go by what loads them (`hub_kit.instruction_roles`):
-  the role switch and the safety rails of the global file and the hooks are Global, the rest of the global file and
-  the protocol are the orchestrator's, a role file belongs to its role, and a language pack is On request. A text of
-  two roles shows in both groups with a note, and its tokens count once in the total.
-- **A token bar above the table** has one part per group, each as long as the group's tokens and in its own colour
-  (`--kh-chart-instr-*`, told apart by the theme check like the chart series). Colour is never the only cue: a legend
-  of buttons names each group with its tokens, and each part has the same words as its accessible label and its
-  tooltip. Selecting a group, by its part or its
-  legend button, shows that group's instructions as the parts and in a list with their tokens, and filters the table
-  to the group; selecting it again, the bar again, or All groups goes back.
-- **Token counts are estimates**, made like the session start context on a project page (`trail.CTX_DIV`, about 3.8
-  characters per token), so they are shown with ≈ and read aloud as "about n tokens". An instruction weighs as much as
-  its largest active copy; a removed copy weighs nothing.
-- **+ Instruction and + Skill** stand side by side above the table. Each opens its own form in place under them, one
-  form at a time, with Cancel at the bottom left and Add it at the bottom right.
-- **Each row** starts with a mark in each of its groups' colours, followed by its name, marks and assistant tags,
-  origin (Kit default for unchanged texts and Custom for edited or added texts), priority, a bar that compares its
-  token weight with the largest instruction, and Edit. Priority shows when an assistant reads the text (1 Always,
-  2 At start, 3 When needed, 4 On request). Edit opens the full-width view described in "Editing a kit text". On a
-  phone, origin, priority and weight move under the name.
-- **Select Instruction, Origin, Priority or Weight** in the sticky header to sort by that column, then select it
-  again to reverse the sort. Origin puts Kit default first on the first selection and keeps the heaviest texts first
-  within each origin. The table opens with the heaviest instructions first.
+- **Instructions** keeps the texts that are instructions: the global file's paragraphs, the protocol sections, the
+  role files, the language pack and the owner's own paragraphs. User personalization stays at the top. The add
+  button is + Instruction.
+- **Skills** lists every skill, the kit's and the owner's. A skill's role groups come from its `roles:` line. The
+  add button is + Skill.
+- **Hooks** lists the kit's hook entries, one row per assistant: what each runs, on which event, for which assistant.
+  Origin is Kit default or Custom when the owner changed it. Priority is the event order (1 Session start, 2 Before
+  a tool, 3 After a tool, 4 Stop). Weight is the tokens a hook adds to the conversation, or none, and none sorts
+  last. Edit shows the entry and can turn that one check off or restore the kit's version, through the same save as
+  the other texts. It never runs the check. The page's intro line says hooks are small checks the assistant runs by
+  itself. Hooks has no add button.
+- **The columns**, in order, are Name (Instruction on the Instructions page), Assistants, Role, Origin, Priority,
+  Weight and Edit. Assistants is one coloured dot per assistant that has the text, with the assistant's name as the
+  dot's label and tooltip, and a colour key under the header. Role shows each row's groups as a small mark in the
+  group's colour with its name. The Role header is a dropdown (All roles, then each group with its token total) that
+  filters the table and the token bar. Texts any role loads on request show Any role, in a neutral colour, and form
+  one neutral part of the token bar. On request is not a role group. Priority "3 Kit ritual" is a skill of the kit's
+  own routine that a role runs when its task needs it. On a narrow screen, Assistants, Role, Origin, Priority and
+  Weight move under the name.
+- **The token bar** stays above each page's own rows. Its heading is Token counts. Each part keeps its tooltip, and
+  selecting a part selects that group, in step with the Role dropdown. The legend chips above the table are gone.
+- **The add button** of Instructions and of Skills sits on the page heading's line, aligned to the end. The form it
+  opens appears under the heading. One form is open at a time.
+- **Sorting** is per page. Select the name, Origin, Priority or Weight to sort, then select it again to reverse.
+  The table opens with the heaviest rows first. A row with no weight sorts last.
+- **An older link** that opened a skill or a hook on Instructions opens that row's page instead.
 
-The `instr-core` part of `templates/scripts/settings.js` groups rows, totals their weights, and supplies their
-origin, priority and sort order. `tests/test_instructions_table.py` runs it in Node and checks that
-`hub_kit.estimate_tokens` uses the same divisor as the session start estimate.
+Token counts are estimates, made like the session start context on a project page (`trail.CTX_DIV`, about 3.8
+characters per token). The `instr-core` part of `templates/scripts/settings.js` groups rows and supplies origin,
+priority and sort order. `tests/test_instructions_table.py` runs it in Node.
 
 ## Kit setup says what each step does
 
