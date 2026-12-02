@@ -8,6 +8,13 @@ What changed in each release, and why. Newest first.
 - The hub shows every project in the projects list, and install, update, `migrate`, `init` and the session-start hook add registered projects missing from the list. A project set up before the hub had not shown.
 - The hub opened from its shortcut updates itself when records, settings or kit texts change on disk, keeping the view and anything being typed, so no reload by hand is needed.
 - A Keep chats number below 30 days is saved only after the user confirms it, on Enter or on leaving the field. Claude Code deletes older chats the next time it starts, so a slip of the keyboard could delete chat history.
+- Each file the hub changes or deletes keeps its own backup. Two own skills, or two themes, changed in one hub session had shared one backup name, so the first original was lost. Deleting a theme now backs it up first.
+- Changing the hub's language keeps the records language you see. The next update had moved the records to the new language as well.
+- A plan or helpers choice made in the hub stays after an update when the answers file names the assistant by a short name, such as `Claude`.
+- The hub's file preview checks that an address lies inside a registered project before it touches the disk, and refuses network addresses. On Windows, testing such an address could send the user's sign-in details to another computer.
+- One slow connection no longer holds the hub: each request runs on its own.
+- The session-start model check repeats the Orchestrator setting only when it names a model, since the setting comes from a project's instruction file.
+- The desktop shortcut shows the kit's logo on Windows, macOS and Linux, instead of the system's default icon.
 
 ## 3.0.0 (2026-11-25)
 

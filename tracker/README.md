@@ -254,7 +254,9 @@ Ask your assistant to make the shortcut, or run:
 ```
 
 It creates **Kit hub.lnk** on Windows, **Kit hub.app** on macOS, or
-**kit-hub.desktop** on Linux. Opening it runs the service so the hub can save.
+**kit-hub.desktop** on Linux, each with the kit's logo as its icon. Opening it runs the
+service so the hub can save. On macOS, if the system tools that make the icon fail, the
+shortcut keeps the system's default icon and works the same.
 
 When the desktop cannot take the shortcut, the command puts it where the system lists
 your apps and says why:

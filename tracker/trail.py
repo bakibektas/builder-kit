@@ -8561,15 +8561,87 @@ SHORTCUT_OPEN = {"windows": "It is in the Start menu as Kit hub; right-click it 
                  "linux": "It is in the applications menu as Kit hub."}
 
 
+def shortcut_icon():
+    """Return the kit's 256-pixel PNG icon beside this program, or None when it is missing."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons", "kit-hub.png")
+    return path if os.path.isfile(path) else None
+
+
+def windows_icon(png):
+    """Write ~/.builder/kit-hub.ico, which holds the PNG as its one image, and return its path, or None when the PNG
+    cannot be read or the file cannot be written. Windows reads a PNG inside an .ico of 256 pixels or less."""
+    path = os.path.join(hub_dir(), "kit-hub.ico")
+    tmp = None
+    try:
+        with open(png, "rb") as f:
+            data = f.read()
+        # An icon file holding one image; width and height 0 mean 256. Then one plane, 32 bits per pixel, the image
+        # size, and the image right after this 22-byte header.
+        head = bytes((0, 0, 1, 0, 1, 0, 0, 0, 0, 0)) + (1).to_bytes(2, "little") + (32).to_bytes(2, "little") + \
+            len(data).to_bytes(4, "little") + (22).to_bytes(4, "little")
+        os.makedirs(hub_dir(), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".builder-", suffix=".tmp", dir=hub_dir())
+        with os.fdopen(fd, "wb") as f:
+            f.write(head + data)
+        os.replace(tmp, path)
+        return path
+    except OSError:
+        return None
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+MAC_ICON_SIZES = (("icon_16x16", 16), ("icon_16x16@2x", 32), ("icon_32x32", 32), ("icon_32x32@2x", 64),
+                  ("icon_128x128", 128), ("icon_128x128@2x", 256), ("icon_256x256", 256))
+
+
+def mac_icon(app, png):
+    """Replace the AppleScript applet's default icon with the kit's: sips draws each size, iconutil packs them into
+    applet.icns. Returns True when the icon was replaced; on any failure the default icon stays and nothing is said,
+    since the shortcut works either way."""
+    res = os.path.join(app, "Contents", "Resources")
+    iconset = os.path.join(res, "kit-hub.iconset")
+    try:
+        os.makedirs(iconset, exist_ok=True)
+        for name, size in MAC_ICON_SIZES:
+            done = subprocess.run(["/usr/bin/sips", "-z", str(size), str(size), png, "--out",
+                                   os.path.join(iconset, name + ".png")], capture_output=True, text=True, timeout=60)
+            if done.returncode:
+                return False
+        icns = os.path.join(res, "kit-hub.icns")
+        done = subprocess.run(["/usr/bin/iconutil", "-c", "icns", "-o", icns, iconset], capture_output=True, text=True,
+                              timeout=60)
+        if done.returncode or not os.path.isfile(icns):
+            return False
+        os.replace(icns, os.path.join(res, "applet.icns"))
+        # Finder keeps showing an icon it cached until the bundle's time changes.
+        os.utime(app, None)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+    finally:
+        shutil.rmtree(iconset, ignore_errors=True)
+        try:
+            os.remove(os.path.join(res, "kit-hub.icns"))
+        except OSError:
+            pass
+
+
 def _write_shortcut(p, kind):
-    """Write the shortcut at p for the system kind, replacing a shortcut this command made there before."""
+    """Write the shortcut at p for the system kind, with the kit's icon, replacing a shortcut this command made there
+    before."""
     exe, script = launcher_python(), str(Path(__file__).resolve())
+    png = shortcut_icon()
     os.makedirs(os.path.dirname(p), exist_ok=True)
     if kind == "windows":
+        ico = windows_icon(png) if png else None
         _powershell("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KIT_LNK); $s.TargetPath = $env:KIT_EXE; "
-                    "$s.Arguments = $env:KIT_ARGS; $s.WorkingDirectory = $env:KIT_DIR; $s.Description = $env:KIT_NOTE; $s.Save()",
+                    "$s.Arguments = $env:KIT_ARGS; $s.WorkingDirectory = $env:KIT_DIR; $s.Description = $env:KIT_NOTE; "
+                    "if ($env:KIT_ICON) { $s.IconLocation = $env:KIT_ICON }; $s.Save()",
                     {"KIT_LNK": p, "KIT_EXE": exe, "KIT_ARGS": subprocess.list2cmdline([script, "--host", HOST, "serve"]),
-                     "KIT_DIR": hub_dir(), "KIT_NOTE": "Opens the kit hub so it can save. " + SHORTCUT_MARK})
+                     "KIT_DIR": hub_dir(), "KIT_NOTE": "Opens the kit hub so it can save. " + SHORTCUT_MARK,
+                     "KIT_ICON": ico + ",0" if ico else ""})
     elif kind == "mac":
         command = "%s >/dev/null 2>&1 &" % " ".join(shlex.quote(x) for x in (exe, script, "--host", HOST, "serve"))
         apple = "do shell script \"%s\"" % command.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -8579,12 +8651,16 @@ def _write_shortcut(p, kind):
         if res.returncode:
             raise ValueError("The shortcut could not be written: %s" % res.stderr.strip())
         atomic_write(os.path.join(p, "Contents", "Resources", "builder-tracker.txt"), SHORTCUT_MARK + "\n")
+        if png:
+            mac_icon(p, png)
     else:
         def q(x):
             # The quoting a .desktop Exec line asks for: double quotes, with a backslash before \ " $ and `.
             return '"%s"' % re.sub(r'([\\"$`])', r"\\\1", x)
+        # Icon takes an absolute path as it is, without quoting; a line break would end the entry.
+        icon = "Icon=%s\n" % png if png and "\n" not in png and "\r" not in png else ""
         atomic_write(p, "[Desktop Entry]\n# %s\nType=Application\nName=Kit hub\nComment=Opens the kit hub so it can save\n"
-                        "Exec=%s %s --host %s serve\nTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), HOST))
+                        "Exec=%s %s --host %s serve\n%sTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), HOST, icon))
         os.chmod(p, 0o755)
 
 
@@ -11020,6 +11096,9 @@ HOST_LABELS = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigr
 MODEL_ID = {"claude": re.compile(r"^claude-[a-z0-9.\-]+$"), "codex": re.compile(r"^(?:gpt|o\d|codex)[a-z0-9.\-]*$"),
             "antigravity": re.compile(r"^gemini-[a-z0-9.\-]+$"), "grok": re.compile(r"^grok-[a-z0-9.\-]+$")}
 MODEL_ID_START = {"claude": "claude-", "codex": "gpt-", "antigravity": "gemini-", "grok": "grok-"}
+# A family setting is one short word, an optional version and an optional "latest" (`Opus latest`, `sonnet 4.5`).
+# The setting comes from a project's instruction file, so anything else is never repeated into the session text.
+MODEL_WORD = re.compile(r"^[a-z][a-z0-9.\-]{0,23}(?: \d[\d.]{0,7})?(?: latest)?$")
 
 
 def orchestrator_setting(root):
@@ -11043,7 +11122,8 @@ def model_notice(host, model, root, st):
     """The line that tells the orchestrator its session model differs from its setting, once per session, or None.
 
     model is what the host reported to the hook; a family setting (`Opus latest`, `opus`) matches any model of that
-    family, a pinned id only itself, and `auto` or `host default` anything."""
+    family, a pinned id only itself, and `auto` or `host default` anything. The setting is quoted only when it is a
+    model id of the host or a family word (MODEL_WORD); for any other text the line says it names no model."""
     if isinstance(model, dict):
         model = model.get("id") or ""
     actual = re.sub(r"\[.*?\]$", "", str(model or "")).strip().lower()
@@ -11060,6 +11140,10 @@ def model_notice(host, model, root, st):
         return None
     st["model_told"] = True
     label = HOST_LABELS[host]
+    if not (MODEL_ID[host].match(want) or MODEL_WORD.match(want)):
+        return ("Builder Kit model check: the Orchestrator setting for %s does not name a model (%s model ids start "
+                "with %s); this session runs %s. In your first reply, say this once in one line and suggest "
+                "correcting the setting in the kit hub." % (label, label, MODEL_ID_START[host], actual))
     if not is_family and not MODEL_ID[host].match(family):
         return ("Builder Kit model check: the Orchestrator setting for %s names %s, which is not a model name %s uses "
                 "(its model ids start with %s); this session runs %s. In your first reply, say this once in one line "

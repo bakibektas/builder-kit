@@ -29,7 +29,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from http import cookies
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -1612,6 +1612,28 @@ def answer_file_text(paths, old, label, value):
     return old.rstrip("\r\n") + eol + extra
 
 
+SAME_LANGUAGE = ("", "same", "same as language")
+
+
+def _language_answers(paths, old, code, records):
+    """Return install-answers.md with Language set to code. An answer of `same as Language` would move the records
+    to code at the next update, so records, the records language the owner sees now, is written out instead."""
+    text = answer_file_text(paths, old, "Language", code)
+    m = re.search(r"(?m)^- Records language:[ \t]*([^\r\n]*)", text)
+    if records and records != code and (m is None or m.group(1).strip().lower() in SAME_LANGUAGE):
+        text = answer_file_text(paths, text, "Records language", records)
+    return text
+
+
+def _names_host(paths, name, hosts):
+    """True when an answer entry's assistant name is one of hosts, read as the installer reads it (host_from_word),
+    so a short name such as `Claude` counts as Claude Code."""
+    mod = hub_kit.installer(paths)
+    if mod is not None and hasattr(mod, "host_from_word") and mod.host_from_word(name) in hosts:
+        return True
+    return name.strip().casefold() in {n.casefold() for host in hosts for n in _plan_names(host)}
+
+
 def _update_assistant_answer(paths, old, hosts, field, value):
     if field == "roles":
         for host in hosts:
@@ -1622,9 +1644,7 @@ def _update_assistant_answer(paths, old, hosts, field, value):
     label = "Plans" if field == "plan" else "Helpers by assistant"
     match = re.search(r"(?m)^- %s:[ \t]*([^\r\n]*)" % re.escape(label), old or "")
     previous = match.group(1).split(";") if match else []
-    replaced = {name.casefold() for host in hosts for name in _plan_names(host)}
-    entries = [part.strip() for part in previous
-               if "=" in part and part.split("=", 1)[0].strip().casefold() not in replaced]
+    entries = [part.strip() for part in previous if "=" in part and not _names_host(paths, part.split("=", 1)[0], hosts)]
     for host in hosts:
         if field == "plan":
             entries.append(assistant_lines(host, field, value)[1])
@@ -1803,9 +1823,12 @@ def plan_change(paths, change, info=None):
             return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), PROJECT_LANGUAGES, pid, code)}
         label, value = language_line(kind, paths.languages[code], code)
         plan = {fid: (lambda old, l=label, v=value: set_personalize(old or "", l, v)) for fid in host_ids(change.get("hosts"))}
-        plan["install-answers"] = lambda old: answer_file_text(paths, old, label, code)
         if kind == "language":
+            records = personal_language(paths, "Records language") or personal_language(paths, "Language")
+            plan["install-answers"] = lambda old: _language_answers(paths, old, code, records)
             plan["hub"] = lambda old: set_section_value(old if old is not None else default_settings_text(), "Appearance", "Interface language", code)
+        else:
+            plan["install-answers"] = lambda old: answer_file_text(paths, old, label, code)
         return plan
     if kind == "project":
         folder, hidden = change.get("folder") or "", bool(change.get("hidden"))
@@ -1822,6 +1845,21 @@ def plan_change(paths, change, info=None):
     raise Refused("Unknown change: %s" % kind)
 
 
+def backup_name(home, path):
+    """Return where a backup of path goes inside a session's backup folder: its path relative to home, or for a file
+    outside home, outside/<drive>/<its full path>."""
+    full = os.path.abspath(path)
+    try:
+        rel = os.path.relpath(full, os.path.abspath(home))
+    except ValueError:
+        # Windows gives no relative path between two drives.
+        rel = os.pardir
+    if rel == os.pardir or rel.startswith(os.pardir + os.sep):
+        drive, rest = os.path.splitdrive(full)
+        rel = os.path.join("outside", re.sub(r"[^A-Za-z0-9]+", "-", drive).strip("-") or "root", rest.lstrip("\\/"))
+    return rel
+
+
 class Writer:
     """Applies changes to the allowed files: each file is backed up before its first change in this session,
     re-read just before writing, refused when it changed since the page read it, and written atomically."""
@@ -1834,13 +1872,23 @@ class Writer:
         # Keep the folder opener replaceable so tests can record feedback actions without opening a window.
         self.opener = None
 
-    def backup(self, fid, path):
-        if path in self.backed or not os.path.isfile(path):
+    def backup(self, path):
+        """Copy path into this session's backup folder before its first change in the session.
+
+        The copy keeps the file's place under the home folder (backup_name), so two files of one name never share a
+        copy, and a copy already in the folder is never overwritten: a clash gets a number."""
+        key = os.path.normcase(os.path.abspath(path))
+        if key in self.backed or not os.path.isfile(path):
             return
-        d = os.path.join(self.paths.builder, "backups", self.stamp)
-        os.makedirs(d, exist_ok=True)
-        shutil.copy2(path, os.path.join(d, fid.replace(":", "-") + "-" + os.path.basename(path)))
-        self.backed.add(path)
+        target = os.path.join(self.paths.builder, "backups", self.stamp, backup_name(self.paths.home, path))
+        stem, ext = os.path.splitext(target)
+        number = 2
+        while os.path.lexists(target):
+            target = "%s-%d%s" % (stem, number, ext)
+            number += 1
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy2(path, target)
+        self.backed.add(key)
 
     def apply(self, change, base, info=None):
         """Apply one change; base maps each file id to the hash the page read. Returns {file id: new hash}.
@@ -1894,7 +1942,7 @@ class Writer:
                     raise Refused(str(exc), 400)
             pending = {fid: edit for fid, edit in news.items() if edit[1] != edit[2]}
             for fid, (path, _text, _old, _original) in pending.items():
-                self.backup(fid, path)
+                self.backup(path)
             written = []
             try:
                 for fid, (path, text, _old, original) in pending.items():
@@ -1946,7 +1994,7 @@ class Writer:
             folder = os.path.join(hub_kit.skills_dir(self.paths, host), name)
             path = os.path.join(folder, "SKILL.md")
             if os.path.isfile(path):
-                self.backup("skill-" + host, path)
+                self.backup(path)
             if change.get("delete"):
                 if os.path.isfile(path):
                     os.remove(path)
@@ -2041,7 +2089,7 @@ class Writer:
         old = read_text(hub)
         new = set_section_value(old if old is not None else default_settings_text(), "Appearance", "Theme", name)
         if new != old:
-            self.backup("hub", hub)
+            self.backup(hub)
             atomic_write_text(hub, new)
 
     def _theme_record(self, name):
@@ -2100,7 +2148,7 @@ class Writer:
         for n in hub_theme.LOGO_FILES:
             path = os.path.join(folder, n)
             if os.path.isfile(path):
-                self.backup("brand", path)
+                self.backup(path)
         if keep:
             atomic_write_text(os.path.join(folder, keep), content)
         for n in hub_theme.LOGO_FILES:
@@ -2108,7 +2156,7 @@ class Writer:
             if n != keep and os.path.isfile(path):
                 os.remove(path)
         if new_hub != old_hub:
-            self.backup("hub", hub)
+            self.backup(hub)
             atomic_write_text(hub, new_hub)
         path = hub_theme.brand_logo(self.paths.home) or ""
         try:
@@ -2163,6 +2211,10 @@ class Writer:
             if kind == "theme-delete":
                 name = str(change.get("name") or "").strip().lower()
                 fresh(name)
+                # user_theme_dir refuses a linked folder, and os.walk enters no linked folder, so the copy stays inside.
+                for folder, _dirs, names in os.walk(hub_theme.user_theme_dir(home, name)):
+                    for n in names:
+                        self.backup(os.path.join(folder, n))
                 hub_theme.delete_theme(home, name)
                 settings = parse_hub_settings(read_text(hub) or "")
                 if settings["Appearance"].get("Theme") == name:
@@ -2173,7 +2225,7 @@ class Writer:
             if kind == "theme-reset":
                 name = str(change.get("name") or "").strip().lower()
                 path = fresh(name)
-                self.backup("theme", path)
+                self.backup(path)
                 hub_theme.reset_theme_css(home, name)
                 info["theme"] = self._theme_record(name)
                 return {"hub": file_hash(hub), "theme": file_hash(path)}
@@ -2185,7 +2237,7 @@ class Writer:
                 old = read_text(path) or ""
                 new = hub_theme.apply_theme_token(old, token, mode, "" if value in (None, "") else value)
                 if new != old:
-                    self.backup("theme", path)
+                    self.backup(path)
                     if file_hash(path) != (base or {}).get("theme"):
                         raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file="theme",
                                       key="file changed", args={"file": path})
@@ -2262,6 +2314,9 @@ class HubService:
         self.last = time.time()
         self.stopping = False
         self.nonce_lock = threading.Lock()
+        # Requests run on threads of their own, so a slow client holds only its own. Building the page, reading the
+        # state and saving share this lock, because watch and rebuild write the page and Writer reads what it saves.
+        self.lock = threading.RLock()
         svc = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -2275,6 +2330,9 @@ class HubService:
             def _frame_headers(self, policy=""):
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Content-Security-Policy", policy + "frame-ancestors 'none'")
+                # Another page on 127.0.0.1 counts as the same site and gets the cookie; this keeps it from
+                # loading the hub or a project file into itself with <img>, <script> or <link>.
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
             def _send(self, status, body, ctype="application/json; charset=utf-8"):
                 data = body if isinstance(body, bytes) else (json.dumps(body) if not isinstance(body, str) else body).encode("utf-8")
@@ -2333,7 +2391,8 @@ class HubService:
                     return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                 if url.path == "/":
                     try:
-                        html = svc.page()
+                        with svc.lock:
+                            html = svc.page()
                     except Exception as exc:
                         return self._send(500, str(exc), "text/plain; charset=utf-8")
                     return self._send(200, inject(html), "text/html; charset=utf-8")
@@ -2349,15 +2408,18 @@ class HubService:
                         return self._send(403, {"error": "The file could not be opened."})
                 if url.path == "/api/state":
                     try:
-                        current = state(svc.paths, svc.version)
+                        with svc.lock:
+                            current = state(svc.paths, svc.version)
                     except Exception:
                         return self._send(500, {"error": "The hub could not read its current state."})
                     return self._send(200, current)
                 if url.path == "/api/changes":
                     try:
-                        return self._send(200, {"version": svc.changes()})
+                        with svc.lock:
+                            version = svc.changes()
                     except Exception:
                         return self._send(500, {"error": "The hub could not check its files."})
+                    return self._send(200, {"version": version})
                 return self._send(404, {"error": "Not found."})
 
             def _launch(self, raw):
@@ -2423,37 +2485,45 @@ class HubService:
                     change = body["change"]
                     if path == "/api/feedback" and change.get("kind") != "feedback-images":
                         return self._send(400, {"error": "Expected feedback attachments."})
-                    info = {}
-                    try:
-                        hashes = svc.writer.apply(change, body.get("base", {}), info)
-                    except Refused as exc:
-                        return self._send(exc.status, dict({"error": str(exc)}, **exc.extra))
-                    except (TypeError, ValueError):
-                        return self._send(400, {"error": "The change contains a value the hub cannot read."})
-                    except OSError as exc:
-                        return self._send(500, {"error": str(exc)})
-                    except Exception:
-                        return self._send(500, {"error": "The hub could not save the change."})
-                    if change.get("kind") in ("logo", "theme-create", "theme-rename", "theme-delete", "theme-token", "theme-reset") and svc.rebuild:
-                        try:
-                            svc.rebuild()
-                        except Exception as exc:
-                            info["rebuild"] = str(exc)
-                    try:
-                        current = state(svc.paths, svc.version)
-                        # The page's own change is not news to it: it takes this version as the one it shows.
-                        version = svc.changes()
-                    except Exception:
-                        return self._send(500, {"error": "The change was saved, but the hub could not reload its state."})
-                    return self._send(200, {"ok": True, "hashes": hashes, "info": info, "state": current, "version": version})
+                    with svc.lock:
+                        status, answer = self._change(change, body.get("base", {}))
+                    return self._send(status, answer)
                 return self._send(404, {"error": "Not found."})
+
+            def _change(self, change, base):
+                """Save one change and return (status, answer) for the page; the caller holds svc.lock."""
+                info = {}
+                try:
+                    hashes = svc.writer.apply(change, base, info)
+                except Refused as exc:
+                    return exc.status, dict({"error": str(exc)}, **exc.extra)
+                except (TypeError, ValueError):
+                    return 400, {"error": "The change contains a value the hub cannot read."}
+                except OSError as exc:
+                    return 500, {"error": str(exc)}
+                except Exception:
+                    return 500, {"error": "The hub could not save the change."}
+                if change.get("kind") in ("logo", "theme-create", "theme-rename", "theme-delete", "theme-token", "theme-reset") and svc.rebuild:
+                    try:
+                        svc.rebuild()
+                    except Exception as exc:
+                        info["rebuild"] = str(exc)
+                try:
+                    current = state(svc.paths, svc.version)
+                    # The page's own change is not news to it: it takes this version as the one it shows.
+                    version = svc.changes()
+                except Exception:
+                    return 500, {"error": "The change was saved, but the hub could not reload its state."}
+                return 200, {"ok": True, "hashes": hashes, "info": info, "state": current, "version": version}
 
             def do_PUT(self):
                 self._send(405, {"error": "Not allowed."})
 
             do_DELETE = do_PUT
 
-        self.server = HTTPServer(("127.0.0.1", port), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        # A request still running when the service stops must not keep the process alive.
+        self.server.daemon_threads = True
         self.server.timeout = 0.5
         self.port = self.server.server_address[1]
 
@@ -2545,23 +2615,30 @@ def project_file(paths, rest):
     """Return the file a /files/<path> address names when it lies inside a registered project's folder, else None.
 
     rest is the address after /files/, percent-encoded with forward slashes. A path that leaves the project through
-    "..", a link, or a hidden folder other than the hub's own .dashboard is refused."""
+    "..", a link, or a hidden folder other than the hub's own .dashboard is refused.
+
+    Nothing touches the file system before the address is known to lie inside a project by its text alone: on Windows
+    even a test for a file at a network address (//host/share) sends the user's credentials to that host."""
     raw = unquote(rest)
-    if "\x00" in raw:
+    if "\x00" in raw or raw.startswith(("//", "\\\\", "/\\", "\\/")):
         return None
     if re.match(r"^[A-Za-z]:", raw) or os.name == "nt":
         cand = raw.replace("/", os.sep)
     else:
         cand = "/" + raw
-    cand = os.path.abspath(cand)
-    if not os.path.isfile(cand):
+    cand = os.path.normpath(os.path.join(os.sep, cand) if not os.path.isabs(cand) else cand)
+    if cand.startswith("\\\\") or cand.startswith("//"):
         return None
+    key = os.path.normcase(cand)
     for proj in paths.project_list().values():
         root = proj.get("root") or ""
-        if root and inside_root(cand, root):
-            rel = os.path.relpath(cand, root)
-            if any(part.startswith(".") and part != ".dashboard" for part in rel.split(os.sep)):
-                return None
+        root_key = os.path.normcase(os.path.normpath(root)) if root else ""
+        if not root_key or not (key == root_key or key.startswith(root_key.rstrip(os.sep) + os.sep)):
+            continue
+        rel = os.path.relpath(cand, os.path.normpath(root))
+        if any(part.startswith(".") and part != ".dashboard" for part in rel.split(os.sep)):
+            return None
+        if os.path.isfile(cand) and inside_root(cand, root):
             return cand
     return None
 
