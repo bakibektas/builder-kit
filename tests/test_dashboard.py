@@ -1039,3 +1039,25 @@ class TestDashboard(unittest.TestCase):
         self.hub.unlink()
         self.run_tracker(script, "--host", "claude", "render", self.project)
         self.assertTrue(self.hub.is_file())
+
+
+class TestShortNumbers(unittest.TestCase):
+    """Big counts read as words a newcomer knows: B for billion, and the reader's own language in the browser."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("trail_short", TRACKER_SOURCE / "trail.py")
+        cls.trail = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.trail)
+
+    def test_the_page_builder_writes_b_for_billion(self):
+        self.assertEqual(self.trail.tile_n(16_800_000_000), "16.8B")
+        self.assertEqual(self.trail.short(1_250_000_000), "1.25B")
+        self.assertEqual(self.trail.tile_n(39_000_000), "39.0M")
+
+    def test_the_browser_formats_counts_in_the_readers_language(self):
+        js = (TRACKER_SOURCE / "templates" / "scripts" / "search.js").read_text(encoding="utf-8")
+        body = js.split("function kitTok(", 1)[1].split("\n", 1)[0]
+        self.assertIn('notation:"compact"', body)
+        self.assertNotIn('"G"', body)

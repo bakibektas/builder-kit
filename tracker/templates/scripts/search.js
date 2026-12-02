@@ -45,4 +45,5 @@ return{n:hits.length,items:items}}
 function kitJSON(id){var el=document.getElementById(id);try{return JSON.parse(el?el.textContent:"")}catch(x){return null}}
 function kitLs(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(x){return null}}
 function kitEl(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
-function kitTok(n){n=+n||0;if(n>=1e9)return(n/1e9).toFixed(1)+"G";if(n>=1e6)return(n/1e6).toFixed(1)+"M";if(n>=1e3)return Math.round(n/1e3)+"k";return String(Math.round(n))}
+/* A count in the reader's own short form (16.8B in English, 16,8 Mrd. in German); the tooltip keeps the full number. */
+function kitTok(n){n=+n||0;try{return new Intl.NumberFormat(typeof kitLang==="function"?kitLang():undefined,{notation:"compact",maximumFractionDigits:1}).format(n)}catch(x){}if(n>=1e9)return(n/1e9).toFixed(1)+"B";if(n>=1e6)return(n/1e6).toFixed(1)+"M";if(n>=1e3)return Math.round(n/1e3)+"k";return String(Math.round(n))}

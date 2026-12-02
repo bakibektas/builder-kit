@@ -4519,7 +4519,7 @@ def fmt(n):
 def short(n):
     n = n or 0
     if n >= 1e9:
-        return "%.2fG" % (n / 1e9)
+        return "%.2fB" % (n / 1e9)
     if n >= 1e6:
         return "%.2fM" % (n / 1e6)
     if n >= 1e3:
@@ -4528,10 +4528,10 @@ def short(n):
 
 
 def tile_n(n):
-    """Compact count for tiles: 39.0M, 238k, 940."""
+    """Compact count for tiles: 16.8B, 39.0M, 238k, 940 (B for billion, a word newcomers know)."""
     n = n or 0
     if n >= 1e9:
-        return "%.1fG" % (n / 1e9)
+        return "%.1fB" % (n / 1e9)
     if n >= 1e6:
         return "%.1fM" % (n / 1e6)
     if n >= 1e3:
