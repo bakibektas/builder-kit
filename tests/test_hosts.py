@@ -970,3 +970,17 @@ class TestHubAssistantRequests(Scratch):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDetectCommand(unittest.TestCase):
+    def test_an_assistant_found_as_an_app_is_reported_without_an_error(self):
+        # The Antigravity app is found by its bundle and has no command on the PATH.
+        found = {"host": "antigravity", "installed": True, "found_by": "app",
+                 "command": "/Applications/Antigravity.app", "settings_dir": "/Users/x/.gemini"}
+        lines = []
+        args = mock.Mock(host="antigravity")
+        with mock.patch.object(install, "detect_host", return_value=found), \
+                mock.patch.object(install, "make_profile", return_value=None):
+            code = install.cmd_detect(args, None, lines.append)
+        self.assertEqual(code, install.EXIT_OK)
+        self.assertIn("found by its app", lines[0])

@@ -5502,7 +5502,8 @@ def cmd_detect(args, kit, out):
     if found["installed"]:
         out("%s is installed (found by its %s). Program: %s. Settings folder: %s." % (
             label, {"location": "recorded location", "path": "command on the PATH", "folder": "install folder",
-                    "settings": "settings folder"}[found["found_by"]], found["command"] or "not found", found["settings_dir"]))
+                    "settings": "settings folder", "app": "app"}[found["found_by"]], found["command"] or "not found",
+            found["settings_dir"]))
     else:
         down = found["download"]
         out("%s was not found on this computer. Install it from %s with: %s. If it is installed elsewhere, run "
