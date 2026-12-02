@@ -30,11 +30,12 @@ folder). Each command below runs as `<python> <tracker folder>/trail.py ...`.
    `my-brand`, then run `trail.py theme new my-brand --from default`. Start from `contrast`
    instead when the user wants strong contrast. The command creates the folder with
    `theme.css` and `theme.md`; fill in `- Author:` and `- Description:` in `theme.md`.
+   Appearance can also add a theme with the + button. That one is a full copy of the default theme's tokens, so a later update of the default does not change it. `theme new` stays a short starter.
 4. **Set the tokens** in `theme.css`. Give every colour role a light value and a dark value,
    in the light and the dark block. Keep text readable: dark text on light surfaces, light text
    on dark ones. Never put `url()`, braces or semicolons inside a value.
-5. **Add the logo** when the user wants one: save it in the theme folder as `logo.svg` or
-   `logo.png` (at most 200 KB). An SVG drawn with `fill="currentColor"` takes the theme's text
+5. **Add the logo** when the user wants one: save it in the theme folder as `logo.svg`
+   (at most 200 KB) or a raster such as `logo.png` (at most 512 KB). An SVG drawn with `fill="currentColor"` takes the theme's text
    colour. To show the logo for every theme instead, save it as `~/.builder/brand/logo.svg`
    and set Logo to "Your logo" under Settings, Appearance.
 6. **Check it.** Run `trail.py theme check my-brand`. Fix each error it prints, such as low

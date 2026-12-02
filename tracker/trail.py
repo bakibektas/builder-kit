@@ -195,9 +195,11 @@ def template(name):
 def render_template(name, **values):
     nonce = secrets.token_hex(24)
     script_policy = "'none'" if name == "artifact" else "'nonce-%s'" % nonce
-    # data: images are allowed for a PNG logo, which the page carries inside itself.
+    # data: images are a logo the page carries inside itself. blob: images are the picture the
+    # person just chose, held only in this browser so the cropper can frame it. A blob address
+    # cannot point at another site, and scripts from outside the page are still refused.
     csp = ("default-src 'none'; script-src %s; style-src 'unsafe-inline'; "
-           "img-src 'self' file: data:; frame-src 'self' file:; base-uri 'none'; form-action 'none'; object-src 'none'" % script_policy)
+           "img-src 'self' file: data: blob:; frame-src 'self' file:; base-uri 'none'; form-action 'none'; object-src 'none'" % script_policy)
     slots = {"VERSION": VERSION, "CSP": csp, "NONCE": nonce}
     slots.update(values)
 

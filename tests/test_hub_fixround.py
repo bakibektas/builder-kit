@@ -4,7 +4,10 @@
 
 import base64
 import json
+import os
+import random
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -99,17 +102,184 @@ class TestLogoUpload(Home):
         self.assertFalse(self.brand("logo.svg").exists())
 
     def test_other_files_and_large_files_are_refused(self):
-        for data in (b"GIF89a" + b"\x00" * 20, "not an image", PNG + b"\x00" * (200 * 1024)):
-            with self.subTest(data=data[:8]):
-                with self.assertRaises(hs.Refused):
+        # The person has no size limit. The service still refuses a file it cannot name by its bytes, and a file
+        # above the ceiling. A GIF is an image now, so it is not in this list.
+        unknown = b"not an image"
+        zero_icon = b"\x00\x00\x01\x00" + b"\x00" * 20
+        huge = PNG + b"\x00" * ht.LOGO_CEILING
+        for data, key in ((unknown, "logo wrong type"), (zero_icon, "logo wrong type"), (huge, "logo too large")):
+            with self.subTest(key=key, head=data[:8]):
+                with self.assertRaises(hs.Refused) as caught:
                     self.apply({"kind": "logo", "name": "x.png", "data": b64(data)})
+                self.assertEqual(caught.exception.extra.get("key"), key)
+                if key == "logo too large":
+                    self.assertEqual(caught.exception.extra.get("args", {}).get("kb"), ht.LOGO_CEILING // 1024)
         self.assertFalse((self.home / ".builder" / "brand").exists())
+
+    def test_each_image_kind_is_known_by_its_bytes_and_saved(self):
+        samples = {
+            "png": PNG,
+            "jpeg": b"\xff\xd8\xff" + b"\x00" * 32,
+            "gif": b"GIF89a" + b"\x00" * 20,
+            "webp": b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"\x00" * 16,
+            "avif": b"\x00\x00\x00\x1c" + b"ftyp" + b"avif" + b"\x00" * 16,
+            "ico": b"\x00\x00\x01\x00" + b"\x01\x00" + b"\x00" * 16,
+        }
+        for kind, data in samples.items():
+            with self.subTest(kind=kind):
+                self.assertEqual(ht.logo_kind(data), kind)
+                self.assertIsNone(ht.logo_kind(b"\x00" * 8), "a run of zeros is not an image")
+                info = {}
+                self.apply({"kind": "logo", "name": "wrong.png", "data": b64(data)}, info)
+                path = self.brand("logo." + ht.LOGO_EXT[kind])
+                self.assertTrue(path.is_file())
+                self.assertEqual(path.read_bytes(), data)
+                self.assertEqual(info["logo"]["bytes"], len(data))
+                self.assertEqual(self.settings()["Appearance"]["Logo"], "brand")
+
+    def test_a_symbol_with_a_script_is_cleaned_before_it_is_saved(self):
+        catalog = json.loads((TRACKER / "symbols" / "feather" / "symbols.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(catalog), 200)
+        svg = catalog[0]["svg"]
+        self.assertIn("<svg", svg.lower())
+        self.assertNotIn("<script", svg.lower())
+        dirty = svg.replace("<svg", '<svg onload="alert(1)"', 1).replace(">", "><script>alert(2)</script>", 1)
+        info = {}
+        self.apply({"kind": "logo", "data": b64(dirty)}, info)
+        saved = self.brand("logo.svg").read_text(encoding="utf-8").lower()
+        self.assertNotIn("script", saved)
+        self.assertNotIn("onload", saved)
+        self.assertNotIn("alert", saved)
+        self.assertIn("<svg", saved)
+        self.assertLess(self.brand("logo.svg").stat().st_size, 20 * 1024)
+        self.assertGreaterEqual(len(hs.state(self.paths)["symbols"]), 200)
+
+    def test_a_large_noisy_image_shrinks_under_the_aim_and_the_ceiling(self):
+        # A flat colour would compress to almost nothing. Noise keeps a real file, and the shrink must still
+        # land at tens of KB, under the service ceiling.
+        width, height = 900, 640
+        rgba = random.Random(1).randbytes(width * height * 4)
+        png = ht.compact_raster(width, height, rgba)
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertEqual(png[12:16], b"IHDR")
+        long_side = max(int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big"))
+        self.assertLessEqual(long_side, ht.LOGO_LONG_SIDE)
+        self.assertGreaterEqual(long_side, 64)
+        self.assertLessEqual(len(png), ht.LOGO_AIM)
+        self.assertGreater(len(png), 2000)
+        info = {}
+        self.apply({"kind": "logo", "data": b64(png)}, info)
+        self.assertEqual(self.brand("logo.png").read_bytes(), png)
+        self.assertEqual(info["logo"]["bytes"], len(png))
+        self.assertLess(info["logo"]["bytes"], ht.LOGO_CEILING)
 
     def test_remove_goes_back_to_the_theme_logo(self):
         self.apply({"kind": "logo", "name": "mark.png", "data": b64(PNG)})
         self.apply({"kind": "logo", "remove": True})
         self.assertFalse(self.brand("logo.png").exists())
         self.assertEqual(self.settings()["Appearance"]["Logo"], "theme")
+
+
+class TestUserThemes(Home):
+    def theme_css(self, name):
+        return (self.home / ".builder" / "themes" / name / "theme.css").read_text(encoding="utf-8")
+
+    def test_a_new_theme_is_a_full_copy_and_passes_the_check(self):
+        info = {}
+        self.apply({"kind": "theme-create", "name": "Atelier"}, info)
+        css = self.theme_css("atelier")
+        default = (TRACKER / "themes" / "default" / "theme.css").read_text(encoding="utf-8")
+        self.assertIn(default, css)
+        md = (self.home / ".builder" / "themes" / "atelier" / "theme.md").read_text(encoding="utf-8")
+        self.assertIn("- Extends: default", md)
+        ok, report = ht.check("atelier", str(self.home))
+        self.assertTrue(ok, report)
+        self.assertEqual(self.settings()["Appearance"]["Theme"], "atelier")
+        self.assertEqual(info["theme"]["name"], "atelier")
+        self.assertEqual(info["theme"]["source"], "user")
+        self.assertTrue(info["theme"].get("logo"))
+        self.assertEqual(hs.state(self.paths)["theme_edits"], {"all": {}, "light": {}, "dark": {}})
+        env = dict(os.environ)
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+        run = subprocess.run([sys.executable, str(TRACKER / "trail.py"), "theme", "check", "atelier"],
+                             env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_a_bad_name_or_a_kit_name_is_refused_and_stays_inside_the_themes_folder(self):
+        for name, key in (("../evil", "theme name rule"), ("", "theme name rule"), ("My Brand", "theme name rule"),
+                          ("default", "theme exists"), ("contrast", "theme exists")):
+            with self.subTest(name=name):
+                with self.assertRaises(hs.Refused) as caught:
+                    self.apply({"kind": "theme-create", "name": name})
+                self.assertEqual(caught.exception.extra.get("key"), key)
+        self.assertFalse((self.home / ".builder" / "themes" / "evil").exists())
+        self.assertFalse((self.home / "evil").exists())
+        with self.assertRaises(hs.Refused) as caught:
+            self.apply({"kind": "theme-delete", "name": "default"})
+        self.assertEqual(caught.exception.extra.get("key"), "theme cannot delete")
+
+    def test_a_token_is_written_in_its_own_block_and_an_empty_value_restores_the_default(self):
+        self.apply({"kind": "theme-create", "name": "atelier"})
+        self.apply({"kind": "theme-token", "theme": "atelier", "mode": "dark", "token": "--kh-accent", "value": "#88aaff"})
+        blocks = ht.parse_theme_css(self.theme_css("atelier"))[0]
+        base = ht.kit_default()[0]
+        self.assertEqual(blocks["dark"]["--kh-accent"], "#88aaff")
+        self.assertEqual(blocks["light"]["--kh-accent"], base["light"]["--kh-accent"])
+        with self.assertRaises(hs.Refused) as caught:
+            self.apply({"kind": "theme-token", "theme": "atelier", "mode": "dark", "token": "--kh-radius-medium", "value": "2px"})
+        self.assertIn("both modes", str(caught.exception).lower())
+        self.apply({"kind": "theme-token", "theme": "atelier", "mode": "all", "token": "--kh-radius-medium", "value": "2px"})
+        self.apply({"kind": "theme-token", "theme": "atelier", "mode": "all", "token": "--kh-radius-medium", "value": ""})
+        blocks = ht.parse_theme_css(self.theme_css("atelier"))[0]
+        self.assertEqual(blocks["all"]["--kh-radius-medium"], base["all"]["--kh-radius-medium"])
+        edits = ht.theme_edits(str(self.home), "atelier")
+        self.assertEqual(edits["all"], {})
+        self.assertEqual(edits["dark"].get("--kh-accent"), "#88aaff")
+
+    def test_rename_delete_and_reset(self):
+        self.apply({"kind": "theme-create", "name": "atelier"})
+        self.apply({"kind": "theme-token", "theme": "atelier", "mode": "dark", "token": "--kh-accent", "value": "#88aaff"})
+        info = {}
+        self.apply({"kind": "theme-rename", "name": "atelier", "to": "north"}, info)
+        self.assertEqual(info["theme"]["renamed"], "atelier")
+        self.assertEqual(self.settings()["Appearance"]["Theme"], "north")
+        self.assertTrue((self.home / ".builder" / "themes" / "north" / "theme.css").is_file())
+        self.assertFalse((self.home / ".builder" / "themes" / "atelier").exists())
+        self.apply({"kind": "theme-reset", "name": "north"})
+        blocks = ht.parse_theme_css(self.theme_css("north"))[0]
+        self.assertEqual(blocks["dark"]["--kh-accent"], ht.kit_default()[0]["dark"]["--kh-accent"])
+        self.assertIn("- Extends: default", (self.home / ".builder" / "themes" / "north" / "theme.md").read_text(encoding="utf-8"))
+        info = {}
+        self.apply({"kind": "theme-delete", "name": "north"}, info)
+        self.assertEqual(info["theme"].get("removed"), "north")
+        self.assertEqual(info["theme"]["name"], "default")
+        self.assertEqual(self.settings()["Appearance"]["Theme"], "default")
+        self.assertFalse((self.home / ".builder" / "themes" / "north").exists())
+
+    def test_reset_all_clears_token_overrides(self):
+        self.apply({"kind": "token", "mode": "dark", "token": "--kh-accent", "value": "#88aaff"})
+        self.assertEqual(self.settings()["Token overrides"]["dark"], {"--kh-accent": "#88aaff"})
+        self.apply({"kind": "tokens-clear"})
+        text = (self.home / ".builder" / "hub-settings.md").read_text(encoding="utf-8")
+        self.assertIn("## Token overrides", text)
+        # The file's introduction quotes an example line. The section itself must hold no override.
+        self.assertNotRegex(text.split("## Token overrides", 1)[1], r"(?m)^- (?:dark |light )?--kh-")
+        self.assertEqual(self.settings()["Token overrides"], {"all": {}, "light": {}, "dark": {}})
+
+    def test_a_linked_theme_folder_is_refused(self):
+        real = self.home / "elsewhere"
+        real.mkdir()
+        (real / "theme.css").write_text(":root { --kh-radius-medium: 1px; }\n", encoding="utf-8")
+        themes = self.home / ".builder" / "themes"
+        themes.mkdir(parents=True)
+        try:
+            os.symlink(real, themes / "linked", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("This system does not let the test make a link.")
+        with self.assertRaises(hs.Refused) as caught:
+            self.apply({"kind": "theme-create", "name": "linked"})
+        self.assertIn("link", str(caught.exception).lower())
+        self.assertTrue((themes / "linked").is_symlink())
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -313,7 +483,9 @@ class TestModelLists(Home):
 
     def test_theme_adjustments_list_plain_groups_and_the_right_control(self):
         tokens = {t[0]: t for t in hs.state(self.paths)["tokens"]}
-        self.assertEqual(tokens["--kh-button-primary-bg"][1:2] + tokens["--kh-button-primary-bg"][3:], ["Primary button", "colour"])
+        # Index 1 is the area, 3 is the kind. Later fields are the mode, the contrast partner and its floor.
+        button = tokens["--kh-button-primary-bg"]
+        self.assertEqual([button[1], button[3]], ["Primary button", "colour"])
         self.assertEqual(tokens["--kh-type-body-size"][3], "length")
         self.assertNotIn("--kh-color-blue-600", tokens)
 

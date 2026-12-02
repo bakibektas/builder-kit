@@ -13,7 +13,7 @@ choice by choice, is in [DESIGN.md](DESIGN.md); read it before you change a deli
 
 Open the hub's settings with the gear at the top right and choose **Appearance**, then **Theme**. The kit has two
 themes: **Default**, and **High contrast** with black and white surfaces, strong edges and a thick focus ring. Your
-own themes appear in the same list.
+own themes appear in the same list. The + button beside the theme selector creates `~/.builder/themes/<name>/` as a full copy of the default theme's tokens, so a later update of the default does not change it, and its theme.md still extends default. `theme new` stays a short starter.
 
 To make a theme, ask your assistant, for example "make my kit hub look like my brand". It follows the kit's
 create-theme skill, which uses the commands below. You can also run them yourself, with the Python and tracker folder
@@ -149,15 +149,12 @@ dot takes the accent. Under **Appearance**, **Name and logo**, you can change bo
 | Show the logo | on or off | `- Show logo: yes` or `- Show logo: no` |
 | Show the name | on or off; the logo, the name or both, one always stays on | `- Show name: yes` or `- Show name: no` |
 
-Your logo is chosen in Settings, Appearance: pick an SVG or PNG file of at most 200 KB, or drop it on the field. The
-hub's service reads its type from its content, cleans an SVG of scripts and outside links, saves it as
-`~/.builder/brand/logo.svg` or `logo.png`, chooses it, and builds the hub page again. Remove goes back to the theme's
-logo. A file copy of the hub cannot save, so there the field is off.
+The Appearance logo row shows the logo in use. Edit chooses an image (SVG, PNG, JPEG, WebP, GIF, AVIF or ICO), a bundled symbol, or the kit logo, and there is no size limit for the person. A large photo is cropped and shrunk in the browser. The service still refuses a stored file above 512 KB. It reads the type from the content, cleans an SVG of scripts and outside links, saves the one file in `~/.builder/brand/` (for example `logo.svg` or `logo.png`), chooses it, and builds the hub page again. Use the kit logo to go back. A file copy of the hub cannot save, so there the field is off.
 
-Your own logo is `~/.builder/brand/logo.svg`, or `logo.png` when there is no SVG. The name `Kit hub` shows in the
+Your own logo is one file in `~/.builder/brand/`, such as `logo.svg`, `logo.webp`, `logo.png`, `logo.jpg`, `logo.gif`, `logo.avif` or `logo.ico`. The name `Kit hub` shows in the
 hub's Language; any other name shows as you wrote it.
 
-The page carries every logo inside itself. A PNG goes in as it is, up to 200 KB. An SVG, up to 64 KB, is rebuilt from
+The page carries every logo inside itself. A raster goes in as it is, up to 512 KB. An SVG, up to 200 KB, is rebuilt from
 a short list of shapes and attributes before it goes in: scripts, event attributes such as `onload`, styles, links to
 anything outside the file, foreign objects and images are removed, and an SVG that declares a document type or
 entities is refused. Each `id` is renamed with a `kh-logo-` prefix, so a logo cannot take the name of an element of the
@@ -168,19 +165,15 @@ motion.
 
 ## Token overrides, accent and text size
 
-Three settings change tokens without a theme of their own:
+These settings change tokens. On a kit theme they sit on top of it. On a theme of your own, Adjust the theme changes that theme:
 
 - **Accent colour** under Appearance sets `--kh-accent` and `--kh-focus-color` for both modes. Text on the accent is
   `--kh-accent-text`, white in the default theme, so choose an accent dark enough for white text.
 - **Text size** sets `--kh-size-base`, and every type size follows it.
-- **Adjust the theme** in Settings, Appearance, writes token overrides for you: find a part of the look by its plain
-  name (grouped as Colours, Text, Spacing and sizes, Corners, Charts and diagrams), set its value with a control that
-  fits it (the colour control, a number with its unit, a font list), see it on the page at once, and save it. Each
-  saved change has Remove.
-- **Token overrides** set any single token over the theme. They are lines under `## Token overrides` in
+- **Adjust the theme** in Settings, Appearance, is an expander of every token, in groups. A change saves itself soon after you stop editing and shows on the page at once. On a kit theme it is a token override; on a theme of your own it changes that theme.
+- **Token overrides** set any single token over a kit theme. They are lines under `## Token overrides` in
   `~/.builder/hub-settings.md`: `- --kh-radius-medium: 2px` for both modes, or `- dark --kh-accent: #88aaff` for one
-  mode. Appearance lists them, and adds or removes them when the hub was opened from its shortcut; opened as a
-  file, the hub turns such a change into text to paste into your assistant's chat.
+  mode. Appearance lists them and changes them when the hub was opened from its shortcut. When the hub is opened as a file, settings that only change the view stay in the browser, and every other control is off.
 
 The page lays these over the chosen theme in this order: the default theme, the chosen theme, the token overrides, and
 then the accent and text size.
@@ -206,7 +199,7 @@ then the accent and text size.
   it;
 - neighbouring chart colours, series 1 to 8 and the three assistants, that look too alike: the check measures their
   difference in the OKLab colour space with normal vision and with simulated red and green colour blindness;
-- a logo that is too large, is not an SVG or PNG, or loses parts when it is cleaned.
+- a logo above 512 KB, a logo whose bytes are not an SVG, PNG, JPEG, WebP, GIF, AVIF or ICO, or an SVG that loses parts when it is cleaned.
 
 The kit's own themes pass every check, and a test keeps it so.
 

@@ -1,0 +1,1 @@
+These symbols are Feather icons, drawn by Cole Bemis, published under the MIT licence in LICENSE beside this file. The hub carries this set so a logo can be a symbol when there is no image, and it loads nothing from outside.
