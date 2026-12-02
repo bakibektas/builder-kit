@@ -12,6 +12,7 @@ What changed in each release, and why. Newest first.
   role files, hooks and token reading, set up so that it does not load the kit twice
   beside Claude Code. [Roles and hooks](INSTALL.md#roles-and-hooks)
 - **Grok Build desktop app.** The kit also installs for the Grok Build desktop app, as a local plugin beside the `grok` terminal tool.
+- **Antigravity app.** The kit recognises the Antigravity desktop app as well as the optional `agy` command. Both read the same files under `~/.gemini`, and the model list follows Google's model and plan pages.
 - **Installed for all your projects.** The kit is always installed user-wide, so every
   project gets it. The install first checks that it runs in Claude Code, Codex or
   Antigravity CLI on your computer, because a chat window in a browser cannot install it.

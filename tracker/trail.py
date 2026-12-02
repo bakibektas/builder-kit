@@ -8180,8 +8180,9 @@ def build_hub():
     # The strip's second row: the tokens per day behind the figures above it, over the same window.
     A("<div class=\"schart\" role=\"group\" aria-labelledby=\"chart-h\"><div class=\"shead\"><h2 id=\"chart-h\">%s</h2>"
       "<button type=\"button\" class=\"quiet\" data-chart-table aria-pressed=\"false\">%s</button></div>"
-      "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div></div>" % (
-          T("tokens per day", window=wlabel()), T("show as table"), T("turn on javascript chart")))
+      "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div>"
+      "<p class=\"empty\">%s</p></div>" % (
+          T("tokens per day", window=wlabel()), T("show as table"), T("turn on javascript chart"), T("app usage not counted")))
     A("</section>")
 
     def rattr(s):

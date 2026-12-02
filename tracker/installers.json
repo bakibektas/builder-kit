@@ -38,14 +38,27 @@
       "settings_env": null,
       "markers": ["config", "GEMINI.md", "antigravity-cli"],
       "folders": {"windows": ["~/AppData/Local/agy/bin"], "macos": ["~/.local/bin"], "linux": ["~/.local/bin"]},
-      "version": ["agy", "--version"],
-      "download": {
-        "page": "https://antigravity.google/docs/getting-started?tab=cli",
-        "windows": "irm https://antigravity.google/cli/install.ps1 | iex",
-        "macos": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-        "linux": "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+      "app": {
+        "macos": "/Applications/Antigravity.app",
+        "windows": null,
+        "linux": null
       },
-      "sources": ["https://antigravity.google/docs/getting-started?tab=cli", "https://antigravity.google/docs/customization-discovery"]
+      "version": ["agy", "--version"],
+      "checked": "2026-12-02",
+      "download": {
+        "page": "https://antigravity.google/docs/getting-started",
+        "windows": "Download the Antigravity app installer from the getting started page and launch it from the applications menu. The vendor does not document the installed folder. The agy command is optional: irm https://antigravity.google/cli/install.ps1 | iex",
+        "macos": "Download the Antigravity app installer from the getting started page and launch it from the applications menu. The app bundle is /Applications/Antigravity.app. The agy command is optional: curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        "linux": "Download the Antigravity app installer from the getting started page and launch it from the applications menu. The vendor does not document the installed folder. The agy command is optional: curl -fsSL https://antigravity.google/cli/install.sh | bash"
+      },
+      "sources": [
+        "https://antigravity.google/docs/getting-started",
+        "https://antigravity.google/docs/models",
+        "https://antigravity.google/docs/plans",
+        "https://antigravity.google/docs/hooks",
+        "https://antigravity.google/docs/migration/claude-code",
+        "https://antigravity.google/docs/migration/codex"
+      ]
     },
     "grok": {
       "command": "grok",

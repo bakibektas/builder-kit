@@ -74,7 +74,7 @@ every row it draws.
 
 Settings > Assistants turns the kit on or off for each assistant. Source: owner's review, 30 November 2026.
 
-- **A tab for every assistant the kit supports** (Claude Code, Codex, Antigravity CLI, Grok Build), each with On or Off
+- **A tab for every assistant the kit supports** (Claude Code, Codex, Antigravity (App and CLI), Grok Build), each with On or Off
   beside its name, so a person sees at once which assistants have the kit.
 - **The switch comes first.** At the top of each tab, the row "Builder Kit for <name>" holds a switch, with a help line
   that says what On or Off means for that assistant. An assistant that is off shows only this row and its state; the

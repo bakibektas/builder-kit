@@ -1254,3 +1254,5 @@ Builder Kit ভাষা প্যাক, যন্ত্রে অনূদি�
 - grok terminal = টার্মিনাল
 - imports off = কিট যখন Claude Code বা Codex-এর জন্যও চালু থাকে, Settings, তারপর Agents-এ Third-Party Imports বন্ধ করুন, যাতে ডেস্কটপ অ্যাপ কিটটি দ্বিতীয়বার না লোড করে।
 - billed apart = {plan} এবং তার উপরে, এই মডেলগুলো সাবস্ক্রিপশন থেকে আলাদাভাবে বিল হয়: {models}.
+- app import duplicate = অ্যাপের আমদানি কিটের লেখা {plugin} প্লাগইনে কপি করেছে: {files}. এই কপিগুলো সরিয়ে দিন, যাতে কিট দুবার লোড না হয়. সেই প্লাগইনের অন্য ফাইল আগের মতোই থাকে.
+- app usage not counted = Antigravity অ্যাপের কথোপকথন এখনও গোনা হয় না. এই চার্ট agy লগ ব্যবহার করে.

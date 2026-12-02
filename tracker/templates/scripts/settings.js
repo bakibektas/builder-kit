@@ -118,7 +118,7 @@ function lit(tag,cls,text){var n=el(tag,cls,text);n.setAttribute("translate","no
 function files(list){var d=el("div","sp-files");list.forEach(function(f){d.appendChild(lit("code",null,tilde(f)))});return d}
 function hostFiles(){return(st.hosts||[]).map(function(h){return h.file})}
 function hostLabel(k){var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;var rs=st.assistants||[];for(i=0;i<rs.length;i++)if(rs[i].key===k)return rs[i].label;
-return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity CLI",grok:"Grok Build"}[k]||k}
+return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity (App and CLI)",grok:"Grok Build"}[k]||k}
 function names(keys){var l=keys.map(hostLabel);return l.length<2?l.join(""):kitT("list and",{list:l.slice(0,-1).join(", "),last:l[l.length-1]})}
 
 /* View preferences kept in this browser, laid over the settings the page was built with when there is no service. */
@@ -847,6 +847,8 @@ if(desk&&desk.state==="on"&&otherOn)p.appendChild(el("p","sp-hint",kitT("imports
 function surface(row,name){return Object.assign({},row,{label:name})}
 if(r.key==="grok"&&desk&&term){switchRow(p,surface(desk,kitT("grok desktop")));switchRow(p,surface(term,kitT("grok terminal")))}
 else switchRow(p,r);
+/* The app's one-time import can copy the kit into a plugin. The line says which copies to remove, and it stays when the switch is off. */
+if(r.key==="antigravity"&&r.import_duplicate)p.appendChild(el("p","sp-hint",kitT("app import duplicate",{plugin:r.import_duplicate.plugin,files:r.import_duplicate.files})));
 /* An assistant that is off shows only its switch and its state. Both Grok Build switches stay, so either surface can be turned on. */
 if(r.state!=="on")return;
 var h=(st.hosts||[]).filter(function(x){return x.key===r.key})[0];

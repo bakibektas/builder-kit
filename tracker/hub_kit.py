@@ -824,17 +824,28 @@ def _approval_facts(paths, items):
 ANSWERS_NAME = "install-answers.md"
 LOCATIONS_LINE = re.compile(r"(?m)^-\s+Assistant locations:[ \t]*(.*?)\s*$")
 # The words the installer's answers use for each assistant, lower case.
-HOST_WORDS = {"claude": ("claude", "claude code"), "codex": ("codex",), "antigravity": ("antigravity", "antigravity cli", "agy", "gemini"),
+HOST_WORDS = {"claude": ("claude", "claude code"), "codex": ("codex",),
+              "antigravity": ("antigravity", "antigravity cli", "antigravity (app and cli)", "agy", "gemini"),
               "grok": ("grok", "grok build", "grok cli", "grok build cli"),
               "grok-desktop": ("grok-desktop", "grok build desktop", "grok build app")}
 ASSISTANT_CHANGES = ("assistant-detect", "assistant-location", "assistant-on", "assistant-off")
 _LOCATIONS = {}
 
 
+def _program_folder(folder):
+    """True when folder is an application bundle.
+
+    A bundle is a program even though it is a folder, so recording it must not move the assistant's settings."""
+    if os.path.basename(folder).lower().endswith(".app"):
+        return True
+    return os.path.isfile(os.path.join(folder, "Contents", "Info.plist"))
+
+
 def recorded_settings(builder):
     """Return {host: settings folder} from the `Assistant locations` answer in ~/.builder/install-answers.md.
 
-    Only folders count: a recorded program does not move the assistant's settings. Read again when the file changes."""
+    Only folders count: a recorded program does not move the assistant's settings. An application bundle is a program.
+    Read again when the file changes."""
     path = os.path.join(builder, ANSWERS_NAME)
     try:
         stamp = os.stat(path).st_mtime_ns
@@ -849,7 +860,7 @@ def recorded_settings(builder):
         word, _eq, folder = part.partition("=")
         host = next((h for h, words in HOST_WORDS.items() if word.strip().lower() in words), None)
         folder = os.path.expanduser(folder.strip())
-        if host and folder and os.path.isdir(folder):
+        if host and folder and os.path.isdir(folder) and not _program_folder(folder):
             out[host] = os.path.abspath(folder)
     _LOCATIONS[path] = (stamp, out)
     return out
@@ -862,7 +873,7 @@ def assistants(paths, hosts):
     "detect": install.detect_host's result or None}. Without an installer that has detect_host, state comes from the
     instruction files alone and detect is None."""
     mod = installer(paths)
-    states, rows = {}, []
+    states, rows, profile = {}, [], None
     if mod is not None and hasattr(mod, "detect_host"):
         profile = installer_profile(paths, mod)
         try:
@@ -878,7 +889,16 @@ def assistants(paths, hosts):
             except Exception:  # noqa: BLE001  one assistant's odd folder must not hide the others
                 detect = None
         state = states.get(key) or ("on" if key in enabled else "never")
-        rows.append({"key": key, "label": label, "state": state, "first_time": state == "never", "detect": detect})
+        row = {"key": key, "label": label, "state": state, "first_time": state == "never", "detect": detect}
+        if key == "antigravity" and profile is not None and mod is not None and hasattr(mod, "import_duplicates"):
+            # A migration plugin may hold a second copy of the kit. The scan only reports it.
+            try:
+                dup = mod.import_duplicates(profile, kit_root(paths))
+            except Exception:  # noqa: BLE001  the switches still show when the plugin folder cannot be read
+                dup = None
+            if dup:
+                row["import_duplicate"] = dup
+        rows.append(row)
     return rows
 
 

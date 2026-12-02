@@ -1254,3 +1254,5 @@ in the same order, with the values in its own language. Keys left of ` = ` never
 - grok terminal = Terminal
 - imports off = When the kit is also on for Claude Code or Codex, turn off Third-Party Imports under Settings, then Agents, so the desktop app does not load the kit a second time.
 - billed apart = On {plan} and above, these models are billed separately from the subscription: {models}.
+- app import duplicate = The app's import copied kit texts into the {plugin} plugin: {files}. Remove those copies so the kit is not loaded twice. Other files in that plugin are left as they are.
+- app usage not counted = Antigravity app conversations are not counted yet. This chart uses the agy logs.

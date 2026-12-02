@@ -234,14 +234,16 @@ To exercise the same installation and render path with example records in a temp
 
 ## Token counts
 
-Every render counts the tokens Claude Code, Codex, Antigravity CLI and Grok Build used on the project. It reads them from each assistant's own logs on this computer, so no hooks are needed. A conversation belongs to the project when it worked in the project's folder, or in a folder inside it that no other project holds. The hub shows the total on each project, a split by assistant in the home view's chart, and each assistant's sessions and tokens in each project's line of figures.
+Every render counts the tokens Claude Code, Codex, Antigravity (App and CLI) and Grok Build used on the project. It reads them from each assistant's own logs on this computer, so no hooks are needed. A conversation belongs to the project when it worked in the project's folder, or in a folder inside it that no other project holds. The hub shows the total on each project, a split by assistant in the home view's chart, and each assistant's sessions and tokens in each project's line of figures.
 
 | Assistant | Logs it reads | Folder of each conversation |
 | --- | --- | --- |
 | Claude Code | `~/.claude/projects/` (or `CLAUDE_CONFIG_DIR`), including helper transcripts | The working folder recorded in the transcript |
 | Codex | `~/.codex/sessions/` (or `CODEX_HOME`); each session counts once, from its last running total | The working folder in the session's first line |
-| Antigravity CLI | `~/.gemini/antigravity-cli/brain/`, one folder per conversation | The workspace in Antigravity's conversation index, `conversation_summaries.db`, opened read-only |
+| Antigravity (App and CLI) | `~/.gemini/antigravity-cli/brain/`, one folder per conversation. App conversations under `~/.gemini/antigravity/` are not counted yet. | The workspace in Antigravity's conversation index, `conversation_summaries.db`, opened read-only |
 | Grok Build | `~/.grok/sessions/` (or `GROK_HOME`), one folder per working folder holding one folder per session; its `usage.json` per turn, `chat_history.jsonl` for tools and checkpoints, and a helper's `meta.json` in its parent's `subagents/` folder | The working folder in the session's `summary.json`, else the folder name. xAI documents only the `sessions` folder; the files inside follow a local Grok Build session, and a session that does not match them is skipped |
+
+The Antigravity app and the `agy` command read the same files under `~/.gemini`. The chart uses the `agy` logs. Google documents the app transcript at `~/.gemini/antigravity/brain/<conversation>/` and does not document a usage format inside it, so those conversations are not counted yet.
 
 The tracker keeps what it counted in `log-tokens.json` in its `state` folder, with each log's size and time. A render reads only new or grown logs, and counts stay after an assistant deletes its logs. Claude Code deletes chats after 30 days unless its `cleanupPeriodDays` setting keeps them longer. For Claude Code the hub shows the larger of its logs and the usage the hooks recorded, because both count the same sessions. A hook render stops reading new logs after a few seconds and the next render reads the rest.
 

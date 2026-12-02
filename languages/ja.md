@@ -1254,3 +1254,5 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - grok terminal = ターミナル
 - imports off = キットが Claude Code または Codex でもオンのときは、Settings、次に Agents で Third-Party Imports をオフにし、デスクトップアプリがキットを二重に読み込まないようにします。
 - billed apart = {plan} 以上では、これらのモデルはサブスクリプションとは別に請求されます: {models}。
+- app import duplicate = アプリの取り込みがキットの文章を {plugin} プラグインへ複製しました: {files}。キットが二重に読み込まれないよう、その複製を削除してください。そのプラグインの他のファイルはそのままです。
+- app usage not counted = Antigravity アプリの会話はまだ集計されません。この図は agy のログを使います。

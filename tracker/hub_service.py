@@ -34,7 +34,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import hub_kit
 import hub_theme
 
-HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"),
+HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"),
+         ("antigravity", "Antigravity (App and CLI)", "GEMINI.md"),
          ("grok", "Grok Build", "AGENTS.md"),
          ("grok-desktop", "Grok Build Desktop", "plugins/local/builder-kit/rules/builder-kit.mdc"))
 HOST_LABEL = {k: lab for k, lab, _f in HOSTS}
@@ -718,14 +719,40 @@ ROLES = ("Orchestrator", "Helper", "Reviewer", "Decision audit")
 HELPERS_ON = "orchestrator, hand routine legwork to helper assistants. Say \"work solo\" instead to have none."
 
 
+def stored_label(host):
+    """The name written into Plans and Role models.
+
+    Antigravity's visible name contains parentheses. Writing those into the role line would hide
+    Orchestrator, so the file keeps the earlier name and the visible name is accepted when reading."""
+    return "Antigravity CLI" if host == "antigravity" else HOST_LABEL[host]
+
+
+def _plan_names(host):
+    names = [stored_label(host)]
+    if host == "antigravity":
+        names.extend(("Antigravity (App and CLI)", "Antigravity"))
+    out = []
+    for name in names:
+        if name not in out:
+            out.append(name)
+    return sorted(out, key=len, reverse=True)
+
+
 def assistant_values(host, p):
     """Read plan, role models and helpers of one assistant from its PERSONALIZE lines."""
-    lab = HOST_LABEL[host]
     plan = p.get("Plans") or ""
-    m = re.search(r"%s\s*=\s*([^,;]+)" % re.escape(lab), plan)
+    m = None
+    for lab in _plan_names(host):
+        m = re.search(r"%s\s*=\s*([^,;]+)" % re.escape(lab), plan)
+        if m:
+            break
     roles = {r: "" for r in ROLES}
-    rm = re.search(r"\((.*)\)", p.get("Role models") or "")
-    for part in (rm.group(1).split(",") if rm else []):
+    body = ""
+    for found in re.finditer(r"\(([^()]*)\)", p.get("Role models") or ""):
+        if "Orchestrator=" in found.group(1):
+            body = found.group(1)
+            break
+    for part in (body.split(",") if body else []):
         if "=" in part:
             k, v = part.split("=", 1)
             if k.strip() in roles:
@@ -737,7 +764,7 @@ def assistant_values(host, p):
 
 
 def assistant_lines(host, field, value):
-    lab = HOST_LABEL[host]
+    lab = stored_label(host)
     if field == "plan":
         return "Plans", "%s=%s" % (lab, " ".join(str(value).split()) or "unknown")
     if field == "roles":

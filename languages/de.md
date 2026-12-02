@@ -1254,3 +1254,5 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - grok terminal = Terminal
 - imports off = Wenn das Kit auch für Claude Code oder Codex an ist, schalten Sie Third-Party Imports unter Settings und dann Agents aus, damit die Desktop-App das Kit nicht ein zweites Mal lädt.
 - billed apart = Bei {plan} und darüber werden diese Modelle getrennt vom Abonnement abgerechnet: {models}.
+- app import duplicate = Der Import der App hat Kit-Texte in das Plugin {plugin} kopiert: {files}. Entfernen Sie diese Kopien, damit das Kit nicht zweimal geladen wird. Andere Dateien in diesem Plugin bleiben unverändert.
+- app usage not counted = Gespräche der Antigravity-App werden noch nicht gezählt. Dieses Diagramm nutzt die agy-Protokolle.

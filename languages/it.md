@@ -1254,3 +1254,5 @@ Pacchetto lingua del Builder Kit, tradotto automaticamente. Le correzioni sono b
 - grok terminal = Terminale
 - imports off = Quando il kit è attivo anche per Claude Code o Codex, disattiva Third-Party Imports in Settings e poi in Agents, così l'app desktop non carica il kit una seconda volta.
 - billed apart = Con {plan} e superiori, questi modelli sono fatturati a parte dall'abbonamento: {models}.
+- app import duplicate = L'importazione dell'app ha copiato testi del kit nel plugin {plugin}: {files}. Rimuovi quelle copie così il kit non viene caricato due volte. Gli altri file di quel plugin restano come sono.
+- app usage not counted = Le conversazioni dell'app Antigravity non sono ancora conteggiate. Questo grafico usa i registri di agy.

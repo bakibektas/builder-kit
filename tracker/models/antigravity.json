@@ -1,90 +1,62 @@
 {
   "host": "antigravity",
-  "about": "What Settings > Assistants offers for Antigravity CLI: the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release.",
+  "about": "What Settings > Assistants offers for Antigravity (App and CLI): the subscription plans with their tier, the model families from the top model down, and the families marked recommended for each role on a base or a high tier. A family always uses its newest version. Update with each kit release. offers is the families that plan includes; the page does not need it to draw the list.",
   "plans": [
     {
       "name": "Free",
       "label": "Free",
       "tier": "base",
-      "access": "limited"
+      "access": "limited",
+      "offers": ["hydrogen"]
     },
     {
       "name": "Google AI Plus",
-      "label": "Google AI Plus ($4.99 a month)",
-      "tier": "base"
+      "label": "Google AI Plus",
+      "tier": "base",
+      "offers": ["hydrogen"]
     },
     {
-      "name": "Google AI Pro",
-      "label": "Google AI Pro ($19.99 a month)",
-      "tier": "base"
+      "name": "Google AI Pro trial",
+      "label": "Google AI Pro trial",
+      "tier": "base",
+      "access": "limited",
+      "aliases": ["Google AI Pro"],
+      "offers": ["hydrogen"]
     },
     {
-      "name": "Google AI Ultra 5x",
-      "label": "Google AI Ultra 5x ($99.99 a month, 5x Pro)",
-      "tier": "high"
-    },
-    {
-      "name": "Google AI Ultra 20x",
-      "label": "Google AI Ultra 20x ($199.99 a month, 20x Pro)",
+      "name": "Google AI Pro paid",
+      "label": "Google AI Pro (paid)",
       "tier": "high",
-      "aliases": [
-        "Google AI Ultra"
-      ]
+      "offers": ["neon", "carbon", "hydrogen", "opus", "sonnet"]
+    },
+    {
+      "name": "Google AI Ultra",
+      "label": "Google AI Ultra",
+      "tier": "high",
+      "aliases": ["Google AI Ultra 5x", "Google AI Ultra 20x"],
+      "offers": ["neon", "carbon", "hydrogen", "opus", "sonnet"]
+    },
+    {
+      "name": "Gemini Enterprise",
+      "label": "Gemini Enterprise",
+      "tier": "high",
+      "offers": ["neon", "carbon", "hydrogen", "opus", "sonnet", "argon", "flash"]
     }
   ],
   "families": [
-    {
-      "id": "argon",
-      "name": "Argon"
-    },
-    {
-      "id": "neon",
-      "name": "Neon"
-    },
-    {
-      "id": "hydrogen",
-      "name": "Hydrogen"
-    },
-    {
-      "id": "flash",
-      "name": "Flash"
-    }
+    {"id": "neon", "name": "Neon"},
+    {"id": "carbon", "name": "Carbon"},
+    {"id": "opus", "name": "Opus"},
+    {"id": "sonnet", "name": "Sonnet"},
+    {"id": "hydrogen", "name": "Hydrogen"},
+    {"id": "argon", "name": "Argon"},
+    {"id": "flash", "name": "Flash"}
   ],
   "recommend": {
-    "Orchestrator": {
-      "base": [
-        "argon",
-        "neon"
-      ],
-      "high": [
-        "argon",
-        "neon"
-      ]
-    },
-    "Helper": {
-      "base": [
-        "hydrogen"
-      ],
-      "high": [
-        "argon"
-      ]
-    },
-    "Reviewer": {
-      "base": [
-        "argon"
-      ],
-      "high": [
-        "argon"
-      ]
-    },
-    "Decision audit": {
-      "base": [
-        "argon"
-      ],
-      "high": [
-        "argon"
-      ]
-    }
+    "Orchestrator": {"base": ["hydrogen"], "high": ["neon", "carbon"]},
+    "Helper": {"base": ["hydrogen"], "high": ["hydrogen"]},
+    "Reviewer": {"base": ["hydrogen"], "high": ["neon"]},
+    "Decision audit": {"base": ["hydrogen"], "high": ["neon"]}
   },
-  "plans_checked": "Plans and US monthly prices as the makers list them on 30 November 2026; update with each kit release."
+  "plans_checked": "Checked 2 December 2026 on https://antigravity.google/docs/models/ and https://antigravity.google/docs/plans/. Gemini 4 Hydrogen is the default on Free, Google AI Plus and the standard Google AI Pro trial. Gemini 4 Neon and Gemini 4 Carbon are on paid Google AI Pro, on a trial bundled with an eligible premium device (choose Google AI Pro paid for that set), on Google AI Ultra and on Gemini Enterprise. Claude Opus 5.5 and Claude Sonnet 5.5 are on paid Google AI Pro for non-trial subscriptions, on Google AI Ultra and on Gemini Enterprise. Gemini 4 Argon, Gemini 3.8 Flash, Gemini 3.7 Flash, Gemini 3.6 Flash and Gemini 3.1 Pro are Enterprise only. Gemini 3.1 Pro is not a separate family here because the name Pro is already a plan. Argon and Flash are not recommended, because a recommendation has to be a family every plan of that tier offers. The plans page lists no prices and no Ultra 5x or 20x split. Those names, and Google AI Pro, stay as earlier names. Google AI Pro selects the standard trial, which offers Hydrogen."
 }

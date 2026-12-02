@@ -1254,3 +1254,5 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - grok terminal = 终端
 - imports off = 当套件也开启于 Claude Code 或 Codex 时，请在 Settings，然后 Agents 中关闭 Third-Party Imports，以免桌面应用再次加载套件。
 - billed apart = 在 {plan} 及以上，这些模型与订阅分开计费：{models}。
+- app import duplicate = 应用的导入把套件文本复制进了 {plugin} 插件: {files}。删掉这些副本，套件才不会被加载两次。该插件里的其他文件保持原样。
+- app usage not counted = Antigravity 应用的对话还没有计入。此图使用 agy 的日志。

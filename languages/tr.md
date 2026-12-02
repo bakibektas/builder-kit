@@ -1254,3 +1254,5 @@ Builder Kit dil paketi, makine çevirisi. Düzeltmelere açığız.
 - grok terminal = Uçbirim
 - imports off = Kit Claude Code veya Codex için de açıksa, Settings ardından Agents altında Third-Party Imports seçeneğini kapatın, böylece masaüstü uygulama kiti ikinci kez yüklemez.
 - billed apart = {plan} ve üzerinde bu modeller abonelikten ayrı faturalandırılır: {models}.
+- app import duplicate = Uygulamanın içe aktarması kit metinlerini {plugin} eklentisine kopyaladı: {files}. Kiti iki kez yüklememek için bu kopyaları kaldırın. Bu eklentideki diğer dosyalar olduğu gibi kalır.
+- app usage not counted = Antigravity uygulamasının konuşmaları henüz sayılmıyor. Bu grafik agy günlüklerini kullanır.
