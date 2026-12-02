@@ -66,6 +66,8 @@ class Scratch(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         values.setdefault("Assistants", "Claude Code")
         values.setdefault("Name", "Robin")
+        # The tests were written for a profile without the projects list; a test that needs it says so.
+        values.setdefault("Projects_list", "no")
         for label, value in values.items():
             label = label.replace("_", " ")
             text, n = re.subn(r"(?m)^- %s:.*$" % re.escape(label), lambda m: "- %s: %s" % (label, value), text)
@@ -809,3 +811,9 @@ class TestPythonCacheFiles(unittest.TestCase):
                     mock.patch.object(install, "run_check", return_value={"items": [], "total": 0}):
                 install.cmd_verify(args, None, lines.append)
         self.assertFalse(any("Changed since it was installed" in l for l in lines), lines)
+
+
+class TestDefaults(unittest.TestCase):
+    def test_the_kit_hub_and_the_projects_list_are_on_unless_the_owner_says_no(self):
+        self.assertEqual(install.FIELD_DEFAULTS["Kit hub"], "on")
+        self.assertEqual(install.FIELD_DEFAULTS["Projects list"], "yes")
