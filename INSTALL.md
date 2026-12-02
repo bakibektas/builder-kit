@@ -100,7 +100,7 @@ folder the user moved.
 | Hooks, `hooks/` (on by default) | merged into `~/.claude/settings.json` | merged into `$CODEX_HOME/hooks.json` | merged into `~/.gemini/config/hooks.json` | its own file, `$GROK_HOME/hooks/builder-kit.json` |
 | Kit hub and hooks program (with the hooks or the kit hub) | `builder-kit/tracker-<version>/` beside the global entry | the same | the same | the same |
 | Answers, plan, manifest, approved texts, integrity report, backups | `~/.builder/` | `~/.builder/` | `~/.builder/` | `~/.builder/` |
-| Projects list (optional) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
+| Projects list (on by default) | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` | `~/.builder/projects/` |
 | Grok Build settings (only when needed) | none | none | none | `$GROK_HOME/config.toml`: `skills = false` under `[compat.claude]` beside Claude Code, and the projects list folder in the `[permission]` allow list |
 
 For the Grok Build desktop app, the plan uses `~/.cursor/plugins/local/builder-kit/` by

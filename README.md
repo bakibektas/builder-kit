@@ -110,7 +110,7 @@ it can apply. It can also check installed texts against the versions you approve
 
 ## Kit hub
 
-The optional kit hub opens in your browser. It shows the projects you add to it, their
+The kit hub, on by default, opens in your browser. It shows the projects you add to it, their
 plans and tasks, questions, decisions, lessons and other notes. Its work ledger shows
 activity from the logs it can read. Open the hub from its desktop shortcut to save
 changes and answer project questions.
@@ -224,7 +224,7 @@ explains the terms and warranty. The kit hub's default logo has separate
 | [global/](global/) | The instruction files each assistant opens first |
 | [skills/](skills/) | Sixteen default routines and two optional skills |
 | [project-template/](project-template/) | Starter files for a project |
-| [tracker/](tracker/README.md) | The optional kit hub and its guide |
+| [tracker/](tracker/README.md) | The kit hub and its guide |
 | [HISTORY.md](HISTORY.md) | What changed in each version |
 | [ROADMAP.md](ROADMAP.md) | Planned work |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where to ask a question or share an idea |
