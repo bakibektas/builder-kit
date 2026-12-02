@@ -3,7 +3,7 @@
 """Themes for the kit hub.
 
 A theme is a folder holding theme.css (design token values for both modes), theme.md (its name, author,
-description, version and the theme it extends) and an optional logo.svg or logo.png. The kit's themes sit in
+description, version and the theme it extends) and an optional logo. The kit's themes sit in
 tracker/themes/, a user's in ~/.builder/themes/; a user theme with a kit theme's name wins. Every theme extends the
 kit's default theme, which defines every token: tracker/THEMING.md documents them.
 
@@ -14,7 +14,10 @@ import base64
 import math
 import os
 import re
+import shutil
+import struct
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 
 KIT_THEMES = Path(__file__).resolve().parent / "themes"
@@ -27,8 +30,20 @@ THEME_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 # Quotes are for font names; ':' '<' '>' '{' '}' ';' '\' and '@' never appear, so a value cannot leave its rule.
 VALUE_CHARS = re.compile(r"""^[A-Za-z0-9 #%.,()'"+\-*/_]{1,400}$""")
 MAX_THEME_CSS = 256 * 1024
+# An SVG larger than this cannot be cleaned, so the page turns it into a picture first.
 MAX_SVG = 200 * 1024
-MAX_PNG = 200 * 1024
+# The largest logo the service stores. The page shrinks a photo before sending it, so this is the last check,
+# and a file of this size still fits in one request. A stored raster is inlined, so the inline limit matches.
+LOGO_CEILING = 512 * 1024
+MAX_PNG = LOGO_CEILING
+# The page shrinks a logo to this long side and about this many bytes. compact_raster uses the same limits,
+# so a test can check the size without a browser.
+LOGO_LONG_SIDE = 512
+LOGO_AIM = 48 * 1024
+LOGO_FILES = ("logo.svg", "logo.webp", "logo.png", "logo.jpg", "logo.gif", "logo.avif", "logo.ico")
+LOGO_EXT = {"svg": "svg", "png": "png", "jpeg": "jpg", "gif": "gif", "webp": "webp", "avif": "avif", "ico": "ico"}
+LOGO_MIME = {"png": "image/png", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
+             "avif": "image/avif", "ico": "image/x-icon"}
 MODES = ("light", "dark")
 # The selectors a theme.css may use: values for both modes, then the light and the dark value of a colour role.
 BLOCK_OF = {":root": "all", ':root[data-theme="light"]': "light", ':root[data-theme="dark"]': "dark"}
@@ -85,6 +100,38 @@ def value_ok(value, name=None):
     if depth:
         return False
     return all(m.group(1).startswith("--kh-") for m in re.finditer(r"var\(\s*([^,)\s]*)", value))
+
+
+def logo_kind(data):
+    """Return the kind of an image read from its bytes, or None. The file name is never consulted.
+
+    PNG, JPEG, GIF, WebP, AVIF and ICO are known by their signatures. SVG is UTF-8 whose first 500 characters
+    contain an svg tag. A run of zero bytes is not an icon: an ICO needs a count from 1 to 64 and at least the
+    header plus one directory entry (22 bytes)."""
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        return None
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    # ISO BMFF: 4 size bytes, then ftyp, then a brand. avif and avis are the still and sequence brands.
+    if len(data) >= 12 and data[4:8] == b"ftyp" and (b"avif" in data[8:32] or b"avis" in data[8:32]):
+        return "avif"
+    if len(data) >= 22 and data[:4] == b"\x00\x00\x01\x00":
+        count = data[4] + (data[5] << 8)
+        if 1 <= count <= 64:
+            return "ico"
+    try:
+        text = bytes(data[:800]).decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    if "<svg" in text[:500].lower():
+        return "svg"
+    return None
 
 
 def _selector_key(sel):
@@ -198,6 +245,24 @@ def user_themes_dir(home):
 
 def brand_dir(home):
     return os.path.join(home, ".builder", "brand")
+
+
+def _plain_file(path):
+    """True when path is a file reached without a link, so a logo cannot point outside its folder."""
+    if not os.path.isfile(path):
+        return False
+    return os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.abspath(path))
+
+
+def find_logo(folder):
+    """Return the first logo in folder, in LOGO_FILES order, or None. A link is not used."""
+    if not folder:
+        return None
+    for fname in LOGO_FILES:
+        path = os.path.join(folder, fname)
+        if _plain_file(path):
+            return path
+    return None
 
 
 def list_themes(home, legacy=None):
@@ -357,10 +422,7 @@ def load(name, home, legacy=None):
         merged = merge(merged, blocks)
     logo = None
     for info in reversed(links):
-        for fname in ("logo.svg", "logo.png"):
-            if info.get("dir") and os.path.isfile(os.path.join(info["dir"], fname)):
-                logo = os.path.join(info["dir"], fname)
-                break
+        logo = find_logo(info.get("dir"))
         if logo:
             break
     return {"name": name, "tokens": merged, "chain": [i["name"] for i in links], "logo": logo, "errors": errors}
@@ -792,13 +854,16 @@ def check(name, home, legacy=None):
                     warn("%s mode: %s are close for people with red or green colour blindness (difference %.1f); %.0f is comfortable." % (
                         mode, pair, cvd, CVD_TARGET))
     if info.get("dir"):
-        for fname in ("logo.svg", "logo.png"):
+        for fname in LOGO_FILES:
             path = os.path.join(info["dir"], fname)
-            if os.path.isfile(path):
+            if os.path.lexists(path) and not _plain_file(path):
+                err("%s is a link, so it is not used." % fname)
+                continue
+            if _plain_file(path):
                 try:
                     _markup, removed = logo_markup(path)
                     for what in removed:
-                        warn("logo.svg: %s was removed when the logo was cleaned." % what)
+                        warn("%s: %s was removed when the logo was cleaned." % (fname, what))
                 except ThemeError as exc:
                     err("%s: %s" % (fname, exc))
     if not [x for x in report if x[0] == "error"]:
@@ -841,6 +906,254 @@ def new_theme(name, source, home, legacy=None):
     with open(os.path.join(folder, "theme.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(md)
     return folder
+
+
+def kit_theme_names():
+    """Return the names of the themes that ship with the kit."""
+    try:
+        names = os.listdir(str(KIT_THEMES))
+    except OSError:
+        return [DEFAULT_THEME]
+    return [n for n in names if THEME_NAME.match(n) and (KIT_THEMES / n / "theme.css").is_file()]
+
+
+def user_theme_dir(home, name):
+    """Return the folder ~/.builder/themes/<name>, or raise ThemeError.
+
+    The name must match THEME_NAME, and the folder must be that one name under the themes root, so a name
+    cannot climb out with .. or a separator. An existing folder that is a link is refused, because writing
+    through it would leave the themes folder."""
+    if not THEME_NAME.match(name or ""):
+        raise ThemeError("A theme name uses small letters, digits and hyphens, at most 40, such as my-brand.")
+    root = os.path.abspath(user_themes_dir(home))
+    folder = os.path.abspath(os.path.join(root, name))
+    if os.path.dirname(folder) != root:
+        raise ThemeError("The theme folder must stay inside the themes folder.")
+    if os.path.lexists(folder) and os.path.normcase(os.path.realpath(folder)) != os.path.normcase(folder):
+        raise ThemeError("The theme folder is a link, so it was left unchanged.")
+    return folder
+
+
+def _write_theme_file(path, text):
+    if not text.endswith("\n"):
+        text += "\n"
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def _default_css_text():
+    text = _read(str(KIT_THEMES / DEFAULT_THEME / "theme.css"), MAX_THEME_CSS)
+    if text is None:
+        raise ThemeError("The kit's default theme is missing.")
+    return text
+
+
+def freeze_theme(name, home):
+    """Create ~/.builder/themes/<name> as a full copy of the kit default's tokens, and return its folder.
+
+    Later changes to the kit's default do not change this copy. theme.md says it extends default, so a token
+    the kit adds later is still inherited. The name must not be a kit theme's name, because a user theme of
+    that name would hide the kit theme."""
+    if name in kit_theme_names():
+        raise ThemeError("A theme with that name already exists.")
+    folder = user_theme_dir(home, name)
+    if os.path.lexists(folder):
+        raise ThemeError("A theme with that name already exists.")
+    note = ("/* %s: a full copy of the default theme's tokens, made from Appearance.\n"
+            "   Later changes to the default do not change this copy. A token the kit adds later\n"
+            "   is still inherited, because this theme extends default. */\n\n") % name
+    md = "# %s\n\n- Author: \n- Description: A full copy of the default theme.\n- Version: 1\n- Extends: default\n" % name
+    os.makedirs(folder)
+    _write_theme_file(os.path.join(folder, "theme.css"), note + _default_css_text())
+    _write_theme_file(os.path.join(folder, "theme.md"), md)
+    return folder
+
+
+def reset_theme_css(home, name):
+    """Replace a user theme's theme.css with a fresh full copy of the default, and keep theme.md.
+
+    The default theme, and any theme that ships with the kit, is left as it is."""
+    if name in kit_theme_names():
+        raise ThemeError("The default theme stays.")
+    folder = user_theme_dir(home, name)
+    if not _plain_dir(folder) or not os.path.isfile(os.path.join(folder, "theme.css")):
+        raise ThemeError("No theme named %s." % name)
+    note = ("/* %s: a full copy of the default theme's tokens, made from Appearance.\n"
+            "   Later changes to the default do not change this copy. A token the kit adds later\n"
+            "   is still inherited, because this theme extends default. */\n\n") % name
+    _write_theme_file(os.path.join(folder, "theme.css"), note + _default_css_text())
+    return folder
+
+
+def _set_theme_md(path, title=None, extends=None):
+    text = _read(path, 16 * 1024) or ""
+    if title is not None:
+        if re.search(r"(?m)^#\s+", text):
+            text = re.sub(r"(?m)^#\s+.*$", "# " + title, text, count=1)
+        else:
+            text = "# %s\n\n%s" % (title, text)
+    if extends is not None:
+        if re.search(r"(?m)^-\s+Extends:", text):
+            text = re.sub(r"(?m)^-\s+Extends:.*$", "- Extends: " + extends, text, count=1)
+        else:
+            text = text.rstrip("\n") + "\n- Extends: %s\n" % extends
+    _write_theme_file(path, text)
+
+
+def rename_theme(home, old, new):
+    """Rename a user theme folder from old to new, and return the new folder.
+
+    The kit's own themes stay. Another user theme that extends the old name is pointed at the new one."""
+    if old in kit_theme_names():
+        raise ThemeError("The default theme stays.")
+    if new in kit_theme_names():
+        raise ThemeError("A theme with that name already exists.")
+    src = user_theme_dir(home, old)
+    dst = user_theme_dir(home, new)
+    if not _plain_dir(src):
+        raise ThemeError("No theme named %s." % old)
+    if os.path.lexists(dst):
+        raise ThemeError("A theme with that name already exists.")
+    os.rename(src, dst)
+    _set_theme_md(os.path.join(dst, "theme.md"), title=new)
+    root = user_themes_dir(home)
+    try:
+        names = os.listdir(root)
+    except OSError:
+        names = []
+    for name in names:
+        if name == new or not THEME_NAME.match(name):
+            continue
+        path = os.path.join(root, name, "theme.md")
+        meta = parse_theme_md(_read(path, 16 * 1024) or "")
+        if meta.get("extends") == old:
+            _set_theme_md(path, extends=new)
+    return dst
+
+
+def delete_theme(home, name):
+    """Delete a user theme folder. The kit's own themes stay. A link is not followed."""
+    if name in kit_theme_names():
+        raise ThemeError("The default theme stays.")
+    folder = user_theme_dir(home, name)
+    if not _plain_dir(folder):
+        raise ThemeError("No theme named %s." % name)
+    shutil.rmtree(folder)
+
+
+def _block_span(text, selector):
+    """Return (start, end) of the body inside the first block whose selector matches, or None.
+
+    Theme files do not nest braces, so the next } closes the block. Comments are skipped, and the
+    declaration that is changed stays in its own block."""
+    key = _selector_key(selector)
+    i, n = 0, len(text)
+    while i < n:
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        if text[i] != "{":
+            i += 1
+            continue
+        j = i - 1
+        while j >= 0 and text[j] in " \t\r\n":
+            j -= 1
+        k = j
+        while k >= 0 and text[k] not in "{};":
+            k -= 1
+        chunk = re.sub(r"/\*.*?\*/", "", text[k + 1:j + 1], flags=re.S).strip()
+        sel = chunk.splitlines()[-1].strip() if chunk else ""
+        end = text.find("}", i + 1)
+        if end < 0:
+            return None
+        if _selector_key(sel) == key:
+            return i + 1, end
+        i = end + 1
+    return None
+
+
+def _find_decl(body, token):
+    """Return the match of `token:` in body, skipping comments, or None."""
+    pat = re.compile(re.escape(token) + r"\s*:\s*")
+    i = 0
+    while i < len(body):
+        comment = body.find("/*", i)
+        m = pat.search(body, i)
+        if not m:
+            return None
+        if comment != -1 and comment < m.start():
+            j = body.find("*/", comment + 2)
+            i = len(body) if j < 0 else j + 2
+            continue
+        return m
+    return None
+
+
+def set_declaration(text, mode, token, value):
+    """Return text with one declaration set inside the block for mode ("all", "light" or "dark").
+
+    A declaration that is missing is inserted before the block's closing brace. Comments outside that
+    declaration stay. Raises ThemeError when the block is missing."""
+    sel = next(k for k, v in BLOCK_OF.items() if v == mode)
+    span = _block_span(text, sel)
+    if not span:
+        raise ThemeError("The theme file has no block for %s." % mode)
+    start, end = span
+    body = text[start:end]
+    m = _find_decl(body, token)
+    if m:
+        semi = body.find(";", m.end())
+        if semi < 0:
+            raise ThemeError("The declaration of %s is not finished." % token)
+        body = body[:m.end()] + value + body[semi:]
+    else:
+        body = body.rstrip() + "\n  %s: %s;\n" % (token, value)
+    return text[:start] + body + text[end:]
+
+
+def apply_theme_token(text, token, mode, value):
+    """Return text with one known token set in the block its scope uses.
+
+    A token the default theme sets once, for both modes, can only be set for both. A token it sets per
+    mode can only be set for light or dark. An empty value writes the kit default's value back, so the
+    file stays a full copy and the theme check still sees both modes."""
+    blocks, _docs = kit_default()
+    known = tokens_of(blocks)
+    if token not in known:
+        raise ThemeError("%s is not a design token of the kit." % token)
+    scope = "all" if token in blocks["all"] else "mode"
+    mode = (mode or "").lower()
+    if scope == "all" and mode != "all":
+        raise ThemeError("This part is set once for both modes.")
+    if scope == "mode" and mode not in MODES:
+        raise ThemeError("Choose light or dark for this part.")
+    if value in (None, ""):
+        value = blocks["all"][token] if scope == "all" else blocks[mode][token]
+    elif not value_ok(str(value), token):
+        raise ThemeError("%s is not an allowed value for %s." % (value, token))
+    else:
+        value = str(value).strip()
+    return set_declaration(text, mode, token, value)
+
+
+def theme_edits(home, name):
+    """Return {"all", "light", "dark"} of the values a user theme sets differently from the kit default.
+
+    A fresh full copy equals the default, so every map is empty. A kit theme is not edited in its file
+    from here; its changes live in Token overrides."""
+    empty = {"all": {}, "light": {}, "dark": {}}
+    info = list_themes(home).get(name or "")
+    if not info or info.get("source") != "user":
+        return empty
+    own, _errs = theme_blocks(info)
+    base, _docs = kit_default()
+    out = {"all": {}, "light": {}, "dark": {}}
+    for mode in out:
+        for k, v in own.get(mode, {}).items():
+            if base.get(mode, {}).get(k) != v:
+                out[mode][k] = v
+    return out
 
 
 # ---------------------------------------------------------------- logos
@@ -947,37 +1260,119 @@ def sanitize_svg(text):
     return markup, sorted(set(removed))
 
 
-def logo_markup(path):
-    """Return (markup, [what was removed]) for a logo file: an inline SVG, or an <img> holding a PNG as a data URI.
+_EXT_KIND = {"png": "png", "jpg": "jpeg", "jpeg": "jpeg", "webp": "webp", "gif": "gif", "avif": "avif", "ico": "ico"}
 
-    Raises ThemeError for a file that is too large, not an SVG or PNG, or not readable."""
+
+def logo_markup(path):
+    """Return (markup, [what was removed]) for a logo file.
+
+    An SVG is cleaned and inlined. A PNG, JPEG, WebP, GIF, AVIF or ICO is inlined as a data URI when its
+    bytes match the extension, so a file named one type and holding another is refused. Raises ThemeError
+    for a file that is too large, the wrong kind, or not readable."""
     low = path.lower()
     if low.endswith(".svg"):
         text = _read(path, MAX_SVG)
         if text is None:
             raise ThemeError("the SVG cannot be read, or is larger than %d KB." % (MAX_SVG // 1024))
         return sanitize_svg(text)
-    if low.endswith(".png"):
-        try:
-            with open(path, "rb") as f:
-                data = f.read(MAX_PNG + 1)
-        except OSError:
-            raise ThemeError("the PNG cannot be read.")
-        if len(data) > MAX_PNG:
-            raise ThemeError("the PNG is larger than %d KB." % (MAX_PNG // 1024))
-        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ThemeError("the file is not a PNG image.")
-        return '<img alt="" src="data:image/png;base64,%s">' % base64.b64encode(data).decode("ascii"), []
-    raise ThemeError("a logo is an .svg or a .png file.")
+    ext = low.rsplit(".", 1)[-1]
+    kind = _EXT_KIND.get(ext)
+    if not kind:
+        raise ThemeError("a logo is an SVG, PNG, JPEG, WebP, GIF, AVIF or ICO image.")
+    try:
+        with open(path, "rb") as f:
+            data = f.read(LOGO_CEILING + 1)
+    except OSError:
+        raise ThemeError("the logo cannot be read.")
+    if len(data) > LOGO_CEILING:
+        raise ThemeError("the logo is larger than %d KB." % (LOGO_CEILING // 1024))
+    # The extension is a hint for the page. The bytes have to agree, or a renamed file could be inlined as the wrong type.
+    if logo_kind(data) != kind:
+        raise ThemeError("the file is not a %s image." % kind.upper())
+    mime = LOGO_MIME[kind]
+    return '<img alt="" src="data:%s;base64,%s">' % (mime, base64.b64encode(data).decode("ascii")), []
 
 
 def brand_logo(home):
-    """Return the path of the user's own logo, ~/.builder/brand/logo.svg or logo.png, or None."""
-    for fname in ("logo.svg", "logo.png"):
-        path = os.path.join(brand_dir(home), fname)
-        if os.path.isfile(path) and os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.abspath(path)):
-            return path
-    return None
+    """Return the path of the user's own logo in ~/.builder/brand/, or None."""
+    return find_logo(brand_dir(home))
+
+
+def _png_chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+
+def _png_indexed(width, height, indices, palette):
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw.extend(indices[y * width:(y + 1) * width])
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0)
+    return b"".join((
+        b"\x89PNG\r\n\x1a\n",
+        _png_chunk(b"IHDR", ihdr),
+        _png_chunk(b"PLTE", palette),
+        _png_chunk(b"IDAT", zlib.compress(bytes(raw), 9)),
+        _png_chunk(b"IEND", b""),
+    ))
+
+
+def _palette332():
+    pal = bytearray(256 * 3)
+    for key in range(256):
+        pal[key * 3] = ((key >> 5) & 7) * 36
+        pal[key * 3 + 1] = ((key >> 2) & 7) * 36
+        pal[key * 3 + 2] = (key & 3) * 85
+    return bytes(pal)
+
+
+_PALETTE332 = None
+
+
+def _fit_side(width, height, side):
+    long = max(width, height)
+    if long <= side:
+        return width, height
+    scale = side / float(long)
+    return max(1, int(round(width * scale))), max(1, int(round(height * scale)))
+
+
+def _sample332(width, height, rgba, nw, nh):
+    """Return one byte per pixel of rgba, reduced to 256 colours, scaled to nw by nh."""
+    out = bytearray(nw * nh)
+    for y in range(nh):
+        sy = min(height - 1, y * height // nh)
+        row = sy * width
+        dest = y * nw
+        for x in range(nw):
+            sx = min(width - 1, x * width // nw)
+            i = (row + sx) * 4
+            r, g, b = rgba[i], rgba[i + 1], rgba[i + 2]
+            out[dest + x] = ((r >> 5) << 5) | ((g >> 5) << 2) | (b >> 6)
+    return out
+
+
+def compact_raster(width, height, rgba):
+    """Return PNG bytes of an RGBA image scaled for a header logo.
+
+    The long side starts at LOGO_LONG_SIDE and steps down until the file is about LOGO_AIM bytes. The page
+    does the same shrink in the browser before it saves; this is the same limit, so a test can check the
+    size without a browser. A flat picture would shrink to almost nothing, so the encoder keeps 256 colours
+    and a noisy picture stays a real file."""
+    global _PALETTE332
+    if width < 1 or height < 1 or len(rgba) < width * height * 4:
+        raise ThemeError("the image has no pixels.")
+    if _PALETTE332 is None:
+        _PALETTE332 = _palette332()
+    side = LOGO_LONG_SIDE
+    png = b""
+    while side >= 64:
+        nw, nh = _fit_side(width, height, side)
+        png = _png_indexed(nw, nh, _sample332(width, height, rgba, nw, nh), _PALETTE332)
+        if len(png) <= LOGO_AIM:
+            return png
+        side = int(side * 0.7)
+    return png
 
 
 

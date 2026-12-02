@@ -246,6 +246,6 @@ Open and Download. Source: owner's review, 30 November 2026.
 
 - The look is built only from design tokens in three layers (base, semantic, component), so a theme changes the look
   without touching the page. Source: the theming system.
-- A user can upload a logo (SVG or PNG, at most 200 KB) and choose to show the logo, the name or both; one of them
-  always stays on. An uploaded SVG is cleaned of scripts and outside links before it is saved. Source: owner's review,
-  30 November 2026; security.
+- A user can set a logo (SVG, PNG, JPEG, WebP, GIF, AVIF or ICO, or a bundled symbol) and choose to show the logo, the name or both; one of them
+  always stays on. There is no size limit for the person. A large photo is cropped and shrunk in the browser, and the service still refuses a stored file above 512 KB. An uploaded SVG is cleaned of scripts and outside links before it is saved. Source: owner's review,
+  2 December 2026; security.

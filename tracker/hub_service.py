@@ -6,7 +6,8 @@ The service changes these files and nothing else: ~/.builder/hub-settings.md, ~/
 ~/.builder/hub-answers.md, ~/.builder/install-answers.md (an update rebuilds the preferences block from that file),
 the global instruction file of each enabled assistant, the other texts the kit installed for
 it (hub_kit.file_specs: protocol, skills, role files, the kit's hook entries and the language packs in use), the
-cleanupPeriodDays key of Claude Code's settings.json, and in a registered project only its decisions record (an answer
+cleanupPeriodDays key of Claude Code's settings.json, the logo in ~/.builder/brand/, a theme folder the owner
+created under ~/.builder/themes/<name>/, and in a registered project only its decisions record (an answer
 is added) and its status record (a task is added). Every change names the version of each file the page read (a hash); a file that changed since then
 is refused.
 """
@@ -54,7 +55,8 @@ PERSONALIZE_START = re.compile(r"<!--\s*PERSONALIZE\b")
 PERSONALIZE_END = re.compile(r"<!--\s*/PERSONALIZE\s*-->")
 ABSENT = "absent"
 MAX_BODY = 1 << 20
-# The largest logo file the hub takes, SVG or PNG. Sent as base64 inside a change, it stays well under MAX_BODY.
+# The largest image a feedback email keeps, times 25 below. A logo uses hub_theme.LOGO_CEILING instead, so raising
+# the logo ceiling does not raise what a feedback email may attach.
 MAX_LOGO = 200 * 1024
 # The most characters of a feedback email kept as message.txt; far more than anyone types, and under MAX_BODY.
 MAX_FEEDBACK_TEXT = 200 * 1000
@@ -338,6 +340,16 @@ def _set_in_lines(lines, label, value, eol, start=0, end=None):
     if at > start and not lines[at - 1].endswith(("\n", "\r")):
         lines = lines[:at - 1] + [lines[at - 1] + eol] + lines[at:]
     return lines[:at] + ["- %s: %s%s" % (label, value, eol)] + lines[at:]
+
+
+def clear_section_lists(text, section):
+    """Return text with every list line of '## section' removed. The heading and any note stay."""
+    secs = _sections(text or "")
+    for i, (head, lines) in enumerate(secs):
+        if head is not None and head.strip().lower() == section.lower():
+            secs[i] = (head, [ln for ln in lines if ln == lines[0] or not ln.lstrip().startswith("- ")])
+            break
+    return "".join("".join(lines) for _h, lines in secs)
 
 
 # The browser's own controls and scroll bars follow the mode on screen.
@@ -1067,19 +1079,32 @@ def state(paths, version=""):
                     ref = text_hash(it[field])
                     texts[ref] = it[field]
                     it.update({field: "", ref_field: ref})
+    hashes = {fid: file_hash(path) for fid, path in files.items()}
+    # A user theme's file is not one of paths.files(). Its hash lets a token edit refuse a file that changed since.
+    chosen = settings["Appearance"].get("Theme") or ""
+    chosen_info = listed.get(chosen) if isinstance(listed, dict) else None
+    if chosen_info and chosen_info.get("source") == "user" and chosen_info.get("dir"):
+        hashes["theme"] = file_hash(os.path.join(chosen_info["dir"], "theme.css"))
+    logo_path = hub_theme.brand_logo(paths.home) or ""
+    try:
+        logo_bytes = os.path.getsize(logo_path) if logo_path else 0
+    except OSError:
+        logo_bytes = 0
     return {
         "assistants": hub_kit.assistants(paths, [(k, lab) for k, lab, _f in HOSTS]),
         "copies": hub_kit.copies(hosts),
         "version": version,
         "home": paths.home,
         "texts": texts,
-        "hashes": {fid: file_hash(path) for fid, path in files.items()},
+        "hashes": hashes,
         "paths": files,
         "settings": settings,
         "themes": [{"name": n, "title": i["meta"].get("title") or n, "source": i["source"], "description": i["meta"].get("description") or ""}
                    for n, i in listed.items()],
+        "theme_edits": hub_theme.theme_edits(paths.home, chosen),
+        "symbols": symbol_catalog(),
         "brand": {"folder": hub_theme.brand_dir(paths.home), "themes_folder": hub_theme.user_themes_dir(paths.home),
-                  "logo": hub_theme.brand_logo(paths.home) or ""},
+                  "logo": logo_path, "bytes": logo_bytes},
         "settings_exists": hub_text is not None,
         "hosts": hosts,
         "models": model_lists(),
@@ -1220,11 +1245,27 @@ def model_lists():
 _TOKEN_CHOICES = {}
 
 
-def token_choices():
-    """Return [[token, group, meaning, kind]] for every semantic and component token: what "Adjust the theme" lists.
+def _contrast_partners():
+    """Return {token: (partner token, least ratio)} from the theme check's contrast pairs.
 
-    group is the component or role the token belongs to ("Primary button"); kind says which control edits its value:
-    "colour", "length", "font" or "text". The base ramps are left out, since changing one moves many parts at once."""
+    A text colour prefers the page surface. A surface prefers the first text colour measured on it."""
+    best = {}
+    for fg, bg, least, _under in hub_theme.CONTRAST_PAIRS:
+        cur = best.get(fg)
+        if cur is None or bg == "--kh-surface-page":
+            best[fg] = (bg, least)
+        if bg not in best:
+            best[bg] = (fg, least)
+    return best
+
+
+def token_choices():
+    """Return [[token, group, meaning, kind, scope, partner, least]] for every semantic and component token.
+
+    group is the area of the page ("Header"); kind says which control edits the value: "colour", "length", "font"
+    or "text". scope is "all" when the theme sets the token once for both modes, else "mode". partner and least
+    are the contrast check's other colour and the ratio it wants, or "" and 0 when the token has no pair. The
+    base ramps are left out, since changing one moves many parts at once."""
     blocks, docs = hub_theme.kit_default()
     key = id(docs)
     if _TOKEN_CHOICES.get("key") == key:
@@ -1234,6 +1275,7 @@ def token_choices():
         values = hub_theme.resolve(tokens, "light")
     except hub_theme.ThemeError:
         values = {}
+    partners = _contrast_partners()
     out = []
     for name, (group, meaning) in docs.items():
         if not group.startswith(("Semantic", "Component")):
@@ -1249,9 +1291,29 @@ def token_choices():
                 kind = "length"
             except (ValueError, ZeroDivisionError):
                 kind = "text"
-        out.append([name, group.split(":", 1)[-1].strip(), meaning, kind])
+        scope = "all" if "all" in tokens.get(name, {}) else "mode"
+        partner, least = partners.get(name, ("", 0))
+        out.append([name, group.split(":", 1)[-1].strip(), meaning, kind, scope, partner, least])
     _TOKEN_CHOICES.update(key=key, value=out)
     return out
+
+
+_SYMBOLS = None
+
+
+def symbol_catalog():
+    """Return the bundled symbols [{id, name, svg}], or [] when the set is missing.
+
+    The drawings were cleaned when the set was packed (hub_theme.sanitize_svg), and the page never fetches one.
+    They are read once and kept, so opening settings does not parse the file again."""
+    global _SYMBOLS
+    if _SYMBOLS is None:
+        path = Path(__file__).resolve().parent / "symbols" / "feather" / "symbols.json"
+        try:
+            _SYMBOLS = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _SYMBOLS = []
+    return _SYMBOLS
 
 
 def _same(a, b):
@@ -1559,6 +1621,9 @@ def plan_change(paths, change, info=None):
         label = token if mode == "all" else "%s %s" % (mode, token)
         new = None if value in (None, "") else str(value).strip()
         return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), TOKEN_OVERRIDES, label, new)}
+    if kind == "tokens-clear":
+        # Reset all on a kit theme: drop every Token overrides line. The theme's own file is not touched.
+        return {"hub": lambda old: clear_section_lists(old if old is not None else default_settings_text(), TOKEN_OVERRIDES)}
     if kind == "cache":
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), "Data and privacy", "Clear token cache", stamp)}
@@ -1690,6 +1755,8 @@ class Writer:
                 return self.repair(change, base, {} if info is None else info)
             if change.get("kind") == "logo":
                 return self.logo(change, base, {} if info is None else info)
+            if change.get("kind") in ("theme-create", "theme-rename", "theme-delete", "theme-token", "theme-reset"):
+                return self.theme(change, base, {} if info is None else info)
             if change.get("kind") == "own-skill":
                 return self.own_skill(change, {} if info is None else info)
             if change.get("kind") == "feedback-images":
@@ -1814,20 +1881,49 @@ class Writer:
         info["feedback"] = {"folder": folder if kept else "", "files": kept}
         return {}
 
-    def logo(self, change, base, info):
-        """Save the owner's own logo into the brand folder and choose it, or remove it and go back to the theme's logo.
-
-        change is {"kind": "logo", "data": base64 of the file} or {"kind": "logo", "remove": true}. The file's type is
-        read from its content, never from its name: a PNG by its signature, anything else must parse as an SVG and is
-        saved as the cleaned SVG (hub_theme.sanitize_svg), so no script or outside link is ever written. info receives
-        {"logo": {"markup", "path"}}. Raises Refused for a file that is neither, is larger than MAX_LOGO, or when
-        hub-settings.md changed since the page read it."""
+    def _hub_fresh(self, base):
+        """Return hub-settings.md when it is still the version the page read, else raise Refused."""
         hub = self.paths.hub_settings
         if file_hash(hub) != (base or {}).get("hub"):
             raise Refused("%s changed since the page read it. Reload the settings and try again." % hub, 409, file="hub",
                           key="file changed", args={"file": hub})
+        return hub
+
+    def _set_theme_choice(self, hub, name):
+        old = read_text(hub)
+        new = set_section_value(old if old is not None else default_settings_text(), "Appearance", "Theme", name)
+        if new != old:
+            self.backup("hub", hub)
+            atomic_write_text(hub, new)
+
+    def _theme_record(self, name):
+        """Return the theme record the page stores: name, title, source and the overlay CSS."""
+        home = self.paths.home
+        settings = parse_hub_settings(read_text(self.paths.hub_settings) or "")
+        listed = hub_theme.list_themes(home, settings.get("themes"))
+        info_row = listed.get(name)
+        if not info_row:
+            return {"name": name}
+        loaded = hub_theme.load(name, home, settings.get("themes"))
+        base = hub_theme.tokens_of(hub_theme.kit_default()[0])
+        meta = info_row.get("meta") or {}
+        # The logo is the nearest one in the theme chain, the same markup the page was built with.
+        logo, _why = _logo(loaded["logo"])
+        return {"name": loaded["name"], "title": meta.get("title") or name, "source": info_row.get("source") or "",
+                "description": meta.get("description") or "", "logo": logo,
+                "css": hub_theme.css(hub_theme.diff(loaded["tokens"], base), overlay=True)}
+
+    def logo(self, change, base, info):
+        """Save the owner's logo into the brand folder and choose it, or remove it and go back to the theme's logo.
+
+        change is {"kind": "logo", "data": base64 of the file} or {"kind": "logo", "remove": true}. The type is read
+        from the bytes (hub_theme.logo_kind), never from the name. The page may send any size up to LOGO_CEILING;
+        it shrinks a large photo first, and this ceiling is the last check so a huge upload is never stored.
+        An SVG is cleaned (hub_theme.sanitize_svg), so a script or an outside link is not written. A raster is
+        stored only when its bytes match a known kind, as logo.<ext>, and every other logo file is removed so the
+        header has one logo. info receives {"logo": {"markup", "path", "bytes"}}."""
+        hub = self._hub_fresh(base)
         folder = hub_theme.brand_dir(self.paths.home)
-        names = ("logo.svg", "logo.png")
         if change.get("remove"):
             keep, content = None, None
         else:
@@ -1835,34 +1931,133 @@ class Writer:
                 data = base64.b64decode(str(change.get("data") or ""), validate=True)
             except (ValueError, binascii.Error):
                 raise Refused("The logo did not arrive as a file.", key="logo not a file")
-            if len(data) > MAX_LOGO:
-                raise Refused("The logo is larger than %d KB." % (MAX_LOGO // 1024), key="logo too large", args={"kb": MAX_LOGO // 1024})
-            if data.startswith(PNG_SIGNATURE):
-                keep, content = "logo.png", data
-            else:
+            # The person has no size limit. This refuses only a file the page should already have shrunk.
+            if len(data) > hub_theme.LOGO_CEILING:
+                raise Refused("The logo is larger than %d KB." % (hub_theme.LOGO_CEILING // 1024), key="logo too large",
+                              args={"kb": hub_theme.LOGO_CEILING // 1024})
+            kind = hub_theme.logo_kind(data)
+            if kind == "svg":
                 try:
-                    markup, _removed = hub_theme.sanitize_svg(data.decode("utf-8"))
+                    markup, _removed = hub_theme.sanitize_svg(data.decode("utf-8-sig"))
                 except (UnicodeDecodeError, hub_theme.ThemeError):
-                    raise Refused("A logo is an SVG or a PNG image.", key="logo wrong type")
-                keep, content = "logo.svg", markup + "\n"
+                    raise Refused("A logo is an SVG, PNG, JPEG, WebP, GIF, AVIF or ICO image.", key="logo wrong type")
+                keep, content = "logo.svg", markup if markup.endswith("\n") else markup + "\n"
+            elif kind in hub_theme.LOGO_EXT:
+                keep, content = "logo." + hub_theme.LOGO_EXT[kind], data
+            else:
+                raise Refused("A logo is an SVG, PNG, JPEG, WebP, GIF, AVIF or ICO image.", key="logo wrong type")
         old_hub = read_text(hub)
         new_hub = set_section_value(old_hub if old_hub is not None else default_settings_text(), "Appearance", "Logo",
                                     "brand" if keep else "theme")
-        for n in names:
+        for n in hub_theme.LOGO_FILES:
             path = os.path.join(folder, n)
             if os.path.isfile(path):
                 self.backup("brand", path)
         if keep:
             atomic_write_text(os.path.join(folder, keep), content)
-        for n in names:
-            if n != keep and os.path.isfile(os.path.join(folder, n)):
-                os.remove(os.path.join(folder, n))
+        for n in hub_theme.LOGO_FILES:
+            path = os.path.join(folder, n)
+            if n != keep and os.path.isfile(path):
+                os.remove(path)
         if new_hub != old_hub:
             self.backup("hub", hub)
             atomic_write_text(hub, new_hub)
         path = hub_theme.brand_logo(self.paths.home) or ""
-        info["logo"] = {"markup": _logo(path)[0] if path else "", "path": path}
+        try:
+            size = os.path.getsize(path) if path else 0
+        except OSError:
+            size = 0
+        info["logo"] = {"markup": _logo(path)[0] if path else "", "path": path, "bytes": size}
         return {"hub": file_hash(hub)}
+
+    def theme(self, change, base, info):
+        """Create, rename, delete or edit a theme the owner made, under ~/.builder/themes/<name>/ only.
+
+        The name is cleaned to THEME_NAME and the folder is that one name inside the themes root, so a name
+        cannot point outside it (hub_theme.user_theme_dir). A kit theme, including default, cannot be renamed
+        or deleted. A token edit rewrites one declaration in the user theme's file and refuses when that file
+        changed since the page read it. On the kit's own themes the page uses Token overrides instead."""
+        kind = change.get("kind")
+        home = self.paths.home
+        hub = self._hub_fresh(base)
+
+        def fresh(name):
+            """Return theme.css when it is still the version the page read. A link was already refused."""
+            folder = hub_theme.user_theme_dir(home, name)
+            path = os.path.join(folder, "theme.css")
+            if name in hub_theme.kit_theme_names():
+                raise hub_theme.ThemeError("The default theme stays.")
+            if not os.path.isfile(path):
+                raise hub_theme.ThemeError("No theme named %s." % name)
+            seen = (base or {}).get("theme")
+            if seen is None or file_hash(path) != seen:
+                raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file="theme",
+                              key="file changed", args={"file": path})
+            return path
+
+        try:
+            if kind == "theme-create":
+                name = str(change.get("name") or "").strip().lower()
+                folder = hub_theme.freeze_theme(name, home)
+                self._set_theme_choice(hub, name)
+                info["theme"] = self._theme_record(name)
+                return {"hub": file_hash(hub), "theme": file_hash(os.path.join(folder, "theme.css"))}
+            if kind == "theme-rename":
+                old, new = str(change.get("name") or "").strip().lower(), str(change.get("to") or "").strip().lower()
+                fresh(old)
+                hub_theme.rename_theme(home, old, new)
+                settings = parse_hub_settings(read_text(hub) or "")
+                if settings["Appearance"].get("Theme") == old:
+                    self._set_theme_choice(hub, new)
+                info["theme"] = self._theme_record(new)
+                info["theme"]["renamed"] = old
+                return {"hub": file_hash(hub), "theme": file_hash(os.path.join(hub_theme.user_theme_dir(home, new), "theme.css"))}
+            if kind == "theme-delete":
+                name = str(change.get("name") or "").strip().lower()
+                fresh(name)
+                hub_theme.delete_theme(home, name)
+                settings = parse_hub_settings(read_text(hub) or "")
+                if settings["Appearance"].get("Theme") == name:
+                    self._set_theme_choice(hub, hub_theme.DEFAULT_THEME)
+                info["theme"] = self._theme_record(hub_theme.DEFAULT_THEME)
+                info["theme"]["removed"] = name
+                return {"hub": file_hash(hub)}
+            if kind == "theme-reset":
+                name = str(change.get("name") or "").strip().lower()
+                path = fresh(name)
+                self.backup("theme", path)
+                hub_theme.reset_theme_css(home, name)
+                info["theme"] = self._theme_record(name)
+                return {"hub": file_hash(hub), "theme": file_hash(path)}
+            if kind == "theme-token":
+                name = str(change.get("theme") or "").strip().lower()
+                token, mode = str(change.get("token") or ""), str(change.get("mode") or "")
+                value = change.get("value")
+                path = fresh(name)
+                old = read_text(path) or ""
+                new = hub_theme.apply_theme_token(old, token, mode, "" if value in (None, "") else value)
+                if new != old:
+                    self.backup("theme", path)
+                    if file_hash(path) != (base or {}).get("theme"):
+                        raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file="theme",
+                                      key="file changed", args={"file": path})
+                    atomic_write_text(path, new)
+                info["theme"] = self._theme_record(name)
+                return {"theme": file_hash(path)}
+        except hub_theme.ThemeError as exc:
+            msg = str(exc)
+            low = msg.lower()
+            if "already exists" in low:
+                key = "theme exists"
+            elif "default theme stays" in low:
+                key = "theme cannot delete"
+            elif "small letters" in low:
+                key = "theme name rule"
+            else:
+                # The message names the token. A key would need the same slots, so the sentence is shown as written.
+                key = None
+            raise Refused(msg, key=key)
+        raise Refused("Unknown change: %s" % kind)
 
     def repair(self, change, base, info):
         """Carry out the owner's choice on a change the integrity notice reported: accept, approved or kit.
@@ -2056,7 +2251,7 @@ class HubService:
                         hashes = svc.writer.apply(body.get("change") or {}, body.get("base") or {}, info)
                     except Refused as exc:
                         return self._send(exc.status, dict({"error": str(exc)}, **exc.extra))
-                    if (body.get("change") or {}).get("kind") == "logo" and svc.rebuild:
+                    if (body.get("change") or {}).get("kind") in ("logo", "theme-create", "theme-rename", "theme-delete", "theme-token", "theme-reset") and svc.rebuild:
                         try:
                             svc.rebuild()
                         except Exception as exc:  # the change is saved; the page already shows the logo
@@ -2524,4 +2719,45 @@ UI_PENDING = frozenset((
     'fb attach files',
     'fb cut saved',
     'fb cut copy',
+    'logo help',
+    'logo edit',
+    'logo upload',
+    'logo symbols',
+    'logo find symbol',
+    'logo no symbols',
+    'logo use kit',
+    'logo symbol colour',
+    'logo use accent',
+    'logo saved size',
+    'logo crop title',
+    'logo crop square',
+    'logo crop free',
+    'logo crop zoom',
+    'logo crop hint',
+    'logo cannot read',
+    'logo svg kept',
+    'theme heading',
+    'theme group help',
+    'theme add',
+    'theme add help',
+    'theme name',
+    'theme name rule',
+    'theme create',
+    'theme rename',
+    'theme rename to',
+    'theme delete',
+    'theme delete confirm',
+    'theme delete yes',
+    'theme cannot delete',
+    'theme exists',
+    'theme token mode',
+    'theme token both',
+    'theme changes n',
+    'theme changes one',
+    'theme changes none',
+    'theme reset all',
+    'theme reset',
+    'theme contrast',
+    'theme area count',
+    'token search',
 ))

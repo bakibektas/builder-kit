@@ -281,7 +281,7 @@ The gear at the top right of the hub opens its settings. The categories are on t
 
 | Category | What you can set | Saved in |
 | --- | --- | --- |
-| Appearance | theme, light or dark, accent colour, text size, density, reduced motion, the name and logo in the header, token overrides | `~/.builder/hub-settings.md` |
+| Appearance | the hub's name and logo, the theme (a new theme starts as a full copy of the default), light or dark, accent colour, text size, density, reduced motion, and every theme token | `~/.builder/hub-settings.md` |
 | Language | the [Language](#languages) of the hub and of your assistant's replies, and the records language for new projects | `~/.builder/hub-settings.md` and the PERSONALIZE block of each enabled assistant's global file |
 | Dashboard | what the hub opens on, the default time window (7, 30 or 90 days, any number of days, or all time), visible columns, sort order, whether inactive projects are listed | `~/.builder/hub-settings.md` |
 | Assistants | a switch for each assistant that turns it on or off, with the installation check the first time ([Assistants on and off](#assistants-on-and-off-and-each-instruction-side-by-side)); for each enabled assistant: its plan, the model for each role, helpers or work solo. Each tab carries that assistant's colour, and the name stays beside it | that assistant's global file; the installer writes what a switch turns on or off |
@@ -436,7 +436,7 @@ Every assistant's global file holds the same instruction text, so a paragraph's 
 
 ### Themes
 
-The hub's look comes from a theme: a folder of design tokens, the named colours, sizes and type of every element on the page. The kit has two, Default and High contrast, in the tracker's `themes/` folder; your own go in `~/.builder/themes/`, and one with a kit theme's name takes its place. Choose one under Appearance, Theme. Ask your assistant to make one for you, for example "make my kit hub look like my brand": it follows the create-theme skill. You can also run the commands yourself:
+The hub's look comes from a theme: a folder of design tokens, the named colours, sizes and type of every element on the page. The kit has two, Default and High contrast, in the tracker's `themes/` folder; your own go in `~/.builder/themes/`, and one with a kit theme's name takes its place. The + button under Appearance creates `~/.builder/themes/<name>/` as a full copy of the default theme. Choose one under Appearance, Theme. Ask your assistant to make one for you, for example "make my kit hub look like my brand": it follows the create-theme skill. You can also run the commands yourself:
 
 ```sh
 "$builder_python" "$builder_tracker/trail.py" theme new my-brand --from default
@@ -445,9 +445,9 @@ The hub's look comes from a theme: a folder of design tokens, the named colours,
 
 `theme new` creates `~/.builder/themes/my-brand/`, starting from another theme. `theme check` checks a theme: known token names only, a light and a dark value for every colour, text contrast of at least 4.5 to 1 against its surface, chart colours that people can tell apart, and a safe logo. `theme tokens` prints every token with its default and meaning.
 
-Under Appearance, Name and logo, you can show your own name and logo in the header and the browser tab: the logo is `~/.builder/brand/logo.svg` or `logo.png`. The page carries every logo inside itself, and an SVG is cleaned of scripts and outside links first. A theme written as a `## Theme <name>` section of `hub-settings.md`, as before, still works. [Kit hub themes](THEMING.md)
+Under Appearance, Name and logo, you can show your own name and logo in the header and the browser tab: the logo is one file in `~/.builder/brand/`, such as `logo.svg` or `logo.png`, including a bundled symbol saved as SVG. The page carries every logo inside itself, and an SVG is cleaned of scripts and outside links first. A theme written as a `## Theme <name>` section of `hub-settings.md`, as before, still works. [Kit hub themes](THEMING.md)
 
-Opened from its shortcut or with `trail.py serve`, the hub saves each setting as soon as you change it, or leave its field, and "Saved" appears beside it. An instruction paragraph is the exception: it is saved with its own Save button, because it is edited as text. Settings that only change how the page looks (Appearance and Dashboard) change the page at once in every case. When the hub is opened as a file, these are kept in your browser, and every other change becomes one line of text in a box at the bottom of the settings, the latest value for each setting, ready to copy into a chat with your assistant.
+Opened from its shortcut or with `trail.py serve`, the hub saves each setting as soon as you change it, or leave its field, and "Saved" appears beside it. An instruction paragraph is the exception: it is saved with its own Save button, because it is edited as text. Settings that only change how the page looks (Appearance and Dashboard) change the page at once in every case. When the hub is opened as a file, settings that only change the view stay in the browser, and every other control is off.
 
 ### Open the hub with the settings service
 

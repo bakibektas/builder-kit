@@ -882,7 +882,7 @@ background:var(--kh-header-bg);color:var(--kh-logo-text);border:var(--kh-border-
 .sp-drop{display:flex;flex-direction:column;gap:var(--kh-space-1);padding:var(--kh-space-4) var(--kh-space-5);border:var(--kh-border-width) dashed var(--kh-border-control);
 border-radius:var(--kh-radius-medium);cursor:pointer;color:var(--kh-link-text)}
 .sp-drop:hover,.sp-drop.on{background:var(--kh-interaction-hover);border-color:var(--kh-accent)}
-.sp-upload input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.sp-upload input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .sp-upload:focus-within .sp-drop{outline:var(--kh-focus-width) solid var(--kh-focus-color);outline-offset:var(--kh-focus-offset)}
 .sp-upload:has(input:disabled) .sp-drop{cursor:not-allowed;color:var(--kh-text-muted)}
 /* Adjust the theme: saved changes as a list, then the picker with its search, groups and live preview. */
@@ -902,6 +902,26 @@ min-height:var(--kh-button-height);border:0;border-radius:var(--kh-radius-small)
 .sp-pname{display:flex;flex-direction:column;margin:0 0 var(--kh-space-3)}
 .sp-len{display:inline-flex;gap:var(--kh-space-3)}
 .sp-adv{margin:var(--kh-space-5) 0 0}.sp-adv>summary{cursor:pointer;color:var(--kh-link-text)}
+/* The logo at rest: header size beside a larger preview. Edit replaces this line in the same control. */
+.sp-logo-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-4)}
+.sp-logo-head,.sp-logo-big{display:inline-flex;align-items:center;justify-content:center;color:var(--kh-logo-text);background:var(--kh-header-bg);border:var(--kh-border-width) solid var(--kh-border-subtle);border-radius:var(--kh-radius-medium);overflow:hidden}
+.sp-logo-head{height:var(--kh-logo-size);min-width:var(--kh-logo-size);padding:0 var(--kh-space-2)}
+.sp-logo-head svg,.sp-logo-head img{height:var(--kh-logo-size);width:auto;max-width:calc(var(--kh-logo-size) * 4)}
+.sp-logo-big{height:4.5rem;min-width:4.5rem;padding:var(--kh-space-3)}
+.sp-logo-big svg,.sp-logo-big img{height:4rem;width:auto;max-width:12rem}
+.sp-symbols{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.6rem,1fr));gap:var(--kh-space-2);max-height:16rem;overflow:auto;margin:var(--kh-space-3) 0;color:var(--kh-accent)}
+button.sp-sym{display:inline-flex;align-items:center;justify-content:center;min-height:2.6rem;padding:var(--kh-space-2);border:var(--kh-border-width) solid var(--kh-border-subtle);border-radius:var(--kh-radius-small);background:var(--kh-surface-raised);color:inherit}
+button.sp-sym[aria-pressed=true]{border-color:var(--kh-accent)}
+button.sp-sym svg{width:1.35rem;height:1.35rem}
+.sp-crop{display:block;width:100%;max-width:36rem;height:auto;background:var(--kh-surface-sunken);border:var(--kh-border-width) solid var(--kh-border-control);border-radius:var(--kh-radius-medium);touch-action:none;cursor:grab}
+.sp-crop:focus{outline:var(--kh-focus-width) solid var(--kh-focus-color);outline-offset:var(--kh-focus-offset)}
+.sp-kind,.sp-parea{margin:var(--kh-space-3) 0 0}
+.sp-kind>summary,.sp-parea>summary{cursor:pointer;padding:var(--kh-space-2) 0;color:var(--kh-label-text);font-weight:var(--kh-label-weight)}
+.sp-parea{margin-inline-start:var(--kh-space-4)}
+.sp-tokedit{margin-top:var(--kh-space-3)}
+.sp-tokval{display:inline-flex;align-items:center;gap:var(--kh-space-2)}
+.sp-help.warn{color:var(--kh-state-warning)}
+.sp-upload>.sp-actions{justify-content:space-between}
 /* Projects in Settings: name, folder and About, with the switch that shows them in the hub. */
 /* Instructions: kit texts by kind, each opening its editor; a shared text says which assistants it saves for. */
 /* The edit view of a kit text: the difference first, then its two tools, the text box, and Cancel left with Save right. */
