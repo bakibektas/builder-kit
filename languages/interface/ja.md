@@ -476,10 +476,12 @@
 - self review = 自己レビュー
 - no project entries = プロジェクト一覧に項目はありません。
 - show in hub = ハブに表示
-- chat history help = Claude Code は、cleanupPeriodDays で延ばさない限り 30 日後にチャットを削除します。ハブのトークン数はそれらのチャットから取ります。
+- keep chats help = Claude Code は起動するたびにこの日数より古いチャットを削除し、ハブのトークン数は残ったチャットだけから数えます。
 - keep chats days = チャットの保存期間 (日)
 - retention not set = 未設定のため、Claude Code は 30 日保存します。
 - enter days = 日数を入力してください
+- retention confirm = {n} 日より古いチャットは、次に Claude Code を起動したときに削除されます。{n} 日にしますか?
+- retention keep = {n} 日にする
 - token counts = トークン数
 - token counts help = 描画のたびに、このコンピューター上のアシスタント自身のログからトークン数を読みます。あるアシスタントの読み込みをオフにするとそのログには触れず、その数はハブから消えます。
 - read = 読む

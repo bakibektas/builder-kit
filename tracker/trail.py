@@ -20,6 +20,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import stat
 import subprocess
@@ -4307,9 +4308,13 @@ def require_project(root_arg):
     return root
 
 
-def mode_rebuild(root_arg):
+def mode_rebuild(root_arg, add_to_list=False):
+    """Render a registered project and the hub. With add_to_list, which init passes because it sets a project up,
+    also add the project to the projects list; a render alone never changes the person's records."""
     root = require_project(root_arg)
     check_templates()
+    if add_to_list and list_project(root):
+        print("Added %s to the projects list %s" % (root, projects_list_path()))
     with Locked(root):
         build_html(root, collect=False)
     print("Rendered " + root)
@@ -4342,7 +4347,7 @@ def mode_init(folder_arg, here=False):
         tdir = next((str(path) for path in (Path(BASE) / "template", SOURCE_DIR.parent / "project-template") if path.is_dir()), None)
     if not tdir or not os.path.isdir(tdir):
         if had_status:
-            mode_rebuild(root)
+            mode_rebuild(root, add_to_list=True)
             return
         raise ValueError("Builder project template not found; set BUILDER_TEMPLATE to its folder")
     if not os.path.isdir(root):
@@ -4405,7 +4410,7 @@ def mode_init(folder_arg, here=False):
                     shutil.copyfileobj(a, b)
             created.append(rel)
     require_project(root)
-    mode_rebuild(root)
+    mode_rebuild(root, add_to_list=True)
     if created:
         print("Set up missing Builder files in %s: %s." % (root, ", ".join(created)))
 
@@ -6348,6 +6353,27 @@ def section_para(text, names):
     return " ".join(buf)
 
 
+def list_project(root):
+    """Add this registered project's entry to the projects list when the list exists and has none for its folder, as
+    the protocol's "The projects list" sets it out; return True when it added one. Every other line stays as it was.
+    Without a list (the Projects list answer is no) nothing is written."""
+    p = projects_list_path()
+    if not os.path.isfile(p) or not is_project_dir(root):
+        return False
+    text = read_text(p)
+    want = _nk(root)
+    if any(_nk(os.path.expanduser(f)) == want for f in registered_folders()):
+        return False
+    ident = project_identity(root)
+    pid = project_block(read_record(root, "STATUS.md")).get("project id", "").strip() or os.path.basename(root)
+    status = "; ".join(x for x in (ident.get("focus"), ident.get("next")) if x and not PH_RE.search(x)) or "not described yet"
+    about = ident.get("about") if ident.get("about") and not PH_RE.search(ident["about"]) else "not described yet"
+    entry = "## %s\n- Folder: %s\n- About: %s\n- Works with: none\n- Status: %s (%s)\n" % (
+        pid, Path(root).as_posix(), one_line(about), one_line(status), datetime.now().strftime("%Y-%m-%d"))
+    atomic_write(p, (text.rstrip("\n") + "\n\n" if text.strip() else "# Builder projects\n\n") + entry)
+    return True
+
+
 def plist_entry(root):
     """The projects-list entry (\"## <id>\" with \"- Folder:\" and \"- About:\") whose folder is this root, or None. Read-only."""
     p = projects_list_path()
@@ -7945,6 +7971,29 @@ def _nk(p):
     return os.path.normcase(os.path.realpath(p))
 
 
+def adopt_listed_projects():
+    """Store a view of each project in the projects list that the hub has none of yet, and return how many it stored.
+
+    A project set up before the kit hub, or by an assistant that never rendered it, is in the list but has no stored
+    view, and the hub shows only stored views. A folder that is hidden, gone, or not a registered project at its
+    recorded root is skipped; a project that cannot be rendered is named in the error log and tried again next time."""
+    hidden = {_nk(f) for f in hub_module().hidden_folders(read_text(projects_list_path()))}
+    have = {_nk(s["root"]) for s in load_hub_entries()}
+    n = 0
+    for folder in registered_folders():
+        k = _nk(os.path.expanduser(folder))
+        if k in have or k in hidden or not os.path.isdir(k) or not is_project_dir(k):
+            continue
+        have.add(k)
+        try:
+            with Locked(k):
+                build_html(k, collect=False, hub=False)
+            n += 1
+        except Exception:
+            log_error("Kit hub: the listed project %s could not be shown\n%s" % (folder, traceback.format_exc()))
+    return n
+
+
 def load_hub_entries():
     """Return the summaries of every stored project that still exists, one per project folder, the newest render
     winning, each under a key no other project uses. Each carries its stored view as _section, _title, _root_label,
@@ -8160,6 +8209,7 @@ def build_hub():
     settings = hub_settings()
     dash = settings["Dashboard"]
     win = hs.window_days(dash["Time window"]) or 30
+    adopt_listed_projects()
     sums = load_hub_entries()
     INFO_N[0] = 0
     INFO_PREFIX[0] = "ih"
@@ -8486,29 +8536,41 @@ def _ours(path, kind):
     return os.path.isfile(path) and not os.path.islink(path) and SHORTCUT_MARK in read_text(path)
 
 
-def mode_shortcut():
-    """Put a shortcut on the desktop that starts the kit hub's local service and opens the hub through it, so the hub
-    can save. Run only when the user asks for it.
-
-    Windows gets 'Kit hub.lnk', which runs the windowless Python; macOS 'Kit hub.app', a small AppleScript application;
-    Linux 'kit-hub.desktop'. None leaves a terminal open. The command replaces only a shortcut it made itself, and
-    removes the older 'Kit hub.html' page it made, which opened the hub as a file that cannot save. Raises ValueError
-    for a foreign file of the same name or without a desktop."""
-    desk = desktop_dir()
-    if not desk:
-        raise ValueError("No desktop folder found. Run trail.py serve to open the hub instead.")
+def app_shortcut_dir():
+    """Return the folder where the system lists the user's own apps: the Start menu's Programs folder on Windows,
+    ~/Applications on macOS, the applications folder of the XDG data home on Linux. A folder named by a variable is
+    used only when it lies inside this home folder, so the shortcut never lands in another profile."""
     kind = system_kind()
-    p = os.path.join(desk, SHORTCUT_NAMES[kind])
-    if os.path.lexists(p) and not _ours(p, kind):
-        raise ValueError("%s already exists and was not made by the Builder tracker, so it was left unchanged." % p)
+    home = os.path.normcase(os.path.realpath(HOME))
+
+    def inside(path):
+        return bool(path) and os.path.normcase(os.path.realpath(path)).startswith(home + os.sep)
+    if kind == "windows":
+        roaming = os.environ.get("APPDATA") or ""
+        base = roaming if inside(roaming) else os.path.join(HOME, "AppData", "Roaming")
+        return os.path.join(base, "Microsoft", "Windows", "Start Menu", "Programs")
+    if kind == "mac":
+        return os.path.join(HOME, "Applications")
+    data = os.environ.get("XDG_DATA_HOME") or ""
+    return os.path.join(data if inside(data) else os.path.join(HOME, ".local", "share"), "applications")
+
+
+SHORTCUT_OPEN = {"windows": "It is in the Start menu as Kit hub; right-click it there to pin it to Start or the taskbar.",
+                 "mac": "Open Kit hub from Launchpad or Spotlight, or drag it from the Applications folder in your home "
+                        "folder to the desktop or the Dock in Finder.",
+                 "linux": "It is in the applications menu as Kit hub."}
+
+
+def _write_shortcut(p, kind):
+    """Write the shortcut at p for the system kind, replacing a shortcut this command made there before."""
     exe, script = launcher_python(), str(Path(__file__).resolve())
+    os.makedirs(os.path.dirname(p), exist_ok=True)
     if kind == "windows":
         _powershell("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KIT_LNK); $s.TargetPath = $env:KIT_EXE; "
                     "$s.Arguments = $env:KIT_ARGS; $s.WorkingDirectory = $env:KIT_DIR; $s.Description = $env:KIT_NOTE; $s.Save()",
                     {"KIT_LNK": p, "KIT_EXE": exe, "KIT_ARGS": subprocess.list2cmdline([script, "--host", HOST, "serve"]),
                      "KIT_DIR": hub_dir(), "KIT_NOTE": "Opens the kit hub so it can save. " + SHORTCUT_MARK})
     elif kind == "mac":
-        import shlex
         command = "%s >/dev/null 2>&1 &" % " ".join(shlex.quote(x) for x in (exe, script, "--host", HOST, "serve"))
         apple = "do shell script \"%s\"" % command.replace("\\", "\\\\").replace("\"", "\\\"")
         if os.path.isdir(p):
@@ -8524,11 +8586,125 @@ def mode_shortcut():
         atomic_write(p, "[Desktop Entry]\n# %s\nType=Application\nName=Kit hub\nComment=Opens the kit hub so it can save\n"
                         "Exec=%s %s --host %s serve\nTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), HOST))
         os.chmod(p, 0o755)
-    print("Shortcut " + p)
-    old = os.path.join(desk, "Kit hub.html")
-    if os.path.isfile(old) and not os.path.islink(old) and PAGE_MARK in read_text(old):
-        os.remove(old)
-        print("Removed the older shortcut %s, which opened the hub without saving." % old)
+
+
+def _shortcut_made(p, kind):
+    """True when a usable shortcut is at p: a write can report success and still leave nothing behind."""
+    if kind == "mac":
+        return os.path.isfile(os.path.join(p, "Contents", "Info.plist"))
+    return os.path.isfile(p) and os.path.getsize(p) > 0
+
+
+def shortcut_places():
+    """Return [(folder, reason it cannot be used or "")]: the desktop first, then the folder of the user's apps."""
+    desk = desktop_dir()
+    return [(desk, "" if desk else "No desktop folder was found."), (app_shortcut_dir(), "")]
+
+
+def mode_shortcut(check=False):
+    """Put a shortcut that starts the kit hub's local service and opens the hub through it, so the hub can save. Run
+    only when the user asks for it. Returns 0 when the shortcut is on the desktop, 2 when it went to the folder of the
+    user's apps instead, 1 when none could be made; every outcome but 0 prints why and what to do.
+
+    Windows gets 'Kit hub.lnk', which runs the windowless Python; macOS 'Kit hub.app', a small AppleScript application;
+    Linux 'kit-hub.desktop'. None leaves a terminal open. A desktop the command cannot write to (macOS keeps it private
+    to the apps the person allowed), a missing desktop, a foreign file of the same name, or a write that leaves nothing
+    behind sends the shortcut to the apps folder. The command replaces only a shortcut it made itself, and removes the
+    older 'Kit hub.html' page it made, which opened the hub as a file that cannot save. With check it changes nothing
+    and reports where the shortcut is: 0 found, 1 not found."""
+    kind = system_kind()
+    name = SHORTCUT_NAMES[kind]
+    places = shortcut_places()
+    if check:
+        for folder, _why in places:
+            p = os.path.join(folder, name) if folder else ""
+            if p and _shortcut_made(p, kind):
+                print("Shortcut " + p)
+                return 0
+        print("No Kit hub shortcut was found on the desktop or in %s." % places[-1][0])
+        return 1
+    reasons = []
+    for i, (folder, why) in enumerate(places):
+        if why:
+            reasons.append(why)
+            continue
+        p = os.path.join(folder, name)
+        try:
+            if os.path.lexists(p) and not _ours(p, kind):
+                raise ValueError("%s already exists and was not made by the Builder tracker, so it was left unchanged." % p)
+            _write_shortcut(p, kind)
+            if not _shortcut_made(p, kind):
+                raise ValueError("The shortcut was written to %s, but it is not there." % p)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            text = str(exc).strip() or exc.__class__.__name__
+            if kind == "mac" and i == 0 and "not permitted" in text.lower():
+                text += (" macOS lets an app write to the Desktop only after you allow it in System Settings > Privacy & "
+                         "Security > Files and Folders, for the app this command ran in")
+            reasons.append(text.rstrip(".") + ".")
+            continue
+        print("Shortcut " + p)
+        if i:
+            print("Not on the desktop: %s The shortcut is at %s instead. %s" % (" ".join(reasons), p, SHORTCUT_OPEN[kind]))
+        elif places[0][0]:
+            old = os.path.join(places[0][0], "Kit hub.html")
+            if os.path.isfile(old) and not os.path.islink(old) and PAGE_MARK in read_text(old):
+                os.remove(old)
+                print("Removed the older shortcut %s, which opened the hub without saving." % old)
+        return 2 if i else 0
+    serve = [sys.executable, str(Path(__file__).resolve()), "--host", HOST, "serve"]
+    print("No shortcut was made: %s Open the hub with this command instead: %s" % (
+        " ".join(reasons), subprocess.list2cmdline(serve) if kind == "windows" else " ".join(shlex.quote(x) for x in serve)))
+    return 1
+
+
+# Files a render writes or a turn appends to, which would otherwise count as a change of the project's records.
+WATCH_SKIP = ("task-history.md", "usage-log.jsonl")
+
+
+def project_stamp(root):
+    """Return the modification times and sizes of the files a project's view is built from: its records and the
+    deliverables at the top of its artifacts folder. Hidden files, the render's own output and the usage log are left
+    out, so a render does not count as a change."""
+    hs = hub_module()
+    out = []
+    for folder in (os.path.dirname(record_path(root, "STATUS.md")), artifacts_dir(root)):
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        out.extend("%s=%s" % (n, hs.file_stamp(os.path.join(folder, n))) for n in names
+                   if not n.startswith(".") and n not in WATCH_SKIP)
+    return "\n".join(out)
+
+
+def hub_watch():
+    """Bring the hub page up to date with the files it shows, for the page of a running service; return the paths whose
+    changes the page's version also covers (the page itself).
+
+    The first call only notes what each project's files look like. A later call renders again each project whose
+    records or deliverables changed, and rebuilds the page when one did, when a project joined or left the list, or
+    when the hub settings or the projects list changed. A project that cannot be rendered is named in the error log."""
+    hs = hub_module()
+    roots = {_nk(s["root"]): s["root"] for s in load_hub_entries()}
+    for folder in registered_folders():
+        k = _nk(os.path.expanduser(folder))
+        if k not in roots and os.path.isdir(k) and is_project_dir(k):
+            roots[k] = k
+    stamps = {k: project_stamp(r) for k, r in roots.items()}
+    shared = (hs.file_stamp(projects_list_path()), hs.file_stamp(os.path.join(hub_dir(), "hub-settings.md")))
+    last = getattr(hub_watch, "last", None)
+    if last is not None and (stamps != last["p"] or shared != last["shared"]):
+        for k, root in roots.items():
+            if k in last["p"] and stamps[k] != last["p"][k] and is_project_dir(root):
+                try:
+                    with Locked(root):
+                        build_html(root, collect=False, hub=False)
+                except Exception:
+                    log_error("Kit hub: %s could not be rendered again\n%s" % (root, traceback.format_exc()))
+        build_hub()
+        stamps = {k: project_stamp(r) for k, r in roots.items()}
+    hub_watch.last = {"p": stamps, "shared": shared}
+    return [hub_path()]
 
 
 def mode_serve(idle_minutes=30, open_browser=True):
@@ -8552,10 +8728,12 @@ def mode_serve(idle_minutes=30, open_browser=True):
         if PAGE_MARK not in text:
             raise ValueError("Render a project first: %s is missing or was not made by the Builder tracker." % hub_path())
         return text
-    if not os.path.lexists(hub_path()):
+    if not os.path.lexists(hub_path()) or PAGE_MARK in read_text(hub_path()):
+        # Opening the hub shows what is on disk now, a project listed since the last render included.
         build_hub()
     page()
-    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60, rebuild=build_hub)
+    hub_watch()
+    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60, rebuild=build_hub, watch=hub_watch)
     try:
         launcher = svc.write_launcher()
         say("Kit hub with settings, served at %s" % svc.origin)
@@ -8572,11 +8750,12 @@ def mode_serve(idle_minutes=30, open_browser=True):
     say("Kit hub service stopped.")
 
 
-def build_html(root, maintain=False, collect=True, hook=False):
+def build_html(root, maintain=False, collect=True, hook=False, hub=True):
     """Render a project's full view into its kit hub file and rebuild the hub.
 
     maintain lets the render add maintenance tasks to STATUS; collect=False reads only and raises hub errors instead of
-    logging them. A hook render (hook=True) leaves the hub alone when the Kit hub setting is off."""
+    logging them. A hook render (hook=True) leaves the hub alone when the Kit hub setting is off. hub=False stores the
+    project's view and leaves the hub page for the caller to rebuild."""
     from html import escape as e
     check_templates()
     if not hook:
@@ -10087,7 +10266,8 @@ def build_html(root, maintain=False, collect=True, hook=False):
                              "clashes": len(ledger.get("clashes") or []), "due": bool((bmaint or {}).get("due"))}
             write_hub_entry(sm_, section, ident["name"], os.environ.get("TRAIL_DISPLAY_ROOT") or folder_label(root), search,
                             {"about": head_about, "figs": strip_figs})
-            build_hub()
+            if hub:
+                build_hub()
         except Exception:
             if not collect:
                 raise
@@ -10987,6 +11167,12 @@ def hook_reply(host, event, data, block, st):
     """The answer of a kit hook as the host expects it on standard output, or None for no answer. The hooks warn; with
     block they also refuse a bad helper start and keep a turn going once while task rules are broken."""
     root = hook_root(data)
+    if root and (event or "").lower() == "sessionstart":
+        # The assistant is told to list a project it sets up, and the hub shows only listed or rendered projects.
+        try:
+            list_project(root)
+        except Exception:
+            log_error()
     if host == "grok-desktop":
         return desktop_reply(event, data, block, st, root)
     if host == "grok":
@@ -11162,7 +11348,9 @@ def main(argv=None):
     hook.add_argument("host_name", choices=tuple(HOST_INSTRUCTIONS))
     hook.add_argument("event", help="the host's event name, as its hook settings give it, such as Stop")
     hook.add_argument("--block", action="store_true", help="refuse a bad helper start and keep the turn going while task rules are broken")
-    commands.add_parser("shortcut", help="put a shortcut on the desktop that opens the kit hub through its local service")
+    shortcut = commands.add_parser("shortcut", help="put a shortcut on the desktop that opens the kit hub through its local "
+                                   "service; exit 0 on the desktop, 2 in the apps folder instead, 1 when none was made")
+    shortcut.add_argument("--check", action="store_true", help="change nothing; say where the shortcut is, exit 1 when there is none")
     serve = commands.add_parser("serve", help="open the kit hub through a local service on 127.0.0.1 so its settings panel can save changes")
     serve.add_argument("--idle", type=float, default=30, help="minutes without a request before the service stops (default 30)")
     serve.add_argument("--no-open", action="store_true", help="print the launcher file to open without opening a browser")
@@ -11196,7 +11384,7 @@ def main(argv=None):
         if mode == "version":
             print(VERSION)
         elif mode == "shortcut":
-            mode_shortcut()
+            return mode_shortcut(args.check)
         elif mode == "serve":
             mode_serve(args.idle, not args.no_open)
         elif mode == "theme":

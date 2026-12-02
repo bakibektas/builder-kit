@@ -996,9 +996,14 @@ class TestDashboard(unittest.TestCase):
             foreign = b"The user's own shortcut"
             shortcut.write_bytes(foreign)
             result = self.invoke([sys.executable, script, "--host", "codex", "shortcut"])
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("left unchanged", result.stderr)
+            # The foreign file stays, and the shortcut goes to the folder where the system lists the user's apps.
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("left unchanged", result.stdout)
+            self.assertIn("Not on the desktop", result.stdout)
             self.assertEqual(shortcut.read_bytes(), foreign)
+            apps = re.search(r"^Shortcut (.+)$", result.stdout, re.M).group(1)
+            self.assertTrue(Path(apps).is_relative_to(self.profile), apps)
+            Path(apps).unlink()
             shortcut.unlink()
 
         shutil.rmtree(desktop)

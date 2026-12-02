@@ -476,10 +476,12 @@
 - self review = Self review
 - no project entries = The projects list has no entries.
 - show in hub = Show in the hub
-- chat history help = Claude Code deletes chats after 30 days unless cleanupPeriodDays keeps them longer. The token counts in the hub come from those chats.
+- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
 - keep chats days = Keep chats for (days)
 - retention not set = Not set, so Claude Code keeps 30 days.
 - enter days = Enter a number of days
+- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
+- retention keep = Keep {n} days
 - token counts = Token counts
 - token counts help = Each render reads token counts from the assistants' own logs on this computer. Turn reading off for an assistant to leave its logs alone; its counts drop out of the hub.
 - read = Read

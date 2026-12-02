@@ -476,10 +476,12 @@
 - self review = 自我审查
 - no project entries = 项目列表中没有条目。
 - show in hub = 在中心显示
-- chat history help = 除非 cleanupPeriodDays 设置得更长，Claude Code 会在 30 天后删除聊天。中心的令牌数来自这些聊天。
+- keep chats help = Claude Code 每次启动时都会删除早于这个天数的聊天，中心的令牌数只来自剩下的聊天。
 - keep chats days = 聊天保留天数
 - retention not set = 未设置，所以 Claude Code 保留 30 天。
 - enter days = 请输入天数
+- retention confirm = 早于 {n} 天的聊天会在 Claude Code 下次启动时删除。保留 {n} 天吗？
+- retention keep = 保留 {n} 天
 - token counts = 令牌数
 - token counts help = 每次渲染都从本机上各助手自己的日志读取令牌数。关闭某个助手的读取，就不会碰它的日志；它的数字会从中心消失。
 - read = 读取

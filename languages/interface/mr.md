@@ -476,10 +476,12 @@
 - self review = स्वतःची तपासणी
 - no project entries = प्रकल्प यादीत नोंदी नाहीत.
 - show in hub = हबमध्ये दाखवा
-- chat history help = cleanupPeriodDays जास्त काळ ठेवत नसेल तर Claude Code चॅट 30 दिवसांनी हटवतो. हबमधले टोकन याच चॅटमधून येतात.
+- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
 - keep chats days = चॅट ठेवा (दिवस)
 - retention not set = ठरवलेले नाही, त्यामुळे Claude Code 30 दिवस ठेवतो.
 - enter days = दिवसांची संख्या लिहा
+- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
+- retention keep = Keep {n} days
 - token counts = टोकनची गणना
 - token counts help = प्रत्येक रेंडर या संगणकावरील सहाय्यकांच्या स्वतःच्या लॉगमधून टोकनची गणना वाचते. एखाद्या सहाय्यकाचे लॉग न शिवण्यासाठी त्याचे वाचन बंद करा; त्याचे आकडे हबमधून जातील.
 - read = वाचा

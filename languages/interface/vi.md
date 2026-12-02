@@ -476,10 +476,12 @@
 - self review = Tự rà soát
 - no project entries = Danh sách dự án chưa có mục nào.
 - show in hub = Hiện trong trung tâm
-- chat history help = Claude Code xóa cuộc trò chuyện sau 30 ngày trừ khi cleanupPeriodDays giữ lâu hơn. Số token trong trung tâm lấy từ những cuộc trò chuyện đó.
+- keep chats help = Mỗi lần khởi động, Claude Code xóa các cuộc trò chuyện cũ hơn số ngày này, và trung tâm chỉ đếm token trong những cuộc trò chuyện còn lại.
 - keep chats days = Giữ cuộc trò chuyện (ngày)
 - retention not set = Chưa đặt, nên Claude Code giữ 30 ngày.
 - enter days = Hãy nhập số ngày
+- retention confirm = Các cuộc trò chuyện cũ hơn {n} ngày sẽ bị xóa vào lần khởi động tới của Claude Code. Giữ {n} ngày?
+- retention keep = Giữ {n} ngày
 - token counts = Số token
 - token counts help = Mỗi lần kết xuất đọc số token từ nhật ký riêng của các trợ lý trên máy này. Tắt việc đọc cho một trợ lý để không đụng vào nhật ký của nó; số liệu của nó sẽ rời khỏi trung tâm.
 - read = Đọc

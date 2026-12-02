@@ -476,10 +476,12 @@
 - self review = خود جائزہ
 - no project entries = منصوبہ فہرست میں کوئی اندراج نہیں۔
 - show in hub = مرکز میں دکھائیں
-- chat history help = جب تک cleanupPeriodDays زیادہ دیر نہ رکھے، Claude Code گفتگوئیں 30 دن بعد حذف کر دیتا ہے۔ مرکز میں ٹوکن کی گنتی انہی گفتگوؤں سے آتی ہے۔
+- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
 - keep chats days = گفتگوئیں رکھیں (دن)
 - retention not set = مقرر نہیں، اس لیے Claude Code 30 دن رکھتا ہے۔
 - enter days = دنوں کی تعداد درج کریں
+- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
+- retention keep = Keep {n} days
 - token counts = ٹوکن کی گنتی
 - token counts help = ہر تیاری اس کمپیوٹر پر معاونوں کے اپنے لاگ سے ٹوکن کی گنتی پڑھتی ہے۔ کسی معاون کے لاگ کو نہ چھیڑنے کے لیے اس کے لیے پڑھنا بند کریں؛ اس کی گنتی مرکز سے نکل جائے گی۔
 - read = پڑھیں

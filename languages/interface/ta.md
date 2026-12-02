@@ -476,10 +476,12 @@
 - self review = சுய மதிப்பாய்வு
 - no project entries = திட்டப் பட்டியலில் பதிவுகள் இல்லை.
 - show in hub = மையத்தில் காட்டு
-- chat history help = cleanupPeriodDays நீண்ட காலம் வைக்காவிட்டால் Claude Code உரையாடல்களை 30 நாட்களுக்குப் பின் நீக்கிவிடும். மையத்தில் உள்ள டோக்கன் எண்ணிக்கைகள் அந்த உரையாடல்களிலிருந்தே வருகின்றன.
+- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
 - keep chats days = உரையாடல்களை வைத்திரு (நாட்கள்)
 - retention not set = அமைக்கப்படவில்லை, எனவே Claude Code 30 நாட்கள் வைத்திருக்கும்.
 - enter days = நாட்களின் எண்ணிக்கையை உள்ளிடுங்கள்
+- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
+- retention keep = Keep {n} days
 - token counts = டோக்கன் எண்ணிக்கைகள்
 - token counts help = ஒவ்வொரு உருவாக்கமும் இந்தக் கணினியில் உள்ள உதவியாளர்களின் சொந்தப் பதிவுக்கோப்புகளிலிருந்து டோக்கன் எண்ணிக்கைகளைப் படிக்கிறது. ஓர் உதவியாளரின் பதிவுக்கோப்புகளைத் தொடாமல் இருக்க, அதற்கு வாசிப்பை அணையுங்கள்; அதன் எண்ணிக்கைகள் மையத்திலிருந்து விலகும்.
 - read = படி

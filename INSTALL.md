@@ -162,8 +162,11 @@ Do these steps in order. Each command prints what it did; read it before the nex
 6. **Apply.** Run `<python> <kit>/install.py apply`. It refuses while a choice is empty, or
    when a file changed since the plan was made; then run `plan` again and show what
    changed. Otherwise it backs up every file it touches, writes exactly what the plan
-   lists, records the manifest and prints each file.
-7. **Verify.** Run `<python> <kit>/install.py verify` and pass on what it says.
+   lists, records the manifest and prints each file. With `Desktop shortcut: yes` it then
+   makes the [Kit hub shortcut](#kit-hub) and prints where it went.
+7. **Verify.** Run `<python> <kit>/install.py verify` and pass on what it says. With
+   `Desktop shortcut: yes`, check the shortcut as [Kit hub](#kit-hub) says before you report
+   the install as done.
 8. **Check a fresh session.** Use the host's checks in [Choose the assistant](#choose-the-assistant).
    In a known project, ask the assistant which files it actually read. Check the opening
    for the codename and, in orchestrator mode, `[O]`. If you can test with an empty folder
@@ -338,9 +341,23 @@ none is broken, 3 when some are, and 1 when it cannot check.
 ### Kit hub
 
 Set `Kit hub: on` to include the tracker. After apply, render a registered project from
-the installed tracker. Offer to add a desktop shortcut that opens the writable hub.
-Create it if the user agrees. [Render a project](tracker/README.md#render-a-project)
-and [create a shortcut](tracker/README.md#desktop-shortcut).
+the installed tracker. [Render a project](tracker/README.md#render-a-project)
+
+The hub shows every project in the projects list. When the hub is built or opened, it
+renders each listed project it has no view of yet, so a project set up before the hub
+shows too. The kit's session-start hook and `trail.py init` add a registered project
+that is missing from the list.
+
+Ask whether the user wants a desktop shortcut that opens the hub so it can save, and write
+the answer in `Desktop shortcut`. On `yes`, `apply` makes it and prints `Shortcut <path>`.
+When the desktop cannot take it (macOS keeps the Desktop private to the apps the user
+allowed, or there is no desktop folder), the shortcut goes where the system lists the
+user's apps, and a `Not on the desktop:` line says why and how to open it. Before you report
+the install as done, run `<python> <tracker>/trail.py --host <host key> shortcut --check`.
+It prints `Shortcut <path>` and exits with 0 only when the shortcut exists. Tell the user
+where the shortcut is; when it is not on the desktop, pass on the reason and what to do. When
+no shortcut could be made, say so, and give the `serve` command the installer printed.
+[The shortcut command](tracker/README.md#desktop-shortcut)
 
 ### Full audit and Design guide
 
@@ -438,6 +455,8 @@ ones are in an earlier format. Each moves with its own plan, one project at a ti
    change as a difference, and lists what it could not convert, for the user to decide.
 3. Run `apply`, then `verify <project folder>`.
 
+When there is a projects list, the plan also adds the project to it.
+
 The move keeps every word. Before it changes a record it copies the record word for word
 into its archive file beside it, and where the project is under Git it commits the
 records first. It adds the `## Project` block (the folder's identity) when it is missing,
@@ -466,7 +485,10 @@ projects when the user opens a session in them.
 
 `Projects list: yes` creates
 `~/.builder/projects/projects.md`, names it in each instruction file, adds the projects
-found, and adds one edit permission for that folder only: `Edit(~/.builder/projects/**)`
+found, and adds one edit permission for that folder only. Every install and update adds
+the registered projects it finds: under `Project folders`, the `Set up a project` folder,
+the folders where Claude Code and Codex conversations ran (the plan reads only each
+conversation's working folder), and the projects the kit hub has a view of. The permission is `Edit(~/.builder/projects/**)`
 for Claude Code, the folder in `writable_roots` of Codex's `config.toml`, and an allow
 rule with the folder's full path in the `[permission]` list of Grok Build's `config.toml`.
 Antigravity uses its normal permission prompts. The rest of `~/.builder` stays outside the

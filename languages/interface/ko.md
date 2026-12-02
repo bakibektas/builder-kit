@@ -476,10 +476,12 @@
 - self review = 자체 검토
 - no project entries = 프로젝트 목록에 항목이 없습니다.
 - show in hub = 허브에 표시
-- chat history help = Claude Code는 cleanupPeriodDays로 늘리지 않으면 30일 뒤 채팅을 지웁니다. 허브의 토큰 수는 그 채팅에서 나옵니다.
+- keep chats help = Claude Code는 시작할 때마다 이 일수보다 오래된 채팅을 지우며, 허브의 토큰 수는 남은 채팅에서만 셉니다.
 - keep chats days = 채팅 보관 (일)
 - retention not set = 설정하지 않아서 Claude Code가 30일 보관합니다.
 - enter days = 날수를 입력하세요
+- retention confirm = {n}일보다 오래된 채팅은 다음에 Claude Code가 시작될 때 지워집니다. {n}일로 할까요?
+- retention keep = {n}일 보관
 - token counts = 토큰 수
 - token counts help = 렌더링할 때마다 이 컴퓨터에 있는 어시스턴트 로그에서 토큰 수를 읽습니다. 어시스턴트 읽기를 끄면 그 로그는 건드리지 않고, 그 숫자는 허브에서 빠집니다.
 - read = 읽기

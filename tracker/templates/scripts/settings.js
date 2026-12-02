@@ -59,6 +59,11 @@ var keep=m.keep||"",main=Array.from(m.body.slice(0,m.body.length-keep.length)),l
 function at(n){return head+enc(main.slice(0,n).join("").replace(/\s+$/,"")+"\n\n"+note+"\n\n"+keep)}
 while(lo<hi){var mid=Math.ceil((lo+hi)/2);if(at(mid).length<=limit)lo=mid;else hi=mid-1}
 return{url:at(lo),cut:true}}
+/* What the Keep chats field does with what was typed, against the number saved: "same" leaves it, "bad" asks for a
+   number, "ask" asks before saving a number below Claude Code's own 30 days, "save" saves it. */
+var KIT_KEEP_SAFE=30;
+function kitKeepDays(raw,saved){raw=String(raw==null?"":raw).trim();if(raw===String(saved==null?"":saved))return{act:"same"};
+if(!/^[0-9]{1,5}$/.test(raw)||+raw<1||+raw>36500)return{act:"bad"};var n=+raw;return{act:n<KIT_KEEP_SAFE?"ask":"save",days:n}}
 /*/prefs-core*/
 /*instr-core*/
 /* The rows of the shared settings table are {id, roles, start, title, tokens, mark, order}: roles names the groups of
@@ -1078,9 +1083,18 @@ ps.forEach(function(x){var r,sw=needs(toggle(!x.hidden,function(on){x.hidden=!on
 var lines=[lit("code",null,tilde(x.folder))];if(x.about){var ab=el("span",null,x.about);ab.dir="auto";lines.push(ab)}
 r=row(lit("span",null,x.id),sw,lines);p.appendChild(r)})},
 data:function(p){var dp=S()["Data and privacy"];sectionHead(p,kitT("cat data"),kitT("data lede"));
+/* Claude Code deletes chats older than the number the next time it starts, so the number is saved on Enter or on
+   leaving the field, never while it is typed, and one below its own 30 days only after the person confirms it here. */
 var days=needs(input(st.retention||"","number"));days.min=1;days.placeholder="30";
-days.addEventListener("change",function(){var v=parseInt(days.value,10);if(!(v>=1)){rowSay(curRow,kitT("enter days"),"err");return}send({kind:"retention",days:v})});
-p.appendChild(row(kitT("keep chats days"),days,[kitT("chat history help"),st.retention?"":kitT("retention not set")]));
+var keepBox=el("div","sp-days"),ask=el("div","sp-confirm"),keepRow,asked=null;ask.hidden=true;ask.setAttribute("data-kit-ask","");keepBox.appendChild(days);keepBox.appendChild(ask);
+function keepDays(){var d=kitKeepDays(days.value,st.retention);if(d.act!=="ask"){ask.hidden=true;asked=null}
+if(d.act==="bad"){rowSay(keepRow,kitT("enter days"),"err");return}if(d.act==="save"){send({kind:"retention",days:d.days},null,keepRow);return}
+if(d.act!=="ask"||(asked===d.days&&!ask.hidden))return;var n=d.days;asked=n;ask.textContent="";ask.appendChild(el("span",null,kitT("retention confirm",{n:kitNum(n)})+" "));
+ask.appendChild(button(kitT("retention keep",{n:kitNum(n)}),function(){ask.hidden=true;asked=null;send({kind:"retention",days:n,confirmed:true},null,keepRow)},"primary"));
+ask.appendChild(document.createTextNode(" "));ask.appendChild(button(kitT("cancel"),function(){ask.hidden=true;asked=null;days.value=st.retention==null?"":st.retention;rowSay(keepRow,"")}));ask.hidden=false}
+days.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();keepDays()}});
+days.addEventListener("blur",keepDays);
+keepRow=row(kitT("keep chats days"),keepBox,[kitT("keep chats help"),st.retention?"":kitT("retention not set")]);p.appendChild(keepRow);
 var g=group(p,kitT("token counts"),kitT("token counts help"));
 ["Claude Code","Codex","Antigravity CLI","Grok Build"].forEach(function(a){var k="Read tokens from "+a;g.appendChild(row(a,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a))))});
 g.appendChild(row(kitT("token cache"),needs(button(kitT("clear token cache"),function(){send({kind:"cache"})})),kitT("token cache help")))},

@@ -476,10 +476,12 @@
 - self review = Autorevue
 - no project entries = La liste de projets n'a aucune entrée.
 - show in hub = Afficher dans le centre
-- chat history help = Claude Code supprime les conversations après 30 jours sauf si cleanupPeriodDays les garde plus longtemps. Les décomptes de jetons du centre viennent de ces conversations.
+- keep chats help = À chaque démarrage, Claude Code supprime les conversations plus anciennes que ce nombre de jours, et le centre ne compte les jetons que dans les conversations qui restent.
 - keep chats days = Garder les conversations (jours)
 - retention not set = Non défini, Claude Code garde donc 30 jours.
 - enter days = Saisissez un nombre de jours
+- retention confirm = Les conversations de plus de {n} jours seront supprimées au prochain démarrage de Claude Code. Garder {n} jours ?
+- retention keep = Garder {n} jours
 - token counts = Décomptes de jetons
 - token counts help = Chaque génération lit les décomptes de jetons dans les journaux des assistants sur cet ordinateur. Désactivez la lecture pour un assistant afin de laisser ses journaux tranquilles ; ses chiffres disparaissent du centre.
 - read = Lire

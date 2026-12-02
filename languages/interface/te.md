@@ -476,10 +476,12 @@
 - self review = స్వీయ సమీక్ష
 - no project entries = ప్రాజెక్టుల జాబితాలో ఎంట్రీలు లేవు.
 - show in hub = హబ్‌లో చూపండి
-- chat history help = cleanupPeriodDays ఎక్కువ కాలం ఉంచకపోతే Claude Code 30 రోజుల తర్వాత చాట్‌లను తొలగిస్తుంది. హబ్‌లోని టోకెన్ లెక్కలు ఆ చాట్‌ల నుండే వస్తాయి.
+- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
 - keep chats days = చాట్‌లను ఉంచండి (రోజులు)
 - retention not set = సెట్ చేయలేదు, కాబట్టి Claude Code 30 రోజులు ఉంచుతుంది.
 - enter days = రోజుల సంఖ్యను నమోదు చేయండి
+- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
+- retention keep = Keep {n} days
 - token counts = టోకెన్ లెక్కలు
 - token counts help = ప్రతి రెండర్ ఈ కంప్యూటర్‌లోని సహాయకుల సొంత లాగ్‌ల నుండి టోకెన్ లెక్కలను చదువుతుంది. ఒక సహాయకుడి లాగ్‌లను తాకకుండా ఉండాలంటే దానికి చదవడం ఆఫ్ చేయండి; దాని లెక్కలు హబ్ నుండి తొలగిపోతాయి.
 - read = చదవండి

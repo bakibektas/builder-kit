@@ -476,10 +476,12 @@
 - self review = Selbstprüfung
 - no project entries = Die Projektliste hat keine Einträge.
 - show in hub = In der Zentrale zeigen
-- chat history help = Claude Code löscht Chats nach 30 Tagen, wenn cleanupPeriodDays sie nicht länger hält. Die Token-Zahlen der Zentrale stammen aus diesen Chats.
+- keep chats help = Claude Code löscht bei jedem Start Chats, die älter als diese Zahl an Tagen sind, und die Zentrale zählt Tokens nur in den Chats, die übrig bleiben.
 - keep chats days = Chats behalten (Tage)
 - retention not set = Nicht gesetzt, Claude Code behält also 30 Tage.
 - enter days = Gib eine Anzahl Tage ein
+- retention confirm = Chats, die älter als {n} Tage sind, werden beim nächsten Start von Claude Code gelöscht. {n} Tage behalten?
+- retention keep = {n} Tage behalten
 - token counts = Token-Zahlen
 - token counts help = Jedes Rendern liest Token-Zahlen aus den eigenen Protokollen der Assistenten auf diesem Computer. Schalte das Lesen für einen Assistenten aus, um seine Protokolle in Ruhe zu lassen; seine Zahlen fallen dann aus der Zentrale.
 - read = Lesen

@@ -476,10 +476,12 @@
 - self review = Tinjauan sendiri
 - no project entries = Daftar proyek tidak punya entri.
 - show in hub = Tampilkan di pusat
-- chat history help = Claude Code menghapus obrolan setelah 30 hari kecuali cleanupPeriodDays menyimpannya lebih lama. Jumlah token di pusat berasal dari obrolan itu.
+- keep chats help = Setiap kali dimulai, Claude Code menghapus obrolan yang lebih lama dari jumlah hari ini, dan pusat menghitung token hanya dari obrolan yang tersisa.
 - keep chats days = Simpan obrolan (hari)
 - retention not set = Belum diatur, jadi Claude Code menyimpan 30 hari.
 - enter days = Masukkan jumlah hari
+- retention confirm = Obrolan yang lebih lama dari {n} hari akan dihapus saat Claude Code dimulai berikutnya. Simpan {n} hari?
+- retention keep = Simpan {n} hari
 - token counts = Jumlah token
 - token counts help = Tiap render membaca jumlah token dari log milik asisten di komputer ini. Matikan pembacaan untuk satu asisten agar lognya tidak disentuh; angkanya hilang dari pusat.
 - read = Baca

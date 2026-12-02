@@ -894,6 +894,7 @@ button.sp-sym svg{width:1.35rem;height:1.35rem}
 .sp-idiff-host{margin:var(--kh-space-4) 0 0;font-weight:var(--kh-label-weight);color:var(--kh-settings-row-label)}
 .sp-itools{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-4);margin:var(--kh-space-4) 0 0}
 .sp-itools+.sp-confirm{margin-top:var(--kh-space-3)}
+.sp-days>.sp-confirm{margin-top:var(--kh-space-3)}
 .sp-iacts,.sp-ibody>.sp-actions{justify-content:space-between}
 .sp-applies{margin:var(--kh-space-1) 0 0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}.sp-applies.own{color:var(--kh-state-needs-you)}
 .sp-ilist{list-style:none;margin:0;padding:0}

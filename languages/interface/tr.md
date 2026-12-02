@@ -476,10 +476,12 @@
 - self review = Öz denetim
 - no project entries = Proje listesinde kayıt yok.
 - show in hub = Merkezde göster
-- chat history help = Claude Code, cleanupPeriodDays daha uzun tutmadıkça sohbetleri 30 gün sonra siler. Merkezdeki token sayıları bu sohbetlerden gelir.
+- keep chats help = Claude Code her açılışta bu gün sayısından eski sohbetleri siler; merkezdeki token sayıları yalnızca kalan sohbetlerden gelir.
 - keep chats days = Sohbetleri tut (gün)
 - retention not set = Ayarlanmamış, bu yüzden Claude Code 30 gün tutar.
 - enter days = Bir gün sayısı gir
+- retention confirm = {n} günden eski sohbetler Claude Code bir sonraki açılışında silinir. {n} gün tutulsun mu?
+- retention keep = {n} gün tut
 - token counts = Token sayıları
 - token counts help = Her işleme token sayılarını asistanların bu bilgisayardaki kendi kayıtlarından okur. Bir asistanın kayıtlarına dokunmamak için okumayı kapat; sayıları merkezden çıkar.
 - read = Oku

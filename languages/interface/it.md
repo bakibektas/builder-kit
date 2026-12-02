@@ -476,10 +476,12 @@
 - self review = Autorevisione
 - no project entries = L'elenco dei progetti non ha voci.
 - show in hub = Mostra nel centro
-- chat history help = Claude Code elimina le chat dopo 30 giorni a meno che cleanupPeriodDays non le conservi più a lungo. I conteggi dei token del centro vengono da quelle chat.
+- keep chats help = A ogni avvio Claude Code elimina le chat più vecchie di questo numero di giorni, e il centro conta i token solo nelle chat che restano.
 - keep chats days = Conserva le chat (giorni)
 - retention not set = Non impostato, quindi Claude Code conserva 30 giorni.
 - enter days = Inserisci un numero di giorni
+- retention confirm = Le chat più vecchie di {n} giorni vengono eliminate al prossimo avvio di Claude Code. Conservare {n} giorni?
+- retention keep = Conserva {n} giorni
 - token counts = Conteggi dei token
 - token counts help = Ogni generazione legge i conteggi dei token dai log degli assistenti su questo computer. Disattiva la lettura per un assistente per lasciare stare i suoi log; i suoi numeri escono dal centro.
 - read = Leggi

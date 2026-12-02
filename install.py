@@ -986,6 +986,7 @@ FIELDS = [
     ("Decision review", "auto", "After the number set in the kit hub (10 unless you change it) new decisions, the assistant reviews them. `auto` saves `every 10, with a blind reviewer`, or `every 10, no blind reviewer` when you work solo."),
     ("Lesson compaction", "every 10", "After the number set in the kit hub (10 unless you change it) new lessons, the assistant compacts them. `every N`, with N a whole number from 3 to 50."),
     ("Kit hub", "on", "`on` installs the kit hub: one page on your computer that shows all your projects; other features (settings, notices, decisions, the work ledger) use it, so it is on unless you say `off`. It needs Python, which the kit's release package brings on Windows and macOS."),
+    ("Desktop shortcut", "no", "`yes` puts a Kit hub shortcut on your desktop after the install, so you can open the hub and save its settings without asking the assistant. Where the desktop cannot take it, it goes where your system lists your apps, and the installer says why. Needs `Kit hub: on`."),
     ("Role files", "yes", "`yes` adds the files that start a helper or reviewer with only its task and its rules, so a helper is born with only its own context. `yes`, `no`, or per assistant like `Claude Code=yes; Codex=no`."),
     ("Hooks", "yes", "`yes` adds small checks the assistant runs by itself: the role it loads at the start of a session, and a warning when a task is closed without a review. They need Python, which the release package brings on Windows and macOS. Per assistant allowed, as above."),
     ("Hooks mode", "warn", "`warn` only warns; `stop` also refuses a helper start that breaks the rules and keeps a turn going once while a rule is broken."),
@@ -999,7 +1000,7 @@ FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
 REQUIRED = ("Assistants", "Name")
 # Missing assistant-specific answers use defaults so existing answer files remain valid.
 LATER_LINES = ("Role models Grok Build", "Role models Grok Build Desktop", "Assistant locations", "Lesson compaction",
-               "Helpers by assistant")
+               "Helpers by assistant", "Desktop shortcut")
 
 
 def host_from_word(word):
@@ -1156,6 +1157,7 @@ class Answers:
         self.review = canonical_review_answer(raw["Decision review"], self.solo)
         self.lessons = canonical_lesson_answer(raw["Lesson compaction"])
         self.hub = self._onoff("Kit hub")
+        self.shortcut = self.hub and yes(raw["Desktop shortcut"])
         self.roles = {h: yes(v) for h, v in per_host(raw["Role files"], self.hosts, "Role files").items()}
         self.hooks = {h: yes(v) for h, v in per_host(raw["Hooks"], self.hosts, "Hooks").items()}
         mode = raw["Hooks mode"].strip().lower()
@@ -2015,6 +2017,13 @@ class Planner:
     def tracker_dir(self, host):
         return self.p.kit_dir(host) / ("tracker-%s" % self.kit.version)
 
+    def shortcut_tracker(self):
+        """Return (host, installed trail.py) the desktop shortcut runs: the first assistant that gets the kit hub, or None."""
+        for h in self.a.hosts:
+            if self.a.needs_python(h) and self.kit.tracker:
+                return h, self.tracker_dir(h) / "trail.py"
+        return None
+
     def tracker_sources(self):
         kit, out = self.kit, []
         for p in sorted(kit.tracker.rglob("*")):
@@ -2220,6 +2229,13 @@ class Planner:
         text = cur if cur is not None else old_text if old_text is not None else "# Builder projects\n"
         add = []
         roots = [pr for pr in self.projects if pr["state"] in ("registered", "earlier format")]
+        listed = {pr["root"] for pr in roots}
+        found = [pr for pr in found_projects(self.p, self.kit) if pr["root"] not in listed]
+        new_found = [pr["root"] for pr in found if ("- Folder: %s" % pr["root"]) not in text]
+        if new_found:
+            self.notes.append("The projects list gets %d project(s) set up before it, found where your assistants' "
+                              "conversations ran or in the kit hub: %s." % (len(new_found), ", ".join(new_found)))
+        roots += found
         if self.a.setup_project:
             roots.append({"root": fwd(Path(self.a.setup_project).expanduser().resolve()), "id": "", "about": "", "status": ""})
         for pr in roots:
@@ -2347,6 +2363,9 @@ class Planner:
             if h == "codex":
                 for over in sorted(self.p.dirs["codex"].glob("AGENTS.override.md")):
                     self.notes.append("Codex reads %s before AGENTS.md, so it may take precedence over the kit." % fwd(over))
+        if self.a.shortcut and self.shortcut_tracker():
+            self.notes.append("After apply, the installer puts the Kit hub shortcut on the desktop, or where your system "
+                              "lists your apps when the desktop cannot take it, and says which.")
         if not _git_ok():
             self.notes.append("Git is not installed. Each checkpoint saves a local Git commit so any change can be undone. "
                               "To install it: `winget install --id Git.Git -e` on Windows, `xcode-select --install` on macOS, "
@@ -2462,6 +2481,79 @@ def status_files(root, kit):
         if (root / d / s).is_file():
             return root / d / s, d
     return None, None
+
+
+CONVERSATION_FILES = 200  # newest conversations of each assistant whose working folder is read
+CONVERSATION_HEAD = 1 << 16  # how far into a conversation file its working folder is looked for
+
+
+def conversation_folders(profile):
+    """Return the folders the assistants' recent conversations ran in, newest first, without repeats.
+
+    Claude Code and Codex write each conversation's working folder ("cwd") near the start of its file. Only that value
+    is read, on this computer; nothing else in the conversations is used."""
+    out = []
+    for base, pattern in ((profile.dirs["claude"], "projects/*/*.jsonl"), (profile.dirs["codex"], "sessions/**/*.jsonl")):
+        files = []
+        if base.is_dir():
+            for f in base.glob(pattern):
+                try:
+                    files.append((f.stat().st_mtime, str(f)))
+                except OSError:
+                    pass
+        for _m, f in sorted(files, reverse=True)[:CONVERSATION_FILES]:
+            try:
+                with open(f, "rb") as fh:
+                    head = fh.read(CONVERSATION_HEAD).decode("utf-8", "replace").splitlines()
+            except OSError:
+                continue
+            for line in head:
+                if '"cwd"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                cwd = o.get("cwd") or (o.get("payload") or {}).get("cwd") if isinstance(o, dict) else None
+                if isinstance(cwd, str) and cwd:
+                    if cwd not in out:
+                        out.append(cwd)
+                    break
+    return out
+
+
+def found_projects(profile, kit):
+    """Return the registered projects this computer shows signs of outside the Project folders answer: the folders
+    the assistants' conversations ran in (or a folder above one) and the projects the kit hub has a view of.
+
+    A project set up by an assistant before the projects list existed is found this way."""
+    cands = conversation_folders(profile)
+    store = profile.builder / "kit-hub"
+    if store.is_dir():
+        for f in sorted(store.glob("project-*.json")):
+            try:
+                root = json.loads(f.read_text(encoding="utf-8")).get("summary", {}).get("root")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if isinstance(root, str) and root not in cands:
+                cands.append(root)
+    out, seen = [], set()
+    for c in cands:
+        folder = Path(c)
+        for _ in range(8):
+            if not folder.is_dir():
+                break
+            st, _d = status_files(folder, kit)
+            if st is not None:
+                info = describe_project(folder, read_text(st) or "", kit)
+                if info["state"] in ("registered", "earlier format") and info["root"] not in seen:
+                    seen.add(info["root"])
+                    out.append(info)
+                break
+            if folder.parent == folder or folder == profile.home:
+                break
+            folder = folder.parent
+    return out
 
 
 def find_projects(base, kit):
@@ -5004,6 +5096,7 @@ def replan(kit, data, today):
     if data["kind"] == "migrate":
         opts = data.get("options") or {}
         mp = MigrationPlanner(kit, data["project"], data["created"], opts.get("copy_of"), opts.get("default_plan")).run()
+        plan_list_entry(mp, profile, kit)
         mp.options = opts
         return plan_data(mp, "migrate", profile, None, None, project=data["project"]), mp
     return build_install_plan(kit, profile, Path(data["answers"]), data["created"])
@@ -5050,8 +5143,50 @@ def cmd_apply(args, kit, out):
         out(line)
     out("%d file(s) written. Backups: %s. Manifest: %s." % (len(done), fwd(backup) if saved else "none needed",
                                                              fwd(rec.builder / MANIFEST)))
+    if isinstance(planner, Planner) and planner.a.shortcut and planner.shortcut_tracker():
+        apply_shortcut(rec, planner, out)
     out("Next: run `install.py verify`%s." % (" " + data["project"] if data["kind"] == "migrate" else ""))
     return EXIT_OK
+
+
+def make_shortcut(tracker, host, home, out):
+    """Run the installed tracker's shortcut command for this home folder and pass on what it says.
+
+    Returns (its exit code, the shortcut's path or ""): 0 on the desktop, 2 where the system lists the user's apps, 1
+    when none was made. A home other than the running user's gets no desktop or data folder from this environment."""
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), PYTHONDONTWRITEBYTECODE="1")
+    if Path(home).resolve() != Path.home().resolve():
+        for name in ("XDG_DESKTOP_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "APPDATA"):
+            env.pop(name, None)
+    try:
+        res = subprocess.run([sys.executable, str(tracker), "--host", host, "shortcut"], env=env, capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        out("No shortcut was made: the kit hub could not be started (%s)." % exc)
+        return 1, ""
+    path = ""
+    for line in (res.stdout + res.stderr).splitlines():
+        if line.strip():
+            out(line.strip())
+        if line.startswith("Shortcut "):
+            path = line[len("Shortcut "):].strip()
+    return res.returncode, path if res.returncode in (0, 2) else ""
+
+
+def apply_shortcut(rec, planner, out):
+    """Make the Kit hub shortcut the answers ask for and record where it went, so verify can check it is still there."""
+    host, tracker = planner.shortcut_tracker()
+    code, path = make_shortcut(tracker, host, rec.home, out)
+    m = load_manifest(rec.builder)
+    if path:
+        m["shortcut"] = {"path": fwd(Path(path)), "host": host, "tracker": fwd(tracker)}
+    else:
+        m.pop("shortcut", None)
+        out("The Kit hub shortcut was not made; the lines above say why. Open the hub with `%s %s --host %s serve`, or "
+            "make the shortcut later with `%s %s --host %s shortcut`." % (fwd(Path(sys.executable)), fwd(tracker), host,
+                                                                         fwd(Path(sys.executable)), fwd(tracker), host))
+    write_atomic(rec.builder / MANIFEST, _manifest_bytes(m))
+    return code
 
 
 class RolledBack(Exception):
@@ -5075,7 +5210,9 @@ def write_planned(rec, kit, data, planner, choices, label, out=None):
         backup = rec.builder / "backups" / ("%s-%s-%d" % (stamp, label, n))
         n += 1
     if data["kind"] == "migrate":
-        commit_first(Path(data["project"]), [p for p, _b in writes], out)
+        project = Path(data["project"])
+        # Only the project's own records go into its Git; the projects list lives outside it.
+        commit_first(project, [p for p, _b in writes if fwd(p).startswith(fwd(project) + "/")], out)
     manifest_path = rec.builder / MANIFEST
 
     def write_manifest():
@@ -5358,6 +5495,13 @@ def cmd_verify(args, kit, out):
             head = re.match(r"(?s)^---\n(.*?)\n---", (read_text(sk) or "").replace("\r\n", "\n"))
             if not head or not re.search(r"(?m)^name: \S", head.group(1)) or not re.search(r"(?m)^description: \S", head.group(1)):
                 problems.append("%s has no name or description in its front matter." % fwd(sk))
+    sc = m.get("shortcut")
+    if isinstance(sc, dict) and sc.get("path"):
+        if Path(sc["path"]).exists():
+            ok += 1
+        else:
+            problems.append("The Kit hub shortcut is missing: %s. Make it again with `%s %s --host %s shortcut`." % (
+                sc["path"], fwd(Path(sys.executable)), sc.get("tracker", "trail.py"), sc.get("host", "claude")))
     for p in problems:
         out(p)
     if problems:
@@ -5400,10 +5544,31 @@ def verify_project(root, m, kit, out):
     return EXIT_OK
 
 
+def plan_list_entry(mp, profile, kit):
+    """Add the moved project to the projects list when the list exists and does not name its folder yet, so the kit
+    hub shows it. A copy is left out: its first session decides whether it keeps the original's identity."""
+    target = profile.projects_list
+    text = read_text(target)
+    folder = fwd(mp.root)
+    if text is None or mp.copy_of or ("- Folder: %s" % folder) in text:
+        return
+    st, _d = status_files(mp.root, kit)
+    info = describe_project(mp.root, read_text(st) or "", kit)
+    entry = "## %s\n- Folder: %s\n- About: %s\n- Works with: none\n- Status: %s (%s)\n" % (
+        info["id"] or "%s-%s" % (mp.root.name, mp.today), folder, info["about"] or "not described yet",
+        info["status"] or "not described yet", mp.today)
+    new = text.rstrip("\n") + "\n\n" + entry
+    act = Action("merge", target, "", "", "Adds the project to the list of your projects, which the kit hub shows.",
+                 udiff(text, new, "projects.md"), {"kit": {target: new.encode("utf-8")}})
+    act.id = "a%d" % (len(mp.actions) + 1)
+    mp.actions.append(act)
+
+
 def cmd_migrate(args, kit, out):
     profile = make_profile(args)
     root = Path(args.folder).resolve()
     mp = MigrationPlanner(kit, root, today_of(args), args.copy_of, args.default_plan).run()
+    plan_list_entry(mp, profile, kit)
     mp.options = {"copy_of": fwd(Path(args.copy_of).resolve()) if args.copy_of else None, "default_plan": args.default_plan}
     data = plan_data(mp, "migrate", profile, None, None, project=fwd(root))
     write_plan(profile.builder, data)

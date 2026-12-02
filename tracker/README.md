@@ -105,7 +105,11 @@ actual folder, resolve the identity first. [Project identity](../INSTALL.md#5-gi
 
 Open `~/.builder/kit-hub.html` in your browser. The tracker keeps a separate snapshot
 per project folder in `~/.builder/kit-hub/` and rebuilds the hub from those snapshots.
-Run the command again when records or deliverables change. The tracker can write
+Run the command again when records or deliverables change. Rendering changes no records;
+`init` adds the project to the projects list when the list has no entry for its folder,
+and so does the session-start hook. The hub shows each
+project in the projects list: when the hub is built or opened, a listed project without a
+snapshot is rendered first. The tracker can write
 deliverable previews under `artifacts/.dashboard/` and task history to
 `artifacts/task-history.md`.
 
@@ -127,6 +131,11 @@ with 0 for no problems, 3 for problems and 1 if it cannot check the project.
 The tracker reads usage from local logs. Each row shows the source it can read.
 Use **Settings**, **Data and privacy** to choose which assistant logs to read or
 to clear cached totals.
+
+**Keep chats** there sets Claude Code's `cleanupPeriodDays`: each time Claude Code starts,
+it deletes chats older than that many days, and their token counts go with them. The hub
+saves the number when you press Enter or leave the field. A number below 30, Claude
+Code's own default, is saved only after you confirm it in place.
 
 | Assistant | Logs read for token counts |
 |---|---|
@@ -228,6 +237,11 @@ The service listens on your computer at `127.0.0.1` and opens the hub in a brows
 A local launcher starts the authenticated browser session. Its key works once.
 The service requires that session to serve the hub and checks the origin on writes.
 It refuses a conflicting write when a record changed since the page read it.
+While the page is open and visible, it asks the service every few seconds, and when you
+come back to its tab, whether a file it shows changed: the projects list, a project's
+records, the settings or the kit's texts. On a change it renders what changed and reloads
+on the same view and scroll position. It waits while you type in a field, have unsaved
+text or a question open.
 Use **Stop the service** in **About** or press Ctrl+C in the terminal to stop it.
 Use `--no-open` to print the launcher path if you want to open it yourself.
 
@@ -241,6 +255,24 @@ Ask your assistant to make the shortcut, or run:
 
 It creates **Kit hub.lnk** on Windows, **Kit hub.app** on macOS, or
 **kit-hub.desktop** on Linux. Opening it runs the service so the hub can save.
+
+When the desktop cannot take the shortcut, the command puts it where the system lists
+your apps and says why:
+
+| System | Where it goes instead | How to open it |
+|---|---|---|
+| Windows | The Start menu's Programs folder | Kit hub in the Start menu |
+| macOS | `Applications` in your home folder | Launchpad, Spotlight, or drag it to the desktop or the Dock |
+| Linux | `~/.local/share/applications` | Kit hub in the applications menu |
+
+On macOS the desktop is private to the apps you allowed in System Settings > Privacy &
+Security > Files and Folders. Allow the app the command ran in and run it again to put the
+shortcut on the desktop.
+
+The command exits with 0 when the shortcut is on the desktop, 2 when it went to the apps
+folder, and 1 when none could be made; then it prints the `serve` command to use instead.
+Add `--check` to change nothing and print where the shortcut is: it exits with 0 when it
+finds one and 1 when it does not.
 
 ## Optional Claude Code automation
 

@@ -523,6 +523,23 @@ def file_hash(path):
         return ABSENT
 
 
+def file_stamp(path):
+    """Return the modification time and size of path, or "absent": enough to see that a file changed, without reading it."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ABSENT
+    return "%d:%d" % (st.st_mtime_ns, st.st_size)
+
+
+def changes_version(paths, extra=()):
+    """Return a short value that changes whenever a file the hub shows changes: every file the service may write
+    (settings, projects list, instruction files, kit texts, project records) and the extra paths, such as the page."""
+    parts = sorted("%s=%s" % (fid, file_stamp(p)) for fid, p in paths.files().items())
+    parts += ["%s=%s" % (p, file_stamp(p)) for p in extra]
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:24]
+
+
 def atomic_write_text(path, text):
     """Write text (str, or bytes for an image) to path through a temporary file in the same folder, so a reader never
     sees half a file."""
@@ -1005,6 +1022,9 @@ def set_project_hidden(text, folder, hidden):
         if en["folder"] and os.path.normcase(os.path.normpath(en["folder"])) == want:
             return set_section_value(text, en["id"], "Hidden from hub", "yes" if hidden else "no")
     raise ValueError("The projects list has no entry for %s." % folder)
+
+
+RETENTION_SAFE = 30  # Claude Code's own default number of days; a smaller Keep chats number needs confirming
 
 
 def retention_days(text):
@@ -1792,6 +1812,12 @@ def plan_change(paths, change, info=None):
         return {"projects": lambda old: set_project_hidden(old or "", folder, hidden)}
     if kind == "retention":
         days = change.get("days")
+        n = int(days) if type(days) is int or (isinstance(days, str) and days.strip().isdecimal()) else None
+        # Claude Code deletes chats older than the number the next time it starts, so a slip of the keyboard must not
+        # reach the file: below Claude Code's own default the page asks first and says so in the request.
+        if n is not None and n < RETENTION_SAFE and change.get("confirmed") is not True:
+            raise Refused("Chats older than %d days are deleted the next time Claude Code starts; confirm the number "
+                          "first." % n, key="retention confirm", args={"n": n})
         return {"claude-settings": lambda old: set_retention(old, days)}
     raise Refused("Unknown change: %s" % kind)
 
@@ -2220,11 +2246,13 @@ class HubService:
     posts it once to /launch and receives an HttpOnly session cookie. Reading the state needs that cookie; a write
     also needs an Origin header naming this service, so no other page in the browser can make one."""
 
-    def __init__(self, paths, page, version="", idle=1800, port=0, rebuild=None):
+    def __init__(self, paths, page, version="", idle=1800, port=0, rebuild=None, watch=None):
         self.paths = paths
         self.page = page
         # Renders the hub page again after a change the page itself is built from, such as a new logo.
         self.rebuild = rebuild
+        # Brings the page up to date with the files on disk and returns the further paths its version covers.
+        self.watch = watch
         self.version = version
         self.idle = idle
         self.session = secrets.token_urlsafe(32)
@@ -2301,7 +2329,7 @@ class HubService:
                 if not self._host_ok() or not self._origin_ok(False):
                     return self._send(403, {"error": "This service answers only %s." % svc.origin})
                 url = urlsplit(self.path)
-                if (url.path in ("/", "/api/state") or url.path.startswith("/files/")) and not self._session_ok():
+                if (url.path in ("/", "/api/state", "/api/changes") or url.path.startswith("/files/")) and not self._session_ok():
                     return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                 if url.path == "/":
                     try:
@@ -2325,6 +2353,11 @@ class HubService:
                     except Exception:
                         return self._send(500, {"error": "The hub could not read its current state."})
                     return self._send(200, current)
+                if url.path == "/api/changes":
+                    try:
+                        return self._send(200, {"version": svc.changes()})
+                    except Exception:
+                        return self._send(500, {"error": "The hub could not check its files."})
                 return self._send(404, {"error": "Not found."})
 
             def _launch(self, raw):
@@ -2408,9 +2441,11 @@ class HubService:
                             info["rebuild"] = str(exc)
                     try:
                         current = state(svc.paths, svc.version)
+                        # The page's own change is not news to it: it takes this version as the one it shows.
+                        version = svc.changes()
                     except Exception:
                         return self._send(500, {"error": "The change was saved, but the hub could not reload its state."})
-                    return self._send(200, {"ok": True, "hashes": hashes, "info": info, "state": current})
+                    return self._send(200, {"ok": True, "hashes": hashes, "info": info, "state": current, "version": version})
                 return self._send(404, {"error": "Not found."})
 
             def do_PUT(self):
@@ -2425,6 +2460,11 @@ class HubService:
     @property
     def origin(self):
         return "http://127.0.0.1:%d" % self.port
+
+    def changes(self):
+        """Bring the page up to date through watch, then return the version of everything the page shows."""
+        extra = self.watch() if self.watch else ()
+        return changes_version(self.paths, extra or ())
 
     @property
     def cookie_name(self):
@@ -2552,6 +2592,9 @@ UI_PENDING = frozenset((
     'group any help',
     'shared roles',
     'add instruction',
+    'keep chats help',
+    'retention confirm',
+    'retention keep',
     'add skill',
     'add instruction help',
     'add skill help',
