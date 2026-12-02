@@ -2972,13 +2972,37 @@ def read_md_choices(text):
     return out
 
 
+RUNNABLE_HEADS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\x7fELF", b"#!")
+
+
+def has_mode_bits():
+    """Return True on systems where a file needs its mode bits set to run (macOS and Linux, not Windows)."""
+    return os.name != "nt"
+
+
+def looks_runnable(data):
+    """Return True when data starts like a program: a Mach-O or ELF binary, or a script with a #! line."""
+    return bool(data) and data.startswith(RUNNABLE_HEADS)
+
+
 def write_atomic(path, data):
+    """Replace path with data in one step. An existing file keeps its mode; a program (looks_runnable) is made
+    runnable on systems with mode bits, because the temporary file starts as owner read and write only and the
+    private Python's programs must run for the hooks and the kit hub."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        mode = os.stat(str(path)).st_mode & 0o7777
+    except OSError:
+        mode = None
+    if has_mode_bits() and looks_runnable(data):
+        mode = (mode or 0o644) | 0o755
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + path.name + ".", suffix=".part")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
+        if mode is not None and has_mode_bits():
+            os.chmod(tmp, mode)
         os.replace(tmp, str(path))
     finally:
         if os.path.exists(tmp):

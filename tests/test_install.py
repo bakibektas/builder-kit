@@ -754,3 +754,31 @@ class TestDefaultAnswers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestProgramFiles(unittest.TestCase):
+    """The private Python is copied with write_atomic; its programs must stay runnable on macOS and Linux."""
+
+    def test_programs_are_recognised_by_their_first_bytes(self):
+        for head in (b"\xcf\xfa\xed\xfe....", b"\xca\xfe\xba\xbe....", b"\x7fELF....", b"#!/bin/sh\necho"):
+            self.assertTrue(install.looks_runnable(head), head)
+        for head in (b"print('x')\n", b"", b"\x89PNG....", b"# a comment\n"):
+            self.assertFalse(install.looks_runnable(head), head)
+
+    def test_a_new_program_file_is_made_runnable(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(install, "has_mode_bits", return_value=True), \
+                mock.patch.object(install.os, "chmod") as chmod:
+            target = Path(d) / "python3"
+            install.write_atomic(target, b"\xcf\xfa\xed\xfe" + b"\0" * 16)
+        modes = [c.args[1] for c in chmod.call_args_list]
+        self.assertTrue(modes and modes[-1] & 0o100, modes)
+
+    def test_an_existing_text_file_keeps_its_mode(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d) / "notes.md"
+            target.write_bytes(b"old")
+            with mock.patch.object(install, "has_mode_bits", return_value=True), mock.patch.object(install.os, "chmod") as chmod, \
+                    mock.patch.object(install.os, "stat", wraps=os.stat):
+                install.write_atomic(target, b"new text\n")
+        for c in chmod.call_args_list:
+            self.assertFalse(c.args[1] & 0o111, c)
