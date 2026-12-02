@@ -941,8 +941,6 @@ font-family:var(--kh-legend-family),var(--kh-font-script);font-size:var(--kh-leg
 .ileg-items li{display:flex;align-items:baseline;gap:var(--kh-space-3)}.ileg-items .ileg-name{flex:1;min-width:0;overflow-wrap:anywhere}
 .sw-instr-global{background:var(--kh-chart-instr-global)}.sw-instr-orchestrator{background:var(--kh-chart-instr-orchestrator)}.sw-instr-helper{background:var(--kh-chart-instr-helper)}
 .sw-instr-reviewer{background:var(--kh-chart-instr-reviewer)}.sw-instr-on-request{background:var(--kh-chart-instr-on-request)}
-.ileg-starts{list-style:none;margin:0 0 var(--kh-space-2);padding:0;display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-7);color:var(--kh-legend-text);
-font-family:var(--kh-legend-family),var(--kh-font-script);font-size:var(--kh-legend-size)}.ileg-starts li{display:flex;align-items:baseline;gap:var(--kh-space-3)}
 .sp-ishared{font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
 .sp-add{margin:var(--kh-space-6) 0 var(--kh-space-4)}
 .sp-addbar{display:flex;flex-wrap:wrap;gap:var(--kh-space-3)}

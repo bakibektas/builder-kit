@@ -198,10 +198,6 @@ class TestTableCore(unittest.TestCase):
     def test_a_text_of_two_roles_counts_once_in_the_total(self):
         self.assertEqual(self.run_core("kitInstrTotal(ROWS)"), sum(r["tokens"] for r in self.ROWS))
 
-    def test_what_each_role_starts_with(self):
-        # Global plus the role's own texts read at its start; skills it loads later are not counted.
-        self.assertEqual(self.run_core("kitInstrStarts(ROWS)"), {"orchestrator": 250 + 40 + 1700 + 900, "helper": 250 + 420, "reviewer": 250 + 510})
-
     def test_a_group_with_no_instruction_is_left_out(self):
         groups = self.run_core("kitInstrGroups(ROWS.filter(r=>r.roles.indexOf('reviewer')<0))")
         self.assertNotIn("reviewer", [g["kind"] for g in groups])
@@ -271,8 +267,8 @@ class TestWording(unittest.TestCase):
             "plan waiting install", "plan waiting update", "plan waiting upgrade", "plan waiting migrate", "setup checked n",
             "setup differs n", "check refused", "group selected", "add instruction help", "add skill help", "optional off help",
             "group global", "group orchestrator", "group helper", "group reviewer", "group on-request", "group global help",
-            "group orchestrator help", "group helper help", "group reviewer help", "group on-request help", "starts lede",
-            "starts orchestrator", "starts helper", "starts reviewer", "starts on-request", "shared roles", "group selected one")
+            "group orchestrator help", "group helper help", "group reviewer help", "group on-request help",
+            "shared roles", "group selected one")
 
     def test_english_says_what_the_owner_asked(self):
         en = interface("en")
@@ -286,7 +282,6 @@ class TestWording(unittest.TestCase):
                                                 "first, then makes those changes.")
         self.assertEqual(en["plan waiting update"], "Update to kit {version}, planned {when}: the changes below are waiting for you.")
         self.assertEqual(en["setup checked n"], "Checked {n} kit files: all match the kit's text or your approved versions.")
-        self.assertEqual(en["starts helper"], "A helper starts with about {n} tokens.")
         self.assertEqual([en["group " + g] for g in ("global", "orchestrator", "helper", "reviewer", "on-request")],
                          ["Global", "Orchestrator", "Helper", "Reviewer", "On request"])
         self.assertEqual(en["optional off help"], "Optional; turned off in your install answers. Turn them on in Kit setup or answer "

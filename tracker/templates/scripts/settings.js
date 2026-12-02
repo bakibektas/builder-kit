@@ -74,8 +74,6 @@ function kitInstrIn(r,group){return!group||r.roles.indexOf(group)>=0}
 function kitInstrGroups(rows){return KIT_GROUPS.map(function(k){var g={kind:k,tokens:0,count:0};rows.forEach(function(r){if(kitInstrIn(r,k)){g.tokens+=r.tokens||0;g.count++}});return g}).filter(function(g){return g.count})}
 /* Returns the tokens of all the rows, each text counted once. */
 function kitInstrTotal(rows){return rows.reduce(function(s,r){return s+(r.tokens||0)},0)}
-/* Returns {role: tokens} for each role of KIT_ROLES: what it reads as it starts, Global included, each text once. */
-function kitInstrStarts(rows){var out={};KIT_ROLES.forEach(function(k){out[k]=rows.reduce(function(s,r){return s+(r.start&&(kitInstrIn(r,"global")||kitInstrIn(r,k))?r.tokens||0:0)},0)});return out}
 /* Custom covers a kit text changed in any copy and a text of the user's own. */
 function kitInstrCustom(r){return r.mark!=="kit"}
 /* Returns how many rows of the group (every group for a null group) the filters All, Kit defaults and Custom keep. */
@@ -477,11 +475,10 @@ w.appendChild(bar);w.appendChild(form);p.appendChild(w);fill()}
 /* A share of a total as a percent in the interface language; a share under one percent keeps one decimal. */
 function pct(n,total){var v=total>0?n/total:0;try{return new Intl.NumberFormat(kitLang(),{style:"percent",maximumFractionDigits:v>0&&v<.01?1:0}).format(v)}catch(x){return Math.round(v*100)+"%"}}
 /* The token bar above the table: one part per group (Global, the three roles, On request), as long as the group's
-   tokens and in its colour, and a legend of buttons that name each group with its tokens; under it, what each role
-   reads as it starts. Selecting a group (a part or its legend button) shows that group's instructions as the parts
+   tokens and in its colour, and a legend of buttons that name each group with its tokens. Selecting a group (a part or its legend button) shows that group's instructions as the parts
    and in a list with their tokens, and the table shows only that group; selecting it again, the bar again, or All
    groups shows every group. A text of two roles is in both groups and counts once in the total. */
-function weightBlock(p,rows,sel){var gs=kitInstrGroups(rows),total=kitInstrTotal(rows),starts=kitInstrStarts(rows);
+function weightBlock(p,rows,sel){var gs=kitInstrGroups(rows),total=kitInstrTotal(rows);
 var g=group(p,kitT("weight heading"),kitT("weight help"));g.classList.add("sp-weight");
 function pick(kind){PAGES._group=kind;draw()}
 var mine=sel?kitInstrSort(kitInstrShow(rows,sel,"all"),"weight",kitLang()):[],selTotal=kitInstrTotal(mine);
@@ -500,11 +497,6 @@ function item(kind,name,tokens){var li=el("li"),b=button("",function(){pick(kind
 if(kind)b.appendChild(el("i","msq sw-instr-"+kind));b.appendChild(el("span","ileg-name",name));b.appendChild(el("span","ileg-num",kitT("about tokens",{n:kitNum(tokens)})));
 b.setAttribute("aria-label",kitT("tokens of",{name:name,n:kitNum(tokens)}));if(kind)b.title=kitT("group "+kind+" help");li.appendChild(b);leg.appendChild(li)}
 item(null,kitT("all groups"),total);gs.forEach(function(x){item(x.kind,groupName(x.kind),x.tokens)});g.appendChild(leg);
-/* What each role is born with: Global and its own texts read at its start; on-request texts apart. */
-var born=el("ul","ileg-starts");born.setAttribute("aria-label",kitT("starts lede"));
-KIT_ROLES.forEach(function(k){if(!gs.some(function(x){return x.kind===k}))return;var li=el("li");li.appendChild(el("i","msq sw-instr-"+k));li.appendChild(el("span",null,kitT("starts "+k,{n:kitNum(starts[k])})));born.appendChild(li)});
-var req=gs.filter(function(x){return x.kind==="on-request"})[0];if(req){var li=el("li");li.appendChild(el("i","msq sw-instr-on-request"));li.appendChild(el("span",null,kitT("starts on-request",{n:kitNum(req.tokens)})));born.appendChild(li)}
-g.appendChild(el("p","sp-hint ileg-cap",kitT("starts lede")));g.appendChild(born);
 if(!sel)return;g.appendChild(el("p","sp-hint ileg-cap",kitT(mine.length===1?"group selected one":"group selected",{name:groupName(sel),n:kitNum(selTotal),count:kitNum(mine.length)})));
 var ol=el("ol","ileg-items");mine.forEach(function(r){var li=el("li");li.appendChild(el("i","msq sw-instr-"+sel));var t=el("span","ileg-name",r.title);t.dir="auto";li.appendChild(t);
 li.appendChild(el("span","ileg-num",kitT("about tokens",{n:kitNum(r.tokens)})));ol.appendChild(li)});g.appendChild(ol)}

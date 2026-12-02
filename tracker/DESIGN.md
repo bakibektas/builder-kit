@@ -142,8 +142,7 @@ Source: owner's review, 1 December 2026.
 - **A token bar above the table** has one part per group, each as long as the group's tokens and in its own colour
   (`--kh-chart-instr-*`, told apart by the theme check like the chart series). Colour is never the only cue: a legend
   of buttons names each group with its tokens, and each part has the same words as its accessible label and its
-  tooltip. Under the legend, one line per role says what it reads as it starts, Global included ("A helper starts
-  with about 1,900 tokens"), and one line gives the on-request texts apart. Selecting a group, by its part or its
+  tooltip. Selecting a group, by its part or its
   legend button, shows that group's instructions as the parts and in a list with their tokens, and filters the table
   to the group; selecting it again, the bar again, or All groups goes back. A short help line says what a token is.
 - **Token counts are estimates**, made like the session start context on a project page (`trail.CTX_DIV`, about 3.8
