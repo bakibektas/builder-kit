@@ -1250,3 +1250,7 @@ Builder Kit ভাষা প্যাক, যন্ত্রে অনূদি�
 - group on-request help = Skills any role loads only when a task needs them, and the language pack when the records need its words.
 - shared roles = Loaded by {names}; its tokens count once in the total.
 - group selected one = {name}: about {n} tokens in one instruction. The bar shows it by its weight; select the group again, or All groups, to see every group.
+- grok desktop = ডেস্কটপ
+- grok terminal = টার্মিনাল
+- imports off = কিট যখন Claude Code বা Codex-এর জন্যও চালু থাকে, Settings, তারপর Agents-এ Third-Party Imports বন্ধ করুন, যাতে ডেস্কটপ অ্যাপ কিটটি দ্বিতীয়বার না লোড করে।
+- billed apart = {plan} এবং তার উপরে, এই মডেলগুলো সাবস্ক্রিপশন থেকে আলাদাভাবে বিল হয়: {models}.

@@ -24,7 +24,8 @@ import hub_kit as hk  # noqa: E402
 import hub_service as hs  # noqa: E402
 
 VENDOR_SITES = {"claude": "https://code.claude.com/", "codex": "https://developers.openai.com/codex",
-                "antigravity": "https://antigravity.google/docs", "grok": "https://docs.x.ai/build"}
+                "antigravity": "https://antigravity.google/docs", "grok": "https://docs.x.ai/build",
+                "grok-desktop": "https://docs.grok.com/build"}
 FOREIGN_HOOK = {"hooks": [{"type": "command", "command": "my-own-stop-check"}]}
 OWN_PARAGRAPH = "Always answer with a short summary first, then the details."
 
@@ -96,7 +97,8 @@ class TestDetect(HostHome):
         for host in install.HOSTS:
             for system in ("windows", "macos", "linux"):
                 with self.subTest(host=host, system=system):
-                    found = install.detect_host(self.profile, host, search_path="", system=system)
+                    found = install.detect_host(self.profile, host, search_path="", system=system,
+                                                machine=self.box / "no-desktop-app")
                     self.assertFalse(found["installed"])
                     self.assertIsNone(found["found_by"])
                     self.assertTrue(found["download"]["page"].startswith(VENDOR_SITES[host]), found["download"])
@@ -513,7 +515,8 @@ class TestEnableDisable(HostHome):
         self.install(Assistants="Claude Code, Codex")
         install.disable_host(self.profile, self.kit, "codex")
         self.assertEqual(install.host_states(self.profile),
-                         {"claude": "on", "codex": "off", "antigravity": "never", "grok": "never"})
+                         {"claude": "on", "codex": "off", "antigravity": "never", "grok": "never",
+                          "grok-desktop": "never"})
 
 
 class TestIdenticalInstructions(unittest.TestCase):

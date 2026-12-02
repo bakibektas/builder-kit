@@ -308,7 +308,8 @@ where it can pay back.
 
 - **Claude Code, OpenAI Codex, Antigravity CLI or Grok Build on your computer.** The host
   needs access to the project folder. Antigravity CLI is Google's `agy` command, which
-  replaced Gemini CLI for individual Google accounts. Grok Build is xAI's `grok` command.
+  replaced Gemini CLI for individual Google accounts. Grok Build is xAI's `grok` command
+  and, separately, the Grok Build desktop app, which the kit installs as a local plugin.
 - **Not sure you are in the right place?** Ask your assistant: *Can you see the folders on
   my computer?* If it lists them or offers to open one, you are. If it says it has no
   access to your files, open one of the supported coding assistants with the project folder.

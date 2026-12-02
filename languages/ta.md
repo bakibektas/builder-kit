@@ -1250,3 +1250,7 @@ Builder Kit மொழித் தொகுப்பு, இயந்திர �
 - group on-request help = Skills any role loads only when a task needs them, and the language pack when the records need its words.
 - shared roles = Loaded by {names}; its tokens count once in the total.
 - group selected one = {name}: about {n} tokens in one instruction. The bar shows it by its weight; select the group again, or All groups, to see every group.
+- grok desktop = டெஸ்க்டாப்
+- grok terminal = முனையம்
+- imports off = கிட் Claude Code அல்லது Codex க்கும் இயக்கத்தில் இருந்தால், Settings, பின்னர் Agents இல் Third-Party Imports ஐ அணைக்கவும், அதனால் டெஸ்க்டாப் செயலி கிட்டை இரண்டாம் முறை ஏற்றாது.
+- billed apart = {plan} மற்றும் அதற்கு மேல், இந்த மாதிரிகள் சந்தாவிலிருந்து தனியாக கட்டணம் விதிக்கப்படும்: {models}.

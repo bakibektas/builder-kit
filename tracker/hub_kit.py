@@ -26,7 +26,7 @@ SKILL_RAILS = {"role-orchestrator": "folder check", "session-start": "folder che
 PROTOCOL_RAILS = (("identity and communication", "reply opening"), ("check where you woke up", "folder check"),
                   ("write only in a registered project", "folder check"), ("task and session lifecycle", "task rules"))
 HOOK_FILES = {"claude": "claude-settings.json", "codex": "codex-hooks.json", "antigravity": "antigravity-hooks.json",
-              "grok": "grok-hooks.json"}
+              "grok": "grok-hooks.json", "grok-desktop": "grok-desktop-hooks.json"}
 # A text longer than this is not offered for editing in the page; the file is still compared and listed.
 MAX_TEXT = 400000
 
@@ -145,8 +145,8 @@ def entry_dir(paths, host):
 def skills_dir(paths, host):
     if host == "claude":
         return os.path.join(paths.host_home("claude"), "skills")
-    if host in ("codex", "grok"):
-        # Grok Build reads ~/.agents/skills too, so the installer gives it the copy Codex uses.
+    if host in ("codex", "grok", "grok-desktop"):
+        # The terminal tool and the desktop app read ~/.agents/skills too, so they share Codex's copy.
         return os.path.join(paths.home, ".agents", "skills")
     return os.path.join(paths.home, ".gemini", "config", "skills")
 
@@ -154,6 +154,8 @@ def skills_dir(paths, host):
 def agents_dir(paths, host):
     if host == "antigravity":
         return os.path.join(paths.home, ".gemini", "config", "agents")
+    if host == "grok-desktop":
+        return os.path.join(paths.host_home(host), "plugins", "local", "builder-kit", "agents")
     return os.path.join(paths.host_home(host), "agents")
 
 
@@ -164,6 +166,8 @@ def hooks_path(paths, host):
         return os.path.join(paths.host_home("codex"), "hooks.json")
     if host == "grok":
         return os.path.join(paths.host_home("grok"), "hooks", "builder-kit.json")
+    if host == "grok-desktop":
+        return os.path.join(paths.host_home(host), "plugins", "local", "builder-kit", "hooks", "hooks.json")
     return os.path.join(paths.home, ".gemini", "config", "hooks.json")
 
 
@@ -204,23 +208,27 @@ def file_specs(paths, host, personalize=None):
             return
         out.append({"id": fid, "kind": kind, "name": name, "path": path, "kit": kit, "form": form, "optional": optional, "rail": rail})
 
-    add("kit:%s:protocol" % host, "protocol", "builder-protocol.md", os.path.join(entry_dir(paths, host), "builder-protocol.md"),
-        os.path.join(root, "PROTOCOL.md"), "sections")
+    # The desktop app loads one plugin rule. A protocol file in its settings folder is not how that app reads the kit.
+    if host != "grok-desktop":
+        add("kit:%s:protocol" % host, "protocol", "builder-protocol.md", os.path.join(entry_dir(paths, host), "builder-protocol.md"),
+            os.path.join(root, "PROTOCOL.md"), "sections")
     for name in _listdir(os.path.join(root, "skills")):
         kit = os.path.join(root, "skills", name, "SKILL.md")
         add("kit:%s:skill:%s" % (host, name), "roles" if name in ROLE_SKILLS else "skills", name,
             os.path.join(skills_dir(paths, host), name, "SKILL.md"), kit, "whole", name in OPTIONAL_SKILLS, SKILL_RAILS.get(name, ""))
-    for name in _listdir(os.path.join(root, "roles", host)):
+    role_host = "grok" if host == "grok-desktop" else host
+    for name in _listdir(os.path.join(root, "roles", role_host)):
         add("kit:%s:role:%s" % (host, name), "roles", name, os.path.join(agents_dir(paths, host), name),
-            os.path.join(root, "roles", host, name), "role", True, "task rules")
+            os.path.join(root, "roles", role_host, name), "role", True, "task rules")
     hp = hooks_path(paths, host)
     kit_hooks = os.path.join(root, "hooks", HOOK_FILES[host])
     if read_text(kit_hooks) is not None and kit_entries(read_text(hp), host):
         out.append({"id": "kit:%s:hooks" % host, "kind": "hooks", "name": os.path.basename(hp), "path": hp, "kit": kit_hooks,
                     "form": "hooks", "optional": True, "rail": "task rules"})
-    for code in language_codes(personalize or {}, paths.languages):
-        add("kit:%s:language:%s" % (host, code), "language", code + ".md", os.path.join(entry_dir(paths, host), "builder-languages", code + ".md"),
-            os.path.join(root, "languages", code + ".md"), "whole")
+    if host != "grok-desktop":
+        for code in language_codes(personalize or {}, paths.languages):
+            add("kit:%s:language:%s" % (host, code), "language", code + ".md", os.path.join(entry_dir(paths, host), "builder-languages", code + ".md"),
+                os.path.join(root, "languages", code + ".md"), "whole")
     return out
 
 
@@ -366,7 +374,7 @@ def role_reset(current, kit_text):
 
 # The key whose object maps hook events to entries. Antigravity CLI reads each top-level key as a named hook, so the
 # kit's events sit under a name of their own there and the user's named hooks stay apart.
-HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit", "grok": "hooks"}
+HOOK_BOX = {"claude": "hooks", "codex": "hooks", "antigravity": "builder-kit", "grok": "hooks", "grok-desktop": "hooks"}
 
 
 def _events(data, host):
@@ -386,8 +394,10 @@ def _commands(entry):
 
 
 def is_kit_entry(entry, host):
-    """True for a hook entry that runs the kit's trail.py hook command for this assistant."""
-    return any(re.search(r"trail\.py\"?\s+hook\s+%s\b" % re.escape(host), c) for c in _commands(entry))
+    """True for a hook entry that runs the kit's trail.py hook command for this assistant.
+
+    The host name must end at a space. grok alone would also match grok-desktop, because a hyphen is a word boundary."""
+    return any(re.search(r"trail\.py\"?\s+hook\s+%s(?=\s|$)" % re.escape(host), c) for c in _commands(entry))
 
 
 def kit_entries(text, host):
@@ -689,7 +699,8 @@ def installer(paths):
 def installer_profile(paths, mod):
     """Return the installer's view of this hub's home and assistant folders."""
     return mod.Profile(home=paths.home, claude_dir=paths.host_home("claude"), codex_dir=paths.host_home("codex"),
-                       gemini_dir=paths.host_home("antigravity"), grok_dir=paths.host_home("grok"), env={})
+                       gemini_dir=paths.host_home("antigravity"), grok_dir=paths.host_home("grok"),
+                       cursor_dir=paths.host_home("grok-desktop"), env={})
 
 
 def installer_kit(paths, mod):
@@ -814,7 +825,8 @@ ANSWERS_NAME = "install-answers.md"
 LOCATIONS_LINE = re.compile(r"(?m)^-\s+Assistant locations:[ \t]*(.*?)\s*$")
 # The words the installer's answers use for each assistant, lower case.
 HOST_WORDS = {"claude": ("claude", "claude code"), "codex": ("codex",), "antigravity": ("antigravity", "antigravity cli", "agy", "gemini"),
-              "grok": ("grok", "grok build", "grok cli", "grok build cli")}
+              "grok": ("grok", "grok build", "grok cli", "grok build cli"),
+              "grok-desktop": ("grok-desktop", "grok build desktop", "grok build app")}
 ASSISTANT_CHANGES = ("assistant-detect", "assistant-location", "assistant-on", "assistant-off")
 _LOCATIONS = {}
 

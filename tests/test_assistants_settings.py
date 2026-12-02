@@ -80,7 +80,10 @@ class TestModelsFiles(unittest.TestCase):
         # Grok Build is the app; xAI lists Grok and Composer as the models it offers.
         self.assertEqual(self.families("grok"), [("grok", "Grok"), ("composer", "Composer")])
         for host, data in self.models.items():
-            self.assertEqual(sorted(data), ["families", "plans", "recommend"], host)
+            self.assertEqual(sorted(k for k in data if k != "billed_apart"), ["families", "plans", "recommend"], host)
+        # Premium and above can use models the subscription does not include. They stay out of the family list.
+        self.assertEqual(self.models["grok"]["billed_apart"]["plan"], "Premium")
+        self.assertIn("Muse Wonder", self.models["grok"]["billed_apart"]["models"])
         raw = "".join(p.read_text(encoding="utf-8") for p in (TRACKER / "models").glob("*.json"))
         self.assertNotIn("gpt", raw.lower())
         self.assertNotIn('"versions"', raw)

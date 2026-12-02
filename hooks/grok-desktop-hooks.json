@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "\"{PYTHON}\" \"{TRAIL}\" hook grok-desktop sessionStart"
+      }
+    ],
+    "subagentStart": [
+      {
+        "command": "\"{PYTHON}\" \"{TRAIL}\" hook grok-desktop subagentStart"
+      }
+    ],
+    "stop": [
+      {
+        "command": "\"{PYTHON}\" \"{TRAIL}\" hook grok-desktop stop"
+      }
+    ]
+  }
+}

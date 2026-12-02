@@ -123,7 +123,14 @@ user-wide part there, apply nothing. Never invent a project path.
 
 For Antigravity CLI, check that the user's `agy` is signed in and can run a fresh session;
 do not install `agy`, change its sign-in or add an API key. The same holds for Grok Build's
-`grok`: check with `grok version`, and never set `XAI_API_KEY`, which is billed per use. For Codex, the plan names any
+`grok`: check with `grok version`, and never set `XAI_API_KEY`, which is billed per use.
+Grok Build has two installs. The terminal tool is the `grok` command, and its settings are in
+`~/.grok`. The desktop app is separate. The kit installs it as a local plugin at
+`~/.cursor/plugins/local/builder-kit/`, and the skills stay in `~/.agents/skills/` with Codex
+and the terminal tool. `grok-build` inside the app is only a launcher, not the terminal tool.
+When the kit is on for the desktop app and also for Claude Code or Codex, turn off
+Third-Party Imports under Settings, then Agents, so the app does not load the kit a second time.
+For Codex, the plan names any
 `AGENTS.override.md` that takes precedence over the kit; say so, and change nothing about it.
 
 The installer writes to these places, and nowhere else:

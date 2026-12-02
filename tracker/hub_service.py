@@ -35,7 +35,8 @@ import hub_kit
 import hub_theme
 
 HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"),
-         ("grok", "Grok Build", "AGENTS.md"))
+         ("grok", "Grok Build", "AGENTS.md"),
+         ("grok-desktop", "Grok Build Desktop", "plugins/local/builder-kit/rules/builder-kit.mdc"))
 HOST_LABEL = {k: lab for k, lab, _f in HOSTS}
 # The variable that moves an assistant's folder away from ~/.<host>; Antigravity CLI has none.
 HOME_VARS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
@@ -44,7 +45,7 @@ HOME_VARS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK
 def default_global_name(host):
     """The name of the kit's own copy of an assistant's entry in global/: Grok Build's AGENTS.md is GROK.md there,
     because Codex's AGENTS.md has that name."""
-    return "GROK.md" if host == "grok" else dict((h, f) for h, _l, f in HOSTS)[host]
+    return "GROK.md" if host in ("grok", "grok-desktop") else dict((h, f) for h, _l, f in HOSTS)[host]
 ENTRY_FILE = "builder-kit-entry.md"
 LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$")
 PROJECT_LANGUAGES = "Project languages"
@@ -419,6 +420,8 @@ class Paths:
         recorded = hub_kit.recorded_settings(self.builder).get(host)
         if recorded:
             return recorded
+        if host == "grok-desktop":
+            return os.path.join(self.home, ".cursor")
         return os.path.join(self.home, ".gemini" if host == "antigravity" else "." + host)
 
     @property
@@ -1187,6 +1190,9 @@ def model_lists():
     malformed, including a recommendation naming a family the file does not list, offers nothing."""
     out = {}
     for host, _lab, _f in HOSTS:
+        # The desktop app uses the terminal tool's plans and families. It is not a fifth catalogue.
+        if host == "grok-desktop":
+            continue
         try:
             data = json.loads((MODELS_DIR / (host + ".json")).read_text(encoding="utf-8"))
             fams = [{"id": str(f["id"]), "name": str(f["name"])} for f in data.get("families") or []]
@@ -1206,6 +1212,10 @@ def model_lists():
             if any(p["tier"] not in PLAN_TIERS for p in plans) or any(i not in ids for r in rec.values() for v in r.values() for i in v):
                 raise ValueError(host)
             out[host] = {"families": fams, "plans": plans, "recommend": rec}
+            apart = data.get("billed_apart")
+            if isinstance(apart, dict) and apart.get("plan") and apart.get("models"):
+                # Models a plan can use that the subscription does not include. Not a family the page can pick.
+                out[host]["billed_apart"] = {"plan": str(apart["plan"]), "models": str(apart["models"])}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             out[host] = {"families": [], "plans": [], "recommend": {}}
     return out
@@ -1458,7 +1468,7 @@ def installer_request(paths, change, info):
         raise Refused("Kit setup can apply the plan or verify the install.", 400)
     cmd = [sys.executable, "-B", script, "--home", paths.home, "--claude-dir", paths.host_home("claude"),
            "--codex-dir", paths.host_home("codex"), "--gemini-dir", paths.host_home("antigravity"),
-           "--grok-dir", paths.host_home("grok")] + args
+           "--grok-dir", paths.host_home("grok"), "--cursor-dir", paths.host_home("grok-desktop")] + args
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -1534,7 +1544,13 @@ def plan_change(paths, change, info=None):
         if "global:%s" % host not in files:
             raise Refused("No enabled assistant file for %s." % host, key="no assistant file", args={"host": str(host)})
         label, value = assistant_lines(host, change.get("field"), change.get("value"))
-        return {"global:" + host: lambda old: set_personalize(old or "", label, value)}
+        plan = {"global:" + host: lambda old, l=label, v=value: set_personalize(old or "", l, v)}
+        # One Grok Build plan or role choice writes both surfaces, so the rule and the terminal file do not drift.
+        other = {"grok": "grok-desktop", "grok-desktop": "grok"}.get(host)
+        if other and change.get("field") in ("plan", "roles", "helpers") and "global:%s" % other in files:
+            other_label, other_value = assistant_lines(other, change.get("field"), change.get("value"))
+            plan["global:" + other] = lambda old, l=other_label, v=other_value: set_personalize(old or "", l, v)
+        return plan
     if kind == "review":
         value = REVIEW_SELF if change.get("value") == "self" else REVIEW_BLIND
         return {fid: (lambda old: set_personalize(old or "", "Decision review", value)) for fid in host_ids(change.get("hosts"))}

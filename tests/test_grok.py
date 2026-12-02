@@ -299,7 +299,7 @@ class TestGrokHookProcesses(unittest.TestCase):
     def run_hook(self, *args, stdin="{}", **env):
         full = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.sandbox / "cfg"), CODEX_HOME=str(self.sandbox / "codex"),
                     GROK_HOME=str(self.sandbox / "grok"), **env)
-        for name in ("GROK_HOOK_EVENT", "GROK_SESSION_ID"):
+        for name in ("GROK_HOOK_EVENT", "GROK_SESSION_ID", "CURSOR_VERSION"):
             if name not in env:
                 full.pop(name, None)
         return subprocess.run([sys.executable, str(TRAIL), *args], input=stdin, capture_output=True, text=True,

@@ -11,6 +11,7 @@ What changed in each release, and why. Newest first.
 - **Grok Build.** The kit also works with xAI's Grok Build (`grok`), with its own entry,
   role files, hooks and token reading, set up so that it does not load the kit twice
   beside Claude Code. [Roles and hooks](INSTALL.md#roles-and-hooks)
+- **Grok Build desktop app.** The kit also installs for the Grok Build desktop app, as a local plugin beside the `grok` terminal tool.
 - **Installed for all your projects.** The kit is always installed user-wide, so every
   project gets it. The install first checks that it runs in Claude Code, Codex or
   Antigravity CLI on your computer, because a chat window in a browser cannot install it.

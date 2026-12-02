@@ -40,7 +40,8 @@ HOME = os.path.expanduser("~")
 SOURCE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = SOURCE_DIR / "templates"
 HOST, HOST_HOME, BASE, STATE = None, None, None, None
-HOST_INSTRUCTIONS = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md", "grok": "AGENTS.md"}
+HOST_INSTRUCTIONS = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md", "grok": "AGENTS.md",
+                     "grok-desktop": "plugins/local/builder-kit/rules/builder-kit.mdc"}
 # The variable that moves each assistant's folder away from ~/.<host>; Antigravity CLI has none.
 HOME_VARS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
 
@@ -48,6 +49,9 @@ HOME_VARS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK
 def host_home(host):
     if host == "antigravity":
         return os.path.realpath(os.path.join(HOME, ".gemini"))
+    if host == "grok-desktop":
+        # The desktop app keeps its settings in ~/.cursor, not in a folder named after the host key.
+        return os.path.realpath(os.path.join(HOME, ".cursor"))
     return os.path.realpath(os.path.expanduser(os.environ.get(HOME_VARS[host]) or os.path.join(HOME, "." + host)))
 
 
@@ -3571,6 +3575,9 @@ def instruction_names(project_scope):
     if HOST == "grok" and project_scope:
         # Grok Build reads both in every folder from the repository root down (docs.x.ai/build/features/project-rules).
         return ["AGENTS.md", "CLAUDE.md"]
+    if HOST == "grok-desktop":
+        # The app reads the same project files. Its kit text is the local plugin rule, not a file at the settings root.
+        return ["AGENTS.md", "CLAUDE.md"] if project_scope else [HOST_INSTRUCTIONS[HOST]]
     return [HOST_INSTRUCTIONS[HOST]]
 
 
@@ -10224,9 +10231,10 @@ CODEX_CONTEXT_CHARS = 9000
 KIT_ROLES = {"claude": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
              "codex": {"builder_helper": "helper", "builder_reviewer": "reviewer"},
              "antigravity": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
-             "grok": {"builder-helper": "helper", "builder-reviewer": "reviewer"}}
+             "grok": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
+             "grok-desktop": {"builder-helper": "helper", "builder-reviewer": "reviewer"}}
 PROJECT_SKILL_DIRS = {"claude": (".claude/skills",), "codex": (".agents/skills",), "antigravity": (".agents/skills",),
-                      "grok": (".grok/skills",)}
+                      "grok": (".grok/skills",), "grok-desktop": (".agents/skills", ".cursor/skills")}
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
@@ -10661,7 +10669,11 @@ def reviewer_edit_problem(host, data, root):
 
 
 def hook_root(data):
-    cwd = data.get("cwd") or data.get("workspaceRoot") or (data.get("workspacePaths") or [None])[0]
+    roots = data.get("workspace_roots")
+    if isinstance(roots, str):
+        roots = [roots]
+    cwd = data.get("cwd") or data.get("workspaceRoot") or (data.get("workspacePaths") or [None])[0] or (
+        roots[0] if isinstance(roots, list) and roots else None)
     return find_root_up(cwd) if cwd else None
 
 
@@ -10839,10 +10851,54 @@ def grok_reply(event, data, block, st, root):
     return None
 
 
+def desktop_reply(event, data, block, st, root):
+    """The answer of a kit hook in the Grok Build desktop app, or None.
+
+    The app reads additional_context at session start, permission at a helper start, and followup_message when a turn
+    ends. A helper start with an empty answer is a refusal, so every path here prints a permission. Other subagents
+    are allowed: the event fires for every kind, not only the kit's helpers."""
+    name = (event or "").lower()
+    if name == "sessionstart":
+        context = with_integrity(GROK_START, integrity_line())
+        model = model_notice("grok", data.get("model") or data.get("model_id"), root, st)
+        return {"additional_context": context + ("\n\n" + model if model else "")}
+    if name == "subagentstart":
+        kind = str(data.get("subagent_type") or "")
+        task = data.get("task")
+        kit = KIT_ROLES["grok"]
+        if not isinstance(task, str) or (kind not in kit and not task.lstrip().startswith("Task:")):
+            return {"permission": "allow"}
+        bad = spawn_problems("grok", "spawn_subagent", {"prompt": task, "subagent_type": kind}, root)
+        if not bad:
+            return {"permission": "allow"}
+        reason = "Builder Kit: this helper start breaks the task rules: %s." % "; ".join(bad)
+        if not block:
+            st.setdefault("spawn_warnings", []).append(reason)
+            return {"permission": "allow"}
+        return {"permission": "deny", "user_message": reason}
+    if name == "stop" and block and root and not st.get("stop_asked"):
+        if str(data.get("status") or "").lower() == "aborted":
+            return None
+        try:
+            loops = int(data.get("loop_count") or 0)
+        except (TypeError, ValueError):
+            loops = 0
+        if loops > 0:
+            return None
+        problems = task_problems(root)
+        if problems:
+            st["stop_asked"] = True
+            return {"followup_message": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
+                    + " Put this right before you finish, or tell the user why it cannot be."}
+    return None
+
+
 def hook_reply(host, event, data, block, st):
     """The answer of a kit hook as the host expects it on standard output, or None for no answer. The hooks warn; with
     block they also refuse a bad helper start and keep a turn going once while task rules are broken."""
     root = hook_root(data)
+    if host == "grok-desktop":
+        return desktop_reply(event, data, block, st, root)
     if host == "grok":
         return grok_reply(event, data, block, st, root)
     # Skills installed in an unregistered folder still count, so the role packs come from the working folder too.
@@ -10931,14 +10987,26 @@ def hook_reply(host, event, data, block, st):
     return None
 
 
+def app_runs_this(data=None):
+    """True when the Grok Build desktop app runs this process.
+
+    Its hook scripts always have CURSOR_VERSION. The payload's cursor_version covers a call that did not keep the
+    environment. The kit's own desktop hooks also have that variable, so they must not step aside."""
+    if os.environ.get("CURSOR_VERSION"):
+        return True
+    return isinstance(data, dict) and bool(data.get("cursor_version"))
+
+
 def mode_hook(host, event, block):
     """Run one kit hook. It fails open: on any error it prints one line to standard error and lets the host go on."""
-    if host != "grok" and grok_runs_this():
+    if host not in ("grok", "grok-desktop") and (grok_runs_this() or os.environ.get("CURSOR_VERSION")):
         return 0
     try:
         data = read_stdin()
         data = data if isinstance(data, dict) else {}
-        sid = data.get("session_id") or data.get("conversationId") or data.get("sessionId") or (
+        if host not in ("grok", "grok-desktop") and data.get("cursor_version"):
+            return 0
+        sid = data.get("session_id") or data.get("conversation_id") or data.get("conversationId") or data.get("sessionId") or (
             os.environ.get("GROK_SESSION_ID", "") if host == "grok" else "")
         sp = state_path("hooks-" + host + "-" + sid) if sid else None
         st = read_json(sp) if sp else {}
@@ -10953,6 +11021,9 @@ def mode_hook(host, event, block):
         # before a tool, where it counts as a denial and only no output leaves the call alone.
         if host == "antigravity" and event != "PreToolUse":
             sys.stdout.write("{}")
+        elif host == "grok-desktop" and (event or "").lower() == "subagentstart":
+            # A permission hook that exits 0 with an empty answer refuses the helper. Allow, and say so.
+            sys.stdout.write(json.dumps({"permission": "allow"}))
     return 0
 
 
@@ -11022,12 +11093,14 @@ def main(argv=None):
         configure_host(args.host_name)
         return mode_hook(args.host_name, args.event, args.block)
     if mode in HOOKS:
-        if HOST == "claude" and not grok_runs_this():
-            try:
-                migrate_state()
-                HOOKS[mode](read_stdin())
-            except Exception:
-                log_error()
+        if HOST == "claude" and not grok_runs_this() and not os.environ.get("CURSOR_VERSION"):
+            data = read_stdin()
+            if not (isinstance(data, dict) and data.get("cursor_version")):
+                try:
+                    migrate_state()
+                    HOOKS[mode](data)
+                except Exception:
+                    log_error()
         return 0
     try:
         if args.host != "claude" and mode in ("backfill", "rescan"):

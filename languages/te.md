@@ -1250,3 +1250,7 @@ Builder Kit భాషా ప్యాక్, యంత్ర అనువాద�
 - group on-request help = Skills any role loads only when a task needs them, and the language pack when the records need its words.
 - shared roles = Loaded by {names}; its tokens count once in the total.
 - group selected one = {name}: about {n} tokens in one instruction. The bar shows it by its weight; select the group again, or All groups, to see every group.
+- grok desktop = డెస్క్టాప్
+- grok terminal = టర్మినల్
+- imports off = కిట్ Claude Code లేదా Codex కోసం కూడా ఆన్ ఉంటే, Settings, తర్వాత Agents లో Third-Party Imports ఆఫ్ చేయండి, తద్వారా డెస్క్టాప్ యాప్ కిట్ ను రెండోసారి లోడ్ చేయదు.
+- billed apart = {plan} మరియు అంతకంటే పైన, ఈ మోడల్స్ సబ్స్క్రిప్షన్ కు వేరుగా బిల్ అవుతాయి: {models}.

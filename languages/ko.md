@@ -1250,3 +1250,7 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - group on-request help = Skills any role loads only when a task needs them, and the language pack when the records need its words.
 - shared roles = Loaded by {names}; its tokens count once in the total.
 - group selected one = {name}: about {n} tokens in one instruction. The bar shows it by its weight; select the group again, or All groups, to see every group.
+- grok desktop = 데스크톱
+- grok terminal = 터미널
+- imports off = 키트가 Claude Code 또는 Codex에도 켜져 있으면 Settings, 그다음 Agents에서 Third-Party Imports를 끄세요. 그러면 데스크톱 앱이 키트를 두 번 불러오지 않습니다.
+- billed apart = {plan} 이상에서는 이 모델이 구독과 별도로 청구됩니다: {models}.
