@@ -74,8 +74,9 @@ def read_blobs(ids):
 
 
 def collect(inst):
-    # Branches and tags only: a stash may hold someone's unfinished edits, which are no release's text.
-    commits = git("log", "--branches", "--tags", "--format=%H").decode("ascii").split()
+    # The released history and the tags only, so a public clone computes the same record: local branches and stashes
+    # may hold drafts that were never released.
+    commits = git("log", "HEAD", "--tags", "--format=%H").decode("ascii").split()
     seen, version_of = {}, {}
     for c in commits:
         files = blobs(c)
