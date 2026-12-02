@@ -469,7 +469,8 @@ class Paths:
         entry from there."""
         folder = self.host_home(host)
         name = dict((k, f) for k, _l, f in HOSTS)[host]
-        for cand in (os.path.join(folder, name), os.path.join(folder, ENTRY_FILE)):
+        entry = os.path.join(folder, name)
+        for cand in (entry, os.path.join(os.path.dirname(entry), ENTRY_FILE)):
             text = read_text(cand)
             if text is not None and (PERSONALIZE_START.search(text) or re.search(r"^Kit version\b", text, re.M)):
                 return cand

@@ -17,7 +17,9 @@ from test_task_hooks import GOOD_BRIEF, project
 ROOT = Path(__file__).resolve().parents[1]
 TRAIL = ROOT / "tracker" / "trail.py"
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(TRAIL.parent))
 import install  # noqa: E402
+import hub_service  # noqa: E402
 
 BUNDLE = "com.todesktop.230313mzl4w4u92"
 OWN = "Always answer with a short summary first, then the details."
@@ -153,6 +155,54 @@ class TestDesktopDetect(DesktopHome):
 
 
 class TestDesktopPlugin(DesktopHome):
+    def assert_entry_texts(self, folder):
+        self.assertEqual((folder / "builder-protocol.md").read_bytes(), self.kit.read("PROTOCOL.md"))
+        for installed, source in (("builder-template", "project-template"),
+                                  ("builder-languages", "languages"),
+                                  ("builder-interface", "languages/interface")):
+            expected = self.kit.files(source) if installed == "builder-template" else [
+                "%s/%s.md" % (source, code) for code in self.kit.packs]
+            actual = {p.relative_to(folder / installed).as_posix(): p.read_bytes()
+                      for p in (folder / installed).rglob("*") if p.is_file()}
+            self.assertEqual(actual, {rel[len(source) + 1:]: self.kit.read(rel) for rel in expected}, installed)
+
+    def test_desktop_only_installs_the_texts_beside_the_rule_and_off_removes_them(self):
+        self.marker()
+        self.install_claude(Assistants="Grok Build Desktop", Hooks="no", Kit_hub="off")
+        rule = self.plugin / "rules" / "builder-kit.mdc"
+        self.assertTrue(rule.is_file())
+        self.assert_entry_texts(rule.parent)
+        self.assertFalse((self.cursor / "builder-kit").exists())
+        self.assertFalse((self.home / ".grok").exists())
+        skill = self.home / ".agents" / "skills" / "session-start" / "SKILL.md"
+        self.assertTrue(skill.is_file())
+        code, out = self.run_cmd("verify")
+        self.assertEqual(code, 0, out)
+
+        install.disable_host(self.profile, self.kit, "grok-desktop")
+        self.assertFalse(rule.parent.exists())
+        self.assertFalse(skill.exists())
+
+    def test_hub_uses_the_desktop_protocol_and_language_files_beside_the_rule(self):
+        self.marker()
+        self.install_claude(Assistants="Grok Build Desktop", Hooks="no", Kit_hub="on")
+        rules = self.plugin / "rules"
+        paths = hub_service.Paths(str(self.home), {}, str(ROOT / "global"), languages={"en": "English"})
+        files = paths.files()
+        self.assertEqual(Path(files["kit:grok-desktop:protocol"]), rules / "builder-protocol.md")
+        self.assertEqual(Path(files["kit:grok-desktop:language:en"]), rules / "builder-languages" / "en.md")
+
+        pack = rules / "builder-languages" / "en.md"
+        pack.write_text("# English (en)\n\n## Status record\n\n- Focus = Current work\n", encoding="utf-8")
+        interface = rules / "builder-interface" / "en.md"
+        interface.write_text("# English (en)\n\n## Interface\n\n- settings = My settings\n", encoding="utf-8")
+        trail = load_tracker()
+        trail.HOME = str(self.home)
+        trail.configure_host("grok-desktop")
+        english = trail.all_packs()["en"]
+        self.assertEqual(english["Focus"], "Current work")
+        self.assertEqual(english["_ui"]["settings"], "My settings")
+
     def test_on_writes_the_plugin_and_off_removes_it_while_a_shared_skill_stays(self):
         self.install_claude(Role_files="yes", Hooks="yes", Hooks_mode="stop",
                             Role_models_Grok_Build_Desktop="Orchestrator=host default, Helper=grok-build-0.1, Reviewer=Grok latest, Decision audit=auto")
@@ -197,6 +247,8 @@ class TestDesktopPlugin(DesktopHome):
         self.enable("grok")
         terminal = (self.home / ".grok" / "AGENTS.md").read_text(encoding="utf-8")
         self.assertEqual(core_after(rule), core_after(terminal))
+        self.assert_entry_texts(self.plugin / "rules")
+        self.assert_entry_texts(self.home / ".grok")
         again = self.enable("grok-desktop")
         self.assertEqual(again["written"], [])
         hooks_again = json.loads((self.plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -211,6 +263,9 @@ class TestDesktopPlugin(DesktopHome):
         self.assertIn(OWN, rule_path.read_text(encoding="utf-8"))
         self.assertNotIn("alwaysApply", rule_path.read_text(encoding="utf-8"))
         self.assertNotIn("---", rule_path.read_text(encoding="utf-8"))
+        for name in ("builder-protocol.md", "builder-template", "builder-languages", "builder-interface"):
+            self.assertFalse((rule_path.parent / name).exists())
+        self.assert_entry_texts(self.home / ".grok")
         self.assertTrue(any("shares that folder" in note for note in off["notes"]))
         self.assertTrue((self.home / ".agents" / "skills" / "start-helper" / "SKILL.md").is_file())
         with self.assertRaises(install.Refused):

@@ -365,16 +365,20 @@ def _kit_languages():
     return own if own.is_dir() else SOURCE_DIR.parent / PACKS_FOLDER
 
 
+def _host_entry_dir():
+    return os.path.dirname(os.path.join(HOST_HOME, HOST_INSTRUCTIONS[HOST]))
+
+
 def pack_folders():
-    """Return the folders record-word packs are read from, in reading order (see PACKS_FOLDER)."""
-    return (str(_kit_languages()), os.path.join(HOST_HOME, INSTALLED_PACKS_FOLDER))
+    """Return the shipped pack folder, then the one beside the host entry."""
+    return (str(_kit_languages()), os.path.join(_host_entry_dir(), INSTALLED_PACKS_FOLDER))
 
 
 def interface_folders():
     """Return the folders of hub interface texts, in reading order.
 
     They sit beside the record packs, outside builder-languages/, so the assistant is not sent to them."""
-    return (str(_kit_languages() / "interface"), os.path.join(HOST_HOME, INSTALLED_INTERFACE_FOLDER))
+    return (str(_kit_languages() / "interface"), os.path.join(_host_entry_dir(), INSTALLED_INTERFACE_FOLDER))
 
 
 def _merge_words(base, pack):

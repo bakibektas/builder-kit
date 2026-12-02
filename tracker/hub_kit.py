@@ -210,10 +210,9 @@ def file_specs(paths, host, personalize=None):
             return
         out.append({"id": fid, "kind": kind, "name": name, "path": path, "kit": kit, "form": form, "optional": optional, "rail": rail})
 
-    # The desktop app loads one plugin rule. A protocol file in its settings folder is not how that app reads the kit.
-    if host != "grok-desktop":
-        add("kit:%s:protocol" % host, "protocol", "builder-protocol.md", os.path.join(entry_dir(paths, host), "builder-protocol.md"),
-            os.path.join(root, "PROTOCOL.md"), "sections")
+    entry_folder = entry_dir(paths, host)
+    add("kit:%s:protocol" % host, "protocol", "builder-protocol.md", os.path.join(entry_folder, "builder-protocol.md"),
+        os.path.join(root, "PROTOCOL.md"), "sections")
     for name in _listdir(os.path.join(root, "skills")):
         kit = os.path.join(root, "skills", name, "SKILL.md")
         add("kit:%s:skill:%s" % (host, name), "roles" if name in ROLE_SKILLS else "skills", name,
@@ -227,10 +226,9 @@ def file_specs(paths, host, personalize=None):
     if read_text(kit_hooks) is not None and kit_entries(read_text(hp), host):
         out.append({"id": "kit:%s:hooks" % host, "kind": "hooks", "name": os.path.basename(hp), "path": hp, "kit": kit_hooks,
                     "form": "hooks", "optional": True, "rail": "task rules"})
-    if host != "grok-desktop":
-        for code in language_codes(personalize or {}, paths.languages):
-            add("kit:%s:language:%s" % (host, code), "language", code + ".md", os.path.join(entry_dir(paths, host), "builder-languages", code + ".md"),
-                os.path.join(root, "languages", code + ".md"), "whole")
+    for code in language_codes(personalize or {}, paths.languages):
+        add("kit:%s:language:%s" % (host, code), "language", code + ".md", os.path.join(entry_folder, "builder-languages", code + ".md"),
+            os.path.join(root, "languages", code + ".md"), "whole")
     return out
 
 

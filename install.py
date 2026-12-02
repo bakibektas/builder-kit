@@ -673,7 +673,8 @@ class Profile:
         return self.projects_dir / "projects.md"
 
     def entry_dir(self, host):
-        return self.dirs[host]
+        """Return the directory containing the assistant's instruction file."""
+        return self.entry(host).parent
 
     def entry(self, host):
         return self.dirs[host] / ENTRY_NAME[host]
@@ -1959,13 +1960,9 @@ class Planner:
         if ui is not None:
             self.kit_file(iface, ui, host, "interface", ui_rel)
 
-    # -- one assistant
-    def plan_host(self, host):
-        if host == "grok-desktop":
-            # The app loads a local plugin. The protocol, template and language packs stay out of its settings folder.
-            return self.plan_desktop()
-        p, kit, a = self.p, self.kit, self.a
-        d = p.entry_dir(host)
+    def _plan_entry_texts(self, host):
+        kit = self.kit
+        d = self.p.entry_dir(host)
         self.detect_adapted(host)
         self.plan_entry(host)
         self.kit_file(d / "builder-protocol.md", kit.read("PROTOCOL.md"), host, "protocol", "PROTOCOL.md", "protocol")
@@ -1973,6 +1970,14 @@ class Planner:
             self.kit_file(d / "builder-template" / rel[len("project-template/"):], kit.read(rel), host, "", rel)
         for code in sorted(kit.packs):
             self.plan_language(host, code)
+
+    # -- one assistant
+    def plan_host(self, host):
+        """Plan an assistant's entry texts, skills and selected settings."""
+        if host == "grok-desktop":
+            return self.plan_desktop()
+        p, kit, a = self.p, self.kit, self.a
+        self._plan_entry_texts(host)
         for name in kit.skills():
             if name in OPTIONAL_SKILLS and name not in a.optional.get(host, []):
                 continue
@@ -1991,14 +1996,14 @@ class Planner:
         self.plan_settings(host)
 
     def plan_desktop(self):
-        """Install the desktop app's local plugin: one always-applied rule, the helpers, the hooks and the shared skills.
+        """Plan the desktop plugin, its companion texts and the shared skills.
 
-        The manifest names no rules, agents or hooks path. Those fields replace the folder discovery the app uses,
-        and a skills folder inside the plugin would load the shared skills a second time."""
+        The manifest leaves rule, agent and hook discovery to the app.
+        The shared skills stay outside the plugin to avoid loading twice.
+        """
         host = "grok-desktop"
         p, kit, a = self.p, self.kit, self.a
-        self.detect_adapted(host)
-        self.plan_entry(host)
+        self._plan_entry_texts(host)
         manifest = {"name": "builder-kit",
                     "description": "Builder Kit instructions, helpers and hooks for the Grok Build desktop app.",
                     "version": kit.version}
@@ -5340,20 +5345,18 @@ def cmd_verify(args, kit, out):
         ver = VERSION_RE.search(text)
         if not ver or ver.group(1) != m.get("kit_version"):
             problems.append("%s does not name Kit version %s." % (fwd(target), m.get("kit_version")))
-        # The desktop app reads a plugin rule, not a protocol file or language packs in its settings folder.
-        if h != "grok-desktop":
-            d = profile.entry_dir(h)
-            if not (d / "builder-protocol.md").is_file():
-                problems.append("No builder-protocol.md beside %s." % fwd(target))
-            packs = list((d / "builder-languages").glob("*.md")) if (d / "builder-languages").is_dir() else []
-            if len(packs) < len(kit.packs):
-                problems.append("builder-languages beside %s holds %d packs, not %d." % (fwd(target), len(packs), len(kit.packs)))
-            faces = list((d / "builder-interface").glob("*.md")) if (d / "builder-interface").is_dir() else []
-            if len(faces) < len(kit.packs):
-                problems.append("builder-interface beside %s holds %d files, not %d." % (fwd(target), len(faces), len(kit.packs)))
-            for pack in packs:
-                if pack_has_interface(read_text(pack) or ""):
-                    problems.append("%s still holds the hub's interface texts." % fwd(pack))
+        d = profile.entry_dir(h)
+        if not (d / "builder-protocol.md").is_file():
+            problems.append("No builder-protocol.md beside %s." % fwd(target))
+        packs = list((d / "builder-languages").glob("*.md")) if (d / "builder-languages").is_dir() else []
+        if len(packs) < len(kit.packs):
+            problems.append("builder-languages beside %s holds %d packs, not %d." % (fwd(target), len(packs), len(kit.packs)))
+        faces = list((d / "builder-interface").glob("*.md")) if (d / "builder-interface").is_dir() else []
+        if len(faces) < len(kit.packs):
+            problems.append("builder-interface beside %s holds %d files, not %d." % (fwd(target), len(faces), len(kit.packs)))
+        for pack in packs:
+            if pack_has_interface(read_text(pack) or ""):
+                problems.append("%s still holds the hub's interface texts." % fwd(pack))
         for sk in sorted(profile.skills_dir(h).glob("*/SKILL.md")) if profile.skills_dir(h).is_dir() else []:
             if fwd(sk) not in m["files"]:
                 continue

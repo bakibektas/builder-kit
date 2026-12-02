@@ -682,6 +682,8 @@ class TestIdenticalInstructions(unittest.TestCase):
 
 class TestHubAssistants(HostHome):
     def test_hub_preferences_survive_update_and_turning_an_assistant_on(self):
+        bin_dir = self.box / "bin"
+        program(bin_dir, "codex.exe" if os.name == "nt" else "codex")
         self.install(Assistants="Claude Code, Codex", Keep_Claude_Code_chats_for_a_year="yes")
         paths = self.paths()
         paths.languages["tr"] = "Türkçe"
@@ -717,7 +719,7 @@ class TestHubAssistants(HostHome):
         self.assertEqual(json.loads(self.profile.hooks_file("claude").read_text(encoding="utf-8"))["cleanupPeriodDays"], 45)
         install.disable_host(self.profile, self.kit, "codex")
         writer.apply({"kind": "you", "field": "name", "value": "Jo"}, hs.state(paths)["hashes"])
-        install.enable_host(self.profile, self.kit, "codex")
+        install.enable_host(self.profile, self.kit, "codex", search_path=str(bin_dir))
         values = hs.personalize_values(codex.read_text(encoding="utf-8"))
         self.assertIn("Jo", values["Preferred name or nickname"])
         self.assertEqual(values["Helpers"], "work solo")
