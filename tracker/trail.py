@@ -35,6 +35,31 @@ from datetime import datetime, timezone, timedelta
 from functools import lru_cache
 from pathlib import Path
 
+# Windows otherwise starts a program found in the current folder before PATH, so a project folder holding
+# powershell.exe would run it. This covers every program the tracker starts.
+os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
+
+
+def program_path(name):
+    """Return the absolute path of a program on PATH, or None.
+
+    Only absolute PATH folders count: an empty entry, "." or a relative folder would name the current folder, which
+    shutil.which also searches first on Windows before Python 3.12."""
+    exts = [""]
+    if os.name == "nt":
+        known = [e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e]
+        exts = ([""] if os.path.splitext(name)[1].upper() in [e.upper() for e in known] else []) + known
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        folder = folder.strip().strip('"')
+        if not folder or not os.path.isabs(folder):
+            continue
+        for ext in exts:
+            cand = os.path.join(folder, name + ext)
+            if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                return cand
+    return None
+
+
 VERSION = "3.0.0"
 version = VERSION
 HOME = os.path.expanduser("~")
@@ -363,6 +388,9 @@ def _kit_languages():
 
 
 def _host_entry_dir():
+    if HOST == "grok-desktop":
+        # The app reads every Markdown file under the plugin's rules/ as a rule, so the packs sit in builder/.
+        return os.path.join(HOST_HOME, "plugins", "local", "builder-kit", "builder")
     return os.path.dirname(os.path.join(HOST_HOME, HOST_INSTRUCTIONS[HOST]))
 
 
@@ -8515,7 +8543,7 @@ def launcher_python():
 
 def _powershell(script, env):
     """Run a PowerShell script with values passed as environment variables, so no value is ever parsed as code."""
-    shell = shutil.which("powershell") or shutil.which("pwsh")
+    shell = program_path("powershell") or program_path("pwsh")
     if not shell:
         raise ValueError("PowerShell is needed to make a Windows shortcut and was not found.")
     res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", script], env=dict(os.environ, **env),

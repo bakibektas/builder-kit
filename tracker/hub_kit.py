@@ -137,7 +137,10 @@ def kit_root(paths):
 
 
 def entry_dir(paths, host):
-    """Return the folder of the assistant's global entry, where the protocol and builder-languages/ sit."""
+    """Return the folder where the protocol and builder-languages/ sit: the folder of the assistant's global entry,
+    or the desktop plugin's builder/, as the app reads every Markdown file under the plugin's rules/ as a rule."""
+    if host == "grok-desktop":
+        return os.path.join(paths.host_home(host), "plugins", "local", "builder-kit", "builder")
     g = paths.global_file(host)
     return os.path.dirname(g) if g else paths.host_home(host)
 

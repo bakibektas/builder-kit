@@ -108,9 +108,13 @@ default. It installs `.cursor-plugin/plugin.json`, the always-applied rule
 `rules/builder-kit.mdc`, and the selected role files and `hooks/hooks.json`. Skills go in
 `~/.agents/skills/`, shared with Codex and Grok Build terminal. With hooks or the hub on,
 the tracker and its kit source files go in `~/.cursor/builder-kit/tracker-<version>/`.
-Beside the rule, in `rules/`, it places `builder-protocol.md`, `builder-template/`,
-`builder-languages/` and `builder-interface/`, which the rule and the session-start skill
-read, so a desktop-only install is complete.
+The app registers every Markdown file under the plugin's `rules/` folder as a rule, so
+`rules/` holds only `builder-kit.mdc`. The plugin's `builder/` folder holds
+`builder-protocol.md`, `builder-template/`, `builder-languages/` and `builder-interface/`,
+which the rule and the session-start skill read, so a desktop-only install is complete. A
+line after the rule's front matter names that folder. An
+update from 3.0.0 moves these files out of `rules/`; a file there that the kit did not
+write stays, and a kit text the user changed moves with the change kept.
 
 The sixteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
 log-lesson, next-task, premortem, research-method, review-task, role-helper,
@@ -486,9 +490,10 @@ projects when the user opens a session in them.
 `Projects list: yes` creates
 `~/.builder/projects/projects.md`, names it in each instruction file, adds the projects
 found, and adds one edit permission for that folder only. Every install and update adds
-the registered projects it finds: under `Project folders`, the `Set up a project` folder,
-the folders where Claude Code and Codex conversations ran (the plan reads only each
-conversation's working folder), and the projects the kit hub has a view of. The permission is `Edit(~/.builder/projects/**)`
+the registered projects it finds: under `Project folders`, the `Set up a project` folder
+(also a project set up before the list existed), and the projects the kit hub has a view
+of. `migrate`, `init` and the session-start hook add their project too. The plan reads no
+assistant conversations. The permission is `Edit(~/.builder/projects/**)`
 for Claude Code, the folder in `writable_roots` of Codex's `config.toml`, and an allow
 rule with the folder's full path in the `[permission]` list of Grok Build's `config.toml`.
 Antigravity uses its normal permission prompts. The rest of `~/.builder` stays outside the

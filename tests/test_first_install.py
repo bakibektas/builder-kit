@@ -375,24 +375,17 @@ class TestInstallFindsEarlierProjects(InstallScratch):
     def listed(self):
         return re.findall(r"(?m)^- Folder: (.+)$", (self.builder / "projects" / "projects.md").read_text(encoding="utf-8"))
 
-    def test_an_install_lists_projects_set_up_before_the_list_from_where_the_assistants_ran(self):
-        claude = self.home / ".claude" / "projects" / "glaze" / "one.jsonl"
-        claude.parent.mkdir(parents=True)
-        claude.write_text(json.dumps({"type": "summary"}) + "\n" + json.dumps({"type": "user", "cwd": str(self.glaze / "src")}) + "\n",
-                          encoding="utf-8")
-        codex = self.home / ".codex" / "sessions" / "2026" / "12" / "01" / "rollout.jsonl"
-        codex.parent.mkdir(parents=True)
-        codex.write_text(json.dumps({"type": "session_meta", "payload": {"cwd": str(self.kiln)}}) + "\n", encoding="utf-8")
-        elsewhere = self.home / ".claude" / "projects" / "plain" / "two.jsonl"
-        elsewhere.parent.mkdir(parents=True)
-        elsewhere.write_text(json.dumps({"cwd": str(self.box)}) + "\n", encoding="utf-8")
-        self.answers(Projects_list="yes")
-        code, out = self.run_cmd("plan")
-        self.assertEqual(code, 0, out)
-        plan = (self.builder / install.PLAN_MD).read_text(encoding="utf-8")
-        self.assertIn("set up before it", plan)
+    def test_a_project_set_up_before_the_list_joins_it_when_the_kit_is_set_up_in_it_again(self):
+        # A chat file naming the project must not list it: only setting the kit up in the project does.
+        chat = self.home / ".claude" / "projects" / "glaze" / "one.jsonl"
+        chat.parent.mkdir(parents=True)
+        chat.write_text(json.dumps({"type": "user", "cwd": str(self.glaze)}) + "\n", encoding="utf-8")
         self.install(Projects_list="yes")
-        self.assertEqual(sorted(self.listed()), sorted([install.fwd(self.glaze), install.fwd(self.kiln)]))
+        self.assertEqual(self.listed(), [])
+        self.install(Projects_list="yes", Set_up_a_project=str(self.glaze))
+        self.assertEqual(self.listed(), [install.fwd(self.glaze)])
+        text = (self.builder / "projects" / "projects.md").read_text(encoding="utf-8")
+        self.assertIn("## glaze-2026-11-30\n- Folder: %s\n- About: Glaze samples for the studio.\n" % install.fwd(self.glaze), text)
 
     def test_an_update_lists_a_project_the_hub_has_a_view_of(self):
         store = self.builder / "kit-hub"

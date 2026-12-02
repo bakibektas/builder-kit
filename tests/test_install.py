@@ -754,6 +754,12 @@ class TestDefaultAnswers(unittest.TestCase):
         defaults = {k: v for k, v, _why in install.FIELDS}
         self.assertEqual((defaults["Role files"], defaults["Hooks"], defaults["Hooks mode"]), ("yes", "yes", "warn"))
 
+    def test_the_chat_retention_reason_says_an_existing_setting_stays(self):
+        why = {k: w for k, _v, w in install.FIELDS}["Keep Claude Code chats for a year"]
+        self.assertIn("365", why)
+        self.assertIn("keeps", why)
+        self.assertIn("only when", why)
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -166,12 +166,13 @@ class TestDesktopPlugin(DesktopHome):
                       for p in (folder / installed).rglob("*") if p.is_file()}
             self.assertEqual(actual, {rel[len(source) + 1:]: self.kit.read(rel) for rel in expected}, installed)
 
-    def test_desktop_only_installs_the_texts_beside_the_rule_and_off_removes_them(self):
+    def test_desktop_only_installs_the_texts_in_the_plugins_builder_folder_and_off_removes_them(self):
         self.marker()
         self.install_claude(Assistants="Grok Build Desktop", Hooks="no", Kit_hub="off")
         rule = self.plugin / "rules" / "builder-kit.mdc"
         self.assertTrue(rule.is_file())
-        self.assert_entry_texts(rule.parent)
+        self.assertEqual(sorted(p.name for p in rule.parent.iterdir()), ["builder-kit.mdc"])
+        self.assert_entry_texts(self.plugin / "builder")
         self.assertFalse((self.cursor / "builder-kit").exists())
         self.assertFalse((self.home / ".grok").exists())
         skill = self.home / ".agents" / "skills" / "session-start" / "SKILL.md"
@@ -181,12 +182,13 @@ class TestDesktopPlugin(DesktopHome):
 
         install.disable_host(self.profile, self.kit, "grok-desktop")
         self.assertFalse(rule.parent.exists())
+        self.assertFalse((self.plugin / "builder").exists())
         self.assertFalse(skill.exists())
 
-    def test_hub_uses_the_desktop_protocol_and_language_files_beside_the_rule(self):
+    def test_hub_uses_the_desktop_protocol_and_language_files_in_the_builder_folder(self):
         self.marker()
         self.install_claude(Assistants="Grok Build Desktop", Hooks="no", Kit_hub="on")
-        rules = self.plugin / "rules"
+        rules = self.plugin / "builder"
         paths = hub_service.Paths(str(self.home), {}, str(ROOT / "global"), languages={"en": "English"})
         files = paths.files()
         self.assertEqual(Path(files["kit:grok-desktop:protocol"]), rules / "builder-protocol.md")
@@ -247,7 +249,7 @@ class TestDesktopPlugin(DesktopHome):
         self.enable("grok")
         terminal = (self.home / ".grok" / "AGENTS.md").read_text(encoding="utf-8")
         self.assertEqual(core_after(rule), core_after(terminal))
-        self.assert_entry_texts(self.plugin / "rules")
+        self.assert_entry_texts(self.plugin / "builder")
         self.assert_entry_texts(self.home / ".grok")
         again = self.enable("grok-desktop")
         self.assertEqual(again["written"], [])
@@ -265,6 +267,7 @@ class TestDesktopPlugin(DesktopHome):
         self.assertNotIn("---", rule_path.read_text(encoding="utf-8"))
         for name in ("builder-protocol.md", "builder-template", "builder-languages", "builder-interface"):
             self.assertFalse((rule_path.parent / name).exists())
+            self.assertFalse((self.plugin / "builder" / name).exists())
         self.assert_entry_texts(self.home / ".grok")
         self.assertTrue(any("shares that folder" in note for note in off["notes"]))
         self.assertTrue((self.home / ".agents" / "skills" / "start-helper" / "SKILL.md").is_file())

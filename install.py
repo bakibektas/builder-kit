@@ -49,6 +49,41 @@ import zlib
 from datetime import date, datetime
 from pathlib import Path
 
+# Windows otherwise starts a program found in the current folder before PATH, so a project folder holding git.exe
+# would run it. This covers every program the installer starts, and those started by programs it starts.
+os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
+
+
+def program_path(name):
+    """Return the absolute path of a program on PATH, or None.
+
+    Only absolute PATH folders count: an empty entry, "." or a relative folder would name the current folder, which
+    shutil.which also searches first on Windows before Python 3.12."""
+    exts = [""]
+    if os.name == "nt":
+        known = [e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e]
+        exts = ([""] if os.path.splitext(name)[1].upper() in [e.upper() for e in known] else []) + known
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        folder = folder.strip().strip('"')
+        if not folder or not os.path.isabs(folder):
+            continue
+        for ext in exts:
+            cand = os.path.join(folder, name + ext)
+            if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                return cand
+    return None
+
+
+_GIT = []
+
+
+def git_program():
+    """Return Git's absolute path, looked up once per run, or None when Git is not installed."""
+    if not _GIT:
+        _GIT.append(program_path("git"))
+    return _GIT[0]
+
+
 HOSTS = ("claude", "codex", "antigravity", "grok", "grok-desktop")
 HOST_LABEL = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity CLI", "grok": "Grok Build",
               "grok-desktop": "Grok Build Desktop"}
@@ -75,6 +110,10 @@ DESKTOP_RULE_HEAD = ("---\n"
                      "description: Builder Kit instructions for the Grok Build desktop app\n"
                      "alwaysApply: true\n"
                      "---\n")
+# The rule's other texts sit in the plugin's builder/, as the app would register them as rules in rules/. Only the
+# desktop rule carries this line, so the instruction files the other assistants read stay within their size.
+DESKTOP_RULE_NOTE = ('In the Grok Build desktop app, "beside this file" in this rule means in '
+                     '`~/.cursor/plugins/local/builder-kit/builder/`.\n\n')
 # The app's own bundle. A folder named like the app is not enough; the identifier is.
 GROK_APP_BUNDLE = "com.todesktop.230313mzl4w4u92"
 DESKTOP_APP_NAMES = ("Grok Build.app", "Cursor.app")
@@ -669,8 +708,16 @@ class Profile:
         return self.projects_dir / "projects.md"
 
     def entry_dir(self, host):
-        """Return the directory containing the assistant's instruction file."""
+        """Return the folder of the kit's texts read with the instruction file: the protocol, the side entry, the
+        project template and the language packs. It is the instruction file's own folder, except for the desktop app,
+        which registers every Markdown file under its plugin's rules/ as a rule; there it is the plugin's builder/."""
+        if host == "grok-desktop":
+            return self.plugin_dir(host) / "builder"
         return self.entry(host).parent
+
+    def legacy_entry_dirs(self, host):
+        """Return the folders where an earlier kit put those texts and this one no longer does."""
+        return [self.entry(host).parent] if host == "grok-desktop" else []
 
     def entry(self, host):
         return self.dirs[host] / ENTRY_NAME[host]
@@ -991,7 +1038,7 @@ FIELDS = [
     ("Hooks", "yes", "`yes` adds small checks the assistant runs by itself: the role it loads at the start of a session, and a warning when a task is closed without a review. They need Python, which the release package brings on Windows and macOS. Per assistant allowed, as above."),
     ("Hooks mode", "warn", "`warn` only warns; `stop` also refuses a helper start that breaks the rules and keeps a turn going once while a rule is broken."),
     ("Optional skills", "none", "`none`, or any of full-audit and job-search-research, separated by commas. Per assistant allowed."),
-    ("Keep Claude Code chats for a year", "no", "Claude Code deletes chats after 30 days. `yes` sets cleanupPeriodDays to 365, so a project you come back to still has its chats and their token counts."),
+    ("Keep Claude Code chats for a year", "no", "Claude Code deletes chats after 30 days. `yes` keeps a valid cleanupPeriodDays you already set, and sets it to 365 only when none is set, so a project you come back to still has its chats and their token counts."),
     ("Projects list", "yes", "`yes` keeps a list of your projects in ~/.builder/projects/projects.md, so from any project you can ask what else is going on, with one edit permission for that folder only. The kit hub reads it to show your projects, so it is on unless you say `no`."),
     ("Project folders", "none", "Folders that hold your existing Builder projects, separated by `;`. The plan lists the projects it finds there and which need moving to the current format. It changes none of them."),
     ("Set up a project", "none", "The folder of a project to set up now, or `none`. The installer never guesses a folder."),
@@ -1319,14 +1366,21 @@ class Planner:
         # Kit texts the user changed while the kit's own text stayed the same: left alone, and named in the notes.
         self.yours_kept = []
         self.planned = set()
+        # {place now: the earlier place} of kit texts an earlier kit put elsewhere, planned from their earlier copy.
+        self.moved = {}
+
+    def _key(self, path):
+        """Return the manifest name of path: the earlier place's while a moved text is not yet at its place now."""
+        key = fwd(path)
+        return fwd(self.moved[key]) if key in self.moved else key
 
     # Keep a resolved "mine" choice until either side changes, so the same conflict is asked only once.
     def kept(self, path, current, kit_text):
-        rec = (self.manifest.get("kept") or {}).get(fwd(path))
+        rec = (self.manifest.get("kept") or {}).get(self._key(path))
         return bool(rec) and rec.get("current") == sha(current or b"") and rec.get("kit") == sha(kit_text or b"")
 
     def rec(self, path):
-        rec = (self.manifest.get("files") or {}).get(fwd(path))
+        rec = (self.manifest.get("files") or {}).get(self._key(path))
         return rec if isinstance(rec, dict) else None
 
     def written_by_kit(self, path, current):
@@ -1334,7 +1388,7 @@ class Planner:
 
         This covers a text of a build that matches no release. A text the owner kept, edited in the hub, accepted,
         merged or had restored from their own approved version is theirs, so it does not count."""
-        key = fwd(path)
+        key = self._key(path)
         rec = self.rec(path)
         return (rec is not None and key not in (self.manifest.get("kept") or {}) and rec.get("action") != "keep"
                 and rec.get("source") in KIT_SOURCES and rec.get("sha256") == sha(current)
@@ -1408,6 +1462,54 @@ class Planner:
             return None
         self.planned.add(fwd(target))
         cur = read_bytes(target)
+        old = self.moved.get(fwd(target)) if cur is None else None
+        if old is None:
+            return self._plan_text(target, cur, data, host, kind, rel, label)
+        cur = read_bytes(old)
+        start = len(self.actions)
+        self._plan_text(target, cur, data, host, kind, rel, label)
+        self._carry(old, target, cur, data, start, host, kind)
+        return None
+
+    def plan_moves(self, host):
+        """Plan the texts an earlier kit put in a folder this kit no longer uses from their copy there.
+
+        Each kit text there is planned at its place now as if it stood there, so the usual rules keep the owner's
+        changes, and every outcome removes the earlier copy. A file the kit does not ship there is left alone."""
+        here = self.p.entry_dir(host)
+        for there in self.p.legacy_entry_dirs(host):
+            for old in [there / "builder-protocol.md"] + [f for name in ("builder-template", "builder-languages",
+                                                                          "builder-interface")
+                                                           for f in _files_under(there / name)]:
+                new = here / old.relative_to(there)
+                if old.is_file() and not new.exists():
+                    self.moved[fwd(new)] = old
+
+    def _carry(self, old, target, cur, data, start, host, kind):
+        """Make the actions just planned for target also move it from old: each outcome removes old, and an outcome
+        that kept the text where it was now writes it at target."""
+        acts = self.actions[start:]
+        if not acts:
+            if self.unchanged and self.unchanged[-1] == fwd(target):
+                self.unchanged.pop()
+            act = Action("update", target, host, kind, "", "Moves %s to %s." % (fwd(old), fwd(target)),
+                         {"kit": {target: cur}})
+            if not self.kept(target, cur, data):
+                # The kit's text is still the one this copy came from; a kept choice has its own in the record.
+                act.base = {target: data}
+            self.add(act)
+            acts = [act]
+        why = ("The Grok Build desktop app reads every Markdown file in its plugin's rules folder as a rule, so the kit's "
+               "texts move from there to the plugin's builder folder.")
+        for act in acts:
+            act.reason = (act.reason + " " + why).strip()
+            act.extra["moved"] = {fwd(target): fwd(old)}
+            for outcome in act.outcomes.values():
+                if Path(target) not in outcome:
+                    outcome[Path(target)] = cur
+                outcome[Path(old)] = None
+
+    def _plan_text(self, target, cur, data, host, kind, rel, label=None):
         if cur == data:
             return self.same(target)
         if cur is None:
@@ -1647,6 +1749,29 @@ class Planner:
         return out
 
     def plan_entry(self, host):
+        n = len(self.unchanged)
+        self._plan_entry(host)
+        entry = self.p.entry(host)
+        if host != "grok-desktop" or len(self.unchanged) == n or self.unchanged[-1] != fwd(entry):
+            return
+        raw = read_text(entry) or ""
+        body = strip_rule_head(raw)
+        if desktop_rule_bytes(body.encode("utf-8")) == raw.encode("utf-8"):
+            return
+        # The text matches, but the front matter or the note on where the rule's other texts sit is not the current one.
+        self.unchanged.pop()
+        act = Action("update", entry, host, "core",
+                     "The rule's opening lines change to name the plugin's builder folder, where its other texts sit. "
+                     "The rest of the rule stays as it is.",
+                     udiff(raw, desktop_rule_bytes(body.encode("utf-8")).decode("utf-8"), entry.name),
+                     {"kit": {entry: body.encode("utf-8")}})
+        approved = decode(self.approved_of(entry))
+        if approved is not None:
+            # A change of the owner's that was never approved stays reported after the opening lines change.
+            act.approve = {entry: strip_rule_head(approved).encode("utf-8")}
+        self.add(act)
+
+    def _plan_entry(self, host):
         p, entry = self.p, self.p.entry(host)
         side = p.entry_dir(host) / ENTRY_SIDE
         cur = read_text(entry)
@@ -1787,7 +1912,7 @@ class Planner:
     def detect_adapted(self, host):
         """An adapted setup is one whose instructions are the kit's in shape but mostly in the user's own words."""
         for path in (self.p.entry(host), self.p.entry_dir(host) / "builder-protocol.md"):
-            text = read_text(path)
+            text = read_text(self.moved.get(fwd(path), path))
             if host == "grok-desktop" and text:
                 text = strip_rule_head(text)
             if not text or not (VERSION_RE.search(text) or PERSONALIZE_RE.search(text)):
@@ -1991,6 +2116,7 @@ class Planner:
         """
         host = "grok-desktop"
         p, kit, a = self.p, self.kit, self.a
+        self.plan_moves(host)
         self._plan_entry_texts(host)
         manifest = {"name": "builder-kit",
                     "description": "Builder Kit instructions, helpers and hooks for the Grok Build desktop app.",
@@ -2198,7 +2324,7 @@ class Planner:
             self.plan_projects_list()
 
     def plan_setup_project(self, folder):
-        folder = folder.resolve()
+        folder = project_folder(folder)
         words = self.kit.pack_words(self.a.records_language) if self.a.records_language != "en" else {}
         for rel in self.kit.files("project-template"):
             sub = rel[len("project-template/"):]
@@ -2214,6 +2340,7 @@ class Planner:
             elif sub.startswith("artifacts/"):
                 dest_rel = "%s/%s" % (words.get("artifacts", "artifacts"), sub[len("artifacts/"):])
             target = folder / dest_rel
+            refuse_links(folder, [target])
             if target.exists():
                 self.same(target)
                 continue
@@ -2233,11 +2360,16 @@ class Planner:
         found = [pr for pr in found_projects(self.p, self.kit) if pr["root"] not in listed]
         new_found = [pr["root"] for pr in found if ("- Folder: %s" % pr["root"]) not in text]
         if new_found:
-            self.notes.append("The projects list gets %d project(s) set up before it, found where your assistants' "
-                              "conversations ran or in the kit hub: %s." % (len(new_found), ", ".join(new_found)))
+            self.notes.append("The projects list gets %d project(s) the kit hub showed before the list existed: %s."
+                              % (len(new_found), ", ".join(new_found)))
         roots += found
         if self.a.setup_project:
-            roots.append({"root": fwd(Path(self.a.setup_project).expanduser().resolve()), "id": "", "about": "", "status": ""})
+            folder = project_folder(self.a.setup_project)
+            st, _d = status_files(folder, self.kit)
+            info = describe_project(folder, read_text(st) or "", self.kit) if st is not None else {}
+            if info.get("state") not in ("registered", "earlier format"):
+                info = {"root": fwd(folder), "id": "", "about": "", "status": ""}
+            roots.append(info)
         for pr in roots:
             if ("- Folder: %s" % pr["root"]) in text:
                 continue
@@ -2291,10 +2423,11 @@ class Planner:
     def kit_source(self, host, key):
         """Return the kit file an installed file was copied from, as a path inside the kit, or None for another file."""
         p = Path(key)
-        for folder, prefix in ((self.p.skills_dir(host), "skills/"),
-                               (self.p.entry_dir(host) / "builder-languages", "languages/"),
-                               (self.p.entry_dir(host) / "builder-interface", "languages/interface/"),
-                               (self.p.entry_dir(host) / "builder-template", "project-template/")):
+        places = [(self.p.skills_dir(host), "skills/")]
+        for d in [self.p.entry_dir(host)] + self.p.legacy_entry_dirs(host):
+            places += [(d / "builder-languages", "languages/"), (d / "builder-interface", "languages/interface/"),
+                       (d / "builder-template", "project-template/")]
+        for folder, prefix in places:
             try:
                 return prefix + p.relative_to(folder).as_posix()
             except ValueError:
@@ -2378,8 +2511,11 @@ class Planner:
 
 
 def _git_ok():
+    git = git_program()
+    if git is None:
+        return False
     try:
-        return subprocess.run(["git", "--version"], capture_output=True, timeout=30).returncode == 0
+        return subprocess.run([git, "--version"], capture_output=True, timeout=30).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -2471,88 +2607,98 @@ def fill_project_block(text, folder, today, code, words):
 
 
 
-def status_files(root, kit):
-    """Return the status record of a project folder under any pack's names, or None."""
+REPARSE_LINK_TAGS = (0xA000000C, 0xA0000003)  # Windows symbolic link and junction
+
+
+def _is_link(path):
+    """True when path itself is a symbolic link or a Windows junction, dangling or not."""
+    if os.path.islink(str(path)):
+        return True
+    try:
+        return getattr(os.lstat(str(path)), "st_reparse_tag", 0) in REPARSE_LINK_TAGS
+    except OSError:
+        return False
+
+
+def link_inside(root, path):
+    """Return the first link below root on the way to path, path included, or None.
+
+    Reading or writing through such a link would copy an outside file into the project, or write outside it."""
+    cur = Path(root)
+    for part in Path(path).relative_to(root).parts:
+        cur = cur / part
+        if _is_link(cur):
+            return cur
+    return None
+
+
+def refuse_links(root, paths):
+    """Refuse when any path lies at or under a link below root, which must already be resolved. The last test is the
+    tracker's own rule, so a kind of link the first test does not know is refused too."""
+    for path in paths:
+        path = Path(path)
+        link = link_inside(root, path)
+        if link is None and os.path.normcase(os.path.realpath(str(path))) != os.path.normcase(os.path.abspath(str(path))):
+            link = path
+        if link is not None:
+            raise Refused("%s is a link. The installer does not read or write through links inside a project, so "
+                          "nothing was changed. Replace the link with a real file or folder, then try again." % fwd(link))
+
+
+def project_folder(folder):
+    """Return a project folder resolved, refusing one that is itself a link. Links above it are kept, as a home
+    folder under a link is ordinary."""
+    given = Path(os.path.abspath(str(Path(folder).expanduser())))
+    if _is_link(given):
+        raise Refused("%s is a link. Name the project's real folder, so its records are read and written where they "
+                      "are. Nothing was changed." % fwd(given))
+    return given.resolve()
+
+
+def _status_names(kit):
     names = [("docs", "STATUS.md")]
     for code in kit.packs:
         words = kit.pack_words(code)
         names.append((words.get("docs", "docs"), words.get("STATUS.md", "STATUS.md")))
-    for d, s in names:
-        if (root / d / s).is_file():
+    return names
+
+
+def status_files(root, kit):
+    """Return the status record of a project folder under any pack's names, or None. A record reached through a
+    link counts as none, so a scan never reads it."""
+    root = Path(root)
+    for d, s in _status_names(kit):
+        if (root / d / s).is_file() and link_inside(root, root / d / s) is None:
             return root / d / s, d
     return None, None
 
 
-CONVERSATION_FILES = 200  # newest conversations of each assistant whose working folder is read
-CONVERSATION_HEAD = 1 << 16  # how far into a conversation file its working folder is looked for
-
-
-def conversation_folders(profile):
-    """Return the folders the assistants' recent conversations ran in, newest first, without repeats.
-
-    Claude Code and Codex write each conversation's working folder ("cwd") near the start of its file. Only that value
-    is read, on this computer; nothing else in the conversations is used."""
-    out = []
-    for base, pattern in ((profile.dirs["claude"], "projects/*/*.jsonl"), (profile.dirs["codex"], "sessions/**/*.jsonl")):
-        files = []
-        if base.is_dir():
-            for f in base.glob(pattern):
-                try:
-                    files.append((f.stat().st_mtime, str(f)))
-                except OSError:
-                    pass
-        for _m, f in sorted(files, reverse=True)[:CONVERSATION_FILES]:
-            try:
-                with open(f, "rb") as fh:
-                    head = fh.read(CONVERSATION_HEAD).decode("utf-8", "replace").splitlines()
-            except OSError:
-                continue
-            for line in head:
-                if '"cwd"' not in line:
-                    continue
-                try:
-                    o = json.loads(line)
-                except ValueError:
-                    continue
-                cwd = o.get("cwd") or (o.get("payload") or {}).get("cwd") if isinstance(o, dict) else None
-                if isinstance(cwd, str) and cwd:
-                    if cwd not in out:
-                        out.append(cwd)
-                    break
-    return out
-
-
 def found_projects(profile, kit):
-    """Return the registered projects this computer shows signs of outside the Project folders answer: the folders
-    the assistants' conversations ran in (or a folder above one) and the projects the kit hub has a view of.
+    """Return the registered projects the kit hub has a stored view of, read from each view's project folder.
 
-    A project set up by an assistant before the projects list existed is found this way."""
-    cands = conversation_folders(profile)
-    store = profile.builder / "kit-hub"
-    if store.is_dir():
-        for f in sorted(store.glob("project-*.json")):
-            try:
-                root = json.loads(f.read_text(encoding="utf-8")).get("summary", {}).get("root")
-            except (OSError, ValueError, AttributeError):
-                continue
-            if isinstance(root, str) and root not in cands:
-                cands.append(root)
+    A project the hub showed before the projects list existed is listed this way; any other project joins the list
+    when the kit is set up in it again."""
     out, seen = [], set()
-    for c in cands:
-        folder = Path(c)
-        for _ in range(8):
-            if not folder.is_dir():
-                break
-            st, _d = status_files(folder, kit)
-            if st is not None:
-                info = describe_project(folder, read_text(st) or "", kit)
-                if info["state"] in ("registered", "earlier format") and info["root"] not in seen:
-                    seen.add(info["root"])
-                    out.append(info)
-                break
-            if folder.parent == folder or folder == profile.home:
-                break
-            folder = folder.parent
+    store = profile.builder / "kit-hub"
+    if not store.is_dir():
+        return out
+    for f in sorted(store.glob("project-*.json")):
+        try:
+            root = json.loads(f.read_text(encoding="utf-8")).get("summary", {}).get("root")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not isinstance(root, str) or not root:
+            continue
+        folder = Path(root)
+        if not folder.is_dir() or _is_link(folder):
+            continue
+        st, _d = status_files(folder, kit)
+        if st is None:
+            continue
+        info = describe_project(folder, read_text(st) or "", kit)
+        if info["state"] in ("registered", "earlier format") and info["root"] not in seen:
+            seen.add(info["root"])
+            out.append(info)
     return out
 
 
@@ -2622,14 +2768,16 @@ class MigrationPlanner:
     word into its archive; nothing is invented, and what cannot be converted mechanically is listed for a person."""
 
     def __init__(self, kit, root, today, copy_of=None, default_plan=None, probe=False):
-        self.kit, self.root, self.today = kit, Path(root).resolve(), today
-        self.copy_of = Path(copy_of).resolve() if copy_of else None
+        self.kit, self.root, self.today = kit, project_folder(root), today
+        self.copy_of = project_folder(copy_of) if copy_of else None
         self.default_plan = default_plan
         self.probe = probe
         self.actions, self.notes, self.unchanged = [], [], []
         self.reasons = {}
         st, docs = status_files(self.root, kit)
         if st is None:
+            # A record behind a link is not read, but the owner is told about the link rather than about no records.
+            refuse_links(self.root, [self.root / d / s for d, s in _status_names(kit)])
             raise Refused("No Builder records in %s: there is no docs/STATUS.md. Name the project's own folder." % fwd(self.root))
         self.docs = self.root / docs
         self.code = "en"
@@ -2666,6 +2814,7 @@ class MigrationPlanner:
 
     def run(self):
         texts, raws, eols = {}, {}, {}
+        refuse_links(self.root, [self.docs / self.name(r) for r in list(RECORDS) + [ARCHIVE_OF[r] for r in RECORDS]])
         for rec in RECORDS:
             p = self.docs / self.name(rec)
             raws[rec] = read_text(p) if p.is_file() else None
@@ -3275,15 +3424,15 @@ def managed_path(profile, host, path):
         return False
     if os.path.normcase(str(rp)) != os.path.normcase(str(p.absolute())):
         return False
-    d = profile.entry_dir(host).resolve()
-    if rp in (profile.entry(host).resolve(), d / ENTRY_SIDE, d / "builder-protocol.md", profile.hooks_file(host).resolve()):
+    if rp in (profile.entry(host).resolve(), profile.hooks_file(host).resolve()):
         return True
     if host == "grok-desktop" and rp == (profile.plugin_dir(host) / ".cursor-plugin" / "plugin.json").resolve():
         return True
-    if rp.parent == d / "builder-languages" and rp.suffix == ".md":
-        return True
-    if rp.parent == d / "builder-interface" and rp.suffix == ".md":
-        return True
+    for d in [profile.entry_dir(host).resolve()] + [x.resolve() for x in profile.legacy_entry_dirs(host)]:
+        if rp in (d / ENTRY_SIDE, d / "builder-protocol.md"):
+            return True
+        if rp.parent in (d / "builder-languages", d / "builder-interface") and rp.suffix == ".md":
+            return True
     if rp.parent == profile.agents_dir(host).resolve() and rp.name in ROLE_FILES[host]:
         return True
     try:
@@ -4010,19 +4159,27 @@ _RULE_HEAD = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.S)
 
 
 def strip_rule_head(text):
-    """Return text without one leading rule front matter block."""
+    """Return text without one leading rule front matter block and the desktop note after it, so what remains
+    compares with the kit text the other assistants share."""
     if not text:
         return text or ""
     found = _RULE_HEAD.match(text)
-    return text[found.end():] if found else text
+    if not found:
+        return text
+    body = text[found.end():]
+    for note in (DESKTOP_RULE_NOTE, DESKTOP_RULE_NOTE.replace("\n", "\r\n")):
+        if body.startswith(note):
+            return body[len(note):]
+    return body
 
 
 def desktop_rule_bytes(data):
-    """Return the desktop rule file: the shared kit text with the front matter the app requires, once."""
+    """Return the desktop rule file: the shared kit text with the front matter the app requires and the note on
+    where its other texts sit, once."""
     if not data or data.startswith(b"---"):
         return data
     body = strip_rule_head(data.decode("utf-8"))
-    return (DESKTOP_RULE_HEAD + body).encode("utf-8")
+    return (DESKTOP_RULE_HEAD + DESKTOP_RULE_NOTE + body).encode("utf-8")
 
 
 def _plist_bundle(path):
@@ -4409,9 +4566,21 @@ def import_duplicates(profile, kit_root):
     return {"plugin": clean(plugin_name), "files": clean(listing)}
 
 
+def saved_answers(profile, kit=None):
+    """Return the answers file's text, or when there is none the current setup's answers as a complete file, so that
+    setting one line keeps every other answer instead of writing defaults with an empty name."""
+    text = read_text(profile.builder / ANSWERS_MD)
+    if text is not None:
+        return text
+    try:
+        kit = kit or Kit(Path(__file__).resolve().parent)
+    except Refused:
+        return answers_template({}, None)
+    values, notes = installed_answers(profile, kit)
+    return answers_template(values, None, notes)
+
+
 def _answer_text(text, label, value):
-    if text is None:
-        text = answers_template({}, None)
     eol = "\r\n" if "\r\n" in text else "\n"
     line = "- %s: %s" % (label, value)
     new, n = re.subn(r"(?m)^- %s:[^\r\n]*" % re.escape(label), lambda _m: line, text, count=1)
@@ -4422,9 +4591,9 @@ def _answer_text(text, label, value):
 
 
 def set_answer(profile, label, value):
-    """Set one answer line, creating a complete answers file if needed."""
+    """Set one answer line, creating a complete answers file from the current setup if needed."""
     path = profile.builder / ANSWERS_MD
-    write_atomic(path, _answer_text(read_text(path), label, value).encode("utf-8"))
+    write_atomic(path, _answer_text(saved_answers(profile), label, value).encode("utf-8"))
 
 
 def set_host_location(profile, host, path):
@@ -4506,7 +4675,7 @@ def _assistants_answer(text, host, on):
 def set_assistants(profile, host, on):
     """Save which assistants should be included in the next update."""
     path = profile.builder / ANSWERS_MD
-    write_atomic(path, _assistants_answer(read_text(path), host, on))
+    write_atomic(path, _assistants_answer(saved_answers(profile), host, on))
 
 
 def answers_for(profile, kit, host):
@@ -4569,7 +4738,8 @@ def enable_host(profile, kit, host, today=None, choices=None, search_path=None, 
     preselected), so the owner decides and calls again with choices. Otherwise the manifest, the integrity record and
     the `Assistants` answer are updated. Returns {"host", "summary", "asks", "written", "backup", "choices", "restored",
     "notes"}. Raises Refused when the assistant is not installed and no location was recorded, when the answers are
-    incomplete, or when a write failed (then every file is back as it was)."""
+    incomplete, or when a write failed. After any failure, putting texts back and planning included, every file and
+    the manifest are back as they were before the call; an unexpected error is raised as it is."""
     if not kit.full:
         raise Refused("This copy of the installer can only migrate projects and verify. Fetch the kit to turn an assistant on.")
     found = detect_host(profile, host, search_path=search_path, machine=machine)
@@ -4583,10 +4753,7 @@ def enable_host(profile, kit, host, today=None, choices=None, search_path=None, 
     prof = located_profile(profile)
     before = load_manifest(prof.builder)
     m = load_manifest(prof.builder)
-    undo = []
-    restored = _restore_host(prof, m, host, undo)
-    if restored:
-        save_manifest(prof.builder, m)
+    undo, manifest_saved, restored = [], [], []
 
     def put_back():
         # The plan is made on the texts put back from the backup, so they are written first; until the assistant is
@@ -4600,9 +4767,13 @@ def enable_host(profile, kit, host, today=None, choices=None, search_path=None, 
                     path.parent.rmdir()
                 except OSError:
                     pass
-        if restored:
+        if manifest_saved:
             save_manifest(prof.builder, before)
     try:
+        restored = _restore_host(prof, m, host, undo)
+        if restored:
+            save_manifest(prof.builder, m)
+            manifest_saved.append(True)
         answers, text = answers_for(prof, kit, host)
         today = today or os.environ.get("BUILDER_KIT_TODAY") or date.today().isoformat()
         first = read_text(prof.entry(host)) is None and not restored
@@ -4625,9 +4796,12 @@ def enable_host(profile, kit, host, today=None, choices=None, search_path=None, 
                         label, len(asks)),
                     "asks": asks, "written": [], "backup": "", "choices": {}, "restored": [], "notes": planner.notes}
         done, backup = write_planned(prof, kit, data, planner, picked, "enable-%s" % host)
-    except (Refused, RolledBack) as exc:
+    except (Refused, RolledBack, OSError) as exc:
         put_back()
         raise Refused(str(exc))
+    except Exception:
+        put_back()
+        raise
     kept = ((before.get("hosts") or {}).get(host) or {}).get("own_protocol")
     if isinstance(kept, dict):
         _put_back_own_protocol(prof, kit, host, kept)
@@ -4775,10 +4949,16 @@ OWN_PROTOCOL_HEAD = ("<!-- Builder Kit: your own paragraphs of %s's protocol, ke
                      "the kit on again puts them back where they were. -->")
 
 
+def _protocol_path(prof, host):
+    """Return host's installed protocol: at its place now, else at a place an earlier kit used when one is there."""
+    here = prof.entry_dir(host) / "builder-protocol.md"
+    return next((p for p in [here] + [d / "builder-protocol.md" for d in prof.legacy_entry_dirs(host)] if p.is_file()), here)
+
+
 def _own_protocol(prof, kit, host, rec):
     """Return the owner's own paragraphs in host's protocol, each {"text", "after": the key of the paragraph before it,
     "yours": recorded as theirs}: those recorded as yours and those added between the kit's paragraphs."""
-    cur = read_text(prof.entry_dir(host) / "builder-protocol.md")
+    cur = read_text(_protocol_path(prof, host))
     if cur is None:
         return []
     rec = rec if isinstance(rec, dict) else {}
@@ -4851,11 +5031,11 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
         if cur is not None and (VERSION_RE.search(cur) or PERSONALIZE_RE.search(cur)):
             own = [p for p in Planner(kit, prof, None, "").own_paragraphs(cur) if p.strip() != KEPT_MARK] if keep_yours else []
             plan[entry] = ("\n\n".join(p.strip("\r\n") for p in own) + "\n").encode("utf-8") if own else None
-    d = prof.entry_dir(host)
-    for p in ([d / "builder-protocol.md"] + _files_under(d / "builder-template") + _files_under(d / "builder-languages")
-              + _files_under(d / "builder-interface")):
-        if p.is_file():
-            plan[p] = None
+    for d in [prof.entry_dir(host)] + prof.legacy_entry_dirs(host):
+        for p in ([d / "builder-protocol.md"] + _files_under(d / "builder-template") + _files_under(d / "builder-languages")
+                  + _files_under(d / "builder-interface")):
+            if p.is_file():
+                plan[p] = None
     skills = prof.skills_dir(host).resolve()
     shared = next((h for h in HOSTS if h != host and states[h] == "on" and prof.skills_dir(h).resolve() == skills), None)
 
@@ -4961,7 +5141,7 @@ def _disable_host(profile, kit, host, keep_yours):
     m = load_manifest(prof.builder)
     files = m.setdefault("files", {})
     plan, kept, notes = _off_plan(prof, kit, host, states, files, keep_yours)
-    proto = prof.entry_dir(host) / "builder-protocol.md"
+    proto = _protocol_path(prof, host)
     own = _own_protocol(prof, kit, host, files.get(manifest_key(m, proto) or "")) if keep_yours else []
     folder = _host_backup_folder(prof, host)
     writes = sorted(plan.items(), key=lambda kv: fwd(kv[0]))
@@ -4989,7 +5169,7 @@ def _disable_host(profile, kit, host, keep_yours):
         notes.append("Your own paragraphs of the protocol are kept in %s; turning %s on again puts them back." % (
             fwd(saved), label))
     answers = prof.builder / ANSWERS_MD
-    writes.extend(((answers, _assistants_answer(read_text(answers), host, False)),
+    writes.extend(((answers, _assistants_answer(saved_answers(prof, kit), host, False)),
                    (prof.builder / MANIFEST, _manifest_bytes(m))))
     _write_with_backup(writes, folder, prof, "Turning %s off" % label)
     _prune_manifest_texts(prof.builder, m)
@@ -5209,10 +5389,17 @@ def write_planned(rec, kit, data, planner, choices, label, out=None):
     while backup.exists():
         backup = rec.builder / "backups" / ("%s-%s-%d" % (stamp, label, n))
         n += 1
+    project = None
     if data["kind"] == "migrate":
-        project = Path(data["project"])
+        project = project_folder(data["project"])
+    elif isinstance(planner, Planner) and planner.a.setup_project:
+        project = project_folder(planner.a.setup_project)
+    own = [p for p, _b in writes if project is not None and fwd(p).startswith(fwd(project) + "/")]
+    if project is not None:
+        refuse_links(project, own)
+    if data["kind"] == "migrate":
         # Only the project's own records go into its Git; the projects list lives outside it.
-        commit_first(project, [p for p, _b in writes if fwd(p).startswith(fwd(project) + "/")], out)
+        commit_first(project, own, out)
     manifest_path = rec.builder / MANIFEST
 
     def write_manifest():
@@ -5307,7 +5494,7 @@ def commit_first(project, paths, out):
         out("Git is not installed, so the records were not committed first; the archive copies keep every word.")
         return
     # A copied repository can name a program to run as its file monitor.
-    git = ["git", "-c", "core.fsmonitor=false", "-C", str(project)]
+    git = [git_program(), "-c", "core.fsmonitor=false", "-C", str(project)]
     top = subprocess.run(git + ["rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if top.returncode != 0:
         out("This project is not under Git, so nothing was committed first; the archive copies keep every word.")
@@ -5350,6 +5537,11 @@ def update_manifest(m, data, planner, choices, kit, profile):
 
     for act in planner.actions:
         choice = choices[act.id]
+        for new_key, old_key in (act.extra.get("moved") or {}).items():
+            # A moved text keeps its record, approvals and kept choice; its earlier place's record goes with the file.
+            for table in ("files", "kept"):
+                if new_key not in m[table] and old_key in m[table]:
+                    m[table][new_key] = m[table].pop(old_key)
         act.base = {fwd(p): b for p, b in act.base.items()}
         if choice == "mine" and "kept" in act.extra:
             m["kept"][act.target] = act.extra["kept"]
@@ -5363,6 +5555,12 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 else:
                     m["files"][act.target] = with_base(rec, act.target)
             for path, new in act.outcomes.get("mine", {}).items():
+                if new is None:
+                    m["files"].pop(fwd(path), None)
+                    continue
+                if act.extra.get("moved") and act.kind in MANAGED and act.host in HOSTS and fwd(path) == act.target:
+                    # A moved kit text keeps the approval record made for it above.
+                    continue
                 m["files"][fwd(path)] = with_base({"sha256": sha(new), "host": act.host, "kind": act.kind,
                                                    "action": "keep", "when": when, "source": source}, fwd(path))
             if act.kind not in MANAGED and isinstance(old, dict) and act.target in act.base and not act.outcomes.get("mine"):
@@ -5437,7 +5635,7 @@ def cmd_verify(args, kit, out):
         out("No manifest at %s, so there is nothing to check against. Run plan and apply first." % fwd(profile.builder / MANIFEST))
         return EXIT_REFUSED
     if args.folder:
-        return verify_project(Path(args.folder).resolve(), m, kit, out)
+        return verify_project(project_folder(args.folder), m, kit, out)
     problems, ok = [], 0
     # Kit texts are judged by the same check the hub and the session start run, so the three always agree.
     report = run_check(profile, kit) or {"items": [], "total": 0}
@@ -5519,6 +5717,10 @@ def verify_project(root, m, kit, out):
         out("The manifest has no move of %s on record." % fwd(root))
         return EXIT_REFUSED
     problems = []
+    inside = [Path(p) for p in list((rec.get("originals") or {}).keys()) +
+              [i.get("archive", "") for i in (rec.get("originals") or {}).values()] + list(m.get("files", {}))
+              if p and fwd(p).startswith(fwd(root) + "/")]
+    refuse_links(root, inside)
     st, docs = status_files(root, kit)
     text = read_text(st) if st else ""
     if not text or not re.search(r"(?m)^## ", text):
@@ -5566,10 +5768,10 @@ def plan_list_entry(mp, profile, kit):
 
 def cmd_migrate(args, kit, out):
     profile = make_profile(args)
-    root = Path(args.folder).resolve()
+    root = project_folder(args.folder)
     mp = MigrationPlanner(kit, root, today_of(args), args.copy_of, args.default_plan).run()
     plan_list_entry(mp, profile, kit)
-    mp.options = {"copy_of": fwd(Path(args.copy_of).resolve()) if args.copy_of else None, "default_plan": args.default_plan}
+    mp.options = {"copy_of": fwd(mp.copy_of) if mp.copy_of else None, "default_plan": args.default_plan}
     data = plan_data(mp, "migrate", profile, None, None, project=fwd(root))
     write_plan(profile.builder, data)
     summarise_plan(data, out)

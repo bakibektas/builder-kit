@@ -5,7 +5,13 @@ What changed in each release, and why. Newest first.
 ## 3.0.1
 
 - The Kit hub shortcut is now an install answer that `apply` carries out and `verify` checks. When the desktop refuses it, the shortcut goes where the system lists your apps, with the reason. Before, the assistant had only been told to offer it, so a shortcut the user asked for could be missing. [Desktop shortcut](tracker/README.md#desktop-shortcut)
-- The hub shows every project in the projects list, and install, update, `migrate`, `init` and the session-start hook add registered projects missing from the list. A project set up before the hub had not shown.
+- The hub shows every project in the projects list, and install, update, `migrate`, `init` and the session-start hook add registered projects missing from the list. A project set up before the hub had not shown. Setting the kit up again in such a project lists it with its own id and description; the installer reads no assistant conversations to find projects.
+- Upgrading or setting up a project refuses when its folder, its `docs` folder or a record, archive or template target is a link, and names the link. Following it could read a file from outside the project or write outside it.
+- On Windows the installer and the tracker no longer run a `git` or `powershell` program placed in the current folder; Git is called by its full path.
+- Turning an assistant back on from the hub puts every file back as it was when any step fails, as it promises.
+- Turning an assistant off or recording its location when the answers file is missing starts from the installed answers, so the next On is not refused for missing setup answers.
+- The setup question about keeping Claude Code chats says that `yes` keeps an existing setting and sets 365 days only when none is set.
+- The Grok Build desktop plugin keeps only `builder-kit.mdc` in `rules/` and its support files in `builder/`, as the app treats every Markdown file under `rules/` as a rule and showed about 50 extra rules. An update moves the files of a 3.0.0 install.
 - The hub opened from its shortcut updates itself when records, settings or kit texts change on disk, keeping the view and anything being typed, so no reload by hand is needed.
 - A Keep chats number below 30 days is saved only after the user confirms it, on Enter or on leaving the field. Claude Code deletes older chats the next time it starts, so a slip of the keyboard could delete chat history.
 
