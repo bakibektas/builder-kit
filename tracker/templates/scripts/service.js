@@ -11,7 +11,7 @@ function load(){if(!live)return Promise.resolve({ok:false,status:0,body:{}});ret
 /* Changes go one after another, so each names the file versions the one before it left; two clicks in quick
    succession would otherwise name the same version and the second would be refused. */
 var queue=Promise.resolve();
-function send(c){return(fresh?Promise.resolve({ok:true}):load()).then(function(){return api("POST","/api/change",{change:c,base:st.hashes||{}})})
+function send(c){return(fresh?Promise.resolve({ok:true}):load()).then(function(){return api("POST",c.kind==="feedback-images"?"/api/feedback":"/api/change",{change:c,base:st.hashes||{}})})
 .then(function(r){if(r.ok)st=r.body.state;else if(r.status===409)return load().then(function(){return r});return r})}
 function change(c){var p=queue.then(function(){return send(c)});queue=p.then(function(){},function(){});return p}
 /* An answer, a utility task or a view preference only adds to a file or sets one value, and the service checks the

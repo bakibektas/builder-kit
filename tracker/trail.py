@@ -301,9 +301,10 @@ PACK_CODE = re.compile(r"^#\s+.*\(([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\)\s*$")
 
 
 def nfc(s):
-    """Return s in Unicode's composed form (NFC). A name or word typed on one system may be stored decomposed on
-    another (macOS writes file names that way, and Devanagari nukta letters have two spellings), and both must match."""
-    return unicodedata.normalize("NFC", s) if s and not s.isascii() else s
+    """Compose text for display or comparison and remove reserved interface markers.
+
+    File lookup uses Unicode normalization alone so names still match on disk."""
+    return _without_ui_marks(unicodedata.normalize("NFC", s)) if s and not s.isascii() else s
 
 
 def disk_name(parent, name):
@@ -311,10 +312,10 @@ def disk_name(parent, name):
     nothing there matches. Only the lookup ignores the form: the user's files keep the names they have."""
     if not name or name.isascii() or os.path.exists(os.path.join(parent, name)):
         return name
-    want = nfc(name)
+    want = unicodedata.normalize("NFC", name)
     try:
         for entry in os.listdir(parent):
-            if nfc(entry) == want:
+            if unicodedata.normalize("NFC", entry) == want:
                 return entry
     except OSError:
         pass
@@ -621,7 +622,7 @@ def records_view(text, name, chain):
 
 def read_record(root, name):
     """Return the text of a record in composed form (NFC), with the structural words of one kept under a pack's names
-    read back as English. The text is for reading; positions in it can differ from the file's."""
+    read back as English and reserved interface markers removed. Positions can differ from the file's."""
     path, chain = record_chain(root, name)
     return records_view(nfc(read_text(path)), name, chain)
 
@@ -630,11 +631,15 @@ def read_record(root, name):
 # A project's view is rendered once and stored, but the hub is rebuilt at every render, so the interface language can
 # change in between. Interface strings are therefore written as markers, T() in text and TA() in an attribute, and
 # localize() swaps each marker for the string of the interface language when the hub is assembled. The marker
-# characters come from Unicode's private use area, which record text does not use.
+# characters come from Unicode's private use area and are reserved for the kit's markup.
 UI_TEXT, UI_ATTR, UI_ARG, UI_END = "", "", "", ""
 UI_MARK = re.compile("[]([^]+)((?:[^]*)*)")
 UI_SLOT = re.compile(r"\{([a-z_]+)\}")
 TEMPLATE_UI = re.compile(r"\{\{([ta]):([^{}]+)\}\}")
+
+
+def _without_ui_marks(text):
+    return re.sub(r"[\ue000-\ue004]", "", text)
 
 
 def _ui_mark(start, key, args):
@@ -5750,9 +5755,10 @@ def md_blocks(lines, ctx, hb):
 
 
 def md_render(text, ctx, hb=3):
-    """Markdown -> HTML. All source HTML is escaped; links/images resolve only inside the project root."""
+    """Render Markdown as HTML without source HTML or reserved interface markers."""
+    text = _without_ui_marks(text or "")
     try:
-        text = re.sub(r"<!--.*?-->", "", (text or "").replace("\t", "    "), flags=re.S)
+        text = re.sub(r"<!--.*?-->", "", text.replace("\t", "    "), flags=re.S)
         return "".join(md_blocks(text.splitlines(), ctx, hb))
     except Exception:
         log_error()
@@ -5829,7 +5835,7 @@ def view_page(title, src_href, body, note=""):
 def render_view(ap, art, vp, how):
     """HTML text of the view page for one source file (how = md | csv | text). Raises on read errors."""
     from html import escape as e
-    name = os.path.basename(ap)
+    name = nfc(os.path.basename(ap))
     src_href = _q(os.path.relpath(ap, os.path.dirname(vp)))
     if how == "md":
         with open(ap, "rb") as f:
@@ -5841,7 +5847,7 @@ def render_view(ap, art, vp, how):
         with open(ap, "rb") as f:
             raw = f.read(VIEW_MAX_TXT + 1)
         cut = len(raw) > VIEW_MAX_TXT
-        txt = raw[:VIEW_MAX_TXT].decode("utf-8", "replace")
+        txt = _without_ui_marks(raw[:VIEW_MAX_TXT].decode("utf-8", "replace"))
         delim = "\t" if ap.lower().endswith(".tsv") else ","
         rows, more = [], False
         try:
@@ -5875,6 +5881,7 @@ def render_view(ap, art, vp, how):
             return view_page(name, src_href, table)
         if data is not None and not low.endswith(".jsonl"):
             txt = json.dumps(data, indent=2, ensure_ascii=False)
+    txt = _without_ui_marks(txt)
     lines = txt.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
@@ -5893,11 +5900,11 @@ def records_table(data):
                 cols.append(k)
     if len(cols) > 40:
         return ""
-    cell = lambda v: e(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+    cell = lambda v: e(_without_ui_marks(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)))
     rows = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % cell(r.get(c, "")) for c in cols) for r in data[:CSV_ROWS])
     note = "<p class=\"note\">%s</p>" % T("csv first rows", n=CSV_ROWS) if len(data) > CSV_ROWS else ""
     return "<div class=\"tw\"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>%s" % (
-        "".join("<th>%s</th>" % e(str(c)) for c in cols), rows, note)
+        "".join("<th>%s</th>" % e(_without_ui_marks(str(c))) for c in cols), rows, note)
 
 
 def scan_artifacts(root):
@@ -6057,7 +6064,7 @@ def linked_html(paths, root, art, budget):
         low = ap.lower()
         ctx0 = {"root": root, "art": art, "dirs": [os.path.dirname(ap), root], "abs": True}
         href = rel_href(ap, ctx0)
-        name = os.path.relpath(ap, root).replace(os.sep, "/")
+        name = nfc(os.path.relpath(ap, root).replace(os.sep, "/"))
         if low.endswith(IMG_EXT):
             if ni < 40:
                 imgs.append("<figure><img src=\"%s\" alt=\"%s\" loading=\"lazy\"><figcaption class=\"muted\" translate=\"no\">%s</figcaption></figure>" % (href, e(name), e(name)))
@@ -7303,7 +7310,7 @@ def ask_akey(a):
 
 # A process line of the decisions record: the compaction's Tidy line and its Consistency check.
 TIDY_LINE = re.compile(r"^[\s*_`]*(?:tidy|consistency check)\b", re.I)
-TIDY_MARK = re.compile(r"<!--\s*tidy-mark\b", re.I)
+TIDY_MARK = re.compile(r"<!--\s*tidy-mark\b.*?-->", re.I | re.S)
 LEFT_LINE = re.compile(r"^\s*[-*_>\s]*\**_?(Merged)\s+(\d{4}-\d{2}-\d{2})\s+into:\s*(.*?)[\s*_]*$|"
                        r"^\s*[-*_>\s]*\**_?(Retired)\s+(\d{4}-\d{2}-\d{2}):\s*(.*?)[\s*_]*$", re.I)
 # The tag chips a filter shows before the rest wait behind More tags.
@@ -8024,7 +8031,7 @@ def script_json(obj):
     text = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
     for ch, esc in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026"), (" ", "\\u2028"), (" ", "\\u2029")):
         text = text.replace(ch, esc)
-    return text
+    return re.sub(r"[\ue000-\ue004]", lambda m: "\\u%04x" % ord(m.group()), text)
 
 
 def hub_look(settings):
@@ -10334,19 +10341,26 @@ KIT_ROLES = {"claude": {"builder-helper": "helper", "builder-reviewer": "reviewe
              "antigravity": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
              "grok": {"builder-helper": "helper", "builder-reviewer": "reviewer"},
              "grok-desktop": {"builder-helper": "helper", "builder-reviewer": "reviewer"}}
-PROJECT_SKILL_DIRS = {"claude": (".claude/skills",), "codex": (".agents/skills",), "antigravity": (".agents/skills",),
-                      "grok": (".grok/skills",), "grok-desktop": (".agents/skills", ".cursor/skills")}
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
-def task_problems(root):
-    """Return the task rules a project breaks, as {"kind", "text"} items: done tasks without a passed review, tasks in
-    progress without an Accept line, and helpers whose brief named no task (from the usage log the Claude Code hooks keep)."""
+def task_problems(root, titles=True):
+    """Return task rule problems as {"kind", "text"} items.
+
+    Set titles=False for hook context so only fixed text and counts reach the assistant."""
     tasks = parse_status(root)["tasks"]
-    out = [{"kind": "done without review", "text": "%s is marked done without a passed review." % t["title"]}
-           for t in unreviewed_done(tasks)]
-    out += [{"kind": "no accept line", "text": "%s is in progress with no Accept line." % t["title"]}
-            for t in tasks if task_state(t) in ("doing", "review") and not t.get("accept")]
+    groups = [
+        ("done without review", "marked done without a passed review", unreviewed_done(tasks)),
+        ("no accept line", "in progress with no Accept line",
+         [t for t in tasks if task_state(t) in ("doing", "review") and not t.get("accept")]),
+    ]
+    out = []
+    for kind, reason, matching in groups:
+        if titles:
+            out.extend({"kind": kind, "text": "%s is %s." % (task["title"], reason)} for task in matching)
+        elif matching:
+            subject = "1 task is" if len(matching) == 1 else "%d tasks are" % len(matching)
+            out.append({"kind": kind, "text": "%s %s. See docs/STATUS.md." % (subject, reason)})
     n = len(helpers_without_task(read_log(root)))
     if n:
         out.append({"kind": "helper without task", "text": "%d helper%s worked without a Task: line in %s brief."
@@ -10358,7 +10372,6 @@ def task_problems(root):
 TIDY_AT = review_count.COUNT_DEFAULT
 TIDY_LINES = 1000
 TIDY_FOUR = ("DECISIONS.md", "LESSONS.md", "decisions-archive.md", "lessons-archive.md")
-TIDY_MARK = re.compile(r"<!--\s*tidy-mark\b[^>]*-->")
 DEC_IDS = re.compile(r"^\s*(D\d+(?:\s*%s\s*D\d+)*)\s*%s" % (LIST_SEP, CO))
 Q_ID = re.compile(r"^\s*(Q-\d+)\s*%s" % CO)
 ANY_ID = re.compile(r"(?<![\w-])(D\d+|Q-\d+)(?![\w-])")
@@ -10385,7 +10398,8 @@ def lesson_entries(text):
     """Return (lessons, index of the first lesson below the tidy mark or None): each lesson is its heading line and the
     lines under it up to a blank line, exactly as written. Lessons inside a comment do not count."""
     lines = text.splitlines(True)
-    below_from = next((i for i, line in enumerate(lines) if TIDY_MARK.search(line)), None)
+    mark = TIDY_MARK.search(text)
+    below_from = len(text[:mark.end()].splitlines()) if mark else None
     out, at, cur, cur_line = [], None, None, 0
     for i, v in enumerate(vis_lines(lines)):
         if v.startswith("### "):
@@ -10451,23 +10465,34 @@ def _tidy_counts(root):
 def tidy_due(root):
     """What makes a compaction due in the project at root: a list of (record, reason) pairs, empty when none is.
 
-    Counts decisions and user rulings above the newest Tidy line of the decisions record and lessons above the tidy
-    mark of the lessons record (all of them without a mark), and looks for an open compaction task in the status.
-    The two counts are the ones set in the kit hub; a missing line means 10."""
+    Checks the kit's count settings (default 10), batch review and consistency
+    markers, record lengths and open compaction tasks."""
     out = []
     dec_at, les_at = _tidy_counts(root)
     path, chain = record_chain(root, "DECISIONS.md")
     text = _tidy_text(path)
     lines = decision_entries(text)
     views = [_english(v, "DECISIONS.md", chain) for v in lines]
-    n = 0
+    n, batch = 0, False
     for v in views:
         if _is_tidy_line(v):
             break
         n += _counts_as_decision(v)
+        _date, who, words, _fields = _dec_parts(v)
+        batch = batch or (who == "agent-decision" and bool(BATCH_RANGE.match(words)))
     name = "%s/%s" % (pack_name(chain[0] if chain else None, "docs"), os.path.basename(path))
     if n >= dec_at:
         out.append(("decisions", "%d decisions and user rulings since the last Tidy line of %s" % (n, name)))
+    if batch:
+        out.append(("decisions", "a batch review was written since the last Tidy line of %s" % name))
+    rulings = 0
+    for v in views:
+        _date, who, words, _fields = _dec_parts(v)
+        if who == "agent-decision" and re.match(r"^Consistency check\s*%s" % CO, words, re.I):
+            break
+        rulings += who == "user-request"
+    if rulings >= dec_at:
+        out.append(("decisions", "%d user rulings since the last Consistency check in %s" % (rulings, name)))
     if text.count("\n") > TIDY_LINES:
         out.append(("decisions", "%s passed 1,000 lines" % name))
     path, chain = record_chain(root, "LESSONS.md")
@@ -10481,13 +10506,13 @@ def tidy_due(root):
         out.append(("lessons", "%s passed 1,000 lines" % name))
     status = _tidy_text(record_path(root, "STATUS.md"))
     if status:
-        view = read_record(root, "STATUS.md")
-        titles = [t["title"] for t in open_utility_tasks(root, status)]
-        titles += [t["title"] for t in parse_status(root, view)["tasks"] if not t["closed"]
-                   and re.search(r"\bcompact (decisions|lessons)\b", t["title"] or "", re.I)]
-        for title in dict.fromkeys(titles):
-            kind = "lessons" if "lesson" in title.lower() and "decision" not in title.lower() else "decisions"
-            out.append((kind, "the task \"%s\" is open" % title))
+        kinds = {"decisions" if t["kind"] == "compact-decisions" else "lessons" for t in open_utility_tasks(root, status)}
+        for task in parse_status(root)["tasks"]:
+            match = re.search(r"\bcompact (decisions|lessons)\b", task["title"] or "", re.I)
+            if not task["closed"] and match:
+                kinds.add(match.group(1).lower())
+        for kind in sorted(kinds):
+            out.append((kind, "a Compact %s task is open in docs/STATUS.md" % kind))
     return out
 
 
@@ -10665,7 +10690,7 @@ def mode_check(root_arg, as_json):
 def skill_body(path):
     try:
         text = Path(path).read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
     return re.sub(r"(?s)^---\n.*?\n---\n\s*", "", text.replace("\r\n", "\n")).strip()
 
@@ -10682,28 +10707,34 @@ def user_skill_dirs(host):
             os.path.join(HOME, ".agents", "skills")]
 
 
-def role_pack(host, role, root):
-    """The text of the role-<role> skill, from the project's skills first, then the user's; None when not installed."""
-    dirs = [os.path.join(root, d) for d in PROJECT_SKILL_DIRS[host]] if root else []
-    for d in dirs + user_skill_dirs(host):
-        body = skill_body(os.path.join(d, "role-" + role, "SKILL.md"))
+def role_pack(host, role):
+    """Return the path and body of the role skill in the owner's skill directories, or (None, None)."""
+    for folder in user_skill_dirs(host):
+        skill = Path(folder) / ("role-" + role) / "SKILL.md"
+        try:
+            if skill.resolve() != Path(folder).resolve() / skill.parent.name / skill.name:
+                continue
+        except (OSError, RuntimeError):
+            continue
+        body = skill_body(skill)
         if body:
-            return body
-    return None
+            return skill, body
+    return None, None
 
 
-def pack_message(host, role, root, when):
-    body = role_pack(host, role, root)
-    pointer = "Builder Kit: load the role-%s skill now and follow it; it holds your role's rules." % role
+def pack_message(host, role, when):
+    """Return hook context from an owner-installed role skill or its absolute path for a size-limited hook."""
+    path, body = role_pack(host, role)
     if not body:
-        return pointer
+        return "Builder Kit: the role-%s skill is missing from your user skill folders." % role
     lead = "Builder Kit role pack, added %s: the role-%s skill." % (when, role)
     if role == "helper":
         # The hook knows for certain that an assistant started this session; the helper itself often cannot tell.
-        lead += (" The orchestrator started you, so you are a helper, whatever the instruction files say about orchestrators."
-                 " Follow these rules and your brief instead of them.")
+        lead += " The orchestrator started you. Use the helper role and the task in its brief."
     text = "%s\n\n%s" % (lead, body)
-    return pointer if host == "codex" and len(text) >= CODEX_CONTEXT_CHARS else text
+    if host == "codex" and len(text) >= CODEX_CONTEXT_CHARS:
+        return "Builder Kit: read and follow the role-%s skill at %s." % (role, path.absolute())
+    return text
 
 
 def brief_lines(text):
@@ -10918,7 +10949,7 @@ def model_notice(host, model, root, st):
 AGY_START = ("Builder Kit: if the first message of this conversation opens with a `Task:` line and a `Role:` line, "
              "another assistant started you: take the role that `Role:` line names, follow your brief and ignore the "
              "rest of this message. Otherwise a person started this session and you are the orchestrator: load the "
-             "role-orchestrator skill now and follow it.")
+             "role-orchestrator skill from your user skill folders and follow it.")
 
 
 # Grok Build documents that it ignores what a session start hook prints, and it starts its helpers as sessions of
@@ -10926,7 +10957,7 @@ AGY_START = ("Builder Kit: if the first message of this conversation opens with 
 GROK_START = ("Builder Kit: if the first message of this conversation opens with a `Task:` line and a `Role:` line, "
               "another assistant started you: take the role that `Role:` line names, follow your brief and ignore the "
               "rest of this message. Otherwise a person started this session and you are the orchestrator: load the "
-              "role-orchestrator skill now and follow it, and run the kit's integrity check yourself as the "
+              "role-orchestrator skill from your user skill folders and follow it, and run the kit's integrity check as the "
               "session-start skill says.")
 GROK_SPAWN_TOOLS = ("spawn_subagent", "task", "Task", "Agent")
 
@@ -10956,7 +10987,7 @@ def grok_reply(event, data, block, st, root):
             return None
         return {"decision": "deny", "reason": reason}
     if event == "Stop" and block and root and not st.get("stop_asked"):
-        problems = task_problems(root)
+        problems = task_problems(root, titles=False)
         if problems:
             st["stop_asked"] = True
             return {"decision": "block", "reason": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
@@ -10998,7 +11029,7 @@ def desktop_reply(event, data, block, st, root):
             loops = 0
         if loops > 0:
             return None
-        problems = task_problems(root)
+        problems = task_problems(root, titles=False)
         if problems:
             st["stop_asked"] = True
             return {"followup_message": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
@@ -11014,8 +11045,6 @@ def hook_reply(host, event, data, block, st):
         return desktop_reply(event, data, block, st, root)
     if host == "grok":
         return grok_reply(event, data, block, st, root)
-    # Skills installed in an unregistered folder still count, so the role packs come from the working folder too.
-    skills_root = root or data.get("cwd") or (data.get("workspacePaths") or [None])[0]
     kit = KIT_ROLES[host]
     if host == "antigravity":
         if event == "SessionStart":
@@ -11039,13 +11068,13 @@ def hook_reply(host, event, data, block, st):
             spawned = st.pop("spawn_warnings", [])
             notes = [n + " Tell the user this in your next reply." for n in spawned]
             if root:
-                notes.append(new_warnings(st, root, task_problems(root)))
+                notes.append(new_warnings(st, root, task_problems(root, titles=False)))
                 notes.append(tidy_notice(root, st))
             note = " ".join(n for n in notes if n)
             # No metadata: Antigravity CLI 1.5.20 stops a hook whose metadata holds a string ("cannot convert string to message").
             return {"injectSteps": [{"systemMessage": {"systemMessage": note}}]} if note else {}
         if event == "Stop" and block and root and not data.get("continuationActive"):
-            problems = task_problems(root)
+            problems = task_problems(root, titles=False)
             if problems:
                 return {"decision": "continue", "reason": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
                         + " Put this right before you finish, or tell the user why it cannot be."}
@@ -11054,7 +11083,7 @@ def hook_reply(host, event, data, block, st):
         if data.get("agent_id") or data.get("agent_type"):
             return None
         line = integrity_line()
-        context = with_integrity(pack_message(host, "orchestrator", skills_root, "at session start"), line)
+        context = with_integrity(pack_message(host, "orchestrator", "at session start"), line)
         # Claude Code and Codex pass the session's model to this hook; Antigravity CLI does not.
         model = model_notice(host, data.get("model"), root, st)
         if model:
@@ -11070,7 +11099,7 @@ def hook_reply(host, event, data, block, st):
     if event == "SubagentStart":
         if data.get("agent_type") in kit:
             return None
-        return claude_like(event, context=pack_message(host, "helper", skills_root, "at helper start"))
+        return claude_like(event, context=pack_message(host, "helper", "at helper start"))
     if event == "PreToolUse":
         tool = data.get("tool_name") or ""
         args = data.get("tool_input") or {}
@@ -11091,7 +11120,7 @@ def hook_reply(host, event, data, block, st):
             return claude_like(event, message="Builder Kit: the helper's report does not end with its brief's Task: and Role: lines.")
         return None
     if event == "Stop" and root:
-        problems = task_problems(root)
+        problems = task_problems(root, titles=False)
         if block and problems and not data.get("stop_hook_active"):
             return {"decision": "block", "reason": "Builder Kit task rules: " + " ".join(p["text"] for p in problems)
                     + " Put this right before you finish, or tell the user why it cannot be."}

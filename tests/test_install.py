@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -712,6 +713,17 @@ class TestReleasePackage(Scratch):
 
 
 class TestCommandLine(unittest.TestCase):
+    def test_migration_disables_project_configured_fsmonitor_for_each_git_command(self):
+        with mock.patch.object(install, "_git_ok", return_value=True), \
+                mock.patch.object(install.subprocess, "run") as git:
+            from types import SimpleNamespace
+
+            git.side_effect = [SimpleNamespace(returncode=code) for code in (0, 0, 1, 0)]
+            install.commit_first(ROOT, [ROOT / "INSTALL.md"], lambda _line: None)
+            self.assertEqual(len(git.call_args_list), 4)
+            for call in git.call_args_list:
+                self.assertIn("core.fsmonitor=false", call.args[0])
+
     def test_exit_codes_are_documented_and_usage_errors_exit_2(self):
         doc = install.__doc__
         for n, word in ((0, "done"), (1, "refused"), (2, "a command-line"), (3, "verify"), (4, "apply failed")):

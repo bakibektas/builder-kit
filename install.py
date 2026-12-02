@@ -983,6 +983,7 @@ FIELDS = [
     ("Language", "English (en)", "The language the assistant speaks and the kit hub shows. One of the language packs: the pack's own name and code, for example Türkçe (tr)."),
     ("Records language", "same as Language", "The language of new projects' notes: their file names, headings and entries. `same as Language`, or another pack."),
     ("Helpers", "orchestrator with helpers", "`orchestrator with helpers` lets the assistant hand routine work to helper assistants; `work solo` turns that off."),
+    ("Helpers by assistant", "none", "Overrides the Helpers answer for individual assistants, for example `Codex=work solo`."),
     ("Plans", "skip", "The plans or tiers you use, for example `Claude Code=Max; Codex=Plus`, or `skip`. Used only to suggest models; no billing details."),
     ("Role models Claude Code", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The model family for each role in Claude Code: `<family> latest`, `auto` or `host default`."),
     ("Role models Codex", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Codex. A model id here goes into the role files; a family name stays a preference."),
@@ -1004,7 +1005,8 @@ FIELDS = [
 FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
 REQUIRED = ("Assistants", "Name")
 # Lines an answers file written before the kit knew an assistant lacks; their defaults stand in.
-LATER_LINES = ("Role models Grok Build", "Role models Grok Build Desktop", "Assistant locations", "Lesson compaction")
+LATER_LINES = ("Role models Grok Build", "Role models Grok Build Desktop", "Assistant locations", "Lesson compaction",
+               "Helpers by assistant")
 
 
 def host_from_word(word):
@@ -1145,6 +1147,12 @@ class Answers:
         if helpers not in ("orchestrator with helpers", "work solo"):
             raise Refused("`Helpers` must be `orchestrator with helpers` or `work solo`; it says %s." % raw["Helpers"])
         self.solo = helpers == "work solo"
+        by_assistant = raw["Helpers by assistant"].strip()
+        self.helpers_by_host = {} if by_assistant.lower() in ("", "none") else {
+            host: value for host, value in per_host(by_assistant, self.hosts, "Helpers by assistant").items() if value
+        }
+        if any(value.lower() not in ("work solo", "orchestrator with helpers") for value in self.helpers_by_host.values()):
+            raise Refused("`Helpers by assistant` must use `orchestrator with helpers` or `work solo`.")
         self.plans = raw["Plans"].strip()
         self.role_models = {}
         for h in HOSTS:
@@ -1314,6 +1322,7 @@ class Planner:
         self.actions, self.unchanged, self.notes, self.projects = [], [], [], []
         self.from_version = ""
         self.adapted = set()
+        self.legacy_protocols = set()
         # Kit texts the user changed while the kit's own text stayed the same: left alone, and named in the notes.
         self.yours_kept = []
         self.planned = set()
@@ -1451,10 +1460,18 @@ class Planner:
                 return self.same(target)
             if base_t is not None and cur_t is not None and new_t is not None:
                 return self.three_way(target, host, kind, rel, cur_t, new_t, base_t, data, label)
-        why = ("Your setup is adapted, so your version stays unless you choose the kit's." if host in self.adapted
-               else "You changed this file, so the kit asks before replacing it.")
+        imported = target in self.legacy_protocols
+        untracked = not self.rec(target) and not ver and not imported
+        if untracked:
+            why = "The kit did not write this file. Keep yours or choose the kit's text."
+        elif host in self.adapted:
+            why = "Your setup is adapted, so your version stays unless you choose the kit's."
+        elif imported:
+            why = "This is the kit's earlier protocol with your preferences. Choose the current protocol or keep this file."
+        else:
+            why = "You changed this file, so the kit asks before replacing it."
         act = Action("update", target, host, kind, why, diff, {"mine": {}, "kit": {target: data}},
-                     choices=["mine", "kit"], recommend="mine" if host in self.adapted else "kit", extra=extra)
+                     choices=["mine", "kit"], recommend="mine" if untracked or host in self.adapted else "kit", extra=extra)
         act.base = {target: data}
         return self.add(act)
 
@@ -1602,7 +1619,7 @@ class Planner:
                  "- Tone: %s" % _sentence(a.tone),
                  "- Language: %s (%s). Replies and the kit hub use it." % (lang["native"], a.language),
                  "- Records language: %s (%s). New projects use its folder and file names, headings and entries." % (rec["native"], a.records_language),
-                 "- Helpers: work solo" if a.solo else HELPERS_ON,
+                 "- Helpers: work solo" if a.helpers_by_host.get(host, a.raw["Helpers"]).lower() == "work solo" else HELPERS_ON,
                  "- Plans: %s" % a.plan_of(host),
                  "- Role models: %s (Orchestrator=%s, Helper=%s, Reviewer=%s, Decision audit=%s)" % (
                      HOST_LABEL[host], rm["Orchestrator"], rm["Helper"], rm["Reviewer"], rm["Decision audit"]),
@@ -1763,6 +1780,7 @@ class Planner:
         ver = VERSION_RE.search(proto)
         if ver:
             self.note_version(ver.group(1))
+            self.legacy_protocols.add(side.with_name("builder-protocol.md"))
         new = self.entry_text(host, m.group(2))
         replaced = IMPORT_RE.sub(READ_LINE, cur, count=1)
         self.add(Action("merge", entry, host, "core",
@@ -2073,7 +2091,7 @@ class Planner:
                 new.setdefault("version", filled.get("version", 1))
             changes.append("the kit's hooks (%s)" % ("warn and stop" if a.block else "warn only"))
         if host == "claude" and a.keep_chats:
-            if not isinstance(new.get("cleanupPeriodDays"), int) or new["cleanupPeriodDays"] < 365:
+            if type(new.get("cleanupPeriodDays")) is not int or new["cleanupPeriodDays"] < 1:
                 new["cleanupPeriodDays"] = 365
                 changes.append("cleanupPeriodDays 365")
         if host == "claude":
@@ -3000,9 +3018,17 @@ def load_manifest(builder):
     return data if isinstance(data, dict) else {}
 
 
+def _manifest_bytes(m):
+    return (json.dumps(m, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+
+
 def save_manifest(builder, m):
     """Write the manifest, then drop every kept text no record names any more."""
-    write_atomic(Path(builder) / MANIFEST, (json.dumps(m, indent=1, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+    write_atomic(Path(builder) / MANIFEST, _manifest_bytes(m))
+    _prune_manifest_texts(builder, m)
+
+
+def _prune_manifest_texts(builder, m):
     used = set()
     for rec in (m.get("files") or {}).values():
         if isinstance(rec, dict):
@@ -3014,7 +3040,11 @@ def save_manifest(builder, m):
             if isinstance(rec, dict):
                 used.update(v for k, v in rec.items() if k in ("sha256", "hooks", "kit_sha256", "whole", "base") and isinstance(v, str))
     folder = Path(builder) / TEXTS
-    for p in folder.iterdir() if folder.is_dir() else []:
+    try:
+        candidates = list(folder.iterdir()) if folder.is_dir() else []
+    except OSError:
+        return
+    for p in candidates:
         if re.fullmatch(r"[0-9a-f]{64}", p.name) and p.name not in used:
             try:
                 p.unlink()
@@ -3187,7 +3217,7 @@ def kit_rel(profile, host, kind, path, form):
     if form == "settings":
         return "hooks/" + HOOK_TEMPLATE[host]
     if form == "role":
-        return "roles/%s/%s" % (host, path.name)
+        return "roles/%s/%s" % (ROLE_SOURCE.get(host, host), path.name)
     if kind == "protocol":
         return "PROTOCOL.md"
     if kind == "language":
@@ -3281,7 +3311,7 @@ def kit_text_of(profile, kit, key, rec, current, approved):
     elif form == "role" and mine:
         keep = _model_lines(mine)
         out = []
-        for line in text.split("\n"):
+        for line in plain_ends(text).split("\n"):
             out.append(keep.pop(0) if MODEL_LINE.match(line) and keep else line)
         text = "\n".join(out)
     elif form == "settings":
@@ -3302,7 +3332,8 @@ def kit_text_of(profile, kit, key, rec, current, approved):
         python, trail = found or ("{PYTHON}", "{TRAIL}")
         filled = fill_hooks(tmpl, host, python, trail, block)
         return kit_hook_part(json.dumps(filled).encode("utf-8"), host)
-    return text.encode("utf-8")
+    result = text.encode("utf-8")
+    return desktop_rule_bytes(result) if form == "entry" and host == "grok-desktop" else result
 
 
 def text_title(profile, host, kind, key, form, own=False):
@@ -4283,12 +4314,7 @@ def import_duplicates(profile, kit_root):
     return {"plugin": clean(plugin_name), "files": clean(listing)}
 
 
-def set_answer(profile, label, value):
-    """Set one line of ~/.builder/install-answers.md, made from the defaults when the file does not exist yet.
-
-    Every other line stays as it was; a line the file lacks is added at its end with its reason."""
-    path = profile.builder / ANSWERS_MD
-    text = read_text(path)
+def _answer_text(text, label, value):
     if text is None:
         text = answers_template({}, None)
     eol = "\r\n" if "\r\n" in text else "\n"
@@ -4297,7 +4323,13 @@ def set_answer(profile, label, value):
     if not n:
         why = next(w for k, _d, w in FIELDS if k == label)
         new = text.rstrip("\r\n") + eol + line + eol + "  Why: " + why + eol
-    write_atomic(path, new.encode("utf-8"))
+    return new
+
+
+def set_answer(profile, label, value):
+    """Set one answer line, creating a complete answers file if needed."""
+    path = profile.builder / ANSWERS_MD
+    write_atomic(path, _answer_text(read_text(path), label, value).encode("utf-8"))
 
 
 def set_host_location(profile, host, path):
@@ -4370,11 +4402,16 @@ def _listed_hosts(value):
     return [h for h in (host_from_word(w) for w in _assistant_words(value)) if h]
 
 
-def set_assistants(profile, host, on):
-    """Add host to the `Assistants` answer, or take it out, so a later update plans the same assistants."""
-    listed = _listed_hosts(parse_answers(read_text(profile.builder / ANSWERS_MD) or "").get("Assistants", ""))
+def _assistants_answer(text, host, on):
+    listed = _listed_hosts(parse_answers(text or "").get("Assistants", ""))
     listed = [h for h in HOSTS if (h in listed and h != host) or (on and h == host)]
-    set_answer(profile, "Assistants", ", ".join(HOST_LABEL[h] for h in listed))
+    return _answer_text(text, "Assistants", ", ".join(HOST_LABEL[h] for h in listed)).encode("utf-8")
+
+
+def set_assistants(profile, host, on):
+    """Save which assistants should be included in the next update."""
+    path = profile.builder / ANSWERS_MD
+    write_atomic(path, _assistants_answer(read_text(path), host, on))
 
 
 def answers_for(profile, kit, host):
@@ -4741,11 +4778,17 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
     else:
         for name in kit.skills():
             for rel in kit.files("skills/" + name):
-                if (skills / rel[len("skills/"):]).is_file():
-                    plan[skills / rel[len("skills/"):]] = None
+                path = skills / rel[len("skills/"):]
+                if path.is_file():
+                    rec = files.get(fwd(path.resolve()))
+                    if keep_yours and rec is None and read_bytes(path) != kit.read(rel) and not known_file_version(read_text(path) or ""):
+                        kept.append(fwd(path))
+                    else:
+                        plan[path] = None
         for key, rec in files.items():
             if isinstance(rec, dict) and rec.get("host") == host and in_skills(key) and Path(key).is_file():
-                if is_own_file(rec) and keep_yours:
+                if keep_yours and (is_own_file(rec) or rec.get("action") == "keep"):
+                    plan.pop(Path(key), None)
                     kept.append(key)
                 else:
                     plan[Path(key)] = None
@@ -4806,7 +4849,14 @@ def disable_host(profile, kit, host, keep_yours=True):
     assistant still on shares stays, and passes to it. The backup is ~/.builder/backups/<date>-<host>/. The manifest
     records the assistant as off with each text's record, so the integrity check stops checking those texts and turning
     it on again puts them back. Returns {"host", "summary", "removed", "changed", "kept", "backup", "notes"}. Raises
-    Refused when the assistant is not on."""
+    Refused when the assistant is not on or a file operation fails. Failed writes roll back completed changes."""
+    try:
+        return _disable_host(profile, kit, host, keep_yours)
+    except (OSError, RolledBack) as exc:
+        raise Refused(str(exc)) from exc
+
+
+def _disable_host(profile, kit, host, keep_yours):
     host_facts(host)
     label = HOST_LABEL[host]
     prof = located_profile(profile)
@@ -4819,23 +4869,12 @@ def disable_host(profile, kit, host, keep_yours=True):
     proto = prof.entry_dir(host) / "builder-protocol.md"
     own = _own_protocol(prof, kit, host, files.get(manifest_key(m, proto) or "")) if keep_yours else []
     folder = _host_backup_folder(prof, host)
-    index = []
-    for p in sorted(plan, key=fwd):
-        if p.is_file():
-            dst = folder / _backup_rel(p, prof)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(str(p), str(dst))
-            index.append("%s <- %s" % (fwd(dst), fwd(p)))
-    if index:
-        write_atomic(folder / "backups.txt", ("\n".join(index) + "\n").encode("utf-8"))
+    writes = sorted(plan.items(), key=lambda kv: fwd(kv[0]))
     removed, changed, moved = [], [], {}
-    for p, new in sorted(plan.items(), key=lambda kv: fwd(kv[0])):
+    for p, new in writes:
         if new is None:
-            if p.exists():
-                p.unlink()
             removed.append(fwd(p))
         else:
-            write_atomic(p, new)
             changed.append(fwd(p))
         key = manifest_key(m, p) or fwd(p.resolve())
         moved[key] = {"backup": _backup_rel(p, prof).as_posix(), "left": sha(new) if new is not None else None}
@@ -4844,6 +4883,21 @@ def disable_host(profile, kit, host, keep_yours=True):
     for key in [k for k, r in files.items() if isinstance(r, dict) and r.get("host") == host and k not in kept]:
         # A record whose file was already gone, or one of the program folder: it travels with the others.
         moved.setdefault(key, {"backup": None, "left": None})["record"] = files.pop(key)
+    m.setdefault("hosts", {})[host] = {"state": "off", "when": now_iso(), "backup": fwd(folder),
+                                       "keep_yours": bool(keep_yours), "files": moved}
+    if own:
+        # The protocol goes as a whole, so the owner's own paragraphs in it wait in ~/.builder, readable, not only in
+        # the backup, which the owner may clear.
+        saved = prof.builder / "yours" / ("%s-protocol.md" % host)
+        writes.append((saved, join_paragraphs([OWN_PROTOCOL_HEAD % label] + [p["text"] for p in own]).encode("utf-8")))
+        m["hosts"][host]["own_protocol"] = {"file": fwd(saved), "paragraphs": own}
+        notes.append("Your own paragraphs of the protocol are kept in %s; turning %s on again puts them back." % (
+            fwd(saved), label))
+    answers = prof.builder / ANSWERS_MD
+    writes.extend(((answers, _assistants_answer(read_text(answers), host, False)),
+                   (prof.builder / MANIFEST, _manifest_bytes(m))))
+    _write_with_backup(writes, folder, prof, "Turning %s off" % label)
+    _prune_manifest_texts(prof.builder, m)
     home = prof.home.resolve()
     stops = {home, prof.dirs[host].resolve(), prof.skills_dir(host).resolve(), (prof.dirs[host] / "config").resolve()}
     for p in sorted({Path(k).parent.resolve() for k in removed}, key=lambda x: -len(x.parts)):
@@ -4853,19 +4907,7 @@ def disable_host(profile, kit, host, keep_yours=True):
             except OSError:
                 break
             p = p.parent
-    m.setdefault("hosts", {})[host] = {"state": "off", "when": now_iso(), "backup": fwd(folder),
-                                       "keep_yours": bool(keep_yours), "files": moved}
-    if own:
-        # The protocol goes as a whole, so the owner's own paragraphs in it wait in ~/.builder, readable, not only in
-        # the backup, which the owner may clear.
-        saved = prof.builder / "yours" / ("%s-protocol.md" % host)
-        write_atomic(saved, join_paragraphs([OWN_PROTOCOL_HEAD % label] + [p["text"] for p in own]).encode("utf-8"))
-        m["hosts"][host]["own_protocol"] = {"file": fwd(saved), "paragraphs": own}
-        notes.append("Your own paragraphs of the protocol are kept in %s; turning %s on again puts them back." % (
-            fwd(saved), label))
-    save_manifest(prof.builder, m)
-    set_assistants(prof, host, False)
-    run_check(prof, kit)
+    session_line(prof, kit)
     return {"host": host, "summary": "%s is off: %d file(s) removed and %d changed; the backup is %s." % (
                 label, len(removed), len(changed), fwd(folder)),
             "removed": removed, "changed": changed, "kept": kept, "backup": fwd(folder), "notes": notes}
@@ -5019,7 +5061,7 @@ def write_planned(rec, kit, data, planner, choices, label, out=None):
 
     choices maps each action id to its outcome. Backups go to ~/.builder/backups/<time>-<label>/, with an index file.
     A migration commits the project's records in Git first. Returns (lines saying what was written, the backup folder or
-    None when nothing needed one). Raises RolledBack after putting every file back when a write fails."""
+    None when nothing needed one). Raises RolledBack on failure, with any paths that could not be restored."""
     out = out or (lambda s: None)
     writes = []
     for act in planner.actions:
@@ -5032,42 +5074,84 @@ def write_planned(rec, kit, data, planner, choices, label, out=None):
         n += 1
     if data["kind"] == "migrate":
         commit_first(Path(data["project"]), [p for p, _b in writes], out)
-    saved = []
-    done = []
+    manifest_path = rec.builder / MANIFEST
+
+    def write_manifest():
+        manifest = load_manifest(rec.builder)
+        update_manifest(manifest, data, planner, choices, kit, rec)
+        write_atomic(manifest_path, _manifest_bytes(manifest))
+        return manifest
+
+    done, saved, manifest = _write_with_backup(writes, backup, rec, "Apply", (manifest_path, write_manifest))
+    _prune_manifest_texts(rec.builder, manifest)
+    session_line(rec, kit)
+    return done, (backup if saved else None)
+
+
+def _write_with_backup(writes, backup, profile, operation, finish=None):
+    writes = [(Path(path), new) for path, new in writes]
+    saved = {}
+    targets = list(dict.fromkeys(path for path, _new in writes))
+    if finish:
+        targets.append(finish[0])
     try:
-        for path, new in writes:
-            path = Path(path)
+        for path in targets:
             if path.exists():
-                rel = _backup_rel(path, rec)
-                dst = backup / rel
+                dst = backup / _backup_rel(path, profile)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(str(path), str(dst))
-                saved.append((path, dst))
+                saved[path] = dst
+        if saved:
+            path = backup / "backups.txt"
+            index = "\n".join("%s <- %s" % (fwd(d), fwd(s)) for s, d in saved.items()) + "\n"
+            write_atomic(path, index.encode("utf-8"))
+    except OSError as exc:
+        raise RolledBack("%s could not back up %s (%s). No target files were changed." %
+                         (operation, fwd(path), exc)) from exc
+
+    changed = {}
+    done = []
+    result = None
+    try:
         for path, new in writes:
-            path = Path(path)
             if new is None:
                 if path.exists():
                     path.unlink()
+                    changed[path] = None
                 done.append("Removed %s" % fwd(path))
             else:
                 existed = path.exists()
                 write_atomic(path, new)
+                changed[path] = None
                 done.append("%s %s" % ("Updated" if existed else "Created", fwd(path)))
-    except OSError as e:
-        for path, dst in saved:
-            shutil.copy2(str(dst), str(path))
-        for path, new in writes:
-            if not any(path == s for s, _d in saved) and Path(path).exists() and new is not None:
-                Path(path).unlink()
-        raise RolledBack("Apply failed at %s (%s). Every file was put back from its backup in %s." % (fwd(path), e, fwd(backup)))
-    if saved:
-        index = "\n".join("%s <- %s" % (fwd(d), fwd(s)) for s, d in saved) + "\n"
-        write_atomic(backup / "backups.txt", index.encode("utf-8"))
-    manifest = load_manifest(rec.builder)
-    update_manifest(manifest, data, planner, choices, kit, rec)
-    save_manifest(rec.builder, manifest)
-    session_line(rec, kit)
-    return done, (backup if saved else None)
+        if finish:
+            path, complete = finish
+            result = complete()
+    except Exception as exc:
+        failures = []
+        for target in reversed(changed):
+            try:
+                if target in saved:
+                    _restore_backup(saved[target], target)
+                else:
+                    target.unlink(missing_ok=True)
+            except OSError:
+                failures.append(fwd(target))
+        status = ("Could not put back %s." % ", ".join(failures) if failures else
+                  "Every changed file was put back." if changed else "No target files were changed.")
+        recovery = " Backups are in %s." % fwd(backup) if saved else ""
+        raise RolledBack("%s failed at %s (%s). %s%s" % (operation, fwd(path), exc, status, recovery)) from exc
+    return done, saved, result
+
+
+def _restore_backup(source, target):
+    fd, temp = tempfile.mkstemp(dir=str(target.parent), prefix="." + target.name + ".", suffix=".part")
+    os.close(fd)
+    try:
+        shutil.copy2(source, temp)
+        os.replace(temp, target)
+    finally:
+        Path(temp).unlink(missing_ok=True)
 
 
 def _backup_rel(path, profile):
@@ -5083,19 +5167,21 @@ def commit_first(project, paths, out):
     if not _git_ok():
         out("Git is not installed, so the records were not committed first; the archive copies keep every word.")
         return
-    top = subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    # A copied repository can name a program to run as its file monitor.
+    git = ["git", "-c", "core.fsmonitor=false", "-C", str(project)]
+    top = subprocess.run(git + ["rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if top.returncode != 0:
         out("This project is not under Git, so nothing was committed first; the archive copies keep every word.")
         return
     existing = [str(p) for p in paths if Path(p).exists()]
     if not existing:
         return
-    subprocess.run(["git", "-C", str(project), "add", "--"] + existing, capture_output=True, text=True)
-    st = subprocess.run(["git", "-C", str(project), "diff", "--cached", "--quiet", "--"] + existing, capture_output=True)
+    subprocess.run(git + ["add", "--"] + existing, capture_output=True, text=True)
+    st = subprocess.run(git + ["diff", "--cached", "--quiet", "--"] + existing, capture_output=True)
     if st.returncode == 0:
         out("The records were already committed in Git.")
         return
-    res = subprocess.run(["git", "-C", str(project), "commit", "-m", "Records before the move to the current Builder Kit format",
+    res = subprocess.run(git + ["commit", "-m", "Records before the move to the current Builder Kit format",
                           "--"] + existing, capture_output=True, text=True)
     if res.returncode != 0:
         raise Refused("Git could not commit the records first (%s). Fix that, or commit them yourself, then apply again."

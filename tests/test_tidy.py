@@ -60,6 +60,32 @@ def context(out):
 
 
 class TestCount(Base):
+    def test_batch_review_and_rulings_since_the_consistency_check_make_tidy_due(self):
+        root = self.project("after")
+        path = root / "docs" / "DECISIONS.md"
+        path.write_text("2026-12-01 | agent-decision | Batch review: D1-D10 | WHY: checked\n"
+                        "2026-11-30 | agent-decision | Tidy: finished | WHY: tidy\n", encoding="utf-8")
+        self.assertIn("batch review", context(self.reply("claude", "UserPromptSubmit", {"cwd": str(root)}, {})))
+        path.write_text("2026-12-01 | agent-decision | Tidy: finished | WHY: tidy\n" +
+                        "2026-11-30 | user-request | A ruling | WHY: checked\n" * 10 +
+                        "2026-11-29 | agent-decision | Consistency check: checked | WHY: consistency\n", encoding="utf-8")
+        self.assertIn("10 user rulings since the last Consistency check",
+                      context(self.reply("claude", "UserPromptSubmit", {"cwd": str(root)}, {})))
+
+    def test_both_lesson_counts_recognize_the_same_multiline_tidy_mark(self):
+        text = "### First lesson: 2026-12-01\n\n<!-- TIDY-MARK\n2026-11-30 -->\n\n### Earlier lesson: 2026-11-29\n"
+        lessons, index = self.trail.lesson_entries(text)
+        self.assertEqual(len(lessons), 2)
+        self.assertEqual(index, 1)
+        self.assertEqual(self.trail.new_lessons(text, 2), 1)
+
+    def test_record_and_filename_text_cannot_supply_interface_markers(self):
+        root = self.project("after")
+        marks = "".join(chr(n) for n in range(0xe000, 0xe005))
+        path = root / "docs" / "LESSONS.md"
+        path.write_text("before " + marks + " after\n", encoding="utf-8")
+        self.assertEqual(self.trail.read_record(root, "LESSONS.md"), "before  after\n")
+        self.assertEqual(self.trail.nfc("file" + marks + ".md"), "file.md")
     def test_before_the_compaction_the_orchestrator_is_told_once_in_one_line(self):
         root = self.project("before")
         for host in ("claude", "codex"):

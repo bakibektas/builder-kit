@@ -89,6 +89,11 @@ def call_args(js, open_paren):
 
 
 class TestSettingsSource(unittest.TestCase):
+    def test_release_checks_require_the_rendered_browser_suite_before_packaging(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn('KIT_REQUIRE_BROWSER: "1"', workflow)
+        self.assertLess(workflow.index("unittest discover -s tests"), workflow.index("release/build_packages.py"))
+
     """settings.js builds rows only through row() and pair(), so a section cannot place a help line its own way."""
 
     @classmethod
@@ -222,6 +227,8 @@ class TestRenderedRows(unittest.TestCase):
     def setUpClass(cls):
         cls.browser = find_browser()
         if not cls.browser:
+            if os.environ.get("KIT_REQUIRE_BROWSER") == "1":
+                raise AssertionError("The release checks need Chrome, Chromium or Edge.")
             raise unittest.SkipTest("no Chrome, Chromium or Edge here to render the hub")
         tmp = tempfile.TemporaryDirectory(prefix="builder-settings-rows-")
         cls.addClassCleanup(tmp.cleanup)

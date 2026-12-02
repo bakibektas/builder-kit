@@ -393,9 +393,10 @@ candidate data in the user's private campaign workspace.
 
 ## 3. Updates
 
-"Update the Builder protocol" runs the same steps: fetch the current kit, run `answers`
-(it keeps the earlier answers), ask only for new questions, then `plan`, show, choose,
-`apply`, `verify`, report. The installer recognises every earlier version from 1.4 on,
+"Update the Builder protocol" uses the saved answers, including preferences saved in the
+kit hub. Fetch the current kit and run `answers` only if no answers file exists. Ask for
+any missing answers, then run `plan`, show the plan, choose, `apply`, `verify`, and report.
+The installer recognises every earlier version from 1.4 on,
 moves the old preferences into the current lines (for example `Trail HTML` becomes `Kit
 hub`, `Address` becomes the preferred name), keeps the user's own preference lines and
 paragraphs, updates the kit's own text where the user had not changed it, and asks only

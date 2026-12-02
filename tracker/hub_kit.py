@@ -389,17 +389,17 @@ def _commands(entry):
     if not isinstance(entry, dict):
         return []
     found = [entry.get(k) for k in ("command", "commandWindows")]
-    for h in entry.get("hooks") or []:
+    hooks = entry.get("hooks")
+    for h in hooks if isinstance(hooks, list) else ():
         if isinstance(h, dict):
             found += [h.get(k) for k in ("command", "commandWindows")]
     return [c for c in found if isinstance(c, str)]
 
 
 def is_kit_entry(entry, host):
-    """True for a hook entry that runs the kit's trail.py hook command for this assistant.
-
-    The host name must end at a space. grok alone would also match grok-desktop, because a hyphen is a word boundary."""
-    return any(re.search(r"trail\.py\"?\s+hook\s+%s(?=\s|$)" % re.escape(host), c) for c in _commands(entry))
+    """Identify existing kit entries by their command prefix and exact host."""
+    prefix = r'^(?:cmd /d /c ")?"[^"\r\n]+" "[^"\r\n]*trail\.py" hook %s ' % re.escape(host)
+    return any(re.match(prefix, command) for command in _commands(entry))
 
 
 def kit_entries(text, host):
@@ -427,7 +427,8 @@ def _placeholders(value):
     if isinstance(value, list):
         return [_placeholders(v) for v in value]
     if isinstance(value, str):
-        return PATHS_IN_COMMAND.sub('"{PYTHON}" "{TRAIL}"', value).replace(" --block", "")
+        value = PATHS_IN_COMMAND.sub('"{PYTHON}" "{TRAIL}"', value).replace(" --block", "")
+        return re.sub(r"\|\| echo '(\{[^']*\})'$", r"|| echo \1", value)
     return value
 
 
@@ -457,7 +458,9 @@ def kit_hook_text(kit_text, host, python, trail, block):
         if isinstance(v, str):
             v = v.replace("{PYTHON}", python or "{PYTHON}").replace("{TRAIL}", trail or "{TRAIL}")
             if block:
-                v = re.sub(r"(hook %s (?:PreToolUse|Stop))\b" % re.escape(host), r"\1 --block", v)
+                v = re.sub(r"(hook %s (?:PreToolUse|Stop|subagentStart|stop))\b" % re.escape(host), r"\1 --block", v)
+            if os.name != "nt":
+                v = re.sub(r"\|\| echo (\{[^']*\})$", r"|| echo '\1'", v)
             return v
         return v
     return json.dumps(fill(events), indent=2, ensure_ascii=False)
@@ -510,17 +513,29 @@ def _non_kit(data, host):
     return data
 
 
-def parse_hook_text(text, host):
-    """Return {event: [entry]} from the JSON the page sends, each entry one of the kit's own; else raise Refusal."""
+def _hook_without_timeout(entry):
+    if isinstance(entry, dict):
+        return {key: _hook_without_timeout(value) for key, value in entry.items()
+                if key != "timeout" or type(value) is not int or value < 1}
+    if isinstance(entry, list):
+        return [_hook_without_timeout(value) for value in entry]
+    return entry
+
+
+def parse_hook_text(text, allowed):
+    """Read hook entries whose event, structure and commands match the allowed templates.
+
+    The page may omit entries or change timeouts. Raise Refusal for other edits."""
     try:
         data = json.loads(text) if (text or "").strip() else {}
     except ValueError:
         raise Refusal("The hook entries must be JSON: an object of events, each a list of entries.", key="hooks not json")
     if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
         raise Refusal("The hook entries must be JSON: an object of events, each a list of entries.", key="hooks not json")
-    for entries in data.values():
+    for event, entries in data.items():
+        expected = [_hook_without_timeout(entry) for template in allowed for entry in template.get(event, [])]
         for e in entries:
-            if not is_kit_entry(e, host):
+            if _hook_without_timeout(e) not in expected:
                 raise Refusal("Each entry must run trail.py hook, so only the kit's own entries change here.", key="hooks not kit")
     return {k: v for k, v in data.items() if v}
 
@@ -644,14 +659,32 @@ def plan_change(paths, change, personalize):
             raise Refusal("The kit has no text for this section.", key="no kit text")
         return fid, lambda old: set_section(old or "", key, new, kit)
     if spec["form"] == "hooks":
+        def commands(old):
+            current = kit_entries(old, host)
+            mod = installer(paths)
+            if mod is not None:
+                profile = installer_profile(paths, mod)
+                manifest = mod.load_manifest(profile.builder)
+                record = (manifest.get("files") or {}).get(mod.manifest_key(manifest, spec["path"])) or {}
+                approved = mod.stored_text(profile.builder, record.get("whole"))
+                if approved:
+                    prior = kit_entries(approved.decode("utf-8"), host)
+                    python, trail, _block = hook_paths(prior)
+                    if python and trail:
+                        return python, trail, hook_paths(current or prior)[2]
+            return hook_paths(current)
+
         if reset:
             def fn(old):
-                entries = kit_entries(old, host)
-                python, trail, block = hook_paths(entries)
+                python, trail, block = commands(old)
                 return set_hook_entries(old, host, json.loads(kit_hook_text(kit, host, python, trail, block)))
             return fid, fn
-        new_entries = parse_hook_text(text, host)
-        return fid, lambda old: set_hook_entries(old, host, new_entries)
+
+        def fn(old):
+            python, trail, _block = commands(old)
+            allowed = [json.loads(kit_hook_text(kit, host, python, trail, block)) for block in (False, True)]
+            return set_hook_entries(old, host, parse_hook_text(text, allowed))
+        return fid, fn
     if reset:
         if spec["form"] == "role":
             return fid, lambda old: _with_eol(role_reset(old or "", kit), _eol(old or kit)) + _eol(old or kit)

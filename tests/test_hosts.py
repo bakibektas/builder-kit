@@ -165,6 +165,113 @@ class TestLocation(HostHome):
 
 
 class TestEnableDisable(HostHome):
+    def test_apply_backup_failure_leaves_every_original_untouched(self):
+        skill = self.own_kit_named_skill(self.claude / "skills")
+        entry = self.claude / "CLAUDE.md"
+        entry.write_text("Owner entry.\n", encoding="utf-8")
+        originals = {p: p.read_bytes() for p in (entry, skill)}
+        self.answers()
+        self.choose_all(self.plan(), "kit")
+        copy = shutil.copy2
+
+        def fail_second(src, dst):
+            if Path(src) == skill:
+                raise OSError("Backup is locked")
+            return copy(src, dst)
+
+        with mock.patch.object(install.shutil, "copy2", side_effect=fail_second):
+            code, out = self.run_cmd("apply")
+        self.assertEqual(code, install.EXIT_ROLLED_BACK, out)
+        self.assertIn(install.fwd(skill), out)
+        self.assertIn("No target files were changed", out)
+        self.assertEqual({p: p.read_bytes() for p in originals}, originals)
+
+    def test_apply_write_failure_restores_old_files_and_removes_creations(self):
+        from types import SimpleNamespace
+
+        created, existing, locked = [self.home / name for name in ("a", "b", "c")]
+        existing.write_bytes(b"old")
+        locked.write_bytes(b"locked")
+        act = SimpleNamespace(id="one", outcomes={"kit": {created: b"add", existing: None, locked: b"edit"}})
+        write = install.write_atomic
+
+        def fail_locked(path, data):
+            if path == locked:
+                raise OSError("File is locked")
+            return write(path, data)
+
+        with mock.patch.object(install, "write_atomic", side_effect=fail_locked):
+            with self.assertRaisesRegex(install.RolledBack, "Every changed file was put back"):
+                install.write_planned(self.profile, self.kit, {"kind": "install"},
+                                      SimpleNamespace(actions=[act]), {"one": "kit"}, "apply")
+        self.assertFalse(created.exists())
+        self.assertEqual(existing.read_bytes(), b"old")
+        self.assertEqual(locked.read_bytes(), b"locked")
+
+    def test_apply_reports_an_unrestored_file_and_continues_restoring_others(self):
+        from types import SimpleNamespace
+
+        first, second, locked = [self.home / name for name in ("a", "b", "c")]
+        for path in (first, second, locked):
+            path.write_bytes(b"old")
+        act = SimpleNamespace(id="one", outcomes={"kit": {first: b"edit", second: b"edit", locked: b"edit"}})
+        write, copy = install.write_atomic, shutil.copy2
+
+        def fail_locked(path, data):
+            if path == locked:
+                raise OSError("Write is locked")
+            return write(path, data)
+
+        def fail_restore(src, dst):
+            path = Path(src)
+            if path.name == second.name and path.parent != self.home:
+                raise OSError("Restore is locked")
+            return copy(src, dst)
+
+        with mock.patch.object(install, "write_atomic", side_effect=fail_locked), \
+                mock.patch.object(install.shutil, "copy2", side_effect=fail_restore):
+            with self.assertRaises(install.RolledBack) as error:
+                install.write_planned(self.profile, self.kit, {"kind": "install"},
+                                      SimpleNamespace(actions=[act]), {"one": "kit"}, "apply")
+        self.assertIn("Could not put back " + install.fwd(second), str(error.exception))
+        self.assertEqual(first.read_bytes(), b"old")
+        self.assertEqual(next((self.builder / "backups").glob("*/b")).read_bytes(), b"old")
+
+    def test_off_failure_restores_removed_files_and_keeps_the_manifest(self):
+        self.install()
+        entry = self.claude / "CLAUDE.md"
+        skill = self.claude / "skills" / "checkpoint" / "SKILL.md"
+        manifest_path = self.builder / install.MANIFEST
+        originals = {p: p.read_bytes() for p in (entry, skill, manifest_path)}
+        unlink = Path.unlink
+
+        def fail_locked(path, *args, **kwargs):
+            if path == skill:
+                raise PermissionError("Skill is locked")
+            return unlink(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "unlink", fail_locked):
+            with self.assertRaises(install.Refused):
+                install.disable_host(self.profile, self.kit, "claude")
+        self.assertEqual({p: p.read_bytes() for p in originals}, originals)
+        self.assertEqual(install.host_states(self.profile)["claude"], "on")
+
+    def test_off_manifest_failure_restores_the_assistant_and_saved_answers(self):
+        self.install()
+        paths = (self.claude / "CLAUDE.md", self.builder / install.ANSWERS_MD, self.builder / install.MANIFEST)
+        originals = {p: p.read_bytes() for p in paths}
+        write = install.write_atomic
+
+        def fail_manifest(path, data):
+            if path == paths[-1]:
+                raise OSError("Manifest is locked")
+            return write(path, data)
+
+        with mock.patch.object(install, "write_atomic", side_effect=fail_manifest):
+            with self.assertRaisesRegex(install.Refused, "Manifest is locked"):
+                install.disable_host(self.profile, self.kit, "claude")
+        self.assertEqual({p: p.read_bytes() for p in paths}, originals)
+
     def customise_claude(self):
         """Give the Claude Code install the owner's own touches: a foreign hook, an edited kit skill, an own skill and an
         own paragraph in the global file."""
@@ -374,8 +481,46 @@ class TestEnableDisable(HostHome):
         with mock.patch.object(sys, "stdin", FakeTerminal("\n")):
             code, out = self.run_cmd("enable", "codex")
         self.assertEqual(code, 0, out)
-        self.assertIn("press Enter for kit", out)
-        self.assertNotIn("My own way.", skill.read_text(encoding="utf-8"))
+        self.assertIn("press Enter for mine", out)
+        self.assertIn("My own way.", skill.read_text(encoding="utf-8"))
+
+    def test_untracked_skill_is_identified_as_the_owners_and_recommends_keep(self):
+        skill = self.own_kit_named_skill(self.claude / "skills")
+        self.answers()
+        action = next(a for a in self.plan()["actions"] if a["target"] == install.fwd(skill))
+        self.assertEqual(action["recommend"], "mine")
+        self.assertIn("kit did not write", action["reason"])
+
+    def test_off_keeps_both_recorded_and_retained_owner_skills_at_kit_paths(self):
+        skills = {host: self.own_kit_named_skill(self.profile.skills_dir(host)) for host in ("claude", "codex")}
+        originals = {p: p.read_bytes() for p in skills.values()}
+        self.answers(Assistants="Claude Code, Codex")
+        self.choose_all(self.plan(), "mine")
+        self.apply()
+        manifest = self.manifest()
+        rec = manifest["files"][install.fwd(skills["codex"])]
+        rec.update(source="yours", action="yours")
+        install.save_manifest(self.builder, manifest)
+        for host, skill in skills.items():
+            with self.subTest(host=host):
+                result = install.disable_host(self.profile, self.kit, host)
+                self.assertIn(install.fwd(skill), result["kept"])
+                self.assertEqual(skill.read_bytes(), originals[skill])
+
+    def test_grok_desktop_repairs_restore_the_rule_header_and_role_text(self):
+        self.install(Assistants="Grok Build Desktop")
+        rule = self.profile.entry("grok-desktop")
+        role = self.profile.agents_dir("grok-desktop") / install.ROLE_FILES["grok-desktop"][0]
+        original_role = role.read_bytes()
+        for path in (rule, role):
+            with self.subTest(path=path):
+                path.write_bytes(path.read_bytes() + b"\nAn unsaved addition.\n")
+                item = install.find_item(self.profile, self.kit, install.fwd(path))
+                _key, repaired = install.repair_plan(self.profile, self.kit, item, "kit")
+                if path == rule:
+                    self.assertTrue(repaired.startswith(install.DESKTOP_RULE_HEAD.encode("utf-8")))
+                else:
+                    self.assertEqual(repaired, original_role)
 
     def own_protocol_paragraphs(self):
         """Add two paragraphs of the owner's own after the protocol's second paragraph; record the first as theirs."""
@@ -536,6 +681,49 @@ class TestIdenticalInstructions(unittest.TestCase):
 
 
 class TestHubAssistants(HostHome):
+    def test_hub_preferences_survive_update_and_turning_an_assistant_on(self):
+        self.install(Assistants="Claude Code, Codex", Keep_Claude_Code_chats_for_a_year="yes")
+        paths = self.paths()
+        paths.languages["tr"] = "Türkçe"
+        writer = hs.Writer(paths)
+        changes = [
+            {"kind": "you", "field": "name", "value": "Sam"},
+            {"kind": "you", "field": "role", "value": "Editor"},
+            {"kind": "you", "field": "tone", "value": "Brief"},
+            {"kind": "language", "value": "tr"},
+            {"kind": "records-language", "value": "en"},
+            {"kind": "assistant", "host": "claude", "field": "plan", "value": "Max"},
+            {"kind": "assistant", "host": "codex", "field": "plan", "value": "Plus"},
+            {"kind": "assistant", "host": "codex", "field": "roles", "value": {"Helper": "gpt-5"}},
+            {"kind": "assistant", "host": "codex", "field": "helpers", "value": "solo"},
+            {"kind": "retention", "days": 45},
+        ]
+        for change in changes:
+            writer.apply(change, hs.state(paths)["hashes"])
+        self.choose_all(self.plan())
+        self.apply()
+        claude = self.profile.entry("claude")
+        codex = self.profile.entry("codex")
+        for entry in (claude, codex):
+            values = hs.personalize_values(entry.read_text(encoding="utf-8"))
+            self.assertIn("Sam", values["Preferred name or nickname"])
+            self.assertEqual(values["Role"].rstrip("."), "Editor")
+            self.assertEqual(values["Tone"].rstrip("."), "Brief")
+            self.assertIn("(tr)", values["Language"])
+            self.assertIn("(en)", values["Records language"])
+        self.assertIn("Claude Code=Max", claude.read_text(encoding="utf-8"))
+        self.assertIn("Codex=Plus", codex.read_text(encoding="utf-8"))
+        self.assertIn("Helper=gpt-5", codex.read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(self.profile.hooks_file("claude").read_text(encoding="utf-8"))["cleanupPeriodDays"], 45)
+        install.disable_host(self.profile, self.kit, "codex")
+        writer.apply({"kind": "you", "field": "name", "value": "Jo"}, hs.state(paths)["hashes"])
+        install.enable_host(self.profile, self.kit, "codex")
+        values = hs.personalize_values(codex.read_text(encoding="utf-8"))
+        self.assertIn("Jo", values["Preferred name or nickname"])
+        self.assertEqual(values["Helpers"], "work solo")
+        self.assertIn("Codex=Plus", values["Plans"])
+        self.assertIn("Helper=gpt-5", values["Role models"])
+
     def paths(self):
         env = {"HOME": str(self.home), "USERPROFILE": str(self.home)}
         return hs.Paths(str(self.home), env, str(ROOT / "global"), languages={"en": "English"})
