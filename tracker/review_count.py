@@ -63,7 +63,10 @@ def accept_count(value):
         return None
     else:
         text = str(value).strip()
-        if not text.isdigit():
+        if not text.isdecimal():
             return None
-        n = int(text)
+        try:
+            n = int(text)
+        except ValueError:
+            return None
     return n if COUNT_MIN <= n <= COUNT_MAX else None

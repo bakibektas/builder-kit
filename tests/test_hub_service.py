@@ -2,16 +2,20 @@
 # ABOUTME: Every test works in a temporary home folder; nothing reads or writes the real user profile.
 """Settings file round trip, instruction items against the kit defaults, and the write service's limits."""
 
+import base64
+import http.client
 import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 TRACKER = Path(__file__).resolve().parents[1] / "tracker"
 KIT_GLOBAL = Path(__file__).resolve().parents[1] / "global"
@@ -164,7 +168,8 @@ class TestWriter(Home):
         changed = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
         changed_outside_backups = {k for k in changed if not k.startswith(os.path.join(".builder", "backups"))}
         self.assertEqual(changed_outside_backups, {
-            os.path.join(".builder", "hub-settings.md"), os.path.join(".claude", "CLAUDE.md"), os.path.join(".codex", "AGENTS.md"),
+            os.path.join(".builder", "hub-settings.md"), os.path.join(".builder", "install-answers.md"),
+            os.path.join(".claude", "CLAUDE.md"), os.path.join(".codex", "AGENTS.md"),
             os.path.join(".builder", "projects.md"), os.path.join(".claude", "settings.json")})
         # Each existing file was backed up once, before its first change.
         backups = [k for k in after if k.startswith(os.path.join(".builder", "backups"))]
@@ -259,7 +264,8 @@ class TestService(Home):
             with OPENER.open(req, timeout=10) as r:
                 return r.status, r.headers, r.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.headers, exc.read().decode("utf-8")
+            with exc:
+                return exc.code, exc.headers, exc.read().decode("utf-8")
 
     def launch(self, nonce=None, origin="null"):
         headers = {"Content-Type": "application/x-www-form-urlencoded"}
@@ -312,7 +318,7 @@ class TestService(Home):
         cookie = headers["Set-Cookie"]
         parts = [p.strip() for p in cookie.split(";")]
         self.assertEqual(parts[0], "%s=%s" % (self.svc.cookie_name, self.svc.session))
-        self.assertEqual(set(parts[1:]), {"HttpOnly", "SameSite=Strict", "Path=/"})
+        self.assertEqual(set(parts[1:]), {"HttpOnly", "SameSite=Lax", "Path=/"})
         self.assertNotIn("domain", cookie.lower())
         self.assertFalse(self.launcher.exists())
         status, headers, _ = self.launch()
@@ -328,13 +334,108 @@ class TestService(Home):
         self.assertFalse(self.thread.is_alive())
         self.assertFalse(self.launcher.exists())
 
-    def test_page_has_no_secret_in_it(self):
+    def test_page_requires_a_session_and_refuses_frames(self):
         status, page = self.call("/")
+        self.assertEqual(status, 403)
+        self.assertNotIn("<body>hub</body>", page)
+        status, headers, page = self.raw("/", headers={"Cookie": self.connect()})
         self.assertEqual(status, 200)
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'none'")
         self.assertIn('<meta name="kit-service" content="cookie">', page)
         self.assertIn("connect-src 'self'", page)
         self.assertNotIn(self.svc.session, page)
         self.assertNotIn(self.nonce, page)
+
+    def test_connection_reads_have_a_deadline(self):
+        self.assertGreater(self.svc.server.RequestHandlerClass.timeout or 0, 0)
+        self.assertLessEqual(self.svc.server.RequestHandlerClass.timeout, 10)
+
+    def test_browser_opens_the_authenticated_hub_from_its_local_launcher(self):
+        from test_settings_rows import find_browser
+
+        browser = find_browser()
+        if not browser:
+            if os.environ.get("KIT_REQUIRE_BROWSER") == "1":
+                self.fail("The release checks need Chrome, Chromium or Edge.")
+            self.skipTest("no Chrome, Chromium or Edge here to open the launcher")
+        page = subprocess.run([browser, "--headless=new", "--no-first-run", "--disable-extensions",
+                               "--user-data-dir=" + str(self.home / "browser"), "--dump-dom", self.launcher.as_uri()],
+                              capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertIn('name="kit-service" content="cookie"', page.stdout, page.stderr[-2000:])
+
+    def test_failed_multi_file_request_restores_originals_and_returns_json(self):
+        cookie = self.connect()
+        claude = self.home / ".claude" / "CLAUDE.md"
+        codex = self.home / ".codex" / "AGENTS.md"
+        originals = {p: p.read_bytes() for p in (claude, codex)}
+        write = hs.atomic_write_text
+
+        def fail_second(path, text):
+            if Path(path) == codex:
+                raise OSError("Locked")
+            return write(path, text)
+
+        change = {"change": {"kind": "review-count", "value": "12"}, "base": hs.state(self.paths)["hashes"]}
+        with mock.patch.object(hs, "atomic_write_text", side_effect=fail_second), mock.patch.object(hs.hub_kit, "record_write") as approve:
+            status, body = self.call("/api/change", change, cookie=cookie)
+        self.assertEqual(status, 500, body)
+        self.assertIn("Locked", json.loads(body)["error"])
+        approve.assert_not_called()
+        self.assertEqual({p: p.read_bytes() for p in originals}, originals)
+
+    def test_last_look_conflict_rolls_back_without_overwriting_the_other_edit(self):
+        w = hs.Writer(self.paths)
+        claude = self.home / ".claude" / "CLAUDE.md"
+        codex = self.home / ".codex" / "AGENTS.md"
+        original = claude.read_bytes()
+        write = hs.atomic_write_text
+
+        def write_then_edit(path, text):
+            write(path, text)
+            if Path(path) == claude and isinstance(text, str):
+                codex.write_bytes(b"An edit by the owner")
+
+        base = hs.state(self.paths)["hashes"]
+        with mock.patch.object(hs, "atomic_write_text", side_effect=write_then_edit):
+            with self.assertRaises(hs.Refused) as exc:
+                w.apply({"kind": "review-count", "value": "12"}, base)
+        self.assertEqual(exc.exception.status, 409)
+        self.assertEqual(claude.read_bytes(), original)
+        self.assertEqual(codex.read_bytes(), b"An edit by the owner")
+
+    def test_malformed_change_returns_a_json_error(self):
+        cookie = self.connect()
+        for change in ({"kind": "review-count", "value": "²"}, {"kind": "retention", "days": None},
+                       {"kind": "hub", "values": [["Dashboard"]]}):
+            with self.subTest(change=change):
+                status, body = self.call("/api/change", {"change": change, "base": hs.state(self.paths)["hashes"]}, cookie=cookie)
+                self.assertEqual(status, 400, body)
+                self.assertTrue(json.loads(body)["error"])
+
+    def test_feedback_http_limit_accepts_full_size_images_without_overwrites(self):
+        cookie = self.connect()
+        self.svc.writer.opener = lambda _folder: None
+        prefix = b"\x89PNG\r\n\x1a\n"
+        first = prefix + b"a" * (5 * 1024 * 1024 - len(prefix))
+        second = prefix + b"b"
+        images = [{"name": "image.png", "data": base64.b64encode(data).decode()} for data in (first, second)]
+        change = {"kind": "feedback-images", "title": "Same title", "files": images}
+        status, body = self.call("/api/feedback", {"change": change}, cookie=cookie)
+        self.assertEqual(status, 200, body)
+        feedback = json.loads(body)["info"]["feedback"]
+        folder = Path(feedback["folder"])
+        self.assertEqual([(folder / name).read_bytes() for name in feedback["files"]], [first, second])
+        status, body = self.call("/api/feedback", {"change": change}, cookie=cookie)
+        self.assertEqual(status, 200, body)
+        self.assertNotEqual(json.loads(body)["info"]["feedback"]["folder"], str(folder))
+        client = http.client.HTTPConnection("127.0.0.1", self.svc.port, timeout=10)
+        try:
+            client.request("POST", "/api/change", headers={"Content-Length": str(hs.MAX_BODY + 1)})
+            with client.getresponse() as response:
+                self.assertEqual(response.status, 413, response.read())
+        finally:
+            client.close()
 
     def test_reads_and_writes_are_refused_without_the_right_cookie_and_origin(self):
         cookie = self.connect()

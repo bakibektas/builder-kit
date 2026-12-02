@@ -232,6 +232,27 @@ class TestChanging(KitHome):
         self.assertEqual(it["status"], "default")
         self.assertTrue(it["block"])
 
+    def test_desktop_hook_restore_matches_the_installer_in_stop_mode(self):
+        import install
+
+        text = (ROOT / "hooks" / hk.HOOK_FILES["grok-desktop"]).read_text(encoding="utf-8")
+        expected = install.fill_hooks(json.loads(text), "grok-desktop", PYTHON, TRAIL, True)["hooks"]
+        self.assertEqual(filled_hooks("grok-desktop", block=True), expected)
+
+    def test_hook_edits_require_the_installed_command_for_each_event(self):
+        it = self.item("kit:claude:hooks")
+        for change_command in (
+            lambda command: command.replace(PYTHON, "C:/other/python.exe"),
+            lambda command: command.replace("hook claude Stop", "hook claude SessionStart"),
+            lambda command: command + " extra-argument",
+        ):
+            entries = json.loads(it["text"])
+            handler = entries["Stop"][0]["hooks"][0]
+            handler["command"] = change_command(handler["command"])
+            with self.assertRaises(hs.Refused) as exc:
+                self.apply({"kind": "kit", "file": it["file"], "key": "", "text": json.dumps(entries), "confirm": True})
+            self.assertEqual(exc.exception.extra["key"], "hooks not kit")
+
     def test_a_file_changed_since_the_page_read_it_is_refused(self):
         base = self.state()["hashes"]
         path = self.home / ".claude" / "skills" / "log-lesson" / "SKILL.md"

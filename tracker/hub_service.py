@@ -57,10 +57,12 @@ PERSONALIZE_START = re.compile(r"<!--\s*PERSONALIZE\b")
 PERSONALIZE_END = re.compile(r"<!--\s*/PERSONALIZE\s*-->")
 ABSENT = "absent"
 MAX_BODY = 1 << 20
-# The largest image a feedback email keeps, times 25 below. A logo uses hub_theme.LOGO_CEILING instead, so raising
-# the logo ceiling does not raise what a feedback email may attach.
-MAX_LOGO = 200 * 1024
-# The most characters of a feedback email kept as message.txt; far more than anyone types, and under MAX_BODY.
+MAX_FEEDBACK_IMAGE = 5 * 1024 * 1024
+MAX_FEEDBACK_IMAGES = 10
+# Base64 expands each image separately. The allowance also covers the
+# JSON wrapper, file names and the whole email if the mail link is too long.
+MAX_FEEDBACK_BODY = MAX_FEEDBACK_IMAGES * (4 * ((MAX_FEEDBACK_IMAGE + 2) // 3)) + 3 * MAX_BODY
+# Bound the text kept alongside the screenshots when it outgrows a mail link.
 MAX_FEEDBACK_TEXT = 200 * 1000
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SETTINGS_NAME = "hub-settings.md"
@@ -1027,6 +1029,8 @@ def retention_days(text):
 
 def set_retention(text, days):
     """Return settings.json text with only cleanupPeriodDays set to days; every other key and its layout is kept."""
+    if type(days) is not int and not (isinstance(days, str) and days.strip().isdecimal()):
+        raise ValueError("Keep chats for a whole number of days.")
     days = int(days)
     if days < 1 or days > 36500:
         raise ValueError("Keep chats for 1 to 36500 days.")
@@ -1582,12 +1586,15 @@ def answer_file_text(paths, old, label, value):
     because a short file fails the installer's completeness check on the next update."""
     if old is None:
         mod = hub_kit.installer(paths)
-        old = mod.answers_template({}, None) if mod is not None and hasattr(mod, "answers_template") else ""
+        if mod is not None and hasattr(mod, "answers_template"):
+            kit = hub_kit.installer_kit(paths, mod)
+            values, notes = mod.installed_answers(hub_kit.installer_profile(paths, mod), kit) if kit else ({}, ())
+            old = mod.answers_template(values, None, notes)
     if not old:
         old = "# Builder Kit answers\n\n"
     eol = "\r\n" if "\r\n" in old else "\n"
     line = "- %s: %s" % (label, value)
-    new, n = re.subn(r"(?m)^- %s:[^\r\n]*" % re.escape(label), line, old, count=1)
+    new, n = re.subn(r"(?m)^- %s:[^\r\n]*" % re.escape(label), lambda _m: line, old, count=1)
     if n:
         return new
     why = ""
@@ -1598,6 +1605,28 @@ def answer_file_text(paths, old, label, value):
     if why:
         extra += "  Why: " + why + eol
     return old.rstrip("\r\n") + eol + extra
+
+
+def _update_assistant_answer(paths, old, hosts, field, value):
+    if field == "roles":
+        for host in hosts:
+            label = stored_label(host)
+            _label, line = assistant_lines(host, field, value)
+            old = answer_file_text(paths, old, "Role models " + label, line[len(label) + 2:-1])
+        return old
+    label = "Plans" if field == "plan" else "Helpers by assistant"
+    match = re.search(r"(?m)^- %s:[ \t]*([^\r\n]*)" % re.escape(label), old or "")
+    previous = match.group(1).split(";") if match else []
+    replaced = {name.casefold() for host in hosts for name in _plan_names(host)}
+    entries = [part.strip() for part in previous
+               if "=" in part and part.split("=", 1)[0].strip().casefold() not in replaced]
+    for host in hosts:
+        if field == "plan":
+            entries.append(assistant_lines(host, field, value)[1])
+        else:
+            option = "work solo" if value == "solo" else "orchestrator with helpers"
+            entries.append("%s=%s" % (stored_label(host), option))
+    return answer_file_text(paths, old, label, "; ".join(entries))
 
 
 def _preference_counts(text):
@@ -1632,6 +1661,9 @@ def plan_change(paths, change, info=None):
         values = change.get("values") or []
         if not values:
             raise Refused("Nothing to change.")
+        if not isinstance(values, list) or not all(isinstance(row, (list, tuple)) and len(row) == 3 and
+                                                   isinstance(row[0], str) and isinstance(row[1], str) for row in values):
+            raise Refused("Each setting needs a section, a label and a value.")
         for sec, lab, v in values:
             fields = {l.lower(): c for l, _d, c in HUB_FIELDS.get(sec, [])}
             if lab.lower() not in fields or not _valid(fields[lab.lower()], str(v)):
@@ -1665,19 +1697,30 @@ def plan_change(paths, change, info=None):
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), "Data and privacy", "Clear token cache", stamp)}
     if kind == "you":
-        label, value = you_line(change.get("field"), change.get("value") or "")
-        return {fid: (lambda old, l=label, v=value: set_personalize(old or "", l, v)) for fid in host_ids(change.get("hosts"))}
+        field = change.get("field")
+        answer = " ".join(str(change.get("value") or "").split())
+        if field == "name" and not answer:
+            raise Refused("Enter the name your assistants should use.")
+        label, value = you_line(field, answer)
+        plan = {fid: (lambda old: set_personalize(old or "", label, value)) for fid in host_ids(change.get("hosts"))}
+        plan["install-answers"] = lambda old: answer_file_text(paths, old, field.capitalize(), answer)
+        return plan
     if kind == "assistant":
         host = change.get("host")
         if "global:%s" % host not in files:
             raise Refused("No enabled assistant file for %s." % host, key="no assistant file", args={"host": str(host)})
-        label, value = assistant_lines(host, change.get("field"), change.get("value"))
+        field, answer = change.get("field"), change.get("value")
+        label, value = assistant_lines(host, field, answer)
+        hosts = [host]
         plan = {"global:" + host: lambda old, l=label, v=value: set_personalize(old or "", l, v)}
         # One Grok Build plan or role choice writes both surfaces, so the rule and the terminal file do not drift.
         other = {"grok": "grok-desktop", "grok-desktop": "grok"}.get(host)
-        if other and change.get("field") in ("plan", "roles", "helpers") and "global:%s" % other in files:
-            other_label, other_value = assistant_lines(other, change.get("field"), change.get("value"))
-            plan["global:" + other] = lambda old, l=other_label, v=other_value: set_personalize(old or "", l, v)
+        if other:
+            hosts.append(other)
+            if "global:%s" % other in files:
+                other_label, other_value = assistant_lines(other, field, answer)
+                plan["global:" + other] = lambda old, l=other_label, v=other_value: set_personalize(old or "", l, v)
+        plan["install-answers"] = lambda old: _update_assistant_answer(paths, old, hosts, field, answer)
         return plan
     if kind in ("review", "review-count", "lessons-count"):
         ids = host_ids(change.get("hosts"))
@@ -1757,6 +1800,7 @@ def plan_change(paths, change, info=None):
             return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), PROJECT_LANGUAGES, pid, code)}
         label, value = language_line(kind, paths.languages[code], code)
         plan = {fid: (lambda old, l=label, v=value: set_personalize(old or "", l, v)) for fid in host_ids(change.get("hosts"))}
+        plan["install-answers"] = lambda old: answer_file_text(paths, old, label, code)
         if kind == "language":
             plan["hub"] = lambda old: set_section_value(old if old is not None else default_settings_text(), "Appearance", "Interface language", code)
         return plan
@@ -1792,7 +1836,8 @@ class Writer:
     def apply(self, change, base, info=None):
         """Apply one change; base maps each file id to the hash the page read. Returns {file id: new hash}.
 
-        info, when given, receives what the page shows about an answer or a utility task (see plan_change)."""
+        Multi-file edits roll back completed writes if a later file changes
+        or cannot be saved. info receives any result details for the page."""
         with self.lock:
             if change.get("kind") == "repair":
                 return self.repair(change, base, {} if info is None else info)
@@ -1821,34 +1866,63 @@ class Writer:
                 seen = (base or {}).get(fid)
                 if seen is None:
                     raise Refused("The page did not say which version of %s it read." % path, 400)
-                now = file_hash(path)
-                if now != seen:
-                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid,
-                                  key="file changed", args={"file": path})
-                old = read_text(path)
                 try:
-                    news[fid] = (path, fn(old), old)
+                    with open(path, "rb") as f:
+                        original = f.read()
+                except FileNotFoundError:
+                    original = None
+                now = hashlib.sha256(original).hexdigest()[:24] if original is not None else ABSENT
+                if now != seen:
+                    raise self._file_changed(fid, path)
+                try:
+                    old = original.decode("utf-8") if original is not None else None
+                    news[fid] = (path, fn(old), old, original)
                 except Stale as exc:
                     raise Refused(str(exc), 409)
                 except hub_kit.Refusal as exc:
                     raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
                 except ValueError as exc:
                     raise Refused(str(exc), 400)
-            out = {}
-            for fid, (path, text, old) in news.items():
-                if text == old:
-                    out[fid] = file_hash(path)
-                    continue
-                if file_hash(path) != base[fid]:  # a last look, just before the write
-                    raise Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid,
-                                  key="file changed", args={"file": path})
+            pending = {fid: edit for fid, edit in news.items() if edit[1] != edit[2]}
+            for fid, (path, _text, _old, _original) in pending.items():
                 self.backup(fid, path)
-                atomic_write_text(path, text)
+            written = []
+            try:
+                for fid, (path, text, _old, original) in pending.items():
+                    if file_hash(path) != base[fid]:
+                        raise self._file_changed(fid, path)
+                    atomic_write_text(path, text)
+                    written.append((path, original, hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]))
+            except (OSError, Refused, ValueError) as exc:
+                self._undo_writes(written, exc)
+                raise
+            for fid, (path, text, old, _original) in pending.items():
                 hub_kit.record_write(self.paths, path, old, text, plan[fid])
                 if change.get("kind") == "own-paragraph":
                     hub_kit.record_yours(self.paths, path, paragraph=str(change.get("text") or "").replace("\r\n", "\n").strip())
-                out[fid] = file_hash(path)
-            return out
+            return {fid: file_hash(edit[0]) for fid, edit in news.items()}
+
+    @staticmethod
+    def _file_changed(fid, path):
+        return Refused("%s changed since the page read it. Reload the settings and try again." % path, 409, file=fid,
+                       key="file changed", args={"file": path})
+
+    @staticmethod
+    def _undo_writes(written, exc):
+        failures = []
+        for path, original, saved_hash in reversed(written):
+            try:
+                # An edit made after the hub's save belongs to the owner.
+                if file_hash(path) != saved_hash:
+                    failures.append(path)
+                elif original is None:
+                    os.unlink(path)
+                else:
+                    atomic_write_text(path, original)
+            except OSError:
+                failures.append(path)
+        if failures:
+            raise Refused("%s Could not roll back %s." % (exc, ", ".join(failures)), 500) from exc
 
     def own_skill(self, change, info):
         """Write, or delete with "delete": true, one of the owner's own skills in every enabled assistant's skills folder.
@@ -1892,36 +1966,58 @@ class Writer:
         return {}
 
     def feedback_images(self, change, info):
-        """Save the images of a feedback email into ~/.builder/feedback/<date>-<title>/ and open that folder.
+        """Save feedback attachments in a separate folder for each email.
 
         A mailto: draft cannot carry attachments, so the owner attaches these from the folder. Only PNG, JPEG, GIF and
-        WebP images are kept, each at most MAX_LOGO * 25 bytes, known by their content. change["text"], given when the
+        WebP images are kept, each at most MAX_FEEDBACK_IMAGE bytes, known by their content. change["text"], given when the
         email was too long for an email link, is the whole email body, kept as message.txt (at most MAX_FEEDBACK_TEXT
         characters) to attach as well."""
         title = re.sub(r"[^a-z0-9]+", "-", str(change.get("title") or "feedback").lower()).strip("-")[:50] or "feedback"
-        folder = os.path.join(self.paths.builder, "feedback", "%s-%s" % (datetime.now().strftime("%Y-%m-%d"), title))
-        kept = []
-        for f in (change.get("files") or [])[:10]:
+        attachments = {}
+        files = change.get("files") or []
+        if not isinstance(files, list) or len(files) > MAX_FEEDBACK_IMAGES:
+            raise Refused("Choose at most %d screenshots." % MAX_FEEDBACK_IMAGES)
+        for f in files:
             try:
                 data = base64.b64decode(str(f.get("data") or ""), validate=True)
             except (ValueError, binascii.Error, AttributeError):
                 continue
             ext = image_ext(data)
-            if not ext or len(data) > MAX_LOGO * 25:
+            if len(data) > MAX_FEEDBACK_IMAGE:
+                raise Refused("Each screenshot can be at most 5 MB.")
+            if not ext:
                 continue
             base_ = re.sub(r"[^A-Za-z0-9]+", "-", os.path.splitext(str(f.get("name") or "image"))[0]).strip("-")[:40] or "image"
-            name = "%s.%s" % (base_.lower(), ext)
-            os.makedirs(folder, exist_ok=True)
-            atomic_write_text(os.path.join(folder, name), data)
-            kept.append(name)
+            stem = base_.lower()
+            name, number = "%s.%s" % (stem, ext), 2
+            while name in attachments:
+                name = "%s-%d.%s" % (stem, number, ext)
+                number += 1
+            attachments[name] = data
         text = change.get("text")
         if isinstance(text, str) and text.strip():
-            os.makedirs(folder, exist_ok=True)
-            atomic_write_text(os.path.join(folder, "message.txt"), text[:MAX_FEEDBACK_TEXT].encode("utf-8"))
-            kept.append("message.txt")
-        if kept:
+            attachments["message.txt"] = text[:MAX_FEEDBACK_TEXT].encode("utf-8")
+        folder = ""
+        if attachments:
+            parent = os.path.join(self.paths.builder, "feedback")
+            os.makedirs(parent, exist_ok=True)
+            prefix = os.path.join(parent, "%s-%s" % (datetime.now().strftime("%Y-%m-%d"), title))
+            folder, number = prefix, 2
+            while True:
+                try:
+                    os.mkdir(folder)
+                    break
+                except FileExistsError:
+                    folder = "%s-%d" % (prefix, number)
+                    number += 1
+            try:
+                for name, data in attachments.items():
+                    atomic_write_text(os.path.join(folder, name), data)
+            except OSError:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
             (self.opener or open_folder)(folder)
-        info["feedback"] = {"folder": folder if kept else "", "files": kept}
+        info["feedback"] = {"folder": folder, "files": list(attachments)}
         return {}
 
     def _hub_fresh(self, base):
@@ -2162,9 +2258,14 @@ class HubService:
         class Handler(BaseHTTPRequestHandler):
             server_version = "KitHub"
             sys_version = ""
+            timeout = 10
 
             def log_message(self, *_a):
                 pass
+
+            def _frame_headers(self, policy=""):
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Content-Security-Policy", policy + "frame-ancestors 'none'")
 
             def _send(self, status, body, ctype="application/json; charset=utf-8"):
                 data = body if isinstance(body, bytes) else (json.dumps(body) if not isinstance(body, str) else body).encode("utf-8")
@@ -2174,6 +2275,7 @@ class HubService:
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
+                self._frame_headers()
                 self.end_headers()
                 self.wfile.write(data)
 
@@ -2190,7 +2292,7 @@ class HubService:
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
                 # A page or drawing from a project shows, but never runs a script or reaches another address.
-                self.send_header("Content-Security-Policy", PREVIEW_CSP)
+                self._frame_headers(PREVIEW_CSP + "; ")
                 self.end_headers()
                 self.wfile.write(data)
 
@@ -2218,24 +2320,30 @@ class HubService:
                 if not self._host_ok() or not self._origin_ok(False):
                     return self._send(403, {"error": "This service answers only %s." % svc.origin})
                 url = urlsplit(self.path)
+                if (url.path in ("/", "/api/state") or url.path.startswith("/files/")) and not self._session_ok():
+                    return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                 if url.path == "/":
-                    # The page holds no secret, and right after /launch the browser may load it without the cookie.
                     try:
                         html = svc.page()
                     except Exception as exc:  # the hub page is missing or unreadable
                         return self._send(500, str(exc), "text/plain; charset=utf-8")
                     return self._send(200, inject(html), "text/html; charset=utf-8")
                 if url.path.startswith("/files/"):
-                    if not self._session_ok():
-                        return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                     found = project_file(svc.paths, url.path[len("/files/"):])
                     if found is None:
                         return self._send(404, {"error": "Not found."})
-                    return self._send_file(found)
+                    try:
+                        return self._send_file(found)
+                    except FileNotFoundError:
+                        return self._send(404, {"error": "Not found."})
+                    except PermissionError:
+                        return self._send(403, {"error": "The file could not be opened."})
                 if url.path == "/api/state":
-                    if not self._session_ok():
-                        return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
-                    return self._send(200, state(svc.paths, svc.version))
+                    try:
+                        current = state(svc.paths, svc.version)
+                    except Exception:
+                        return self._send(500, {"error": "The hub could not read its current state."})
+                    return self._send(200, current)
                 return self._send(404, {"error": "Not found."})
 
             def _launch(self, raw):
@@ -2253,29 +2361,36 @@ class HubService:
                 svc.remove_launcher()
                 self.send_response(303)
                 self.send_header("Location", "/")
-                # No Domain and no Expires: the cookie stays with this host and ends with the browser session.
-                self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (svc.cookie_name, svc.session))
+                # The launcher starts at file:, so the redirected GET needs a Lax cookie.
+                self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Lax; Path=/" % (svc.cookie_name, svc.session))
                 self.send_header("Content-Length", "0")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Referrer-Policy", "no-referrer")
+                self._frame_headers()
                 self.end_headers()
 
             def do_POST(self):
                 svc.last = time.time()
+                path = urlsplit(self.path).path
+                limit = MAX_BODY
+                if path == "/api/feedback" and self._host_ok() and self._origin_ok(True) and self._session_ok():
+                    limit = MAX_FEEDBACK_BODY
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     n = -1
-                if n < 0 or n > MAX_BODY:
+                if n < 0 or n > limit:
                     self.close_connection = True
                     return self._send(413, {"error": "Too large."})
                 # The body is read before any refusal: a reply sent over an unread body resets the connection on Windows.
                 raw = self.rfile.read(n)
                 if not self._host_ok():
                     return self._send(403, {"error": "This service answers only %s." % svc.origin})
-                path = urlsplit(self.path).path
                 if path == "/launch":
-                    return self._launch(raw)
+                    try:
+                        return self._launch(raw)
+                    except OSError:
+                        return self._send(500, {"error": "The hub could not finish opening the launcher."})
                 # Every other POST writes or stops the service, so it must come from the hub page itself.
                 if not self._origin_ok(True):
                     return self._send(403, {"error": "This service accepts changes only from the hub page at %s." % svc.origin})
@@ -2283,23 +2398,38 @@ class HubService:
                     return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                 try:
                     body = json.loads(raw.decode("utf-8") or "{}")
-                except ValueError:
+                except (ValueError, RecursionError):
                     return self._send(400, {"error": "Not JSON."})
                 if path == "/api/stop":
                     svc.stopping = True
                     return self._send(200, {"ok": True})
-                if path == "/api/change":
+                if path in ("/api/change", "/api/feedback"):
+                    if not isinstance(body, dict) or not isinstance(body.get("change"), dict) or not isinstance(body.get("base", {}), dict):
+                        return self._send(400, {"error": "Expected a change and the file versions the page read."})
+                    change = body["change"]
+                    if path == "/api/feedback" and change.get("kind") != "feedback-images":
+                        return self._send(400, {"error": "Expected feedback attachments."})
                     info = {}
                     try:
-                        hashes = svc.writer.apply(body.get("change") or {}, body.get("base") or {}, info)
+                        hashes = svc.writer.apply(change, body.get("base", {}), info)
                     except Refused as exc:
                         return self._send(exc.status, dict({"error": str(exc)}, **exc.extra))
-                    if (body.get("change") or {}).get("kind") in ("logo", "theme-create", "theme-rename", "theme-delete", "theme-token", "theme-reset") and svc.rebuild:
+                    except (TypeError, ValueError):
+                        return self._send(400, {"error": "The change contains a value the hub cannot read."})
+                    except OSError as exc:
+                        return self._send(500, {"error": str(exc)})
+                    except Exception:
+                        return self._send(500, {"error": "The hub could not save the change."})
+                    if change.get("kind") in ("logo", "theme-create", "theme-rename", "theme-delete", "theme-token", "theme-reset") and svc.rebuild:
                         try:
                             svc.rebuild()
                         except Exception as exc:  # the change is saved; the page already shows the logo
                             info["rebuild"] = str(exc)
-                    return self._send(200, {"ok": True, "hashes": hashes, "info": info, "state": state(svc.paths, svc.version)})
+                    try:
+                        current = state(svc.paths, svc.version)
+                    except Exception:
+                        return self._send(500, {"error": "The change was saved, but the hub could not reload its state."})
+                    return self._send(200, {"ok": True, "hashes": hashes, "info": info, "state": current})
                 return self._send(404, {"error": "Not found."})
 
             def do_PUT(self):

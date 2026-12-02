@@ -576,7 +576,8 @@ weightBlock(p,rows,sel,page);instTable(p,rows,sel,sort,opt)}
 
 /* ---- Send feedback: an email in the format the kit's automation reads, opened in the owner's own email app */
 /* No kind is chosen until the person picks one: a guess would send a question as a bug report. */
-var FB={type:null,title:"",text:"",steps:"",expected:"",tech:true,images:[]};
+var FB={type:null,title:"",text:"",steps:"",expected:"",tech:true,images:[],reading:0,saving:false};
+var FB_IMAGE_MAX=5*1024*1024,FB_IMAGES_MAX=10;
 var FB_TYPES=[["bug","Bug report","fb type bug"],["feature","Feature request","fb type feature"],["feedback","Feedback","fb type feedback"],["question","Question","fb type question"]];
 /* The operating system and its version: the service reads it from the computer; without the service the browser's
    own name for it is the best guess, without a version. */
@@ -598,7 +599,7 @@ function feedbackPage(p){sectionHead(p,kitT("cat feedback"),kitT("fb address"));
 var pre=lit("pre","fb-preview sp-full",""),go,sendRow;
 /* The email opens only once it has a kind and a title; the help line under the button says what is missing. */
 function upd(){var m=feedbackMail(),ok=!!FB.type&&!!FB.title.trim();pre.textContent="To: "+m.to+"\nSubject: "+m.subject+"\n\n"+m.body;
-if(go){go.disabled=!ok;sendRow.help(kitT(ok?"fb send ready":"fb send needs"))}}
+if(go){go.disabled=!ok||FB.reading>0||FB.saving;sendRow.help(kitT(ok?"fb send ready":"fb send needs"))}}
 p.appendChild(row(kitT("fb type"),seg(FB_TYPES.map(function(x){return[x[0],kitT(x[2])]}),FB.type,function(v){FB.type=v;draw()},kitT("fb type")),kitT("fb type help")));
 var ti=input(FB.title);ti.maxLength=120;ti.addEventListener("input",function(){FB.title=ti.value;upd()});p.appendChild(row(kitT("fb title"),ti));
 var tx=area(FB.text,6);tx.addEventListener("input",function(){FB.text=tx.value;upd()});p.appendChild(row(kitT("fb message"),tx,kitT("fb text")));
@@ -608,7 +609,10 @@ p.appendChild(row(kitT("fb steps"),s1));p.appendChild(row(kitT("fb expected"),s2
 var up=el("div","sp-upload"),drop=el("label","sp-drop"),fi=el("input"),list=el("ul","fb-images");fi.type="file";fi.multiple=true;fi.accept="image/png,image/jpeg,image/gif,image/webp";fi.id=nid();drop.htmlFor=fi.id;
 drop.appendChild(el("span",null,kitT("fb images choose")));
 function listImgs(){list.textContent="";FB.images.forEach(function(im,i){var li=el("li");li.appendChild(lit("span",null,im.name));li.appendChild(button(kitT("remove"),function(){FB.images.splice(i,1);listImgs();upd()},"quiet"));list.appendChild(li)})}
-function add(files){[].slice.call(files||[]).forEach(function(f){if(!/^image\//.test(f.type)||f.size>5*1024*1024)return;var rd=new FileReader();rd.onload=function(){FB.images.push({name:f.name||"screenshot.png",data:String(rd.result).split(",")[1]||""});listImgs();upd()};rd.readAsDataURL(f)})}
+function add(files){[].slice.call(files||[]).forEach(function(f){
+if(!/^image\/(png|jpeg|gif|webp)$/.test(f.type)||f.size>FB_IMAGE_MAX||FB.images.length+FB.reading>=FB_IMAGES_MAX)return;
+var rd=new FileReader();FB.reading++;rd.onload=function(){FB.images.push({name:(f.name||"screenshot.png").slice(0,120),data:String(rd.result).split(",")[1]||""})};
+rd.onloadend=function(){FB.reading--;listImgs();upd()};rd.readAsDataURL(f)});upd()}
 fi.addEventListener("change",function(){add(fi.files)});drop.addEventListener("dragover",function(ev){ev.preventDefault()});drop.addEventListener("drop",function(ev){ev.preventDefault();if(live)add(ev.dataTransfer.files)});
 if(live)p.addEventListener("paste",function(ev){var fs=[].slice.call((ev.clipboardData||{}).files||[]);if(fs.length){ev.preventDefault();add(fs)}});
 up.appendChild(drop);up.appendChild(fi);up.appendChild(list);if(!live)needs(up);
@@ -616,11 +620,15 @@ p.appendChild(row(kitT("fb images"),up,live?[kitT("fb images rule"),kitT("fb ima
 p.appendChild(row(kitT("fb tech"),toggle(FB.tech,function(on){FB.tech=on;upd()}),kitT("fb tech help")));
 p.appendChild(row(kitT("fb preview"),pre));
 go=button(kitT("fb open mail"),function(){var m=feedbackMail();if(!FB.type||!FB.title.trim())return;
-var mt=kitMailto(m,KIT_MAILTO_MAX,live?FB_CUT.saved:FB_CUT.copy);location.href=mt.url;
+var mt=kitMailto(m,KIT_MAILTO_MAX,live?FB_CUT.saved:FB_CUT.copy);
 /* A cut text is saved whole beside the images, to attach; a saved copy of the hub cannot save, so the owner pastes it. */
 var cutNote=mt.cut?kitT(live?"fb cut saved":"fb cut copy")+" ":"";if(mt.cut&&!live)sendRow.help(cutNote,"warn",1);
-if((FB.images.length||mt.cut)&&live){svc.change({kind:"feedback-images",title:FB.title,files:FB.images,text:mt.cut?m.body:null}).then(function(r){var f=((r.body||{}).info||{}).feedback||{};
-sendRow.help(r.ok&&f.files&&f.files.length?cutNote+kitT("fb attach files",{n:kitNum(f.files.length)})+" "+tilde(f.folder):svc.err(r.body),r.ok&&!mt.cut?null:"warn",1)})}},"primary");
+if((FB.images.length||mt.cut)&&live){FB.saving=true;go.disabled=true;
+svc.change({kind:"feedback-images",title:FB.title,files:FB.images,text:mt.cut?m.body:null}).then(function(r){var f=((r.body||{}).info||{}).feedback||{};
+FB.saving=false;upd();if(r.ok&&f.files&&f.files.length===FB.images.length+(mt.cut?1:0)){
+sendRow.help(cutNote+kitT("fb attach files",{n:kitNum(f.files.length)})+" "+tilde(f.folder),mt.cut?"warn":null,1);location.href=mt.url
+}else sendRow.help(svc.err(r.body),"warn",1)})
+}else location.href=mt.url},"primary");
 sendRow=row(kitT("fb send"),go);p.appendChild(sendRow);upd()}
 
 /* ---- change notices: kit texts changed outside the hub, each opening in place with its difference and choices */
