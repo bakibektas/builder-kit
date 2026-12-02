@@ -1178,3 +1178,8 @@
 - billed apart = {plan} ve üzerinde bu modeller abonelikten ayrı faturalandırılır: {models}.
 - app import duplicate = Uygulamanın içe aktarması kit metinlerini {plugin} eklentisine kopyaladı: {files}. Kiti iki kez yüklememek için bu kopyaları kaldırın. Bu eklentideki diğer dosyalar olduğu gibi kalır.
 - app usage not counted = Antigravity uygulamasının konuşmaları henüz sayılmıyor. Bu grafik agy günlüklerini kullanır.
+- hub elsewhere title = Bu merkez başka bir tarayıcıda açık
+- hub elsewhere text = Burada açmak için Kit merkezi kısayolunu yeniden kullan.
+- hub elsewhere why = Bu bir güvenlik önlemidir: ayarlarını yalnızca merkezi açan tarayıcı penceresi görebilir ya da değiştirebilir, böylece bu bilgisayardaki başka hiçbir program ya da web sayfası bunu yapamaz.
+- launch used title = Bu açılış bağlantısı zaten kullanıldı
+- launch used text = Bir açılış bağlantısı merkezi yalnızca bir kez açar. Merkezi açmak için Kit merkezi kısayolunu yeniden kullan.

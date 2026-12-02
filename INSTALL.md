@@ -357,7 +357,9 @@ the install as done, run `<python> <tracker>/trail.py --host <host key> shortcut
 It prints `Shortcut <path>` and exits with 0 only when the shortcut exists. Tell the user
 where the shortcut is; when it is not on the desktop, pass on the reason and what to do. When
 no shortcut could be made, say so, and give the `serve` command the installer printed.
-[The shortcut command](tracker/README.md#desktop-shortcut)
+The hub opens in its own window with Microsoft Edge or Google Chrome when one is installed,
+else as a tab in the default browser; any current browser works (Safari, Chrome, Edge,
+Firefox). [The shortcut command](tracker/README.md#desktop-shortcut)
 
 ### Full audit and Design guide
 

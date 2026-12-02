@@ -2288,6 +2288,61 @@ class Writer:
 
 LAUNCHER_PREFIX = "kit-hub-launch-"
 
+# The interface keys of the pages a browser without the hub's cookie is shown, with the English each page falls back to.
+REFUSAL_EN = {
+    "hub elsewhere title": "This hub is open in another browser",
+    "hub elsewhere text": "To open it here, use the Kit hub shortcut again.",
+    "hub elsewhere why": "This is a security measure: only the browser window that opened the hub can see or change your "
+                         "settings, so no other program or web page on this computer can.",
+    "launch used title": "This launch link was used already",
+    "launch used text": "A launch link opens the hub only once. To open the hub, use the Kit hub shortcut again.",
+}
+# The page has no script and loads nothing: its style is inline and the logo is inline markup.
+REFUSAL_CSP = "default-src 'none'; style-src 'unsafe-inline'; "
+REFUSAL_STYLE = """
+:root { color-scheme: light dark; --page: #eef0f3; --panel: #ffffff; --ink: #181b1f; --quiet: #59606a;
+  --line: #dcdfe4; --mark: #1b5fcc; }
+@media (prefers-color-scheme: dark) {
+  :root { --page: #111316; --panel: #181b1f; --ink: #eef0f3; --quiet: #9aa1ab; --line: #2b3037; --mark: #79a6ff; }
+}
+html, body { height: 100%; margin: 0; }
+body { display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: var(--page);
+  color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 34rem; width: 100%; box-sizing: border-box; padding: 2rem; text-align: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+svg { width: 56px; height: 56px; color: var(--mark); margin-bottom: 1rem; }
+h1 { font-size: 1.35rem; line-height: 1.3; margin: 0 0 .75rem; }
+p { margin: 0 0 .75rem; }
+.why { color: var(--quiet); font-size: .93rem; margin: 0; }
+"""
+
+
+def kit_logo():
+    """Return the kit's default logo as inline SVG markup hidden from screen readers, or '' when it cannot be read."""
+    try:
+        svg = (hub_theme.KIT_THEMES / hub_theme.DEFAULT_THEME / "logo.svg").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    svg = re.sub(r"<title>.*?</title>\s*", "", svg, flags=re.S).strip()
+    return svg.replace("<svg ", '<svg aria-hidden="true" focusable="false" ', 1) if svg.startswith("<svg ") else ""
+
+
+def refusal_page(kind, texts=None):
+    """Return the HTML page for kind "hub elsewhere" (no cookie) or "launch used" (a spent launch link).
+
+    texts is (lang, dir, {key: string}) as HubService's refusal callable returns it; without it, or when it lacks one
+    of the page's strings, the page is the English one."""
+    from html import escape
+    keys = (kind + " title", kind + " text", "hub elsewhere why")
+    lang, direction, words = "en", "ltr", REFUSAL_EN
+    if texts and all((texts[2] or {}).get(k) for k in keys):
+        lang, direction, words = texts
+    title, text, why = (escape(words[k], True) for k in keys)
+    return ("<!doctype html>\n<html lang=\"%s\" dir=\"%s\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\">"
+            "<title>%s</title><style>%s</style></head>\n<body><main>%s<h1>%s</h1><p>%s</p><p class=\"why\">%s</p></main></body></html>\n"
+            % (escape(lang, True), "rtl" if direction == "rtl" else "ltr", title, REFUSAL_STYLE, kit_logo(), title, text, why))
+
 
 class HubService:
     """A local HTTP service for the hub page. It listens on 127.0.0.1 only, on a free port, and stops on request or
@@ -2298,9 +2353,12 @@ class HubService:
     posts it once to /launch and receives an HttpOnly session cookie. Reading the state needs that cookie; a write
     also needs an Origin header naming this service, so no other page in the browser can make one."""
 
-    def __init__(self, paths, page, version="", idle=1800, port=0, rebuild=None, watch=None):
+    def __init__(self, paths, page, version="", idle=1800, port=0, rebuild=None, watch=None, refusal=None):
         self.paths = paths
         self.page = page
+        # Returns (lang, dir, {key: string}) in the hub's interface language for the page a browser without the cookie
+        # is shown (see refusal_page); without it, or when it fails, that page is in English.
+        self.refusal = refusal
         # Renders the hub page again after a change the page itself is built from, such as a new logo.
         self.rebuild = rebuild
         # Brings the page up to date with the files on disk and returns the further paths its version covers.
@@ -2334,7 +2392,7 @@ class HubService:
                 # loading the hub or a project file into itself with <img>, <script> or <link>.
                 self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
-            def _send(self, status, body, ctype="application/json; charset=utf-8"):
+            def _send(self, status, body, ctype="application/json; charset=utf-8", policy=""):
                 data = body if isinstance(body, bytes) else (json.dumps(body) if not isinstance(body, str) else body).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", ctype)
@@ -2342,9 +2400,17 @@ class HubService:
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
-                self._frame_headers()
+                self._frame_headers(policy)
                 self.end_headers()
                 self.wfile.write(data)
+
+            def _send_refusal(self, kind):
+                try:
+                    texts = svc.refusal() if svc.refusal else None
+                except Exception:
+                    # The page explains a refusal; a broken language pack must not turn it into an error.
+                    texts = None
+                self._send(403, refusal_page(kind, texts), "text/html; charset=utf-8", REFUSAL_CSP)
 
             def _send_file(self, path):
                 ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
@@ -2387,7 +2453,10 @@ class HubService:
                 if not self._host_ok() or not self._origin_ok(False):
                     return self._send(403, {"error": "This service answers only %s." % svc.origin})
                 url = urlsplit(self.path)
-                if (url.path in ("/", "/api/state", "/api/changes") or url.path.startswith("/files/")) and not self._session_ok():
+                # A person who pastes the address into another browser sees a page; the page's own scripts get JSON.
+                if url.path == "/" and not self._session_ok():
+                    return self._send_refusal("hub elsewhere")
+                if (url.path in ("/api/state", "/api/changes") or url.path.startswith("/files/")) and not self._session_ok():
                     return self._send(403, {"error": "Not connected. Start the hub again with trail.py serve."})
                 if url.path == "/":
                     try:
@@ -2432,8 +2501,7 @@ class HubService:
                     if ok:
                         svc.nonce = None
                 if not ok:
-                    return self._send(403, "This launcher was used already. Run trail.py serve again to open the hub.",
-                                      "text/plain; charset=utf-8")
+                    return self._send_refusal("launch used")
                 svc.remove_launcher()
                 self.send_response(303)
                 self.send_header("Location", "/")

@@ -1178,3 +1178,8 @@
 - billed apart = 在 {plan} 及以上，这些模型与订阅分开计费：{models}。
 - app import duplicate = 应用的导入把套件文本复制进了 {plugin} 插件: {files}。删掉这些副本，套件才不会被加载两次。该插件里的其他文件保持原样。
 - app usage not counted = Antigravity 应用的对话还没有计入。此图使用 agy 的日志。
+- hub elsewhere title = 此中心已在另一个浏览器中打开
+- hub elsewhere text = 要在这里打开，请再次使用工具包中心快捷方式。
+- hub elsewhere why = 这是一项安全措施：只有打开中心的那个浏览器窗口才能查看或更改你的设置，因此这台电脑上的其他程序或网页都无法这样做。
+- launch used title = 此启动链接已用过
+- launch used text = 启动链接只能打开中心一次。要打开中心，请再次使用工具包中心快捷方式。

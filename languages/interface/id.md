@@ -1178,3 +1178,8 @@
 - billed apart = Pada {plan} dan di atasnya, model ini ditagih terpisah dari langganan: {models}.
 - app import duplicate = Impor aplikasi menyalin teks kit ke plugin {plugin}: {files}. Hapus salinan itu agar kit tidak dimuat dua kali. Berkas lain di plugin itu dibiarkan apa adanya.
 - app usage not counted = Percakapan aplikasi Antigravity belum dihitung. Grafik ini memakai log agy.
+- hub elsewhere title = Pusat ini terbuka di browser lain
+- hub elsewhere text = Untuk membukanya di sini, pakai lagi pintasan Pusat kit.
+- hub elsewhere why = Ini langkah keamanan: hanya jendela browser yang membuka pusat yang bisa melihat atau mengubah pengaturanmu, jadi tidak ada program atau halaman web lain di komputer ini yang bisa.
+- launch used title = Tautan pembuka ini sudah dipakai
+- launch used text = Tautan pembuka hanya membuka pusat sekali. Untuk membuka pusat, pakai lagi pintasan Pusat kit.

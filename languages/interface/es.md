@@ -1178,3 +1178,8 @@
 - billed apart = En {plan} y superior, estos modelos se facturan aparte de la suscripción: {models}.
 - app import duplicate = La importación de la aplicación copió textos del kit en el complemento {plugin}: {files}. Quite esas copias para que el kit no se cargue dos veces. Los demás archivos de ese complemento se dejan como están.
 - app usage not counted = Las conversaciones de la aplicación Antigravity todavía no se cuentan. Este gráfico usa los registros de agy.
+- hub elsewhere title = Este centro está abierto en otro navegador
+- hub elsewhere text = Para abrirlo aquí, usa de nuevo el acceso directo del Centro del kit.
+- hub elsewhere why = Es una medida de seguridad: solo la ventana del navegador que abrió el centro puede ver o cambiar tus ajustes, así que ningún otro programa ni página web de este equipo puede hacerlo.
+- launch used title = Este enlace de inicio ya se usó
+- launch used text = Un enlace de inicio abre el centro una sola vez. Para abrir el centro, usa de nuevo el acceso directo del Centro del kit.

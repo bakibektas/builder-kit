@@ -1178,3 +1178,8 @@
 - billed apart = Từ {plan} trở lên, các mô hình này được tính phí riêng với gói đăng ký: {models}.
 - app import duplicate = Việc nhập của ứng dụng đã chép văn bản của bộ công cụ vào plugin {plugin}: {files}. Gỡ các bản sao đó để bộ công cụ không được tải hai lần. Các tệp khác trong plugin đó được giữ nguyên.
 - app usage not counted = Hội thoại của ứng dụng Antigravity chưa được tính. Biểu đồ này dùng nhật ký agy.
+- hub elsewhere title = Trung tâm này đang mở trong một trình duyệt khác
+- hub elsewhere text = Để mở ở đây, hãy dùng lại lối tắt Trung tâm bộ công cụ.
+- hub elsewhere why = Đây là biện pháp bảo mật: chỉ cửa sổ trình duyệt đã mở trung tâm mới xem hoặc đổi được cài đặt của bạn, nên không chương trình hay trang web nào khác trên máy tính này làm được.
+- launch used title = Liên kết mở này đã được dùng rồi
+- launch used text = Một liên kết mở chỉ mở trung tâm một lần. Để mở trung tâm, hãy dùng lại lối tắt Trung tâm bộ công cụ.

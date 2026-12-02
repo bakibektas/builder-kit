@@ -1178,3 +1178,8 @@
 - billed apart = On {plan} and above, these models are billed separately from the subscription: {models}.
 - app import duplicate = The app's import copied kit texts into the {plugin} plugin: {files}. Remove those copies so the kit is not loaded twice. Other files in that plugin are left as they are.
 - app usage not counted = Antigravity app conversations are not counted yet. This chart uses the agy logs.
+- hub elsewhere title = This hub is open in another browser
+- hub elsewhere text = To open it here, use the Kit hub shortcut again.
+- hub elsewhere why = This is a security measure: only the browser window that opened the hub can see or change your settings, so no other program or web page on this computer can.
+- launch used title = This launch link was used already
+- launch used text = A launch link opens the hub only once. To open the hub, use the Kit hub shortcut again.

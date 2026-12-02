@@ -8783,14 +8783,88 @@ def hub_watch():
     return [hub_path()]
 
 
+# Browsers that show a page as an app window, without address bar, tabs or bookmarks, most preferred first. Windows
+# names the program under each program folder and puts Edge first, since every Windows 10 and 11 has it; macOS names
+# the app bundle; Linux names the command on the PATH.
+APP_BROWSERS = {
+    "windows": ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"),
+    "mac": ("Google Chrome.app", "Microsoft Edge.app"),
+    "linux": ("google-chrome", "chromium", "chromium-browser", "microsoft-edge"),
+}
+APP_WINDOW_SIZE = "1280,860"
+
+
+def app_browser(kind, env=None, home=None, exists=os.path.exists, which=shutil.which):
+    """Return the path of the first browser in APP_BROWSERS[kind] that is installed, or None.
+
+    Windows looks under Program Files, Program Files (x86) and the user's local app data folder (from env, the process
+    environment by default), macOS under /Applications and the Applications folder of home (HOME by default), Linux on
+    the PATH through which. exists and which are what the file system and the PATH are asked through."""
+    if kind == "linux":
+        return next((p for p in map(which, APP_BROWSERS[kind]) if p), None)
+    if kind == "windows":
+        env = os.environ if env is None else env
+        bases = [env.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
+    else:
+        bases = ["/Applications", os.path.join(home or HOME, "Applications")]
+    for name in APP_BROWSERS[kind]:
+        for base in filter(None, bases):
+            path = os.path.join(base, *name.split("/"))
+            if exists(path):
+                return path
+    return None
+
+
+def app_window_command(browser, url, kind):
+    """Return the command line that opens url in an app window of browser, a path from app_browser.
+
+    It passes only the page and a window size, never a profile, a user data folder or another setting, so the person's
+    browser keeps its own profile and settings."""
+    flags = ["--app=" + url, "--window-size=" + APP_WINDOW_SIZE]
+    return ["open", "-na", browser, "--args"] + flags if kind == "mac" else [browser] + flags
+
+
+def open_hub_window(url):
+    """Open url in an app window of Edge or Chrome when one is installed, else in the default browser.
+
+    The browser starts detached, without a console window on Windows, so stopping the service never closes it and it
+    never holds the service up. Any failure to find or start it falls back to the default browser without a message."""
+    import webbrowser
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        kind = system_kind()
+        browser = app_browser(kind)
+        if browser:
+            cmd = app_window_command(browser, url, kind)
+            if kind == "mac":
+                # open starts the app on its own and returns, with an error status when it cannot.
+                subprocess.run(cmd, check=True, timeout=30, **quiet)
+            elif kind == "windows":
+                flags = getattr(subprocess, "DETACHED_PROCESS", 0x8) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+                subprocess.Popen(cmd, creationflags=flags, close_fds=True, **quiet)
+            else:
+                subprocess.Popen(cmd, start_new_session=True, close_fds=True, **quiet)
+            return
+    except Exception:
+        # The default browser still opens the hub, so no failure here is worth stopping the service for.
+        pass
+    webbrowser.open(url)
+
+
+def refusal_texts(code):
+    """Return (lang, dir, {key: string}) in interface language code for the pages hub_service.refusal_page makes."""
+    lang, direction = page_language(all_packs().get(code))
+    return lang, direction, {k: ui_text(code, k) for k in hub_module().REFUSAL_EN}
+
+
 def mode_serve(idle_minutes=30, open_browser=True):
     """Serve the kit hub from 127.0.0.1 so it can save changes. Run on request and by the desktop shortcut.
 
     The browser opens an owner-only launcher page in ~/.builder; the service's secrets are never printed or put on the
-    browser's command line. The service writes only the files hub_service.Paths.files names. It stops after
-    idle_minutes without a request or when the panel asks it to. Without a hub page yet, it builds an empty one first.
-    Raises ValueError when the hub page was not made by the tracker."""
-    import webbrowser
+    browser's command line. It opens in an app window of Edge or Chrome when one is installed (see open_hub_window).
+    The service writes only the files hub_service.Paths.files names. It stops after idle_minutes without a request or
+    when the panel asks it to. Without a hub page yet, it builds an empty one first. Raises ValueError when the hub page
+    was not made by the tracker."""
     hs = hub_module()
 
     def say(text):
@@ -8809,14 +8883,15 @@ def mode_serve(idle_minutes=30, open_browser=True):
         build_hub()
     page()
     hub_watch()
-    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60, rebuild=build_hub, watch=hub_watch)
+    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60, rebuild=build_hub, watch=hub_watch,
+                        refusal=lambda: refusal_texts(interface_language()))
     try:
         launcher = svc.write_launcher()
         say("Kit hub with settings, served at %s" % svc.origin)
         say("To open it, open this file in your browser (it works once): %s" % launcher)
         say("The service stops after %d minutes without use, or from Settings > About in the hub." % max(1, round(idle_minutes)))
         if open_browser:
-            webbrowser.open(file_url(launcher))
+            open_hub_window(file_url(launcher))
         svc.serve()
     except KeyboardInterrupt:
         pass
