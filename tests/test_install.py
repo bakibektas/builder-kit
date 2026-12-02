@@ -782,3 +782,30 @@ class TestProgramFiles(unittest.TestCase):
                 install.write_atomic(target, b"new text\n")
         for c in chmod.call_args_list:
             self.assertFalse(c.args[1] & 0o111, c)
+
+
+class TestPythonCacheFiles(unittest.TestCase):
+    """Python rewrites its own __pycache__ files whenever it runs; the kit neither ships nor checks them."""
+
+    def test_cache_files_are_recognised(self):
+        self.assertTrue(install.is_cache_file("/h/.builder/python/lib/python3.15/__pycache__/ast.cpython-315.pyc"))
+        self.assertTrue(install.is_cache_file("C:/h/.builder/python/Lib/x.pyc"))
+        self.assertFalse(install.is_cache_file("/h/.builder/python/lib/python3.15/ast.py"))
+        self.assertFalse(install.is_cache_file("/h/.claude/CLAUDE.md"))
+
+    def test_verify_ignores_a_changed_cache_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            builder = home / ".builder"
+            cache = builder / "python" / "lib" / "__pycache__" / "ast.cpython-315.pyc"
+            cache.parent.mkdir(parents=True)
+            cache.write_bytes(b"rewritten by python")
+            manifest = {"kit_version": "3.0.0", "files": {install.fwd(cache): {"sha256": install.sha(b"as shipped")}}}
+            builder.joinpath(install.MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+            lines = []
+            args = mock.Mock(folder=None, home=str(home), claude_dir=None, codex_dir=None, gemini_dir=None, grok_dir=None,
+                             cursor_dir=None)
+            with mock.patch.dict(os.environ, {"BUILDER_KIT_HOME": str(home)}), \
+                    mock.patch.object(install, "run_check", return_value={"items": [], "total": 0}):
+                install.cmd_verify(args, None, lines.append)
+        self.assertFalse(any("Changed since it was installed" in l for l in lines), lines)

@@ -2060,7 +2060,7 @@ class Planner:
         have = (read_text(dst / "SOURCE.txt") or "").split("\n")[0]
         if have == first:
             return self.same(dst)
-        sources = [(q.relative_to(src).as_posix(), q) for q in sorted(src.rglob("*")) if q.is_file()]
+        sources = [(q.relative_to(src).as_posix(), q) for q in sorted(src.rglob("*")) if q.is_file() and not is_cache_file(q)]
         self.tree(dst, sources, "", "", "The kit's own Python (%s), which runs the kit hub and the hooks; nothing else uses it." % first)
 
     def plan_settings(self, host):
@@ -2973,6 +2973,13 @@ def read_md_choices(text):
 
 
 RUNNABLE_HEADS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\x7fELF", b"#!")
+
+
+def is_cache_file(path):
+    """Return True for a file Python writes by itself when it runs (__pycache__ folders, .pyc files): the kit neither
+    ships nor checks these, or every hook run would look like a change."""
+    p = Path(str(path))
+    return "__pycache__" in p.parts or p.suffix == ".pyc"
 
 
 def has_mode_bits():
@@ -5341,6 +5348,8 @@ def cmd_verify(args, kit, out):
     ok += report["total"] - len(report["items"])
     for path, rec in sorted(m.get("files", {}).items()):
         if not isinstance(rec, dict) or (rec.get("kind") in MANAGED and rec.get("host") in HOSTS) or rec.get("form") in ("list", "project"):
+            continue
+        if is_cache_file(path):
             continue
         data = read_bytes(path)
         if data is None:
