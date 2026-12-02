@@ -3,7 +3,8 @@
 """Settings for the kit hub, and `trail.py serve`.
 
 The service changes these files and nothing else: ~/.builder/hub-settings.md, ~/.builder/projects/projects.md,
-~/.builder/hub-answers.md, the global instruction file of each enabled assistant, the other texts the kit installed for
+~/.builder/hub-answers.md, ~/.builder/install-answers.md (an update rebuilds the preferences block from that file),
+the global instruction file of each enabled assistant, the other texts the kit installed for
 it (hub_kit.file_specs: protocol, skills, role files, the kit's hook entries and the language packs in use), the
 cleanupPeriodDays key of Claude Code's settings.json, and in a registered project only its decisions record (an answer
 is added) and its status record (a task is added). Every change names the version of each file the page read (a hash); a file that changed since then
@@ -33,6 +34,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import hub_kit
 import hub_theme
+import review_count
 
 HOSTS = (("claude", "Claude Code", "CLAUDE.md"), ("codex", "Codex", "AGENTS.md"), ("antigravity", "Antigravity CLI", "GEMINI.md"),
          ("grok", "Grok Build", "AGENTS.md"))
@@ -460,7 +462,8 @@ class Paths:
 
     def files(self):
         """Return {file id: path} for every file the service may write. Nothing outside this map is ever written."""
-        out = {"hub": self.hub_settings, "projects": self.projects, "claude-settings": self.claude_settings, "answers": self.answers}
+        out = {"hub": self.hub_settings, "projects": self.projects, "claude-settings": self.claude_settings, "answers": self.answers,
+               "install-answers": os.path.join(self.builder, "install-answers.md")}
         for k, _lab, path in self.enabled_hosts():
             out["global:" + k] = path
         out.update(hub_kit.file_map(self, personalize_values))
@@ -1101,7 +1104,10 @@ def state_hosts(paths):
         default_text = read_text(os.path.join(paths.defaults_dir, default_global_name(k))) if paths.defaults_dir else None
         ver = re.search(r"^Kit version\s+(\S+)", text, re.M)
         hosts.append({"key": k, "label": lab, "file": path, "id": "global:" + k, "you": you_values(p),
-                      "assistant": assistant_values(k, p), "review": review_value(p), "version": ver.group(1) if ver else "",
+                      "assistant": assistant_values(k, p), "review": review_value(p),
+                      "review_count": review_count.parse_review(p.get("Decision review"))[0],
+                      "lesson_count": review_count.parse_lessons(p.get("Lesson compaction")),
+                      "version": ver.group(1) if ver else "",
                       "items": instruction_items(text, default_text), "has_defaults": bool(default_text), "kit": hub_kit.items(paths, k, p),
                       "language": p.get("Language") or "", "records_language": p.get("Records language") or "",
                       "own_skills": own_skills(paths, k)})
@@ -1472,6 +1478,36 @@ def installer_request(paths, change, info):
         raise Refused(output or "The installer stopped without saying why.", 409, installer=info["installer"])
 
 
+def answer_file_text(paths, old, label, value):
+    """Return install-answers.md with one answer line set. A missing file starts from the installer's full template,
+    because a short file fails the installer's completeness check on the next update."""
+    if old is None:
+        mod = hub_kit.installer(paths)
+        old = mod.answers_template({}, None) if mod is not None and hasattr(mod, "answers_template") else ""
+    if not old:
+        old = "# Builder Kit answers\n\n"
+    eol = "\r\n" if "\r\n" in old else "\n"
+    line = "- %s: %s" % (label, value)
+    new, n = re.subn(r"(?m)^- %s:[^\r\n]*" % re.escape(label), line, old, count=1)
+    if n:
+        return new
+    why = ""
+    mod = hub_kit.installer(paths)
+    if mod is not None and hasattr(mod, "FIELDS"):
+        why = next((w for k, _d, w in mod.FIELDS if k == label), "")
+    extra = line + eol
+    if why:
+        extra += "  Why: " + why + eol
+    return old.rstrip("\r\n") + eol + extra
+
+
+def _preference_counts(text):
+    """(review count, mode, lesson count) of one global file. A missing line means 10 and a blind reviewer."""
+    p = personalize_values(text or "")
+    n, mode = review_count.parse_review(p.get("Decision review"))
+    return n, mode, review_count.parse_lessons(p.get("Lesson compaction"))
+
+
 def plan_change(paths, change, info=None):
     """Return {file id: function(old text) -> new text} for one change from the panel, or raise Refused.
 
@@ -1535,9 +1571,26 @@ def plan_change(paths, change, info=None):
             raise Refused("No enabled assistant file for %s." % host, key="no assistant file", args={"host": str(host)})
         label, value = assistant_lines(host, change.get("field"), change.get("value"))
         return {"global:" + host: lambda old: set_personalize(old or "", label, value)}
-    if kind == "review":
-        value = REVIEW_SELF if change.get("value") == "self" else REVIEW_BLIND
-        return {fid: (lambda old: set_personalize(old or "", "Decision review", value)) for fid in host_ids(change.get("hosts"))}
+    if kind in ("review", "review-count", "lessons-count"):
+        ids = host_ids(change.get("hosts"))
+        current = read_text(files.get(ids[0])) if ids else ""
+        n, mode, lessons = _preference_counts(current)
+        if kind == "review":
+            mode = "self" if change.get("value") == "self" else "blind"
+            label, written = "Decision review", review_count.review_text(n, mode)
+        elif kind == "review-count":
+            got = review_count.accept_count(change.get("value"))
+            if got is None:
+                raise Refused("Enter a whole number from 3 to 50.", key="count whole")
+            label, written = "Decision review", review_count.review_text(got, mode)
+        else:
+            got = review_count.accept_count(change.get("value"))
+            if got is None:
+                raise Refused("Enter a whole number from 3 to 50.", key="count whole")
+            label, written = "Lesson compaction", review_count.lesson_text(got)
+        plan = {fid: (lambda old, l=label, v=written: set_personalize(old or "", l, v)) for fid in ids}
+        plan["install-answers"] = lambda old, l=label, v=written: answer_file_text(paths, old, l, v)
+        return plan
     if kind == "item":
         host = change.get("host")
         fid = "global:%s" % host
@@ -2404,6 +2457,13 @@ UI_PENDING = frozenset((
     'assistant tab help',
     'instructions lede',
     'decisions lede',
+    'decisions help',
+    'decisions before review',
+    'lessons before compaction',
+    'count help decisions',
+    'count help lessons',
+    'count whole',
+    'where saved',
     'projects lede',
     'projects saved help',
     'show project help',

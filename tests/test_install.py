@@ -129,6 +129,30 @@ class TestAnswers(Scratch):
         self.assertIn("Notepad", out)
 
 
+class TestReviewCounts(Scratch):
+    def test_a_count_is_written_into_the_preferences_and_a_bad_count_is_refused(self):
+        self.answers(Decision_review="every 15, no blind reviewer", Lesson_compaction="every 12")
+        self.plan()
+        self.apply()
+        text = (self.claude / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("- Decision review: every 15, no blind reviewer", text)
+        self.assertIn("- Lesson compaction: every 12", text)
+        self.answers(Decision_review="every 2, with a blind reviewer")
+        code, out = self.run_cmd("plan")
+        self.assertEqual(code, install.EXIT_REFUSED)
+        self.assertIn("Decision review", out)
+        self.answers(Lesson_compaction="every 100")
+        code, out = self.run_cmd("plan")
+        self.assertEqual(code, install.EXIT_REFUSED)
+        self.assertIn("Lesson compaction", out)
+
+    def test_an_older_answers_file_without_the_lesson_line_still_plans(self):
+        path = self.answers()
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r"(?m)^- Lesson compaction:.*\n(?:  Why:.*\n)?", "", text), encoding="utf-8")
+        self.assertEqual(self.plan()["kind"], "install")
+
+
 class TestFreshInstall(Scratch):
     def test_plan_lists_every_file_and_writes_only_the_plan(self):
         self.answers(Role="garden designer")

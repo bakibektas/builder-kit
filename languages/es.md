@@ -612,7 +612,13 @@ Paquete de idioma de Builder Kit, traducido automáticamente. Las correcciones s
 - save = Guardar
 - put back = Restaurar
 - reset to default = Volver al predeterminado del kit
-- decisions help = Cada diez decisiones se revisan. Con revisor ciego, las comprueba un ayudante aparte que no las tomó; con autorrevisión, el asistente comprueba las suyas.
+- decisions help = After the number of decisions set above, they get a review. With a blind reviewer, a separate helper who did not make them checks them; with self review, the assistant checks its own.
+- decisions before review = Decisions before a review
+- lessons before compaction = Lessons before a compaction
+- count help decisions = A lower number keeps the records short and costs more reviews; a higher one reviews less often.
+- count help lessons = A lower number keeps the records short and costs more compactions; a higher one compacts less often.
+- count whole = Enter a whole number from 3 to 50.
+- where saved = Where this is saved
 - reviewer = Revisor
 - blind reviewer = Revisor ciego
 - self review = Autorrevisión
@@ -1133,7 +1139,7 @@ Paquete de idioma de Builder Kit, traducido automáticamente. Las correcciones s
 - you saved help = The PERSONALIZE block of each assistant's global file. A change is written to every file listed.
 - assistant tab help = Each assistant has its own settings; choose one to see them.
 - instructions lede = Every text the kit installed for your assistants, grouped by what it is. Select Edit to change one.
-- decisions lede = Who checks the decisions your assistant makes.
+- decisions lede = How often decisions are reviewed and lessons are compacted, and who checks the decisions.
 - projects lede = Which of your projects the hub shows.
 - projects saved help = A hidden project stays on disk; the hub leaves it out from its next render.
 - show project help = Turn this off to hide the project from the hub. It disappears at the next render; your projects list keeps it.

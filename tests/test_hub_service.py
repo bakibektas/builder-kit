@@ -173,6 +173,30 @@ class TestWriter(Home):
         self.assertEqual(hs.hidden_folders((self.home / ".builder" / "projects.md").read_text(encoding="utf-8")), ["/work/shelf"])
         self.assertEqual(json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))["cleanupPeriodDays"], 200)
 
+    def test_a_count_outside_3_to_50_is_refused_and_a_count_inside_it_is_saved(self):
+        w = hs.Writer(self.paths)
+        before = snapshot(self.home)
+        for kind, value in (("review-count", 2), ("review-count", 51), ("review-count", "ten"),
+                            ("review-count", 15.5), ("review-count", True), ("review-count", ""),
+                            ("lessons-count", 100)):
+            with self.assertRaises(hs.Refused):
+                w.apply({"kind": kind, "value": value}, self.base())
+        self.assertEqual(snapshot(self.home), before)
+        w.apply({"kind": "review-count", "value": 15}, self.base())
+        self.assertIn("- Decision review: every 15, with a blind reviewer",
+                      (self.home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8"))
+        w.apply({"kind": "review", "value": "self"}, self.base())
+        w.apply({"kind": "lessons-count", "value": "12"}, self.base())
+        for path in (self.home / ".claude" / "CLAUDE.md", self.home / ".codex" / "AGENTS.md"):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("- Decision review: every 15, no blind reviewer", text)
+            self.assertIn("- Lesson compaction: every 12", text)
+        answers = (self.home / ".builder" / "install-answers.md").read_text(encoding="utf-8")
+        self.assertIn("- Decision review: every 15, no blind reviewer", answers)
+        self.assertIn("- Lesson compaction: every 12", answers)
+        host = hs.state(self.paths)["hosts"][0]
+        self.assertEqual((host["review_count"], host["lesson_count"], host["review"]), (15, 12, "self"))
+
     def test_refuses_a_file_that_changed_since_the_page_read_it(self):
         w = hs.Writer(self.paths)
         base = self.base()

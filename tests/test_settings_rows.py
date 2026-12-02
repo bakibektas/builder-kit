@@ -150,6 +150,12 @@ class TestSettingsSource(unittest.TestCase):
         self.assertNotIn("show difference", self.js[a:b], "the difference is open in the edit view, with no toggle")
         self.assertNotIn("reset to kit", self.js, "Restore kit version and Restore all are the ways back to the kit's original")
 
+    def test_the_info_popup_is_built_in_one_place(self):
+        rest = self.outside(("infoButton",))
+        self.assertNotIn("sp-infobox", rest)
+        a, b = function_span(self.js, "infoButton")
+        self.assertIn("sp-infobox", self.js[a:b])
+
 
 def find_browser():
     for name in ("chrome", "google-chrome", "chromium", "chromium-browser", "msedge"):
@@ -183,7 +189,8 @@ return bad}
 function head(page,where){var k=[].slice.call(page.children),bad=[];
 if(!k[0]||k[0].tagName!=="H2")bad.push(where+": does not start with its heading");
 if(!k[1]||!k[1].classList.contains("sp-lede"))bad.push(where+": no intro line under the heading");
-else if(page.querySelector(".sp-row")&&!(k[2]&&k[2].classList.contains("sp-row")))bad.push(where+": something other than a row under the intro: "+(k[2]?k[2].className||k[2].tagName:"nothing"));
+else if(page.querySelector(".sp-row")){var third=k[2],group=third&&third.classList.contains("sp-group")&&third.querySelector(".sp-row");
+if(!(third&&(third.classList.contains("sp-row")||group)))bad.push(where+": something other than a row under the intro: "+(third?third.className||third.tagName:"nothing"))}
 return bad}
 var pv=document.getElementById("pview"),b=pv&&pv.querySelector("[data-psettings]");
 if(b){b.click();var pg=document.querySelector("#kit-psettings .sp-page");if(pg){out.dialog=rows(pg,"project settings");out.copy.dialog=document.querySelectorAll("#kit-psettings .sp-copy").length}
@@ -195,7 +202,9 @@ cats.forEach(function(c){window.kitSettings.show(c);var page=document.querySelec
 out.sections[c]=head(page,c).concat(rows(page,c));out.count[c]=page.querySelectorAll(".sp-row").length;out.copy[c]=document.querySelectorAll("#kit-settings .sp-copy").length;
 if(c==="assistants"){out.assistants={tabs:[].map.call(page.querySelectorAll("[role=tab]"),txt),panel:page.querySelectorAll(".sp-aspanel").length,rows:[].map.call(page.querySelectorAll(".sp-row>:first-child"),txt),selects:[].map.call(page.querySelectorAll(".sp-row select"),function(s){
 return{value:s.value,options:[].map.call(s.options,function(o){return o.textContent}),groups:s.querySelectorAll("optgroup").length}})}}
-if(c==="instructions"){var li=page.querySelector('li.sp-inst[data-mark="edited"]'),ins={pills:[],differs:page.querySelectorAll(".sp-differs").length,same:/make them the same/i.test(page.textContent)};
+if(c==="decisions")out.decisions=[].map.call(page.querySelectorAll(".sp-row>:first-child"),txt);
+if(c==="instructions"){var yg=page.querySelector("#sp-you");out.you={title:txt(yg&&yg.querySelector(".sp-sub")),info:!!(yg&&yg.querySelector("button.sp-info")),rows:yg?[].map.call(yg.querySelectorAll(".sp-row>:first-child"),txt):[]};
+var li=page.querySelector('li.sp-inst[data-mark="edited"]'),ins={pills:[],differs:page.querySelectorAll(".sp-differs").length,same:/make them the same/i.test(page.textContent)};
 if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);ins.origin=txt(li.querySelector(".sp-iorigin"));ins.tags=[].map.call(li.querySelectorAll(".sp-ihead .htag"),txt);ins.hosttabs=page.querySelectorAll("[role=tab]").length;var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
 if(ed&&!ed.hidden){ins.order=[].map.call(ed.children,function(k){return k.hidden?"":k.classList.contains("sp-idiff")?"diff":k.classList.contains("sp-itools")?"tools":k.classList.contains("sp-itext")?"text":k.classList.contains("sp-iacts")?"actions":k.className}).filter(Boolean);
 var dk=ed.querySelector(".sp-idiff .kdiff");ins.diff=dk?{del:dk.querySelectorAll(".kd-del.kd").length,add:dk.querySelectorAll(".kd-add.kd").length,sum:txt(dk.querySelector(".kdiff-sum")),toggle:!!ed.querySelector(".sp-idiff .kx-btn")}:null;
@@ -253,7 +262,7 @@ class TestRenderedRows(unittest.TestCase):
 
     def test_every_section_has_heading_intro_and_rows_in_the_one_layout(self):
         self.assertGreaterEqual(len(self.out["sections"]), 10)
-        self.assertEqual([c for c, n in self.out["count"].items() if not n], ["instructions"])
+        self.assertEqual([c for c, n in self.out["count"].items() if not n], [])
         problems = [p for c in self.out["sections"].values() for p in c]
         self.assertEqual(problems, [])
 
@@ -264,7 +273,7 @@ class TestRenderedRows(unittest.TestCase):
         self.assertEqual(set(self.out["copy"].values()), {1})
 
     def test_assistant_rows_in_the_owners_order(self):
-        self.assertEqual(self.out["assistants"]["rows"], ["Assistant", "Builder Kit for Claude Code", "Saved in", "Subscription plan",
+        self.assertEqual(self.out["assistants"]["rows"], ["Assistant", "Builder Kit for Claude Code", "Subscription plan",
                                                           "Orchestrator mode", "Orchestrator model", "Helper model", "Reviewer model",
                                                           "Decision and lesson audit model"])
 
@@ -315,6 +324,13 @@ class TestRenderedRows(unittest.TestCase):
         # Cancel at the bottom left, Save at the bottom right, off until the text changed.
         self.assertEqual(ins["acts"], [["Cancel", False], ["Save", True]])
         self.assertEqual(ins["opened"], ["Hide the text", True])
+
+    def test_the_review_counts_and_personalization_sit_in_the_one_layout(self):
+        self.assertEqual(self.out["decisions"], ["Decisions before a review", "Reviewer", "Lessons before a compaction"])
+        you = self.out["you"]
+        self.assertTrue(you["title"].startswith("User personalization"))
+        self.assertTrue(you["info"])
+        self.assertEqual(you["rows"], ["Name", "Role", "Tone"])
 
     def test_feedback_kind_starts_unchosen_and_the_email_waits_for_it(self):
         self.assertEqual(self.out["kind"], 0)

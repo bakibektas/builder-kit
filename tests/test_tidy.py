@@ -118,6 +118,36 @@ class TestCount(Base):
         self.assertIn("is open", text)
         self.assertIn("Compact lessons", text)
 
+    def test_the_counts_in_the_preference_are_the_ones_the_hook_uses(self):
+        home = Path(self.trail.HOST_HOME)
+        home.mkdir(parents=True, exist_ok=True)
+        (home / "CLAUDE.md").write_text(
+            "<!-- PERSONALIZE: example -->\n"
+            "- Decision review: every 15, no blind reviewer\n"
+            "- Lesson compaction: every 12\n"
+            "<!-- /PERSONALIZE -->\n", encoding="utf-8")
+        root = self.project("after", "counted")
+        mark = "2026-11-30 | agent-decision | Tidy:"
+        ten = "".join("2026-12-%02d | agent-decision | D%d: Rule %d | WHY: test | TAGS: code\n" % (n, 30 + n, n)
+                      for n in range(10, 0, -1))
+        self.edit(root, "DECISIONS.md", mark, ten + mark)
+        self.assertIsNone(self.reply("claude", "UserPromptSubmit", {"cwd": str(root)}, {}))
+        extra = "".join("2026-12-%02d | agent-decision | D%d: More %d | WHY: test | TAGS: code\n" % (n, 50 + n, n)
+                        for n in range(5, 0, -1))
+        self.edit(root, "DECISIONS.md", ten, extra + ten)
+        self.assertIn("15 decisions and user rulings", context(self.reply("claude", "UserPromptSubmit", {"cwd": str(root)}, {})))
+        root = self.project("after", "lessons-counted")
+        block = ("### Lesson %d: 2026-12-01\n- **Context:** c\n- **What failed:** n/a\n"
+                 "- **What worked:** w\n- **Mitigation:** m\n- **Tags:** code\n\n")
+        lmark = "<!-- tidy-mark 2026-11-30"
+        self.edit(root, "LESSONS.md", lmark, "".join(block % n for n in range(10)) + lmark)
+        self.assertIsNone(self.reply("claude", "UserPromptSubmit", {"cwd": str(root)}, {}))
+        self.edit(root, "LESSONS.md", "### Lesson 0:", "".join(block % n for n in range(10, 12)) + "### Lesson 0:")
+        self.assertIn("12 lessons", context(self.reply("claude", "UserPromptSubmit", {"cwd": str(root)}, {})))
+        ledger = self.trail.decision_ledger(root)
+        self.assertEqual(self.trail.batch_maint(root, ledger, "every 15, no blind reviewer")["at"], 15)
+        self.assertEqual(self.trail.batch_maint(root, ledger, self.trail.REVIEW_BLIND)["at"], 10)
+
     def test_outside_a_project_nothing_is_said(self):
         (self.sandbox / "elsewhere").mkdir()
         self.assertIsNone(self.reply("claude", "UserPromptSubmit", {"cwd": str(self.sandbox / "elsewhere")}, {}))

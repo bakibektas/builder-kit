@@ -50,7 +50,8 @@ or accessibility needs.
 Every Settings section, and the project settings, is laid out the same way. Source: owner's ruling, 30 November 2026:
 "Decide on one design and apply it everywhere."
 
-- **A section** opens with its heading and one intro line under it. Nothing else comes before its first row.
+- **A section** opens with its heading and one intro line under it. Its first row follows, or one group of rows
+  (its own sub-heading and intro, then its rows) may lead the section. Nothing else comes before that.
 - **A row** has its label on the left, on one line, in a label column of fixed width, and the control on the right.
   What the setting does is a help line directly under the control, in the control column, always in the same style.
   A help line is never beside a control, under the label or above the control.
@@ -62,6 +63,11 @@ Every Settings section, and the project settings, is laid out the same way. Sour
   In Send feedback no kind is chosen until the person picks one, and "Open in my email app" stays off until there is
   a kind and a title, with a help line that says so.
 - **A group of rows inside a section** (such as "Name and logo") has one sub-heading style and its own intro line.
+- **A "?" button** is the only popup of its kind on a settings page. It is a real button, with an accessible name,
+  placed in a heading. It opens on click and on Enter or Space, and closes on Escape, a click outside, or a second
+  click. A click inside the popup does not close it, and focus stays on the button. `infoButton` in
+  `templates/scripts/settings.js` is the only builder, and `tests/test_settings_rows.py` fails when another function
+  builds that popup.
 
 Why one layout: the meaning of a setting is always in one place, so a person learns where to look once; labels in
 one column can be scanned down the page; and a shared builder stops each new section from copying whatever layout

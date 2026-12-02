@@ -272,7 +272,9 @@ available model where the host allows it) or `host default`. With ample allowanc
 strongest model in every role works well; to save allowance, a strong orchestrator and
 lighter helpers. Plan names are optional and used only to suggest models; ask for no
 billing details, credentials or API keys. Decision review needs no question: `auto` saves
-a blind reviewer, or none when the user works solo. Language and Records language take one
+a blind reviewer, or none when the user works solo. The count is the number set in the kit hub (10 unless you change it).
+`Lesson compaction` is `every N` for how many new lessons gather before they are compacted, with the same number.
+Language and Records language take one
 of the language packs listed in `languages/README.md`; when the user's language has none,
 say so and ask which listed language to use instead. Tell the user in one line that both
 languages can be changed later in the kit hub's settings, or by asking the assistant.

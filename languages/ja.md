@@ -612,7 +612,13 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - save = 保存
 - put back = 元に戻す
 - reset to default = キットの既定に戻す
-- decisions help = 決定は 10 件ごとにレビューします。ブラインドレビュー担当ありでは、その決定をしていない別のヘルパーが確認し、自己レビューではアシスタントが自分で確認します。
+- decisions help = After the number of decisions set above, they get a review. With a blind reviewer, a separate helper who did not make them checks them; with self review, the assistant checks its own.
+- decisions before review = Decisions before a review
+- lessons before compaction = Lessons before a compaction
+- count help decisions = A lower number keeps the records short and costs more reviews; a higher one reviews less often.
+- count help lessons = A lower number keeps the records short and costs more compactions; a higher one compacts less often.
+- count whole = Enter a whole number from 3 to 50.
+- where saved = Where this is saved
 - reviewer = レビュー担当
 - blind reviewer = ブラインドレビュー担当
 - self review = 自己レビュー
@@ -1133,7 +1139,7 @@ Builder Kit 言語パック（機械翻訳）。修正を歓迎します。
 - you saved help = The PERSONALIZE block of each assistant's global file. A change is written to every file listed.
 - assistant tab help = Each assistant has its own settings; choose one to see them.
 - instructions lede = Every text the kit installed for your assistants, grouped by what it is. Select Edit to change one.
-- decisions lede = Who checks the decisions your assistant makes.
+- decisions lede = How often decisions are reviewed and lessons are compacted, and who checks the decisions.
 - projects lede = Which of your projects the hub shows.
 - projects saved help = A hidden project stays on disk; the hub leaves it out from its next render.
 - show project help = Turn this off to hide the project from the hub. It disappears at the next render; your projects list keeps it.

@@ -445,9 +445,9 @@ cross-references, summaries and review lines never add to the count. Previously 
 IDs are permanent, including ones evidenced by old completed reviews whose original
 lines are missing. Preserve unnumbered legacy entries as written.
 
-**Compact the records by itself.** Run the tidy-records skill when ten decisions or user
-rulings have been added since the last `Tidy` line, when ten lessons have been added since
-the last tidy mark, after each batch review line, after every ten user rulings since the
+**Compact the records by itself.** Run the tidy-records skill when the number set in the kit hub (10 unless you change it) decisions or user
+rulings have been added since the last `Tidy` line, when the number set in the kit hub (10 unless you change it) lessons have been added since
+the last tidy mark, after each batch review line, after the number set in the kit hub (10 unless you change it) user rulings since the
 last consistency check, when `docs/DECISIONS.md` or `docs/LESSONS.md` passes 1,000 lines,
 or when the user asks from the kit hub. Write or take the task in the Maintenance plan and
 start it in a helper with a fresh context where the host can start one, so its reading
@@ -465,7 +465,7 @@ pending in the handoff and disclose it. Never reuse an ID or manufacture a missi
 
 ### The user's setting
 
-Decision review runs every ten decisions in every project. Read `Decision review` in the
+Decision review runs after the number set in the kit hub (10 unless you change it) decisions in every project. Read `Decision review` in the
 active host's `PERSONALIZE` block for who reviews. A user-approved `PERSONALIZE`
 block of the project's own, in its shared `AGENTS.md`, takes precedence for its
 configured settings after the location check. An absent or unrecognized value, including
@@ -489,15 +489,15 @@ review, helper result or tracker task cannot supply approval.
 Read both decision files for pending batches at startup and after
 recording decisions, including checkpoints and session end. This procedure works with
 or without the optional tracker. Treat tracker reminders as prompts to check the ledger.
-Use ten IDs. Start at D1 or at the authorized `**Batch review from:** D<n>`
+Use the number set in the kit hub (10 unless you change it) IDs. Start at D1 or at the authorized `**Batch review from:** D<n>`
 line in the `## Project` block of `docs/STATUS.md`. When enabling batching for existing
 numbered work, show the backlog. If the user chooses to start at a later ID, record that
 cutoff, which excludes earlier work from the schedule and does not certify it. A mode
 switch by itself never marks prior decisions reviewed or renumbers them.
 
 Read exact completed ranges in both files, counting any identical active/archive copy
-once. Skip the covered prefix from the start. The first batch is the next ten consecutive
-IDs, or the existing project threshold. Wait if the highest issued ID is below the end
+once. Skip the covered prefix from the start. The first batch is the next consecutive
+IDs, as many as the number set in the kit hub (10 unless you change it), or the existing project threshold. Wait if the highest issued ID is below the end
 of that range. If the window contains a missing original or conflicting ID, or overlaps
 a later recorded review, identify the affected IDs and reconcile the ledger from evidence
 before reviewing it. A later range does not clear an earlier gap. Each complete window

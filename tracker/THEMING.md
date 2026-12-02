@@ -1629,10 +1629,10 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-chart-series-6` | `var(--kh-data-6)` | Chart series 6. |
 | `--kh-chart-series-7` | `var(--kh-data-7)` | Chart series 7. |
 | `--kh-chart-series-8` | `var(--kh-data-8)` | Chart series 8. |
-| `--kh-chart-assistant-claude` | `var(--kh-data-7)` | Claude Code in charts and legends. |
-| `--kh-chart-assistant-codex` | `var(--kh-data-3)` | Codex in charts and legends. |
-| `--kh-chart-assistant-antigravity` | `var(--kh-data-2)` | Antigravity CLI in charts and legends. |
-| `--kh-chart-assistant-grok` | `var(--kh-data-1)` | Grok Build in charts and legends. |
+| `--kh-chart-assistant-claude` | `var(--kh-data-7)` | Claude Code in charts, legends, assistant tabs, host tags and notices. |
+| `--kh-chart-assistant-codex` | `var(--kh-data-3)` | Codex in charts, legends, assistant tabs, host tags and notices. |
+| `--kh-chart-assistant-antigravity` | `var(--kh-data-2)` | Antigravity CLI in charts, legends, assistant tabs, host tags and notices. |
+| `--kh-chart-assistant-grok` | `var(--kh-data-1)` | Grok Build in charts, legends, assistant tabs, host tags and notices. |
 | `--kh-chart-model-opus` | `var(--kh-data-7)` | Opus models. |
 | `--kh-chart-model-sonnet` | `var(--kh-data-1)` | Sonnet models. |
 | `--kh-chart-model-haiku` | `var(--kh-data-6)` | Haiku models. |

@@ -18,7 +18,7 @@ your browser. The kit is free and yours to change.
   bounded tasks to helpers, and each helper starts with only its own role's rules.
 - **[A partner](#a-partner):** it pushes back when it thinks you are wrong, and logs every
   decision.
-- **[Decision reviews](#decision-reviews):** every ten decisions your assistant reviews
+- **[Decision reviews](#decision-reviews):** after the number set in the kit hub (10 unless you change it) decisions your assistant reviews
   them, with an independent reviewer where your assistant can start one.
 - **[Your language](#your-language):** your assistant talks, names its notes and writes
   them in the language you choose.
@@ -175,7 +175,7 @@ A partner, not a servant.
 
 ### Decision reviews
 
-Every ten decisions, your assistant stops and reviews them: what to keep, what to improve
+After the number set in the kit hub (10 unless you change it) decisions, your assistant stops and reviews them: what to keep, what to improve
 and what to change, with the evidence for each. Where your assistant can start a second
 one in a fresh chat, that second assistant reviews them blind: it sees the decisions and
 the evidence, but not the reasoning behind them. Changes that need your yes come to you

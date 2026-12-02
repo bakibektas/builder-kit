@@ -39,6 +39,11 @@ version = VERSION
 HOME = os.path.expanduser("~")
 SOURCE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = SOURCE_DIR / "templates"
+# Loaded by path in tests, so this folder is not on the import path.
+import importlib.util as _importlib_util
+_rc_spec = _importlib_util.spec_from_file_location("review_count", str(SOURCE_DIR / "review_count.py"))
+review_count = _importlib_util.module_from_spec(_rc_spec)
+_rc_spec.loader.exec_module(review_count)
 HOST, HOST_HOME, BASE, STATE = None, None, None, None
 HOST_INSTRUCTIONS = {"claude": "CLAUDE.md", "codex": "AGENTS.md", "antigravity": "GEMINI.md", "grok": "AGENTS.md"}
 # The variable that moves each assistant's folder away from ~/.<host>; Antigravity CLI has none.
@@ -3380,7 +3385,7 @@ def parse_decisions(root):
 
 
 # ---------------------------------------------------------------- decision ledger: D-numbers, batch reviews, clashes
-BATCH_AT = 10
+BATCH_AT = review_count.COUNT_DEFAULT
 DECISION_NUMBER = r"0{0,8}[1-9][0-9]{0,8}"
 DNUM_OWN = re.compile(
     rf"^[\s*_`]*D({DECISION_NUMBER})(?=[*_`:\s.：，、]|$)"
@@ -3394,11 +3399,12 @@ ASK_NUM = re.compile(r"\*\*\s*Ask\s+(\d{1,4})\b\s*[-–—:：]?\s*([^*]*)\*\*",
 REVIEW_BLIND = "every 10, with a blind reviewer"
 REVIEW_SELF = "every 10, no blind reviewer"
 REVIEW_MODES = (REVIEW_BLIND, REVIEW_SELF)
-# Review every ten decisions is always on; a missing, older or conflicting value gets this one.
+# A missing or broken count means 10. The value still says who reviews.
 REVIEW_DEFAULT = REVIEW_BLIND
 PERSONALIZE = re.compile(r"^ {0,3}<!--\s*PERSONALIZE\b[^\r\n]*?-->\s*$", re.I)
 PERSONALIZE_END = re.compile(r"^ {0,3}<!--\s*/PERSONALIZE\s*-->\s*$", re.I)
 REVIEW_PREFERENCE = re.compile(r"^ {0,3}[-*+]\s+[*_]*Decision review[*_]*:\s*[*_]*\s*(.*)$", re.I)
+LESSON_PREFERENCE = re.compile(r"^ {0,3}[-*+]\s+[*_]*Lesson compaction[*_]*:\s*[*_]*\s*(.*)$", re.I)
 HUB_PREFERENCE = re.compile(r"^ {0,3}[-*+]\s+[*_]*(?:Kit hub|Trail HTML)[*_]*:\s*[*_]*\s*(.*)$", re.I)
 HUB_VALUES = {"on": "on", "yes": "on", "off": "off", "no": "off"}
 BUILDER_ENTRY = re.compile(
@@ -3541,10 +3547,26 @@ def personalize_values(text, pattern):
 
 
 def read_review_preference(text):
-    """Read a single active PERSONALIZE preference. None without one; an unclear value is the default."""
+    """Read a single active PERSONALIZE preference. None without one; conflicting values are the default.
+
+    One clear line comes back in the canonical form. A missing or broken count in it means 10, and the mode
+    it named is kept."""
     values = personalize_values(text, REVIEW_PREFERENCE)
-    if values:
-        return values[0] if len(set(values)) == 1 and values[0] in REVIEW_MODES else REVIEW_DEFAULT
+    if not values:
+        return None
+    if len(set(values)) != 1:
+        return REVIEW_DEFAULT
+    return review_count.review_text(*review_count.parse_review(values[0]))
+
+
+def read_lesson_preference(text):
+    """Read Lesson compaction from one active PERSONALIZE block. None without one; a broken count means 10."""
+    values = personalize_values(text, LESSON_PREFERENCE)
+    if not values:
+        return None
+    if len(set(values)) != 1:
+        return review_count.lesson_text(review_count.COUNT_DEFAULT)
+    return review_count.lesson_text(review_count.parse_lessons(values[0]))
 
 
 def read_hub_preference(text):
@@ -3609,6 +3631,15 @@ def review_setting(instructions):
         if values:
             return values.pop() if len(values) == 1 else REVIEW_DEFAULT
     return REVIEW_DEFAULT
+
+
+def lesson_setting(instructions):
+    """Prefer a project lesson count to a global one. A missing or conflicting value means 10."""
+    for files in reversed(instructions):
+        values = {read_lesson_preference(text) for text in files.values()} - {None}
+        if values:
+            return values.pop() if len(values) == 1 else review_count.lesson_text(review_count.COUNT_DEFAULT)
+    return review_count.lesson_text(review_count.COUNT_DEFAULT)
 
 
 # ---------------------------------------------------------------- cost guardrails
@@ -6807,7 +6838,7 @@ def batch_maint(root, ledger, setting, write=False):
             "blocked": [], "open": False, "inserted": False, "format": ""}
     sp, pack = record_file(root, "STATUS.md")
     text = read_raw(sp)
-    info["at"] = BATCH_AT
+    info["at"] = review_count.parse_review(setting)[0]
     info.update(batch_window(ledger, info["at"]))
     if not info["due"]:
         return info
@@ -8242,7 +8273,7 @@ def build_hub():
             title = TA("tasks bar", done=r["done"], doing=r["doing"], blocked=r["blocked"], todo=r["todo"]) + (
                 ", " + TA("n in review", n=r["review"]) if r["review"] else "") + (", " + TA("n done without review", n=r["unrev"]) if r["unrev"] else "")
             la = r["s"]["_la"]
-            dots = "".join("<i class=\"%s\" title=\"%s\"></i>" % (LOG_COLORS[a], e(names[a], True)) for a in r["used"])
+            dots = "".join("<span class=\"htag\"><i class=\"dot %s\"></i><span>%s</span></span>" % (LOG_COLORS[a], e(names[a])) for a in r["used"])
             alabel = e(", ".join(names[a] for a in r["used"]), True) or TA("none recorded")
             focus = s.get("focus") or ""
             jl = s.get("journal") if isinstance(s.get("journal"), dict) else {}
@@ -9811,7 +9842,12 @@ def build_html(root, maintain=False, collect=True, hook=False):
         def span_of(lo, hi):
             return "<bdi translate=\"no\">%s</bdi>" % e(shown_id("D%d-D%d" % (lo, hi), dpack))
         b = bmaint or {"setting": REVIEW_DEFAULT, "at": None}
-        review = T("review self") if b["setting"] == "every 10, no blind reviewer" else T("review blind")
+        # The translated phrases name the default count of 10. Another count is shown as stored.
+        count, mode = review_count.parse_review(b.get("setting"))
+        if count == review_count.COUNT_DEFAULT:
+            review = T("review self") if mode == "self" else T("review blind")
+        else:
+            review = e(b.get("setting") or REVIEW_DEFAULT)
         r = ["<p>%s</p>" % T("decision review is", setting="<strong>%s</strong>" % review)]
         if b.get("at"):
             span = span_of(b["first"], b["last"])
@@ -10246,7 +10282,7 @@ def task_problems(root):
 
 
 # ---------------------------------------------------------------- compaction: the count each turn and the check after
-TIDY_AT = 10
+TIDY_AT = review_count.COUNT_DEFAULT
 TIDY_LINES = 1000
 TIDY_FOUR = ("DECISIONS.md", "LESSONS.md", "decisions-archive.md", "lessons-archive.md")
 TIDY_MARK = re.compile(r"<!--\s*tidy-mark\b[^>]*-->")
@@ -10329,12 +10365,24 @@ def _counts_as_decision(view):
     return who == "user-request" or (who in ("agent-decision", "joint") and bool(DEC_IDS.match(text)))
 
 
+def _tidy_counts(root):
+    """(decisions and user rulings, lessons) that make a compaction due. A missing file means the default of 10."""
+    try:
+        instructions = builder_instructions(root)
+        return (review_count.parse_review(review_setting(instructions))[0],
+                review_count.parse_lessons(lesson_setting(instructions)))
+    except Exception:
+        return TIDY_AT, TIDY_AT
+
+
 def tidy_due(root):
     """What makes a compaction due in the project at root: a list of (record, reason) pairs, empty when none is.
 
     Counts decisions and user rulings above the newest Tidy line of the decisions record and lessons above the tidy
-    mark of the lessons record (all of them without a mark), and looks for an open compaction task in the status."""
+    mark of the lessons record (all of them without a mark), and looks for an open compaction task in the status.
+    The two counts are the ones set in the kit hub; a missing line means 10."""
     out = []
+    dec_at, les_at = _tidy_counts(root)
     path, chain = record_chain(root, "DECISIONS.md")
     text = _tidy_text(path)
     lines = decision_entries(text)
@@ -10345,7 +10393,7 @@ def tidy_due(root):
             break
         n += _counts_as_decision(v)
     name = "%s/%s" % (pack_name(chain[0] if chain else None, "docs"), os.path.basename(path))
-    if n >= TIDY_AT:
+    if n >= dec_at:
         out.append(("decisions", "%d decisions and user rulings since the last Tidy line of %s" % (n, name)))
     if text.count("\n") > TIDY_LINES:
         out.append(("decisions", "%s passed 1,000 lines" % name))
@@ -10354,7 +10402,7 @@ def tidy_due(root):
     lessons, at = lesson_entries(text)
     n = len(lessons) if at is None else at
     name = "%s/%s" % (pack_name(chain[0] if chain else None, "docs"), os.path.basename(path))
-    if n >= TIDY_AT:
+    if n >= les_at:
         out.append(("lessons", "%d lessons since the tidy mark of %s" % (n, name)))
     if text.count("\n") > TIDY_LINES:
         out.append(("lessons", "%s passed 1,000 lines" % name))

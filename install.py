@@ -700,7 +700,7 @@ def version_tuple(v):
 # ---------------------------------------------------------------- the preferences block
 
 V3_LABELS = ("Preferred name or nickname", "Role", "Tone", "Language", "Records language", "Helpers", "Plans",
-             "Role models", "Decision review", "Kit hub", "Projects list")
+             "Role models", "Decision review", "Lesson compaction", "Kit hub", "Projects list")
 HELPERS_ON = ("- Helpers: orchestrator, hand routine legwork to helper assistants. Say \"work solo\"\n"
               "  instead to have none.")
 
@@ -744,6 +744,49 @@ def pack_for_language(text, packs):
     return None
 
 
+_COUNT_MIN, _COUNT_MAX = 3, 50
+_REVIEW_ANSWER = re.compile(r"^every\s+(\d+)\s*,\s*(with a blind reviewer|no blind reviewer)\s*$", re.I)
+_LESSON_ANSWER = re.compile(r"^every\s+(\d+)\s*$", re.I)
+
+
+def _answer_count(text, pattern):
+    """The N of an `every N` answer when it is a whole number from 3 to 50, else None."""
+    m = pattern.match(" ".join((text or "").split()).rstrip("."))
+    if not m:
+        return None
+    n = int(m.group(1))
+    return n if _COUNT_MIN <= n <= _COUNT_MAX else None
+
+
+def review_answer_ok(value):
+    return _answer_count(value, _REVIEW_ANSWER) is not None
+
+
+def lesson_answer_ok(value):
+    return _answer_count(value, _LESSON_ANSWER) is not None
+
+
+def canonical_review_answer(value, solo=False):
+    """The Decision review line the installer writes. `auto` is the default count with the solo or blind mode."""
+    text = " ".join((value or "").split()).rstrip(".")
+    if text.lower() == "auto":
+        return "every 10, no blind reviewer" if solo else "every 10, with a blind reviewer"
+    n = _answer_count(text, _REVIEW_ANSWER)
+    if n is None:
+        raise Refused("`Decision review` must be `auto`, or `every N, with a blind reviewer` or "
+                      "`every N, no blind reviewer`, with N a whole number from 3 to 50.")
+    mode = "no blind reviewer" if _REVIEW_ANSWER.match(text).group(2).lower().startswith("no") else "with a blind reviewer"
+    return "every %d, %s" % (n, mode)
+
+
+def canonical_lesson_answer(value):
+    """The Lesson compaction line the installer writes: `every N`, N from 3 to 50."""
+    n = _answer_count(value, _LESSON_ANSWER)
+    if n is None:
+        raise Refused("`Lesson compaction` must be `every N`, with N a whole number from 3 to 50.")
+    return "every %d" % n
+
+
 def map_preferences(block, packs):
     """Return (values, own bullets) from an installed preferences block of any kit version.
 
@@ -784,7 +827,9 @@ def map_preferences(block, packs):
         elif low == "role models":
             vals["Role models"] = value
         elif low == "decision review":
-            vals["Decision review"] = value if value.startswith("every 10") else "auto"
+            vals["Decision review"] = value if review_answer_ok(value) else "auto"
+        elif low == "lesson compaction":
+            vals["Lesson compaction"] = value if lesson_answer_ok(value) else "every 10"
         elif low in ("kit hub", "trail html"):
             vals["Kit hub"] = "on" if value.lower().startswith("on") else "off"
         elif low == "projects list":
@@ -811,7 +856,8 @@ FIELDS = [
     ("Role models Codex", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Codex. A model id here goes into the role files; a family name stays a preference."),
     ("Role models Antigravity CLI", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Antigravity CLI, where a role file takes a tier: flash or pro."),
     ("Role models Grok Build", "Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto", "The same for Grok Build. A model id here, such as grok-build-0.1, goes into the role files; a family name stays a preference."),
-    ("Decision review", "auto", "Every ten decisions the assistant reviews them. `auto` saves `every 10, with a blind reviewer`, or `every 10, no blind reviewer` when you work solo."),
+    ("Decision review", "auto", "After the number set in the kit hub (10 unless you change it) new decisions, the assistant reviews them. `auto` saves `every 10, with a blind reviewer`, or `every 10, no blind reviewer` when you work solo."),
+    ("Lesson compaction", "every 10", "After the number set in the kit hub (10 unless you change it) new lessons, the assistant compacts them. `every N`, with N a whole number from 3 to 50."),
     ("Kit hub", "off", "`on` installs the kit hub: one page on your computer that shows all your projects. It needs Python, which the kit's release package brings on Windows and macOS."),
     ("Role files", "yes", "`yes` adds the files that start a helper or reviewer with only its task and its rules, so a helper is born with only its own context. `yes`, `no`, or per assistant like `Claude Code=yes; Codex=no`."),
     ("Hooks", "yes", "`yes` adds small checks the assistant runs by itself: the role it loads at the start of a session, and a warning when a task is closed without a review. They need Python, which the release package brings on Windows and macOS. Per assistant allowed, as above."),
@@ -825,7 +871,7 @@ FIELDS = [
 FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
 REQUIRED = ("Assistants", "Name")
 # Lines an answers file written before the kit knew an assistant lacks; their defaults stand in.
-LATER_LINES = ("Role models Grok Build", "Assistant locations")
+LATER_LINES = ("Role models Grok Build", "Assistant locations", "Lesson compaction")
 
 
 def host_from_word(word):
@@ -942,12 +988,8 @@ class Answers:
             if set(roles) != {"Orchestrator", "Helper", "Reviewer", "Decision audit"}:
                 raise Refused("`Role models %s` must give all four roles, like `Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto`." % HOST_LABEL[h])
             self.role_models[h] = {k: x.strip() for k, x in roles.items()}
-        review = raw["Decision review"].strip().lower()
-        if review == "auto":
-            review = "every 10, no blind reviewer" if self.solo else "every 10, with a blind reviewer"
-        if review not in ("every 10, with a blind reviewer", "every 10, no blind reviewer"):
-            raise Refused("`Decision review` must be `auto`, `every 10, with a blind reviewer` or `every 10, no blind reviewer`.")
-        self.review = review
+        self.review = canonical_review_answer(raw["Decision review"], self.solo)
+        self.lessons = canonical_lesson_answer(raw["Lesson compaction"])
         self.hub = self._onoff("Kit hub")
         self.roles = {h: yes(v) for h, v in per_host(raw["Role files"], self.hosts, "Role files").items()}
         self.hooks = {h: yes(v) for h, v in per_host(raw["Hooks"], self.hosts, "Hooks").items()}
@@ -1383,6 +1425,7 @@ class Planner:
                  "- Role models: %s (Orchestrator=%s, Helper=%s, Reviewer=%s, Decision audit=%s)" % (
                      HOST_LABEL[host], rm["Orchestrator"], rm["Helper"], rm["Reviewer"], rm["Decision audit"]),
                  "- Decision review: %s" % a.review,
+                 "- Lesson compaction: %s" % a.lessons,
                  "- Kit hub: %s" % ("on" if a.hub else "off"),
                  "- Projects list: %s" % (fwd(self.p.projects_list) if a.projects_list else "none.")]
         return lines + list(own)

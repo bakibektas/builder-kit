@@ -57,7 +57,12 @@ function showHome(){if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribu
 if(window.kitSettings)window.kitSettings.hide();if(window.kitHome)window.kitHome.draw()}
 /* Settings is a page of its own: home and the project view step aside while it shows. */
 function showSettings(sec){if(!window.kitSettings)return;if(ac){ac.abort();ac=null}pv.textContent="";pv.removeAttribute("data-pkey");pv.hidden=true;home.hidden=true;cur=null;
-document.title=kitT("settings")+" · "+baseTitle;setScope();window.kitSettings.show(sec||"appearance",true);window.scrollTo(0,0);remember("settings"+(sec?"/"+sec:""))}
+document.title=kitT("settings")+" · "+baseTitle;setScope();
+/* An older address for User personalization opens Instructions, where that group sits, so a saved link still lands on it. */
+var focusYou=sec==="you";if(focusYou){sec="instructions";try{history.replaceState(null,"","#settings/instructions")}catch(x){}}
+window.kitSettings.show(sec||"appearance",true);window.scrollTo(0,0);
+if(focusYou){var g=document.getElementById("sp-you");if(g&&g.scrollIntoView)g.scrollIntoView({block:"start"})}
+remember("settings"+(sec?"/"+sec:""))}
 function openProject(key){if(window.kitSettings)window.kitSettings.hide();if(cur===key){pv.hidden=false;home.hidden=true;return true}var t=tpl(key);if(!t)return false;
 if(ac)ac.abort();ac=window.AbortController?new AbortController():null;
 pv.textContent="";pv.appendChild(document.importNode(t.content,true));home.hidden=true;pv.hidden=false;cur=key;lastHit=null;setScope();kitLs("kit-last",key);

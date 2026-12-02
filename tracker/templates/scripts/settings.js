@@ -103,7 +103,7 @@ return sign*cmp||rank||a.order-b.order})}
 (function(){
 var box=document.getElementById("kit-settings"),gear=document.getElementById("kit-gear"),svc=window.kitService,st=svc.state();
 var live=svc.live,el=kitEl,curRow=null,cat="appearance",root=document.documentElement;
-var CATS=[["appearance","cat appearance"],["language","cat language"],["dashboard","cat dashboard"],["you","cat personal"],["assistants","cat assistants"],["instructions","cat instructions"],["decisions","cat decisions"],["projects","cat projects"],["data","cat data"],["setup","cat setup"],["feedback","cat feedback"],["about","cat about"]];
+var CATS=[["appearance","cat appearance"],["language","cat language"],["dashboard","cat dashboard"],["assistants","cat assistants"],["instructions","cat instructions"],["decisions","cat decisions"],["projects","cat projects"],["data","cat data"],["setup","cat setup"],["feedback","cat feedback"],["about","cat about"]];
 var COLS=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
 function S(){return st.settings||{"Appearance":{},"Dashboard":{},"Data and privacy":{},themes:{}}}
 function sync(){st=svc.state();badge()}
@@ -116,6 +116,23 @@ function colName(c){return kitT("col "+c)}
 function lit(tag,cls,text){var n=el(tag,cls,text);n.setAttribute("translate","no");return n}
 /* Several files, one per line, in the readable code style. */
 function files(list){var d=el("div","sp-files");list.forEach(function(f){d.appendChild(lit("code",null,tilde(f)))});return d}
+/* One popup for "where this is saved": a real button, so Enter and Space open it, and a second press closes it.
+   The popup has nothing to focus, so focus stays on the button. */
+var infoOpen=null;
+document.addEventListener("click",function(){if(infoOpen)infoOpen.close(false)});
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&infoOpen)infoOpen.close(true)});
+function infoButton(label,body){
+var b=el("button","sp-info");b.type="button";b.textContent="?";
+b.setAttribute("aria-label",label);b.setAttribute("aria-expanded","false");
+var pop=el("div","sp-infobox");pop.hidden=true;pop.setAttribute("role","dialog");pop.setAttribute("aria-label",label);
+if(typeof body==="string")pop.textContent=body;else pop.appendChild(body);
+pop.addEventListener("click",function(ev){ev.stopPropagation()});
+var api={close:function(back){pop.hidden=true;b.setAttribute("aria-expanded","false");if(infoOpen===api)infoOpen=null;if(back)b.focus()}};
+b.addEventListener("click",function(ev){ev.stopPropagation();
+if(!pop.hidden){api.close(false);return}
+if(infoOpen)infoOpen.close(false);
+pop.hidden=false;b.setAttribute("aria-expanded","true");infoOpen=api});
+var w=el("span","sp-info-wrap");w.appendChild(b);w.appendChild(pop);return w}
 function hostFiles(){return(st.hosts||[]).map(function(h){return h.file})}
 function hostLabel(k){var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;var rs=st.assistants||[];for(i=0;i<rs.length;i++)if(rs[i].key===k)return rs[i].label;
 return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity CLI",grok:"Grok Build"}[k]||k}
@@ -140,11 +157,11 @@ page=el("section","sp-page");page.tabIndex=-1;page.setAttribute("aria-labelledby
 function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst,.krow,.sp-group"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);
 body.appendChild(nav);body.appendChild(page);box.appendChild(body);badge()}
 /* Shown by the router for #settings and #settings/<section>; hidden when another view opens. */
-function show(c,focus){if(!built)build();if(!PAGES[c])c="appearance";cat=c;box.hidden=false;
+function show(c,focus){if(!built)build();if(c==="you")c="instructions";if(!PAGES[c])c="appearance";cat=c;box.hidden=false;
 var as=nav.querySelectorAll("a");for(var i=0;i<as.length;i++){if(as[i].getAttribute("data-cat")===c)as[i].setAttribute("aria-current","page");else as[i].removeAttribute("aria-current")}
 draw();if(focus)page.focus({preventScroll:true});
 if(live&&!svc.fresh())svc.load().then(function(r){if(r.ok){sync();if(!box.hidden)draw()}})}
-function draw(){var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep)}
+function draw(){infoOpen=null;var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep)}
 function hide(){box.hidden=true}
 window.kitSettings={show:show,hide:hide,section:function(){return cat}};
 /* The gear opens Settings; its yellow badge counts the kit text changes waiting for a review. */
@@ -220,6 +237,7 @@ b.addEventListener("click",function(){var bs=g.querySelectorAll("button");for(va
 /* Second-level tabs: the same control as a project's sub-views. */
 function subTabs(vals,cur,fn,label){var t=el("div","tablist sub");t.setAttribute("role","tablist");t.setAttribute("aria-label",label);
 vals.forEach(function(v){var b=el("button",null,v[1]);b.type="button";b.setAttribute("role","tab");b.setAttribute("aria-selected",v[0]===cur?"true":"false");b.tabIndex=v[0]===cur?0:-1;
+if(/^(claude|codex|antigravity|grok)$/.test(v[0])){b.setAttribute("data-host",v[0]);var d=el("i","dot sw-assistant-"+v[0]);d.setAttribute("aria-hidden","true");b.insertBefore(d,b.firstChild)}
 if(v[2]){var c=el("span","cnt",v[2]);b.appendChild(document.createTextNode(" "));b.appendChild(c)}
 b.addEventListener("click",function(){var bs=t.querySelectorAll("[role=tab]");for(var k=0;k<bs.length;k++){bs[k].setAttribute("aria-selected",bs[k]===b?"true":"false");bs[k].tabIndex=bs[k]===b?0:-1}fn(v[0])});b.addEventListener("keydown",function(ev){var bs=[].slice.call(t.querySelectorAll("[role=tab]")),i=bs.indexOf(b),d=ev.key==="ArrowRight"?1:ev.key==="ArrowLeft"?-1:0;if(!d)return;ev.preventDefault();var n=bs[(i+d+bs.length)%bs.length];n.focus();n.click()});t.appendChild(b)});return t}
 function select(vals,cur,fn){var s=el("select");s.id=nid();for(var i=0;i<vals.length;i++){var o=el("option",null,vals[i][1]);o.value=vals[i][0];if(vals[i][2])o.lang=vals[i][2];if(vals[i][0]===cur)o.selected=true;s.appendChild(o)}s.addEventListener("change",function(){fn(s.value)});return s}
@@ -582,7 +600,7 @@ var REPAIR={accept:"keep text now",approved:"back to saved",kit:"back to kit"};
 function noticeRow(it){var li=el("li","krow"),head=el("div","krow-head"),body=el("div","krow-body");
 var t=el("div","krow-what");t.appendChild(changeIcon(null));t.appendChild(el("span","krow-title",it.title||it.file.split(/[\\\/]/).pop()));
 t.appendChild(el("span","krow-change",kitT("change "+it.change)));head.appendChild(t);
-var meta=el("div","krow-meta");meta.appendChild(lit("code",null,tilde(it.file)));meta.appendChild(el("span",null,hostLabel(it.host)));
+var meta=el("div","krow-meta");meta.appendChild(lit("code",null,tilde(it.file)));meta.appendChild(hostTag(it.host));
 if(it.when)meta.appendChild(el("span",null,kitT("noticed when",{when:kitDay(it.when,true)})));head.appendChild(meta);
 var tg=button(kitT("review change"),function(){var on=tg.getAttribute("aria-expanded")!=="true";noticeOpen[it.id]=on;tg.setAttribute("aria-expanded",on?"true":"false");body.hidden=!on;if(on&&!body.firstChild)fill()},"krow-toggle");
 tg.setAttribute("aria-expanded","false");head.appendChild(tg);li.appendChild(head);body.hidden=true;li.appendChild(body);
@@ -611,7 +629,7 @@ function actSentence(a){return kitT("act says "+a.action)}
 /* local: the choice stays on the page until the owner acts (turning an assistant on) instead of being saved at once. */
 function planRow(a,choices,ready,local){var li=el("li","krow plan-"+a.action+(a.conflict?" conflict":"")),head=el("div","krow-head");
 var t=el("div","krow-what");t.appendChild(el("span","krow-title",actSentence(a)));head.appendChild(t);
-var meta=el("div","krow-meta");meta.appendChild(lit("code",null,tilde(a.target)));if(a.host)meta.appendChild(el("span",null,hostLabel(a.host)));head.appendChild(meta);li.appendChild(head);
+var meta=el("div","krow-meta");meta.appendChild(lit("code",null,tilde(a.target)));if(a.host)meta.appendChild(hostTag(a.host));head.appendChild(meta);li.appendChild(head);
 if(a.reason){var r=el("p","krow-reason",a.reason);r.dir="auto";li.appendChild(r)}
 if(a.conflict){var g=el("fieldset","krow-pick");g.appendChild(el("legend",null,kitT("choose what happens")));
 a.choices.forEach(function(c){var l=el("label","krow-opt"),rb=el("input");rb.type="radio";rb.name="pc-"+a.id;rb.value=c;rb.checked=choices[a.id]===c;needs(rb);
@@ -784,8 +802,24 @@ function switchRow(p,r){var on=r.state==="on",sw=needs(toggle(on,function(want,c
 p.appendChild(row(kitT("kit for",{name:r.label}),sw,kitT(on?"kit for on help":r.state==="off"?"kit for off help":"kit for never help",{name:r.label})));
 var box=el("div","sp-aspanel");box.setAttribute("aria-live","polite");p.appendChild(box);if(asPanel&&asPanel.host===r.key)asPanelFill(box,r,asPanel)}
 
+/* A whole number from 3 to 50. Anything else is refused here, and the service refuses it again, so nothing is saved. */
+function countField(current,kind){var i=needs(input(current==null?10:current,"number"));i.min="3";i.max="50";i.step="1";
+i.addEventListener("change",function(){var v=String(i.value).trim();
+if(!/^(?:[3-9]|[1-4][0-9]|50)$/.test(v)){i.setCustomValidity(kitT("count whole"));if(i.reportValidity)i.reportValidity();rowSay(i.closest(".sp-row"),kitT("count whole"),"err");return}
+i.setCustomValidity("");send({kind:kind,value:parseInt(v,10)},null,i.closest(".sp-row"))});return i}
+/* Name, role and tone, at the top of Instructions: only the orchestrator reads them. The ? names the files. */
+function youGroup(p){var hs=st.hosts||[],g=el("section","sp-group");g.id="sp-you";
+var h=el("h3","sp-sub",kitT("cat personal"));
+if(hs.length){var y0=hs[0].you,differ=hs.some(function(x){return JSON.stringify(x.you)!==JSON.stringify(y0)}),body=el("div");
+body.appendChild(files(hostFiles()));var note=el("p");note.textContent=kitT("you saved help");body.appendChild(note);
+if(differ){var w=el("p");w.textContent=kitT("files differ",{file:tilde(hs[0].file)});body.appendChild(w)}
+h.appendChild(infoButton(kitT("where saved"),body))}
+g.appendChild(h);g.appendChild(el("p","sp-lede",kitT("you lede")));p.appendChild(g);
+if(!hs.length)return g;var y=hs[0].you;
+[["name","you name",["you name help"]],["role","you role",["you role help"]],["tone","you tone",["you tone help","language elsewhere"]]].forEach(function(x){var i=needs(input(y[x[0]]));
+i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});g.appendChild(row(kitT(x[1]),i,x[2].map(function(k){return kitT(k)})))});return g}
 /* Every section follows the one layout of row(): its heading, one intro line, then its rows. Groups of rows inside a
-   section use group(); lists of texts and plan steps follow the rows. */
+   section use group(); lists of texts and plan steps follow the rows. One group may lead the rows. */
 var PAGES={
 appearance:function(p){var ap=S()["Appearance"],nms=Object.keys(TH.themes);if(!nms.length)nms=["default"];
 sectionHead(p,kitT("cat appearance"),kitT("appearance lede"));
@@ -825,20 +859,18 @@ l.appendChild(cb);l.appendChild(document.createTextNode(" "+colName(c)));cb_.app
 p.appendChild(row(kitT("columns"),cb_,kitT("columns help")));
 p.appendChild(row(kitT("sort projects by"),select([["project",kitT("project name")]].concat(COLS.slice(1).map(function(c){return[c,colName(c)]})),d["Sort"],function(v){d["Sort"]=v;if(window.kitHome)window.kitHome.sort(v);hub("Dashboard","Sort",v)}),kitT("sort help")));
 p.appendChild(row(kitT("projects to show"),seg([["active",kitT("projects active only")],["all",kitT("all")]],d["Projects to show"]==="active"?"active":"all",function(v){d["Projects to show"]=v;if(window.kitHome)window.kitHome.setShow(v);kitLs("kit-show",v);hub("Dashboard","Projects to show",v)},kitT("projects to show")),kitT("inactive help")))},
-you:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat personal"),kitT("you lede"));
-if(noHosts(p,"no global file save"))return;var y=hs[0].you,differ=hs.some(function(h){return JSON.stringify(h.you)!==JSON.stringify(y)});
-p.appendChild(row(kitT("saved in"),files(hostFiles()),differ?{t:kitT("files differ",{file:tilde(hs[0].file)}),cls:"warn"}:kitT("you saved help")));
-[["name","you name",["you name help"]],["role","you role",["you role help"]],["tone","you tone",["you tone help","language elsewhere"]]].forEach(function(x){var i=needs(input(y[x[0]]));
-i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});p.appendChild(row(kitT(x[1]),i,x[2].map(function(k){return kitT(k)})))})},
 assistants:function(p){var rs=asRows();sectionHead(p,kitT("cat assistants"),kitT("assistants help"));
 if(!rs.length){p.appendChild(el("p","empty",kitT("no global file")));return}
 var r=asOf(asHost)||rs.filter(function(x){return x.state==="on"})[0]||rs[0];asHost=r.key;
-p.appendChild(row(kitT("assistant"),subTabs(rs.map(function(x){return[x.key,x.label,kitT(x.state==="on"?"assistant on mark":"assistant off mark")]}),r.key,function(v){asHost=v;asPanel=null;draw()},kitT("assistant")),kitT("assistant tab help")));
+var h=(st.hosts||[]).filter(function(x){return x.key===r.key})[0];
+var tabs=subTabs(rs.map(function(x){return[x.key,x.label,kitT(x.state==="on"?"assistant on mark":"assistant off mark")]}),r.key,function(v){asHost=v;asPanel=null;draw()},kitT("assistant"));
+var wrap=el("div","sp-tabrow");wrap.appendChild(tabs);
+if(r.state==="on"&&h)wrap.appendChild(infoButton(kitT("where saved"),files([h.file])));
+p.appendChild(row(kitT("assistant"),wrap,kitT("assistant tab help")));
 switchRow(p,r);
 /* An assistant that is off shows only its switch and its state. */
-var h=(st.hosts||[]).filter(function(x){return x.key===r.key})[0];if(r.state!=="on")return;
+if(r.state!=="on")return;
 if(!h){p.appendChild(el("p","sp-hint",kitT("on not read yet",{name:r.label})));return}var a=h.assistant;
-p.appendChild(row(kitT("saved in"),files([h.file])));
 var picks=[],plan=needs(planPick(h.key,a.plan,function(v){a.plan=v;planAccess(v);picks.forEach(function(x){x.recommend(v)});send({kind:"assistant",host:h.key,field:"plan",value:v})}));
 var planRow=row(kitT("subscription plan"),plan,kitT("subscription plan help"));p.appendChild(planRow);/* A plan whose maker does not include the coding assistant, or includes it with a small allowance, gets a warning line. */function planAccess(v){var M=(st.models||{})[h.key]||{plans:[]},c=kitPlanChoice(v,M),pl=(M.plans||[]).filter(function(x){return x.name===c.name})[0],k=pl&&pl.access;planRow.help(k?kitT("plan access "+k,{assistant:h.label,plan:pl.name}):"","warn",1)}planAccess(a.plan);
 var om=needs(toggle(a.helpers!=="solo",function(on){a.helpers=on?"helpers":"solo";send({kind:"assistant",host:h.key,field:"helpers",value:a.helpers})}));
@@ -846,6 +878,7 @@ p.appendChild(row(kitT("orchestrator mode"),om,kitT("orchestrator mode help")));
 function saveRoles(){var rv={};for(var r in a.roles)rv[r]=a.roles[r];send({kind:"assistant",host:h.key,field:"roles",value:rv})}
 ROLE_KEYS.forEach(function(r){var mp=needs(modelPick(h.key,r,a.roles[r],a.plan,function(v){a.roles[r]=v;saveRoles()}));picks.push(mp);p.appendChild(mp.attach(row(kitT("role model",{role:kitT("role "+r.toLowerCase())}),mp)))})},
 instructions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat instructions"),kitT("instructions lede"));
+youGroup(p);
 if(noHosts(p))return;var all=st.copies||[];
 var h0=hs[0],defs=hs.some(function(h){return h.has_defaults});
 /* The user's own skills, once each, with the assistants that have them. */
@@ -862,7 +895,9 @@ else if(h0.version&&st.version&&h0.version!==st.version)p.appendChild(el("p","sp
 noticeRows=kitNoticeRows((st.integrity||{}).items,all,copyText);instTable(p,rows,sel,sort)},
 decisions:function(p){var hs=st.hosts||[];sectionHead(p,kitT("cat decisions"),kitT("decisions lede"));
 if(!hs.length)return;
-p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer"))),kitT("decisions help")))},
+p.appendChild(row(kitT("decisions before review"),countField(hs[0].review_count,"review-count"),kitT("count help decisions")));
+p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer"))),kitT("decisions help")));
+p.appendChild(row(kitT("lessons before compaction"),countField(hs[0].lesson_count,"lessons-count"),kitT("count help lessons")))},
 /* Projects: one row per entry of the projects list, its id as the label and a switch that shows or hides it. */
 projects:function(p){var ps=st.projects||[];sectionHead(p,kitT("cat projects"),kitT("projects lede"));
 p.appendChild(row(kitT("saved in"),files([(st.paths||{}).projects||"~/.builder/projects/projects.md"]),kitT("projects saved help")));

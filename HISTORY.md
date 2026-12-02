@@ -98,6 +98,7 @@ What changed in each release, and why. Newest first.
   they can be read by area. Every ten decisions the assistant reviews them, with a blind
   reviewer where the host can start one, because unchecked decisions drift over a long
   project.
+- **How many before a review.** The hub sets how many decisions gather before a review and how many lessons before a compaction. Each number is 10 unless you change it, from 3 to 50, and it holds for every project.
 - **Tidy notes, nothing lost.** A new routine, tidy-records, runs by itself after each
   review, after every ten of your rulings and when the decisions or lessons pass 1,000
   lines. It checks your rulings for conflicts and asks you about each one, shortens and

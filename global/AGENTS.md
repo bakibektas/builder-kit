@@ -13,6 +13,7 @@ Kit version 3.0.0 (2026-11-25).
 - Plans: Codex=unknown
 - Role models: Codex (Orchestrator=host default, Helper=auto, Reviewer=auto, Decision audit=auto)
 - Decision review: every 10, with a blind reviewer
+- Lesson compaction: every 10
 - Kit hub: off
 - Projects list: none.
 <!-- /PERSONALIZE -->

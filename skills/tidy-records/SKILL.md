@@ -1,6 +1,6 @@
 ---
 name: tidy-records
-description: Compact docs/DECISIONS.md and docs/LESSONS.md so they show what is in force now, without losing a word of history. Merges entries on one subject into the rule in force, shortens wordy entries, archives replaced decisions and outdated lessons word for word, cleans up tags, checks new user rulings for conflicts, and proves with a fixed check that nothing was lost. Runs by itself when ten new entries have gathered since the last compaction, after a batch review, at 1,000 lines, or when the user presses Compact in the kit hub. Best run by a helper with a fresh context.
+description: Compact docs/DECISIONS.md and docs/LESSONS.md so they show what is in force now, without losing a word of history. Merges entries on one subject into the rule in force, shortens wordy entries, archives replaced decisions and outdated lessons word for word, cleans up tags, checks new user rulings for conflicts, and proves with a fixed check that nothing was lost. Runs by itself when the number set in the kit hub (10 unless you change it) new entries have gathered since the last compaction, after a batch review, at 1,000 lines, or when the user presses Compact in the kit hub. Best run by a helper with a fresh context.
 roles: orchestrator
 ---
 
@@ -43,10 +43,10 @@ Where the kit's hooks are installed, they count the entries above the last compa
 when one of these is true. Without the hooks, the orchestrator counts at the start of each
 session and after it writes a decision or a lesson:
 
-- **Decisions:** ten numbered decisions or user rulings added since the last `Tidy` line; a
-  batch review line has just been written; ten user rulings since the last `Consistency check`
+- **Decisions:** the number set in the kit hub (10 unless you change it) numbered decisions or user rulings added since the last `Tidy` line; a
+  batch review line has just been written; the number set in the kit hub (10 unless you change it) user rulings since the last `Consistency check`
   line; or `docs/DECISIONS.md` passed 1,000 lines.
-- **Lessons:** ten lessons added since the last tidy mark; or `docs/LESSONS.md` passed 1,000
+- **Lessons:** the number set in the kit hub (10 unless you change it) lessons added since the last tidy mark; or `docs/LESSONS.md` passed 1,000
   lines.
 - **The user asked:** a task `Compact decisions` or `Compact lessons` marked `(asked from the
   kit hub)` is open in the Maintenance plan.
@@ -126,7 +126,7 @@ folder>/trail.py ...`. Without the tracker, do the whole check by reading, as st
    lessons get it first in their `Tags` field. In lessons, replace a topic tag by an existing
    one that means the same (`a11y` and `accessibility` become one; `phone` and `mobile` become
    one) and drop topic tags beyond two per lesson. Prefer the tag more entries already use.
-4. **Check user rulings** (when ten were added since the last `Consistency check` line).
+4. **Check user rulings** (when the number set in the kit hub (10 unless you change it) were added since the last `Consistency check` line).
    Compare each new `user-request` with earlier decisions and rulings that share a tag. For
    each real conflict, add an OPEN entry with the next `Q` number naming both entries, with
    the options: keep the newer, keep the older, or keep both with their scopes written out.

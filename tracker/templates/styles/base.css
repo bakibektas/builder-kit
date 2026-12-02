@@ -1098,6 +1098,23 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .tablist:not(.main) button{border-radius:var(--kh-subtab-radius) var(--kh-subtab-radius) 0 0;border-bottom:var(--kh-subtab-indicator-width) solid var(--kh-subtab-indicator);margin-bottom:calc(var(--kh-border-width) * -1)}
 .tablist:not(.main) button:hover{border-bottom-color:var(--kh-subtab-indicator-hover)}
 .tablist:not(.main) button[aria-selected=true],.tablist:not(.main) button[aria-selected=true]:hover{border-bottom-color:var(--kh-subtab-indicator-selected)}
+/* The selected assistant tab keeps its own colour, and the name stays in the tab, so colour is not the only cue. */
+.tablist:not(.main) button[data-host=claude][aria-selected=true],.tablist:not(.main) button[data-host=claude][aria-selected=true]:hover{border-bottom-color:var(--kh-chart-assistant-claude)}
+.tablist:not(.main) button[data-host=codex][aria-selected=true],.tablist:not(.main) button[data-host=codex][aria-selected=true]:hover{border-bottom-color:var(--kh-chart-assistant-codex)}
+.tablist:not(.main) button[data-host=antigravity][aria-selected=true],.tablist:not(.main) button[data-host=antigravity][aria-selected=true]:hover{border-bottom-color:var(--kh-chart-assistant-antigravity)}
+.tablist:not(.main) button[data-host=grok][aria-selected=true],.tablist:not(.main) button[data-host=grok][aria-selected=true]:hover{border-bottom-color:var(--kh-chart-assistant-grok)}
+.tablist button .dot{margin-inline-end:var(--kh-space-1)}
+.sp-tabrow{display:flex;align-items:center;gap:var(--kh-space-2);min-width:0}
+.sp-tabrow .tablist{flex:1;min-width:0}
+.sp-info{display:inline-flex;align-items:center;justify-content:center;width:1.5rem;height:1.5rem;padding:0;border:var(--kh-border-width) solid var(--kh-button-secondary-border);border-radius:var(--kh-button-radius);background:var(--kh-button-secondary-bg);color:var(--kh-button-secondary-text);font:inherit;line-height:1;cursor:pointer}
+.sp-info[aria-expanded=true]{border-color:var(--kh-accent)}
+.sp-info-wrap{position:relative;display:inline-flex;flex:none}
+.sp-infobox{position:absolute;z-index:30;top:calc(100% + var(--kh-space-2));inset-inline-start:0;width:max-content;max-width:min(22rem,calc(100vw - 32px));padding:var(--kh-space-3) var(--kh-space-4);background:var(--kh-menu-bg);color:var(--kh-body-text);border:var(--kh-border-width) solid var(--kh-menu-border);border-radius:var(--kh-button-radius);box-shadow:var(--kh-menu-shadow)}
+.sp-infobox[hidden]{display:none}
+.sp-infobox p{margin:var(--kh-space-2) 0 0}
+@media (max-width:480px){
+.sp-infobox{position:fixed;inset-inline:16px;bottom:16px;top:auto;width:auto;max-width:none}
+}
 /* The compaction button sits at the end of its tab row. */
 .tablist .cmpbar{margin:0 0 var(--kh-space-1);margin-inline-start:auto;flex-wrap:nowrap}
 .tablist .cmpbar .cmpnote{font-size:var(--kh-meta-size);color:var(--kh-meta-text);max-width:28ch}

@@ -612,7 +612,13 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - save = Lưu
 - put back = Đặt lại
 - reset to default = Về mặc định của bộ công cụ
-- decisions help = Cứ mười quyết định thì rà soát một lần. Có người rà soát độc lập thì một trợ lý phụ khác, không tham gia quyết định, sẽ kiểm tra; tự rà soát thì trợ lý tự kiểm tra quyết định của mình.
+- decisions help = After the number of decisions set above, they get a review. With a blind reviewer, a separate helper who did not make them checks them; with self review, the assistant checks its own.
+- decisions before review = Decisions before a review
+- lessons before compaction = Lessons before a compaction
+- count help decisions = A lower number keeps the records short and costs more reviews; a higher one reviews less often.
+- count help lessons = A lower number keeps the records short and costs more compactions; a higher one compacts less often.
+- count whole = Enter a whole number from 3 to 50.
+- where saved = Where this is saved
 - reviewer = Người rà soát
 - blind reviewer = Người rà soát độc lập
 - self review = Tự rà soát
@@ -1133,7 +1139,7 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - you saved help = The PERSONALIZE block of each assistant's global file. A change is written to every file listed.
 - assistant tab help = Each assistant has its own settings; choose one to see them.
 - instructions lede = Every text the kit installed for your assistants, grouped by what it is. Select Edit to change one.
-- decisions lede = Who checks the decisions your assistant makes.
+- decisions lede = How often decisions are reviewed and lessons are compacted, and who checks the decisions.
 - projects lede = Which of your projects the hub shows.
 - projects saved help = A hidden project stays on disk; the hub leaves it out from its next render.
 - show project help = Turn this off to hide the project from the hub. It disappears at the next render; your projects list keeps it.
