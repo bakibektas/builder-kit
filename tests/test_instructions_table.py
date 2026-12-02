@@ -213,20 +213,36 @@ class TestTableCore(unittest.TestCase):
         self.assertEqual(ids[1], ["core:switch"])
         self.assertEqual(ids[2], ["kit:skill:role-helper", "kit:skill:tidy"])
 
-    def test_weight_puts_the_most_tokens_first(self):
-        ids = self.run_core("kitInstrSort(ROWS,'weight','en').map(r=>r.id)")
-        self.assertEqual(ids[:3], ["kit:skill:tidy", "kit:skill:role-orchestrator", "kit:skill:checkpoint"])
+    def test_weight_sorts_in_both_directions(self):
+        asc, desc, default = self.run_core(
+            "['ascending','descending',undefined].map(dir=>kitInstrSort(ROWS,'weight','en',dir).map(r=>r.tokens))"
+        )
+        weights = sorted(r["tokens"] for r in self.ROWS)
+        self.assertEqual(asc, weights)
+        self.assertEqual(desc, weights[::-1])
+        self.assertEqual(default, desc)
 
     def test_a_to_z_ignores_letter_case(self):
-        titles = self.run_core("kitInstrSort(ROWS,'az','en').map(r=>r.title)")
-        self.assertEqual(titles, ["always answer briefly", "Checkpoint", "Create theme", "No task, no work", "Records", "release-notes",
-                                  "Role helper", "Role orchestrator", "Role reviewer", "Tidy records", "Your language", "Your role first"])
+        asc, desc = self.run_core("['ascending','descending'].map(dir=>kitInstrSort(ROWS,'az','en',dir).map(r=>r.title))")
+        titles = ["always answer briefly", "Checkpoint", "Create theme", "No task, no work", "Records", "release-notes",
+                  "Role helper", "Role orchestrator", "Role reviewer", "Tidy records", "Your language", "Your role first"]
+        self.assertEqual(asc, titles)
+        self.assertEqual(desc, titles[::-1])
 
     def test_priority_is_the_order_the_texts_reach_an_assistant(self):
-        ids = self.run_core("kitInstrSort(ROWS,'prio','en').map(r=>r.id)")
-        self.assertEqual(ids, ["core:switch", "core:rail", "core:own", "core:lang", "kit:skill:role-orchestrator", "kit:protocol:1",
+        asc, desc = self.run_core("['ascending','descending'].map(dir=>kitInstrSort(ROWS,'prio','en',dir).map(r=>r.id))")
+        self.assertEqual(asc, ["core:switch", "core:rail", "core:own", "core:lang", "kit:skill:role-orchestrator", "kit:protocol:1",
                                "kit:skill:role-helper", "kit:skill:role-reviewer", "kit:skill:checkpoint", "kit:skill:tidy",
                                "kit:skill:theme", "own:release-notes"])
+        self.assertEqual(desc, ["kit:skill:theme", "own:release-notes", "kit:skill:checkpoint", "kit:skill:tidy", "kit:skill:role-reviewer",
+                                "kit:skill:role-helper", "core:lang", "kit:skill:role-orchestrator", "kit:protocol:1", "core:switch",
+                                "core:rail", "core:own"])
+
+    def test_priority_label_matches_the_stage_for_every_role(self):
+        en = json.dumps({k: v for k, v in interface("en").items() if k.startswith("priority ")})
+        labels = self.run_core(f"(globalThis.kitT=k=>({en})[k],globalThis.kitNum=String,ROWS.map(kitInstrPriority))")
+        self.assertEqual(labels, ["1 Always", "1 Always", "2 At start", "1 Always", "2 At start", "2 At start",
+                                  "3 When needed", "2 At start", "3 When needed", "2 At start", "4 On request", "4 On request"])
 
     def test_the_sort_leaves_the_rows_given_unchanged(self):
         self.assertEqual(self.run_core("(kitInstrSort(ROWS,'weight','en'),ROWS.map(r=>r.id))"), [r["id"] for r in self.ROWS])
@@ -261,9 +277,10 @@ class TestCheckReport(unittest.TestCase):
 class TestWording(unittest.TestCase):
     """The owner's words for the Instructions table and Kit setup, in every pack."""
 
-    KEYS = ("add instruction", "add skill", "show all n", "show kit n", "show custom n", "weight heading", "weight help", "all groups",
-            "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "sort by", "sort weight", "sort az", "sort prio", "sort prio help",
-            "col instruction", "col weight", "update kit files", "update kit help", "updating kit", "kit updated", "update refused",
+    KEYS = ("add instruction", "add skill", "show all n", "show kit n", "show custom n", "weight heading", "all groups",
+            "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "col instruction", "col priority", "col weight",
+            "priority always", "priority at start", "priority when needed", "priority on request",
+            "update kit files", "update kit help", "updating kit", "kit updated", "update refused",
             "plan waiting install", "plan waiting update", "plan waiting upgrade", "plan waiting migrate", "setup checked n",
             "setup differs n", "check refused", "group selected", "add instruction help", "add skill help", "optional off help",
             "group global", "group orchestrator", "group helper", "group reviewer", "group on-request", "group global help",
@@ -277,6 +294,7 @@ class TestWording(unittest.TestCase):
         self.assertEqual(en["show all n"], "All ({n})")
         self.assertEqual(en["show kit n"], "Kit defaults ({n})")
         self.assertEqual(en["show custom n"], "Custom ({n})")
+        self.assertEqual(en["col priority"], "Priority")
         self.assertEqual(en["update kit files"], "Update the kit files")
         self.assertEqual(en["update kit help"], "The installer listed above exactly what it would change. This backs up each file "
                                                 "first, then makes those changes.")
@@ -292,10 +310,18 @@ class TestWording(unittest.TestCase):
             if pack.name == "README.md":
                 continue
             words = interface(pack.stem)
-            for key in self.KEYS:
-                with self.subTest(pack=pack.name, key=key):
-                    self.assertIn(key, words)
+            with self.subTest(pack=pack.name):
+                self.assertFalse(set(self.KEYS).difference(words))
         self.assertEqual([k for k in self.KEYS if k not in hs.UI_PENDING], [])
+
+    def test_removed_instructions_keys_are_gone_from_all_packs(self):
+        removed = {"sort prio help", "weight help", "all match kit", "some match kit", "rail explained",
+                   "sort by", "sort weight", "sort az", "sort prio"}
+        for pack in sorted((ROOT / "languages").glob("*.md")):
+            if pack.name != "README.md":
+                with self.subTest(pack=pack.name):
+                    self.assertFalse(removed.intersection(interface(pack.stem)))
+        self.assertFalse(removed.intersection(hs.UI_PENDING))
 
     def test_the_old_words_are_gone(self):
         js = SETTINGS_JS.read_text(encoding="utf-8")

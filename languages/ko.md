@@ -672,10 +672,7 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - utility added row = 방금 키트 허브에서 추가했습니다. 다음 렌더링 후 목록에 전체가 보입니다.
 - utility open row = 상태 기록에 열려 있습니다. 다음 렌더링 후 목록에 전체가 보입니다.
 - instructions help short = 어시스턴트 전역 지시의 각 문단이 하는 일입니다. 바꾸려면 편집을 고르세요.
-- all match kit = 지시 {n}개가 모두 키트 문구와 같습니다.
-- some match kit = 지시 {m}개 중 {n}개가 키트 문구와 같습니다. 나머지는 아래에 표시했습니다.
 - rail mark = 안전장치
-- rail explained = 작업을 지키는 문단을 표시합니다. 이 문단의 변경은 저장 전에 확인합니다.
 - own instruction = 나나 어시스턴트가 추가한 문단입니다. 키트에 속하지 않습니다.
 - edit = 편집
 - instr cat startup = 시작
@@ -1216,7 +1213,6 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - show kit n = Kit defaults ({n})
 - show custom n = Custom ({n})
 - weight heading = Weight in tokens
-- weight help = A token is a small piece of text, about four letters, and an assistant reads every instruction as tokens; the numbers are estimates, so they start with ≈ (about).
 - all groups = All groups
 - weight of = {name}: about {n} tokens, {share} of the instructions
 - weight aria = Tokens of the instructions by group, about {n} in all
@@ -1224,13 +1220,13 @@ Builder Kit 언어 팩, 기계 번역. 수정 제안을 환영합니다.
 - tokens about n = about {n} tokens
 - about tokens = ≈ {n}
 - group selected = {name}: about {n} tokens in {count} instructions. The bar shows each of them by its weight; select the group again, or All groups, to see every group.
-- sort by = Sort by
-- sort weight = Weight
-- sort az = A to Z
-- sort prio = Priority
-- sort prio help = Weight puts the instructions with the most tokens first. Priority is the order in which the texts reach an assistant: first what every role gets (Global), then what each role reads as it starts, then each role's skills when a task needs them, then what any role loads on request.
 - col instruction = Instruction
+- col priority = Priority
 - col weight = Weight (≈ tokens)
+- priority always = Always
+- priority at start = At start
+- priority when needed = When needed
+- priority on request = On request
 - update kit files = Update the kit files
 - update kit help = The installer listed above exactly what it would change. This backs up each file first, then makes those changes.
 - updating kit = Updating the kit files. This can take a minute.

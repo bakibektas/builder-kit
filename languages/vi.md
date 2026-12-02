@@ -672,10 +672,7 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - utility added row = Vừa thêm từ trung tâm bộ công cụ. Danh sách hiện đầy đủ sau lần kết xuất tới.
 - utility open row = Đang mở trong ghi chép trạng thái. Danh sách hiện đầy đủ sau lần kết xuất tới.
 - instructions help short = Mỗi đoạn trong chỉ dẫn chung của trợ lý làm gì. Chọn Sửa để thay đổi một đoạn.
-- all match kit = Cả {n} chỉ dẫn đều giống văn bản của bộ công cụ.
-- some match kit = {n} trên {m} chỉ dẫn giống văn bản của bộ công cụ. Những chỉ dẫn khác được đánh dấu bên dưới.
 - rail mark = Rào an toàn
-- rail explained = đánh dấu đoạn bảo vệ công việc của bạn. Bạn xác nhận trước khi thay đổi ở đó được lưu.
 - own instruction = Đoạn do bạn hoặc một trợ lý thêm. Không thuộc bộ công cụ.
 - edit = Sửa
 - instr cat startup = Khởi động
@@ -1216,7 +1213,6 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - show kit n = Kit defaults ({n})
 - show custom n = Custom ({n})
 - weight heading = Weight in tokens
-- weight help = A token is a small piece of text, about four letters, and an assistant reads every instruction as tokens; the numbers are estimates, so they start with ≈ (about).
 - all groups = All groups
 - weight of = {name}: about {n} tokens, {share} of the instructions
 - weight aria = Tokens of the instructions by group, about {n} in all
@@ -1224,13 +1220,13 @@ Gói ngôn ngữ Builder Kit, dịch bằng máy. Rất hoan nghênh góp ý s�
 - tokens about n = about {n} tokens
 - about tokens = ≈ {n}
 - group selected = {name}: about {n} tokens in {count} instructions. The bar shows each of them by its weight; select the group again, or All groups, to see every group.
-- sort by = Sort by
-- sort weight = Weight
-- sort az = A to Z
-- sort prio = Priority
-- sort prio help = Weight puts the instructions with the most tokens first. Priority is the order in which the texts reach an assistant: first what every role gets (Global), then what each role reads as it starts, then each role's skills when a task needs them, then what any role loads on request.
 - col instruction = Instruction
+- col priority = Priority
 - col weight = Weight (≈ tokens)
+- priority always = Always
+- priority at start = At start
+- priority when needed = When needed
+- priority on request = On request
 - update kit files = Update the kit files
 - update kit help = The installer listed above exactly what it would change. This backs up each file first, then makes those changes.
 - updating kit = Updating the kit files. This can take a minute.

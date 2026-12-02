@@ -96,8 +96,8 @@ texts in Settings > Instructions) is edited in one view. Source: owner's rulings
 
 - **Each instruction once.** The Instructions page has no assistant tabs. Each instruction is listed once, with small
   assistant tags (the name and a dot in the assistant's chart colour) for every assistant where it is active. The
-  Show filter (All, Kit defaults, Custom, each with its count) and the count of texts that match the kit are per
-  instruction. How the list is laid out is in "The Instructions table" below.
+  Show filter counts instructions (All, Kit defaults, Custom). How the list is laid out is in "The Instructions
+  table" below.
 - **Marks.** A kit text carries the "Kit" pill. When any assistant's copy differs from the kit's original, a
   "Customized" pill stands next to it, in the same pill style.
 - **One column per assistant.** Under the text's name and description, the edit view shows one column for each
@@ -144,20 +144,19 @@ Source: owner's review, 1 December 2026.
   of buttons names each group with its tokens, and each part has the same words as its accessible label and its
   tooltip. Selecting a group, by its part or its
   legend button, shows that group's instructions as the parts and in a list with their tokens, and filters the table
-  to the group; selecting it again, the bar again, or All groups goes back. A short help line says what a token is.
+  to the group; selecting it again, the bar again, or All groups goes back.
 - **Token counts are estimates**, made like the session start context on a project page (`trail.CTX_DIV`, about 3.8
   characters per token), so they are shown with ≈ and read aloud as "about n tokens". An instruction weighs as much as
   its largest active copy; a removed copy weighs nothing.
 - **+ Instruction and + Skill** stand side by side above the table. Each opens its own form in place under them, one
   form at a time, with Cancel at the bottom left and Add it at the bottom right.
-- **Each row** starts with a mark in each of its groups' colours, then the name with its marks (Kit, Customized, Yours, Safety
-  rail) and assistant tags, then a small bar of its tokens against the largest instruction with the number, then
-  Edit. Opening a row keeps the edit view of "Editing a kit text", full width under the row. On a phone the weight
-  moves under the name.
-- **Sort** by Weight (most tokens first), A to Z, or Priority: the order in which the texts reach an assistant. First
-  what every role gets (Global), then what each role reads as it starts, then each role's skills when a task needs
-  them, then what any role loads on request. A help line above the table says so. The header with the sort and the column names stays in view
-  while the list scrolls.
+- **Each row** starts with a mark in each of its groups' colours, followed by its name, marks (Kit, Customized,
+  Yours, Safety rail), assistant tags, priority, a bar that compares its token weight with the largest
+  instruction, and Edit. Priority shows the stage at which an assistant reads the text (1 Always, 2 At start,
+  3 When needed, 4 On request). Edit opens the full-width view described in "Editing a kit text". On a phone,
+  priority and weight move under the name.
+- **Select Instruction, Priority or Weight** in the sticky header to sort by that column, then select it again to
+  reverse the order. The table opens with the heaviest instructions first.
 
 In the code, the counts, the filter, the groups, each role's starting tokens and the sort orders are the
 `instr-core` part of

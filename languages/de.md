@@ -672,10 +672,7 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - utility added row = Gerade aus der Kit-Zentrale hinzugefügt. Die Liste zeigt sie nach dem nächsten Rendern vollständig.
 - utility open row = Offen in der Standaufzeichnung. Die Liste zeigt sie nach dem nächsten Rendern vollständig.
 - instructions help short = Was jeder Absatz der globalen Anweisungen deines Assistenten bewirkt. Wähle Bearbeiten, um einen zu ändern.
-- all match kit = Alle {n} Anweisungen stimmen mit dem Text des Kits überein.
-- some match kit = {n} von {m} Anweisungen stimmen mit dem Text des Kits überein. Die anderen sind unten markiert.
 - rail mark = Sicherheitsschiene
-- rail explained = markiert einen Absatz, der deine Arbeit schützt. Du bestätigst, bevor eine Änderung daran gespeichert wird.
 - own instruction = Ein Absatz, den du oder ein Assistent hinzugefügt hat. Er gehört nicht zum Kit.
 - edit = Bearbeiten
 - instr cat startup = Start
@@ -1216,7 +1213,6 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - show kit n = Kit defaults ({n})
 - show custom n = Custom ({n})
 - weight heading = Weight in tokens
-- weight help = A token is a small piece of text, about four letters, and an assistant reads every instruction as tokens; the numbers are estimates, so they start with ≈ (about).
 - all groups = All groups
 - weight of = {name}: about {n} tokens, {share} of the instructions
 - weight aria = Tokens of the instructions by group, about {n} in all
@@ -1224,13 +1220,13 @@ Builder-Kit-Sprachpaket, maschinell übersetzt. Korrekturen sind willkommen.
 - tokens about n = about {n} tokens
 - about tokens = ≈ {n}
 - group selected = {name}: about {n} tokens in {count} instructions. The bar shows each of them by its weight; select the group again, or All groups, to see every group.
-- sort by = Sort by
-- sort weight = Weight
-- sort az = A to Z
-- sort prio = Priority
-- sort prio help = Weight puts the instructions with the most tokens first. Priority is the order in which the texts reach an assistant: first what every role gets (Global), then what each role reads as it starts, then each role's skills when a task needs them, then what any role loads on request.
 - col instruction = Instruction
+- col priority = Priority
 - col weight = Weight (≈ tokens)
+- priority always = Always
+- priority at start = At start
+- priority when needed = When needed
+- priority on request = On request
 - update kit files = Update the kit files
 - update kit help = The installer listed above exactly what it would change. This backs up each file first, then makes those changes.
 - updating kit = Updating the kit files. This can take a minute.

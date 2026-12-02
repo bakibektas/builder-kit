@@ -672,10 +672,7 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - utility added row = 刚从工具包中心添加。下次渲染后列表会完整显示它。
 - utility open row = 在状态记录中处于打开状态。下次渲染后列表会完整显示它。
 - instructions help short = 助手全局指令中每一段的作用。选择编辑即可修改某一段。
-- all match kit = 全部 {n} 条指令都与工具包原文一致。
-- some match kit = {m} 条指令中有 {n} 条与工具包原文一致。其余的在下方标出。
 - rail mark = 安全护栏
-- rail explained = 标记保护你工作的段落。修改它之前要先确认才会保存。
 - own instruction = 你或助手添加的段落，不属于工具包。
 - edit = 编辑
 - instr cat startup = 启动
@@ -1216,7 +1213,6 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - show kit n = Kit defaults ({n})
 - show custom n = Custom ({n})
 - weight heading = Weight in tokens
-- weight help = A token is a small piece of text, about four letters, and an assistant reads every instruction as tokens; the numbers are estimates, so they start with ≈ (about).
 - all groups = All groups
 - weight of = {name}: about {n} tokens, {share} of the instructions
 - weight aria = Tokens of the instructions by group, about {n} in all
@@ -1224,13 +1220,13 @@ Builder Kit 语言包，机器翻译。欢迎指正。
 - tokens about n = about {n} tokens
 - about tokens = ≈ {n}
 - group selected = {name}: about {n} tokens in {count} instructions. The bar shows each of them by its weight; select the group again, or All groups, to see every group.
-- sort by = Sort by
-- sort weight = Weight
-- sort az = A to Z
-- sort prio = Priority
-- sort prio help = Weight puts the instructions with the most tokens first. Priority is the order in which the texts reach an assistant: first what every role gets (Global), then what each role reads as it starts, then each role's skills when a task needs them, then what any role loads on request.
 - col instruction = Instruction
+- col priority = Priority
 - col weight = Weight (≈ tokens)
+- priority always = Always
+- priority at start = At start
+- priority when needed = When needed
+- priority on request = On request
 - update kit files = Update the kit files
 - update kit help = The installer listed above exactly what it would change. This backs up each file first, then makes those changes.
 - updating kit = Updating the kit files. This can take a minute.

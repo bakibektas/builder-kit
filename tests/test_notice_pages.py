@@ -81,6 +81,6 @@ class TestNoticeIcons(unittest.TestCase):
         self.assertTrue('a.href="#settings/setup"' in link)
         self.assertTrue('kitT("changes to review in setup"' in link)
         self.assertTrue("noticeOpen[x]=true" in link)
-        row = re.search(r"function instRow\(e,max\)\{.*?\n(?=function )", js, re.S).group(0)
+        row = re.search(r"function instRow\([^)]*\)\{.*?\n(?=function )", js, re.S).group(0)
         self.assertTrue("noticeLink(e.id)" in row)
         self.assertTrue("noticeRows=kitNoticeRows((st.integrity||{}).items,all,copyText)" in js)
