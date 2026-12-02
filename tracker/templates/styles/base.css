@@ -644,6 +644,10 @@ svg.spark{display:block;flex:none}
 .ctxt{border-collapse:collapse;min-width:0;width:auto;font-size:var(--kh-body-size)}.ctxt th,.ctxt td{padding-block:var(--kh-space-1);padding-inline:0 var(--kh-space-5);border:0;vertical-align:baseline;background:none}
 .ctxt th{color:var(--kh-meta-text)}.ctxt td.n,.ctxt th.n{text-align:right;white-space:nowrap}.ctxt td.f{overflow-wrap:anywhere}
 .ctxt tr.sep td{padding-top:var(--kh-space-4);color:var(--kh-meta-text)}.ctxt .msq{margin-inline-end:var(--kh-space-2);vertical-align:baseline}
+.ctxt .ctx-setup-total{display:none}
+/* The swatch also identifies setup files in saved project renders. */
+#pview:has(:is(#proj-tab-decisions,#proj-tab-lessons)[aria-selected=true]) .ctxt tr:has(.sw-context-setup):not(.ctx-setup-total){display:none}
+#pview:has(:is(#proj-tab-decisions,#proj-tab-lessons)[aria-selected=true]) .ctxt .ctx-setup-total{display:table-row}
 
 /* == Tooltips and pop-ups == */
 .tl{position:relative;display:inline-block;border-bottom:var(--kh-border-width) dotted var(--kh-meta-text);cursor:help;min-width:1.5em}
@@ -950,7 +954,7 @@ font-family:var(--kh-legend-family),var(--kh-font-script);font-size:var(--kh-leg
 .sp-addform>.sp-lede{margin-top:0}
 .sp-addform>.sp-actions{justify-content:space-between}
 .sp-ithead{position:sticky;top:calc(var(--kh-header-height) + var(--kh-space-6));z-index:5;background:var(--kh-table-header-sticky-bg);border-bottom:var(--kh-border-width) solid var(--kh-table-header-border);padding:var(--kh-space-3) 0 var(--kh-space-2)}
-.sp-icols,.sp-itable .sp-ihead{display:grid;grid-template-columns:var(--kh-instr-marks-width) minmax(0,1fr) minmax(8em,12%) var(--kh-instr-weight-width) var(--kh-instr-edit-width);align-items:center;gap:var(--kh-space-2) var(--kh-space-5)}
+.sp-icols,.sp-itable .sp-ihead{display:grid;grid-template-columns:var(--kh-instr-marks-width) minmax(0,1fr) minmax(6em,10%) minmax(8em,12%) var(--kh-instr-weight-width) var(--kh-instr-edit-width);align-items:center;gap:var(--kh-space-2) var(--kh-space-5)}
 .sp-icols{color:var(--kh-table-header-text);font-family:var(--kh-table-header-family),var(--kh-font-script);font-size:var(--kh-table-header-size);
 font-weight:var(--kh-table-header-weight);line-height:var(--kh-table-header-leading);letter-spacing:var(--kh-table-header-tracking);text-transform:var(--kh-table-header-case)}
 .sp-icols button{text-align:start;white-space:normal;overflow-wrap:anywhere}
@@ -960,7 +964,9 @@ font-weight:var(--kh-table-header-weight);line-height:var(--kh-table-header-lead
 .sp-itable .sp-inst:first-child{border-top:0}
 .sp-gmarks{align-self:stretch;display:flex;gap:var(--kh-chart-bar-gap)}.sp-gmark{width:var(--kh-instr-mark-width);min-height:1.5em;border-radius:var(--kh-radius-round)}
 .sp-iname{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-2) var(--kh-space-4);min-width:0}
-.sp-ipriority{color:var(--kh-meta-text);font-size:var(--kh-meta-size);overflow-wrap:anywhere}
+.sp-iorigin,.sp-ipriority{color:var(--kh-meta-text);font-size:var(--kh-meta-size);overflow-wrap:anywhere}
+.sp-iorigin{justify-self:start;padding-inline:var(--kh-space-2);border-radius:var(--kh-mark-radius)}
+.sp-inst[data-mark=kit] .sp-iorigin{background:var(--kh-mark-kit-bg);color:var(--kh-mark-kit-text)}
 .sp-iweight{display:flex;align-items:center;gap:var(--kh-space-3)}
 .sp-wtrack{flex:1;height:var(--kh-instr-weight-height);background:var(--kh-chart-grid);border-radius:var(--kh-radius-round);overflow:hidden}
 .sp-wfill{display:block;height:100%;border-radius:var(--kh-radius-round)}
@@ -968,13 +974,14 @@ font-weight:var(--kh-table-header-weight);line-height:var(--kh-table-header-lead
 .sp-itable .sp-edit{margin:0}
 .sp-iedit{justify-self:end}
 .sp-itable .sp-isum{padding-inline-start:calc(var(--kh-instr-marks-width) + var(--kh-space-5))}
-@media (max-width:640px){.sp-icols{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.35fr);gap:var(--kh-space-2)}
+@media (max-width:640px){.sp-icols{grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr) minmax(0,1fr) minmax(0,1.25fr);gap:var(--kh-space-2)}
 .sp-icols button{min-height:var(--kh-control-height-small)}
 .sp-icol-empty{position:absolute}
 .sp-itable .sp-ihead{grid-template-columns:var(--kh-instr-marks-width) minmax(0,1fr) auto}
-.sp-itable .sp-ipriority{grid-column:2;grid-row:2}
-.sp-itable .sp-iweight{grid-column:2;grid-row:3}
-.sp-itable .sp-gmarks{grid-row:1/span 3}
+.sp-itable .sp-iorigin{grid-column:2;grid-row:2}
+.sp-itable .sp-ipriority{grid-column:2;grid-row:3}
+.sp-itable .sp-iweight{grid-column:2;grid-row:4}
+.sp-itable .sp-gmarks{grid-row:1/span 4}
 .sp-iedit{grid-column:3;grid-row:1}}
 .kh-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .krun-list{margin:var(--kh-space-2) 0 0;padding-inline-start:var(--kh-space-6);font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);overflow-wrap:anywhere}
@@ -1158,9 +1165,8 @@ table.xtable td.x{overflow-wrap:anywhere}
 /* The change icon with its count: on the settings button, in the section list and on each changed row. */
 .chg-ico{display:inline-flex;align-items:center;gap:2px}.chg-ico svg{width:.85em;height:.85em;display:block}
 .krow-what>.chg-ico{color:var(--kh-state-needs-you)}
-/* Kit, Edited by you, Yours: whose an instruction is. */
 .imark{display:inline-block;padding:0 var(--kh-space-2);border-radius:var(--kh-mark-radius);font-size:var(--kh-badge-size);line-height:var(--kh-badge-leading);white-space:nowrap}
-.imark.kit{background:var(--kh-mark-kit-bg);color:var(--kh-mark-kit-text)}.imark.edited{background:var(--kh-mark-edited-bg);color:var(--kh-mark-edited-text)}
+.imark.edited{background:var(--kh-mark-edited-bg);color:var(--kh-mark-edited-text)}
 .imark.yours{background:var(--kh-mark-yours-bg);color:var(--kh-mark-yours-text)}
 /* Send feedback: the email as it will be sent, and the images that go with it. */
 .fb-preview{margin:0;padding:var(--kh-space-4) var(--kh-space-5);max-height:24rem;overflow:auto;white-space:pre-wrap;background:var(--kh-code-bg);border:var(--kh-border-width) solid var(--kh-code-border);

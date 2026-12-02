@@ -6520,17 +6520,27 @@ def info_btn(text, warn=False, infofor=None):
 
 
 def ctx_fig(ctx, measured, snaps):
-    """Return the project strip's figure for what a session reads at its start, or '' when it is unknown.
+    """Return the session start figure, or '' when there is no estimate.
 
-    The figure shows the estimate and a thin bar of its files; resting the pointer on it, or focusing it, shows the
-    table of files, what is not counted, the measured first reply and the trend over the last renders."""
+    Hover or focus to see the files, exclusions, first reply and trend.
+    Decisions and Lessons show one total for the setup files.
+    """
     from html import escape as e
     files, total = ctx["files"], ctx["total"]
     if not files or not total:
         return ""
     bar = "".join("<span class=\"%s\" style=\"width:%.2f%%\"></span>" % (CTX_COL[f["kind"]], 100.0 * f["tokens"] / total) for f in files)
-    rows = "".join("<tr><td class=\"f\"><span class=\"msq %s\"></span><span translate=\"no\">%s</span></td><td class=\"n\">%d</td><td class=\"n\">%s</td><td class=\"n\">%.0f%%</td></tr>" % (
-        CTX_COL[f["kind"]], e(f["name"]), f["lines"], fmt(f["tokens"]), 100.0 * f["tokens"] / total) for f in files)
+
+    def file_row(kind, label, lines, tokens, attr=""):
+        return ('<tr%s><td class="f"><span class="msq %s"></span>%s</td>'
+                '<td class="n">%d</td><td class="n">%s</td><td class="n">%.0f%%</td></tr>') % (
+                    attr, CTX_COL[kind], label, lines, fmt(tokens), 100.0 * tokens / total)
+
+    rows = "".join(file_row(f["kind"], '<span translate="no">%s</span>' % e(f["name"]), f["lines"], f["tokens"]) for f in files)
+    setup = [f for f in files if f["kind"] == "setup"]
+    if setup:
+        rows = file_row("setup", "<span>%s</span>" % T("cat instructions"), sum(f["lines"] for f in setup),
+                        sum(f["tokens"] for f in setup), ' class="ctx-setup-total"') + rows
     extra = ["<tr class=\"sep\"><td colspan=\"4\">%s</td></tr>" % T("not added to total")]
     extra.append("<tr><td class=\"f\">%s</td><td></td><td class=\"n\">&asymp; %s</td><td></td></tr>" % (T("research if read whole", file="<span translate=\"no\">RESEARCH.md</span>"), fmt(ctx["research"])))
     extra.append("<tr><td class=\"f\">%s</td><td></td><td class=\"n\">&asymp; %s</td><td></td></tr>" % (T("archives not read"), fmt(ctx["archives"])))

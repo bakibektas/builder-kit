@@ -94,12 +94,10 @@ Settings > Assistants turns the kit on or off for each assistant. Source: owner'
 Every text that has a kit original (the paragraphs of the global files, the skills, role files and the other kit
 texts in Settings > Instructions) is edited in one view. Source: owner's rulings, 30 November 2026.
 
-- **Each instruction once.** The Instructions page has no assistant tabs. Each instruction is listed once, with small
-  assistant tags (the name and a dot in the assistant's chart colour) for every assistant where it is active. The
-  Show filter counts instructions (All, Kit defaults, Custom). How the list is laid out is in "The Instructions
-  table" below.
-- **Marks.** A kit text carries the "Kit" pill. When any assistant's copy differs from the kit's original, a
-  "Customized" pill stands next to it, in the same pill style.
+- **Each instruction once.** Each instruction is listed once, with small assistant tags (the name and a dot in
+  the assistant's chart colour) for every assistant where it is active.
+- **Marks.** A text with an active copy that differs from the kit's original is marked Customized, and a text
+  the person added is marked Yours.
 - **One column per assistant.** Under the text's name and description, the edit view shows one column for each
   enabled assistant that has the text, side by side where they fit and stacked on a phone. Each column holds the
   assistant's name, its file path, the difference between the kit's original and that assistant's copy, open as the
@@ -136,9 +134,6 @@ Source: owner's review, 1 December 2026.
   the role switch and the safety rails of the global file and the hooks are Global, the rest of the global file and
   the protocol are the orchestrator's, a role file belongs to its role, and a language pack is On request. A text of
   two roles shows in both groups with a note, and its tokens count once in the total.
-- **Show is the table's filter**, with live counts: "All (n)", "Kit defaults (n)" for the kit's texts unchanged, and
-  "Custom (n)" for texts changed in any copy and texts the person added. The counts follow the group chosen in the
-  token bar.
 - **A token bar above the table** has one part per group, each as long as the group's tokens and in its own colour
   (`--kh-chart-instr-*`, told apart by the theme check like the chart series). Colour is never the only cue: a legend
   of buttons names each group with its tokens, and each part has the same words as its accessible label and its
@@ -150,18 +145,18 @@ Source: owner's review, 1 December 2026.
   its largest active copy; a removed copy weighs nothing.
 - **+ Instruction and + Skill** stand side by side above the table. Each opens its own form in place under them, one
   form at a time, with Cancel at the bottom left and Add it at the bottom right.
-- **Each row** starts with a mark in each of its groups' colours, followed by its name, marks (Kit, Customized,
-  Yours, Safety rail), assistant tags, priority, a bar that compares its token weight with the largest
-  instruction, and Edit. Priority shows the stage at which an assistant reads the text (1 Always, 2 At start,
-  3 When needed, 4 On request). Edit opens the full-width view described in "Editing a kit text". On a phone,
-  priority and weight move under the name.
-- **Select Instruction, Priority or Weight** in the sticky header to sort by that column, then select it again to
-  reverse the order. The table opens with the heaviest instructions first.
+- **Each row** starts with a mark in each of its groups' colours, followed by its name, marks and assistant tags,
+  origin (Kit default for unchanged texts and Custom for edited or added texts), priority, a bar that compares its
+  token weight with the largest instruction, and Edit. Priority shows when an assistant reads the text (1 Always,
+  2 At start, 3 When needed, 4 On request). Edit opens the full-width view described in "Editing a kit text". On a
+  phone, origin, priority and weight move under the name.
+- **Select Instruction, Origin, Priority or Weight** in the sticky header to sort by that column, then select it
+  again to reverse the sort. Origin puts Kit default first on the first selection and keeps the heaviest texts first
+  within each origin. The table opens with the heaviest instructions first.
 
-In the code, the counts, the filter, the groups, each role's starting tokens and the sort orders are the
-`instr-core` part of
-`templates/scripts/settings.js`, which `tests/test_instructions_table.py` runs in Node; `hub_kit.estimate_tokens`
-gives the weights, and the same test fails when its divisor and the session start context's part.
+The `instr-core` part of `templates/scripts/settings.js` groups rows, totals their weights, and supplies their
+origin, priority and sort order. `tests/test_instructions_table.py` runs it in Node and checks that
+`hub_kit.estimate_tokens` uses the same divisor as the session start estimate.
 
 ## Kit setup says what each step does
 

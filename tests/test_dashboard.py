@@ -237,6 +237,23 @@ class TestDashboard(unittest.TestCase):
         stats = next(line[6:] for line in output.splitlines() if line.startswith("STATS "))
         return json.loads(stats), self.project_view()
 
+    def test_project_context_can_show_setup_totals_without_global_file_names(self):
+        base, script = self.install("claude")
+        entry = self.personalize(BLIND_REVIEW)
+        protocol = "# Protocol\n\nRead the project records.\n"
+        self.write(base.parent / "CLAUDE.md", entry)
+        self.write(base.parent / "builder-protocol.md", protocol)
+
+        _, html = self.render_ledger(script, "claude")
+        totals = re.findall(r'<tr class="ctx-setup-total">(.*?)</tr>', html)
+        self.assertEqual(len(totals), 1)
+        lines = len(entry.splitlines()) + len(protocol.splitlines())
+        tokens = round(len(entry) / 3.8) + round(len(protocol) / 3.8)
+        self.assertIn(f'>Instructions</span></td><td class="n">{lines}</td><td class="n">{tokens}</td>', totals[0])
+        self.assertIn('translate="no">builder-protocol.md</span>', html)
+        self.assertIn('translate="no">docs/DECISIONS.md</span>', html)
+        self.assertIn('translate="no">docs/LESSONS.md</span>', html)
+
     def test_decision_review_modes_and_threshold_on_each_host(self):
         installs = {host: self.install(host) for host in HOST_ENTRIES}
         decisions, archive = self.docs / "DECISIONS.md", self.docs / "decisions-archive.md"

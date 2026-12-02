@@ -1077,11 +1077,8 @@ Builder Kit भाषा पैक, मशीन से अनुवादित
 - replaces what = Replaces: {what}
 - info open questions = Open questions from {file} and {status}. Choose an answer on the card; it is written to the project's records.
 - check setup = Check the setup
-- mark kit = Kit
 - mark yours = Yours
 - mark customized = Customized
-- show texts = Show
-- no texts of mark = No texts with this mark.
 - own skill name = Name
 - own skill name help = Small letters, digits and hyphens, such as release-notes.
 - own skill when = When to use it
@@ -1209,9 +1206,6 @@ Builder Kit भाषा पैक, मशीन से अनुवादित
 - add skill = + Skill
 - add instruction help = A paragraph of your own, added at the end of the instructions of {names}. Kit updates never change it.
 - add skill help = A routine of your own that {names} can run when it fits. Kit updates never change it.
-- show all n = All ({n})
-- show kit n = Kit defaults ({n})
-- show custom n = Custom ({n})
 - weight heading = Weight in tokens
 - all groups = All groups
 - weight of = {name}: about {n} tokens, {share} of the instructions
@@ -1221,6 +1215,10 @@ Builder Kit भाषा पैक, मशीन से अनुवादित
 - about tokens = ≈ {n}
 - group selected = {name}: about {n} tokens in {count} instructions. The bar shows each of them by its weight; select the group again, or All groups, to see every group.
 - col instruction = Instruction
+- col origin = Origin
+- origin kit = Kit default
+- origin custom = Custom
+- no instructions yet = No instructions yet.
 - col priority = Priority
 - col weight = Weight (≈ tokens)
 - priority always = Always

@@ -196,7 +196,7 @@ out.sections[c]=head(page,c).concat(rows(page,c));out.count[c]=page.querySelecto
 if(c==="assistants"){out.assistants={tabs:[].map.call(page.querySelectorAll("[role=tab]"),txt),panel:page.querySelectorAll(".sp-aspanel").length,rows:[].map.call(page.querySelectorAll(".sp-row>:first-child"),txt),selects:[].map.call(page.querySelectorAll(".sp-row select"),function(s){
 return{value:s.value,options:[].map.call(s.options,function(o){return o.textContent}),groups:s.querySelectorAll("optgroup").length}})}}
 if(c==="instructions"){var li=page.querySelector('li.sp-inst[data-mark="edited"]'),ins={pills:[],differs:page.querySelectorAll(".sp-differs").length,same:/make them the same/i.test(page.textContent)};
-if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);ins.tags=[].map.call(li.querySelectorAll(".sp-ihead .htag"),txt);ins.hosttabs=page.querySelectorAll("[role=tab]").length;var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
+if(li){ins.pills=[].map.call(li.querySelectorAll(".sp-ihead .imark"),txt);ins.origin=txt(li.querySelector(".sp-iorigin"));ins.tags=[].map.call(li.querySelectorAll(".sp-ihead .htag"),txt);ins.hosttabs=page.querySelectorAll("[role=tab]").length;var eb=li.querySelector(".sp-edit");if(eb)eb.click();var ed=li.querySelector(".sp-ibody");
 if(ed&&!ed.hidden){ins.order=[].map.call(ed.children,function(k){return k.hidden?"":k.classList.contains("sp-idiff")?"diff":k.classList.contains("sp-itools")?"tools":k.classList.contains("sp-itext")?"text":k.classList.contains("sp-iacts")?"actions":k.className}).filter(Boolean);
 var dk=ed.querySelector(".sp-idiff .kdiff");ins.diff=dk?{del:dk.querySelectorAll(".kd-del.kd").length,add:dk.querySelectorAll(".kd-add.kd").length,sum:txt(dk.querySelector(".kdiff-sum")),toggle:!!ed.querySelector(".sp-idiff .kx-btn")}:null;
 ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);ins.cols=[].map.call(ed.querySelectorAll(".sp-col"),function(c){var h=c.querySelector(".sp-colhead .htag"),q=c.querySelector(".sp-colhead .sp-colpath"),r=c.querySelector(":scope>button");return[txt(h),!!q,r?txt(r):""]});var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
@@ -253,7 +253,7 @@ class TestRenderedRows(unittest.TestCase):
 
     def test_every_section_has_heading_intro_and_rows_in_the_one_layout(self):
         self.assertGreaterEqual(len(self.out["sections"]), 10)
-        self.assertEqual([c for c, n in self.out["count"].items() if not n], [], "every section has rows to check")
+        self.assertEqual([c for c, n in self.out["count"].items() if not n], ["instructions"])
         problems = [p for c in self.out["sections"].values() for p in c]
         self.assertEqual(problems, [])
 
@@ -292,9 +292,10 @@ class TestRenderedRows(unittest.TestCase):
         self.assertEqual(reviewer["value"], "claude-opus-5-5")
         self.assertEqual(reviewer["options"][-1], "claude-opus-5-5 (from your file)")
 
-    def test_a_changed_kit_text_is_marked_customized_beside_kit(self):
+    def test_a_changed_kit_text_has_custom_origin_and_a_customized_mark(self):
         ins = self.out["instructions"]
-        self.assertEqual(ins["pills"], ["Kit", "Customized"])
+        self.assertEqual(ins["pills"], ["Customized"])
+        self.assertEqual(ins["origin"], "Custom")
         # Each instruction names the assistants where it is active; the Instructions page has no assistant tabs.
         self.assertEqual(ins["tags"], ["Claude Code"])
         self.assertEqual(ins["hosttabs"], 0)

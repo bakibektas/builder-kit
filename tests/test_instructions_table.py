@@ -1,5 +1,5 @@
 # ABOUTME: Checks Settings > Instructions as a weighted table and the Kit setup wording that says what each step does.
-# ABOUTME: Covers token weights, group totals, the filter counts, the three sort orders and the installer's check report.
+# ABOUTME: Covers token weights, group filtering, instruction origins, sorting and the installer's check report.
 
 import json
 import re
@@ -160,8 +160,7 @@ class TestRoleGroups(unittest.TestCase):
 
 
 class TestTableCore(unittest.TestCase):
-    """The table's own code, run in Node: role groups and their weights, what each role starts with, the filter counts,
-    the filter and the sort orders."""
+    """Run the table's grouping, row labels and sort orders in Node."""
 
     ROWS = [
         {"id": "core:switch", "roles": ["global"], "start": True, "title": "Your role first", "tokens": 160, "mark": "kit", "order": 0},
@@ -202,16 +201,27 @@ class TestTableCore(unittest.TestCase):
         groups = self.run_core("kitInstrGroups(ROWS.filter(r=>r.roles.indexOf('reviewer')<0))")
         self.assertNotIn("reviewer", [g["kind"] for g in groups])
 
-    def test_counts_follow_the_group(self):
-        self.assertEqual(self.run_core("kitInstrCounts(ROWS,null)"), {"all": 12, "kit": 8, "custom": 4})
-        self.assertEqual(self.run_core("kitInstrCounts(ROWS,'global')"), {"all": 3, "kit": 1, "custom": 2})
-        self.assertEqual(self.run_core("kitInstrCounts(ROWS,'helper')"), {"all": 2, "kit": 2, "custom": 0})
-
-    def test_the_filter_keeps_kit_defaults_or_custom_texts(self):
-        ids = self.run_core("[kitInstrShow(ROWS,null,'custom'),kitInstrShow(ROWS,'global','kit'),kitInstrShow(ROWS,'helper','all')].map(l=>l.map(r=>r.id))")
-        self.assertEqual(ids[0], ["core:rail", "core:own", "kit:skill:checkpoint", "own:release-notes"])
-        self.assertEqual(ids[1], ["core:switch"])
+    def test_group_selection_keeps_every_origin_in_the_group(self):
+        ids = self.run_core("[null,'global','helper'].map(group=>kitInstrForGroup(ROWS,group).map(r=>r.id))")
+        self.assertEqual(ids[0], [r["id"] for r in self.ROWS])
+        self.assertEqual(ids[1], ["core:switch", "core:rail", "core:own"])
         self.assertEqual(ids[2], ["kit:skill:role-helper", "kit:skill:tidy"])
+
+    def test_origin_labels_unchanged_edited_and_owner_texts(self):
+        en = json.dumps({k: v for k, v in interface("en").items() if k.startswith("origin ")})
+        labels = self.run_core(f"(globalThis.kitT=k=>({en})[k],[0,1,3,11].map(i=>kitInstrOrigin(ROWS[i])))")
+        self.assertEqual(labels, ["Kit default", "Custom", "Custom", "Custom"])
+
+    def test_origin_reverses_the_groups_and_keeps_heavier_rows_first_within_each(self):
+        asc, desc, default = self.run_core(
+            "['ascending','descending',undefined].map(dir=>kitInstrSort(ROWS,'origin','en',dir).map(r=>r.id))"
+        )
+        kit = ["kit:skill:tidy", "kit:skill:role-orchestrator", "kit:skill:theme", "kit:protocol:1",
+               "kit:skill:role-reviewer", "kit:skill:role-helper", "core:switch", "core:lang"]
+        custom = ["kit:skill:checkpoint", "core:rail", "own:release-notes", "core:own"]
+        self.assertEqual(asc, kit + custom)
+        self.assertEqual(desc, custom + kit)
+        self.assertEqual(default, asc)
 
     def test_weight_sorts_in_both_directions(self):
         asc, desc, default = self.run_core(
@@ -277,8 +287,9 @@ class TestCheckReport(unittest.TestCase):
 class TestWording(unittest.TestCase):
     """The owner's words for the Instructions table and Kit setup, in every pack."""
 
-    KEYS = ("add instruction", "add skill", "show all n", "show kit n", "show custom n", "weight heading", "all groups",
-            "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "col instruction", "col priority", "col weight",
+    KEYS = ("add instruction", "add skill", "weight heading", "all groups", "no instructions yet",
+            "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "col instruction", "col origin", "col priority", "col weight",
+            "origin kit", "origin custom",
             "priority always", "priority at start", "priority when needed", "priority on request",
             "update kit files", "update kit help", "updating kit", "kit updated", "update refused",
             "plan waiting install", "plan waiting update", "plan waiting upgrade", "plan waiting migrate", "setup checked n",
@@ -291,9 +302,7 @@ class TestWording(unittest.TestCase):
         en = interface("en")
         self.assertEqual(en["add instruction"], "+ Instruction")
         self.assertEqual(en["add skill"], "+ Skill")
-        self.assertEqual(en["show all n"], "All ({n})")
-        self.assertEqual(en["show kit n"], "Kit defaults ({n})")
-        self.assertEqual(en["show custom n"], "Custom ({n})")
+        self.assertEqual((en["col origin"], en["origin kit"], en["origin custom"]), ("Origin", "Kit default", "Custom"))
         self.assertEqual(en["col priority"], "Priority")
         self.assertEqual(en["update kit files"], "Update the kit files")
         self.assertEqual(en["update kit help"], "The installer listed above exactly what it would change. This backs up each file "
@@ -316,7 +325,8 @@ class TestWording(unittest.TestCase):
 
     def test_removed_instructions_keys_are_gone_from_all_packs(self):
         removed = {"sort prio help", "weight help", "all match kit", "some match kit", "rail explained",
-                   "sort by", "sort weight", "sort az", "sort prio"}
+                   "sort by", "sort weight", "sort az", "sort prio", "show texts", "show all n", "show kit n",
+                   "show custom n", "no texts of mark", "mark kit"}
         for pack in sorted((ROOT / "languages").glob("*.md")):
             if pack.name != "README.md":
                 with self.subTest(pack=pack.name):
@@ -366,6 +376,16 @@ class TestTableSource(unittest.TestCase):
 
     def test_the_header_is_sticky(self):
         self.assertRegex(self.css, r"\.sp-ithead\{[^}]*position:sticky")
+
+    def test_instructions_have_no_show_control_or_state(self):
+        page = self.js.split("instructions:function(p){", 1)[1].split("\ndecisions:function", 1)[0]
+        self.assertNotRegex(page, r'PAGES\._show\b|\bseg\(|"show (?:texts|all n|kit n|custom n)"')
+        self.assertNotIn("kitInstrCounts", self.js)
+
+    def test_decisions_settings_omit_global_file_paths(self):
+        page = self.js.split("decisions:function(p){", 1)[1].split("\nprojects:function", 1)[0]
+        self.assertIn('kitT("reviewer")', page)
+        self.assertNotIn("hostFiles()", page)
 
 
 if __name__ == "__main__":

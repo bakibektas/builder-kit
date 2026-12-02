@@ -1341,8 +1341,8 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-mark-compacted-text` | `var(--kh-text-secondary)` | The Compacted mark: text. |
 | `--kh-mark-compacted-border` | `var(--kh-border-subtle)` | The Compacted mark: border. |
 | `--kh-mark-radius` | `var(--kh-radius-small)` | The corners of an entry mark. |
-| `--kh-mark-kit-bg` | `var(--kh-surface-sunken)` | The Kit mark on an instruction the kit shipped and nobody changed: background. |
-| `--kh-mark-kit-text` | `var(--kh-text-secondary)` | The Kit mark: text. |
+| `--kh-mark-kit-bg` | `var(--kh-surface-sunken)` | The Kit default origin label background. |
+| `--kh-mark-kit-text` | `var(--kh-text-secondary)` | The Kit default origin label text. |
 | `--kh-mark-edited-bg` | `var(--kh-attention-surface)` | The Edited by you mark on a kit text the owner changed: background. |
 | `--kh-mark-edited-text` | `var(--kh-attention-strong)` | The Edited by you mark: text. |
 | `--kh-mark-yours-bg` | `var(--kh-state-needs-you-surface)` | The Yours mark on an instruction the owner added: background. |
