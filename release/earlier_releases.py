@@ -27,8 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PREFIXES = ("global/", "PROTOCOL.md", "skills/", "project-template/", "languages/", "roles/", "hooks/")
 PARA_FILES = re.compile(r"^(global/[^/]+\.md|PROTOCOL\.md)$")
-# Kept whole, so an update can merge an edit of a file recorded before the kit kept the text it offered. Both kinds
-# are small; the installer itself is not kept, as its earlier texts would add more than a megabyte to it.
+# Keep these texts whole so updates can merge edits from installs that recorded only fingerprints.
+# Keeping every earlier installer text would add more than a megabyte.
 WHOLE = ("roles/", "project-template/")
 BEGIN = "# BEGIN EARLIER RELEASES"
 END = "# END EARLIER RELEASES"

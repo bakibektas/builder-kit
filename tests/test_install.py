@@ -20,7 +20,7 @@ sys.dont_write_bytecode = True
 import install  # noqa: E402
 
 TODAY = "2026-11-29"
-# Released versions, with the commit each was cut from. 3.0.0's earlier build had the Trail HTML line.
+# Release references used to install historical fixtures.
 RELEASES = [("1.4", "v1.4"), ("1.5", "v1.5"), ("2.0.1", "643f9a4"), ("2.1.0", "4978cb0"), ("2.1.1", "cd2b235"),
             ("2.2.0", "ba956e8"), ("2.3.0", "v2.3.0"), ("2.3.1", "v2.3.1"), ("3.0.0", "5f0e010")]
 
@@ -66,7 +66,7 @@ class Scratch(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         values.setdefault("Assistants", "Claude Code")
         values.setdefault("Name", "Robin")
-        # The tests were written for a profile without the projects list; a test that needs it says so.
+        # Start without a projects list so fixtures can opt in to project registration.
         values.setdefault("Projects_list", "no")
         for label, value in values.items():
             label = label.replace("_", " ")
@@ -359,7 +359,7 @@ class TestThreeAssistants(Scratch):
         cfg = self.home / ".gemini" / "config"
         cfg.mkdir(parents=True)
         own = {"lint-checker": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "lint.cmd"}]}]}}
-        # A development build of the kit wrote its events at the top level, which Antigravity CLI cannot read.
+        # Put events at the top level to exercise repair of hooks the CLI cannot read.
         old = dict(own, Stop=[{"type": "command", "command": "\"py\" \"x/trail.py\" hook antigravity Stop || echo {}"}])
         (cfg / "hooks.json").write_text(json.dumps(old), encoding="utf-8")
         self.answers(Assistants="Antigravity CLI", Hooks="yes")
@@ -748,7 +748,7 @@ class TestCommandLine(unittest.TestCase):
 
 
 class TestDefaultAnswers(unittest.TestCase):
-    """The owner's ruling Q-44-A: a new install adds the role files and the hooks, the hooks only warning."""
+    """Check that a default install adds role files and hooks in warning mode."""
 
     def test_role_files_and_hooks_are_on_by_default_and_hooks_warn(self):
         defaults = {k: v for k, v, _why in install.FIELDS}

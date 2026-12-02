@@ -1,8 +1,6 @@
 /* ABOUTME: The kit hub's link to its local service, through which every change is saved.
    ABOUTME: Sends changes one after another, each naming the file versions the page read. */
-/* The local service, when trail.py serve sent this page: every change goes through it. Opened as a file, live is false
-   and nothing is ever sent. The state holds each file's hash as the page read it, so the service can refuse a file that
-   changed since. */
+/* A saved file sends no requests. The live page includes each file's hash to guard against stale writes. */
 (function(){
 var live=!!document.querySelector('meta[name="kit-service"]'),st=kitJSON("kit-settings-data")||{},fresh=false;
 function api(method,path,body){return fetch(path,{method:method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"})

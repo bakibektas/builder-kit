@@ -4,51 +4,46 @@ This page records the choices behind the look and behaviour of the kit hub, and 
 change the hub or make a theme, so you know which choices are deliberate. How themes and design tokens work is in
 [THEMING.md](THEMING.md).
 
-Each choice names where it came from: the owner's review of the hub (with the date of the note), the theming system,
-or accessibility needs.
-
 ## The hub saves things itself
 
 - **No text to copy into a chat.** Every control either saves at once through the hub's own service, or adds a task
-  to the project, which the assistant picks up. Source: owner's review, 30 November 2026.
+  to the project, which the assistant picks up.
 - **A saved copy says once that it cannot save.** A file copy of the hub (opened without its service) cannot save, so
   the controls that would save are off, and one notice at the top of the Settings page, of the project settings and
   of a project page with such controls says so in plain words: "This is a saved copy of the hub, so it cannot save
   changes. To change settings, open the Kit hub from its desktop shortcut (or run trail.py serve)." On the Settings
   page a second line says that the settings which only change the look still work in that browser. There is no line
-  under each control. Source: owner's review, 30 November 2026.
+  under each control.
 - **Settings that only change the look** (theme, light or dark, accent, text size, density, motion, name and logo,
   dashboard layout) apply at once. Through the service they are kept in `~/.builder/hub-settings.md`; in a file copy
-  they stay in that browser. Source: an earlier review round.
+  they stay in that browser.
 - **The hub reopens where you left it**: the page, the project tab, its view, the opened plan and the scroll position.
   There is no "Open on" setting. An address that names a view wins over the remembered one, and a view that no longer
-  exists opens home. Source: owner's review, 30 November 2026.
+  exists opens home.
 
 ## Pages, not pop-ups
 
 - **Settings is a page** of the hub with its own address (`#settings/appearance`), a back button and the section list
-  at its side. Source: owner's review, 30 November 2026 (twice).
+  at its side.
 - **Rows open in place.** A change to review, a step of the install plan, a task and a decision each open under their
-  own row instead of in a dialog, so the list stays in view. Source: owner's review, 29 November 2026.
+  own row instead of in a dialog, so the list stays in view.
 - **Change notices live in Settings > Kit setup**, not on the home page. The settings button carries a yellow circle
-  with the number of changes waiting; Kit setup carries the same number in the section list. Source: owner's review,
-  30 November 2026.
+  with the number of changes waiting; Kit setup carries the same number in the section list.
 
 ## Names a newcomer understands
 
 - Labels say what something is or does in plain words: "Your saved version" and "The kit's original" instead of
   "approved"; "Adjust the theme" instead of "token overrides"; "Orchestrator mode" instead of "Helpers"; "Use the
   assistant's own setting" instead of "host default". Technical names appear only small, under the plain name, or in
-  an "Advanced" detail. Source: owner's review, 29 and 30 November 2026.
+  an "Advanced" detail.
 - A choice button says what happens: "Keep the text as it is now", "Go back to your saved version", "Go back to the
-  kit's original". Source: owner's review, 29 November 2026.
+  kit's original".
 - No line that only repeats how saving works ("Each setting is saved when you change it."): a control shows "Saved" or
-  what went wrong beside itself. Source: owner's review, 30 November 2026.
+  what went wrong beside itself.
 
 ## Settings rows
 
-Every Settings section, and the project settings, is laid out the same way. Source: owner's ruling, 30 November 2026:
-"Decide on one design and apply it everywhere."
+Settings and project settings use the same row layout, so people can look in the same place for a control and its help.
 
 - **A section** opens with its heading and one intro line under it. Its first row follows, or one group of rows
   (its own sub-heading and intro, then its rows) may lead the section. Nothing else comes before that.
@@ -82,7 +77,7 @@ rows. The builder draws the token bar, the sticky sortable header and the rows, 
 
 ## Assistants on and off
 
-Settings > Assistants turns the kit on or off for each assistant. Source: owner's review, 30 November 2026.
+Settings > Assistants turns the kit on or off for each assistant.
 
 - **A tab for every assistant the kit supports** (Claude Code, Codex, Antigravity (App and CLI), Grok Build), each with On or Off
   beside its name, so a person sees at once which assistants have the kit.
@@ -102,7 +97,7 @@ Settings > Assistants turns the kit on or off for each assistant. Source: owner'
 ## Editing a kit text
 
 Every text that has a kit original (the paragraphs of the global files, the skills, role files and the other kit
-texts in Settings > Instructions) is edited in one view. Source: owner's rulings, 30 November 2026.
+texts in Settings > Instructions) is edited in one view.
 
 - **Each instruction once.** Each instruction is listed once. The Assistants column holds one coloured dot, in
   that assistant's chart colour, for every assistant where it is active. The dot's name is its label and its tooltip.
@@ -135,8 +130,7 @@ toggle.
 ## The shared settings table
 
 Settings lists instructions, skills and hooks on three pages, in that order, and each page draws its list through
-the one builder `listTable()`. Source: owner's review, 2 December 2026: detach skills and hooks from Instructions
-and give each the same table.
+the one builder `listTable()`.
 
 - **Instructions** keeps the texts that are instructions: the global file's paragraphs, the protocol sections, the
   role files, the language pack and the owner's own paragraphs. User personalization stays at the top. The add
@@ -171,7 +165,6 @@ priority and sort order. `tests/test_instructions_table.py` runs it in Node.
 
 ## Kit setup says what each step does
 
-Source: owner's review, 1 December 2026.
 
 - The plan's intro line says in one sentence what the plan is: "Update to kit 3.0.0, planned 30 Nov: the changes below
   are waiting for you."
@@ -185,8 +178,7 @@ Source: owner's review, 1 December 2026.
 
 ## One look per kind of control
 
-Each kind of control has one look, set by its own design tokens, and is used the same way everywhere. Source: owner's
-review, 30 November 2026, and the theming system.
+Each kind of control has one look, set by its own design tokens, and is used the same way everywhere.
 
 | Kind | Look | Used for |
 | --- | --- | --- |
@@ -201,51 +193,47 @@ review, 30 November 2026, and the theming system.
 | Switch | a sliding toggle | a setting that is on or off |
 | Colour control | a swatch beside its colour code, kept in step both ways | every colour setting |
 
-A project's name looks like a button because it is the only way into the project. Source: owner's review,
-30 November 2026.
+A project's name looks like a button because it is the only way into the project.
 
 ## Readable text
 
 - **No text meant to be read is smaller than 14 pixels**: help lines, file paths, dates, table cells and chart labels.
   Only the number inside a badge or a counter may be 12 pixels, never less. The floor is part of the type scale
   (`--kh-size-floor`, `--kh-size-floor-micro`), so it holds at every text size a user can pick, and every theme
-  inherits it. Source: owner's review, 30 November 2026; accessibility.
+  inherits it.
 - **Text contrast is at least 4.5 to 1** against its background (WCAG AA), in light and dark mode, in every shipped
   theme; large text and the edges of controls at least 3 to 1. Quiet text is quieter by colour, never by being too
-  pale to read. Source: owner's review, 30 November 2026; accessibility.
-- `trail.py theme check` measures both and refuses a theme that falls short. Source: owner's review,
-  30 November 2026.
-- File paths show in the code style, one per line when there are several. Source: owner's review, 30 November 2026.
+  pale to read.
+- `trail.py theme check` measures both and refuses a theme that falls short.
+- File paths show in the code style, one per line when there are several.
 
 ## Tables and lists
 
-- Every table header stays in view while its rows scroll. Source: owner's review, 30 November 2026.
+- Every table header stays in view while its rows scroll.
 - An opened row shows its whole title and its details sit under the row's main column, never under the narrow columns
-  before it. A closed row may cut a long title, with the full text on hover. Source: owner's review, 30 November 2026.
-- Decisions show in one table style in every view (number, date, decision, why or state). Source: owner's review,
-  30 November 2026.
+  before it. A closed row may cut a long title, with the full text on hover.
+- Decisions show in one table style in every view (number, date, decision, why or state).
 - After a compaction the decision list shows the record as it is now: each summary line once, marked Compacted, opening
   to the originals it covers. Entries added since the last compaction carry a New mark, and the tab counts them.
-  Archived lessons say why they left (merged into another, or retired). Source: owner's review, 30 November 2026.
-- A tag filter shows the ten most used tags and keeps the rest behind More tags; a chosen tag stays in view. Source:
-  owner's review, 30 November 2026.
+  Archived lessons say why they left (merged into another, or retired).
+- A tag filter shows the ten most used tags and keeps the rest behind More tags; a chosen tag stays in view.
 
 ## The decision trail map
 
 The map fills the space it has and moves like a canvas: drag to pan, the wheel to zoom, arrows and the plus and minus
 keys from the keyboard. Reviews and compactions are thin markers on the line, not decision boxes, and a replaced
-decision is drawn as replaced. Source: owner's review, 30 November 2026.
+decision is drawn as replaced.
 
 ## Files
 
 A file previews in the form that fits it: Markdown rendered, an HTML page rendered in a frame where its scripts never
 run, images, PDFs, text and code with line numbers, JSON lists and CSV as tables. Any other file shows its type with
-Open and Download. Source: owner's review, 30 November 2026.
+Open and Download.
 
 ## Themes and white label
 
 - The look is built only from design tokens in three layers (base, semantic, component), so a theme changes the look
-  without touching the page. Source: the theming system.
+  without touching the page.
 - A user can set a logo (SVG, PNG, JPEG, WebP, GIF, AVIF or ICO, or a bundled symbol) and choose to show the logo, the name or both; one of them
-  always stays on. There is no size limit for the person. A large photo is cropped and shrunk in the browser, and the service still refuses a stored file above 512 KB. An uploaded SVG is cleaned of scripts and outside links before it is saved. Source: owner's review,
-  2 December 2026; security.
+  always stays on. A large photo is cropped and shrunk in the browser without an upload limit on the original. The service
+  refuses a stored file above 512 KB. It removes scripts and outside links from an SVG before saving it.

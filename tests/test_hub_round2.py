@@ -1,4 +1,4 @@
-# ABOUTME: Tests the kit hub's second round: undoing an answer, the Plans tab, the project strip and compact buttons.
+# ABOUTME: Tests undoing answers, using the Plans tab, reading project totals and requesting compaction.
 # ABOUTME: Also checks the home chart sits in the totals strip and that hub answers read as answers in the Decisions list.
 
 import re

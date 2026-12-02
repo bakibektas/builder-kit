@@ -100,8 +100,7 @@ PERSONALIZE_RE = re.compile(r"(<!--\s*PERSONALIZE\b.*?-->)(.*?)(<!--\s*/PERSONAL
 IMPORT_RE = re.compile(r"(?m)^@(?:\./)?builder-protocol\.md[ \t\r]*$")
 # grok-desktop before grok: a hyphen is a word boundary, so grok alone would also match the desktop command.
 KIT_HOOK_RE = re.compile(r"trail\.py\"?\s+hook\s+(claude|codex|antigravity|grok-desktop|grok)\b")
-# The projects list is the one kit file the assistants edit by themselves, so it is the only one they get a standing
-# permission for. Earlier versions granted the whole ~/.builder folder, which holds the integrity records too.
+# Limit standing edits to the projects list so assistants cannot change integrity records or backups.
 NARROW_GRANT = "Edit(~/.builder/projects/**)"
 
 
@@ -109,7 +108,6 @@ class Refused(Exception):
     """The command will not go ahead; the message says why in plain words, and nothing was written."""
 
 
-# ---------------------------------------------------------------- text helpers
 
 def plain_ends(text):
     """Return text with Windows line ends made plain, so a line pattern matches the whole line.
@@ -392,7 +390,6 @@ def decode(data):
         return None
 
 
-# ---------------------------------------------------------------- grants that reach ~/.builder
 
 GLOB_CHARS = re.compile(r"[*?\[{]")
 TOML_TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'[^\'\n]*\'|#[^\n]*|\]')
@@ -624,7 +621,6 @@ def grok_config(text, skip_claude_skills, grant):
     return (text.replace("\n", "\r\n") if crlf else text), changes, notes
 
 
-# ---------------------------------------------------------------- where things are
 
 class Profile:
     """The home folder and each assistant's own folder, with the paths the kit installs into."""
@@ -798,7 +794,6 @@ class Kit:
         return dict(re.findall(r"(?m)^-\s+(\S.*?)\s+=\s+(\S.*?)\s*$", text or ""))
 
 
-# ---------------------------------------------------------------- earlier releases
 
 def earlier():
     return EARLIER
@@ -830,7 +825,6 @@ def version_tuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
 
 
-# ---------------------------------------------------------------- the preferences block
 
 V3_LABELS = ("Preferred name or nickname", "Role", "Tone", "Language", "Records language", "Helpers", "Plans",
              "Role models", "Decision review", "Lesson compaction", "Kit hub", "Projects list")
@@ -921,11 +915,10 @@ def canonical_lesson_answer(value):
 
 
 def map_preferences(block, packs):
-    """Return (values, own bullets) from an installed preferences block of any kit version.
+    """Return (values, own bullets) from an installed preferences block.
 
-    values maps answer labels to what the block says, in the current form; own bullets are the
-    user's other lines, kept word for word. Old labels map as the kit renamed them: Address to
-    the preferred name, Records to Records language, Trail HTML to Kit hub."""
+    Keep the user's other lines word for word. Accept Address, Records and Trail HTML as aliases.
+    """
     vals, own = {}, []
     for label, value, raw in bullets(block):
         low = (label or "").lower()
@@ -973,7 +966,6 @@ def map_preferences(block, packs):
     return vals, own
 
 
-# ---------------------------------------------------------------- the answers file
 
 FIELDS = [
     ("Assistants", "", "Which assistants to set up: Claude Code, Codex, Antigravity (App and CLI), Grok Build, Grok Build Desktop, or several separated by commas. They keep their instructions in different folders. Antigravity CLI is the earlier name and still works. Grok Build is the terminal tool; Grok Build Desktop is the desktop app."),
@@ -1005,7 +997,7 @@ FIELDS = [
 ]
 FIELD_DEFAULTS = {k: d for k, d, _w in FIELDS}
 REQUIRED = ("Assistants", "Name")
-# Lines an answers file written before the kit knew an assistant lacks; their defaults stand in.
+# Missing assistant-specific answers use defaults so existing answer files remain valid.
 LATER_LINES = ("Role models Grok Build", "Role models Grok Build Desktop", "Assistant locations", "Lesson compaction",
                "Helpers by assistant")
 
@@ -1088,11 +1080,10 @@ def yes(value):
 
 
 def _fold_antigravity_labels(raw):
-    """Map the visible Antigravity name onto the answers line the kit already stores.
+    """Normalize visible Antigravity answer labels to the stored Antigravity CLI labels.
 
-    An answers file written with `Role models Antigravity (App and CLI)` is the same
-    answer as `Role models Antigravity CLI`. The stored line is the earlier name, so
-    a file that has it is left as it was."""
+    Both forms represent the same answer, so a stored label does not need to be rewritten.
+    """
     raw = dict(raw or {})
     visible = "Role models Antigravity (App and CLI)"
     stored = "Role models Antigravity CLI"
@@ -1270,7 +1261,6 @@ def installed_answers(profile, kit):
     return values, notes
 
 
-# ---------------------------------------------------------------- the plan
 
 KIND_ORDER = {"core": 0, "protocol": 1, "": 2, "language": 3, "interface": 4, "skills": 5, "roles": 6, "hooks": 7}
 
@@ -1328,7 +1318,7 @@ class Planner:
         self.yours_kept = []
         self.planned = set()
 
-    # -- kept choices: a conflict the owner settled with "mine" stays settled until either side changes
+    # Keep a resolved "mine" choice until either side changes, so the same conflict is asked only once.
     def kept(self, path, current, kit_text):
         rec = (self.manifest.get("kept") or {}).get(fwd(path))
         return bool(rec) and rec.get("current") == sha(current or b"") and rec.get("kit") == sha(kit_text or b"")
@@ -1409,7 +1399,6 @@ class Planner:
     def same(self, path):
         self.unchanged.append(fwd(path))
 
-    # -- kit-owned files: copy, update the kit's earlier text freely, ask when the user changed it
     def kit_file(self, target, data, host, kind, rel, label=None):
         target = Path(target)
         if fwd(target) in self.planned:
@@ -1456,7 +1445,7 @@ class Planner:
             base_sha, base = self.base_of(target, kind, rel, host)
             base_t = decode(base) if base is not None else None
             if base_sha and (base_sha == sha(data) or (base_t is not None and new_t is not None and norm(base_t) == norm(new_t))):
-                # The kit's own text did not change since it installed this file, so every difference is the user's.
+                # With the kit's baseline unchanged, any differences belong to the user.
                 self.yours_kept.append(fwd(target))
                 return self.same(target)
             if base_t is not None and cur_t is not None and new_t is not None:
@@ -1532,7 +1521,6 @@ class Planner:
             rec = self.rec(dst)
             wrote = rec and (rec.get("base") or rec.get("sha256"))
             if cur is not None and wrote and sha(cur) != wrote:
-                # The user changed the kit's file here: theirs stays unless the kit's own file changed too.
                 if wrote == sha(data) or self.kept(dst, cur, data):
                     self.yours_kept.append(fwd(dst))
                 else:
@@ -1609,7 +1597,6 @@ class Planner:
         act.base = {dst: data}
         self.add(act)
 
-    # -- the instruction entry
     def personal_block(self, host, own):
         a = self.a
         rec = self.kit.packs[a.records_language]
@@ -1971,7 +1958,6 @@ class Planner:
         for code in sorted(kit.packs):
             self.plan_language(host, code)
 
-    # -- one assistant
     def plan_host(self, host):
         """Plan an assistant's entry texts, skills and selected settings."""
         if host == "grok-desktop":
@@ -2104,8 +2090,7 @@ class Planner:
             allow = perms.get("allow") if isinstance(perms, dict) and isinstance(perms.get("allow"), list) else []
             broad = [r for r in allow if isinstance(r, str) and claude_rule_covers(r, self.p.home)]
             if broad:
-                # An earlier version granted all of ~/.builder; that folder also holds the records the integrity
-                # check and the hub's answers rely on, so the grant shrinks to the projects folder.
+                # Narrow any grant covering all of ~/.builder to protect the integrity records and saved answers.
                 allow[:] = [r for r in allow if r not in broad]
                 changes.append("narrows the edit permission for all of ~/.builder to ~/.builder/projects")
             if a.projects_list:
@@ -2133,7 +2118,7 @@ class Planner:
             return
         added = root if self.a.projects_list and json.dumps(root) in new and json.dumps(root) not in cur else None
         if dropped:
-            # An earlier version let Codex write all of ~/.builder, where the integrity records live too.
+            # A writable root covering all of ~/.builder would let the assistant modify the integrity records.
             reason = "Narrows Codex's write access: takes out %s, which reach%s all of %s%s." % (
                 ", ".join(dropped), "es" if len(dropped) == 1 else "", fwd(self.p.builder),
                 ", and adds %s, the projects list's own folder" % root if self.a.projects_list else "")
@@ -2174,7 +2159,6 @@ class Planner:
                         udiff(cur, new, "config.toml"), {"kit": {target: new.encode("utf-8")}},
                         extra={"config_lines": lines} if lines else None))
 
-    # -- shared, once per computer
     def plan_projects(self):
         a = self.a
         found = []
@@ -2248,7 +2232,7 @@ class Planner:
             return self.same(target)
         new = text.rstrip("\n") + "\n\n" + "\n".join(add) if add else text
         if old_text is not None:
-            # An earlier version kept the list in ~/.builder itself, which the assistants may no longer edit.
+            # Find the list at its legacy path to preserve project registrations when narrowing edit access.
             return self.add(Action("create", target, "", "",
                                    "Moves your projects list into its own folder, so the assistants may edit it and nothing "
                                    "else of ~/.builder, where the kit keeps its record of approved texts and your answers "
@@ -2467,7 +2451,6 @@ def fill_project_block(text, folder, today, code, words):
     return text
 
 
-# ---------------------------------------------------------------- projects
 
 def status_files(root, kit):
     """Return the status record of a project folder under any pack's names, or None."""
@@ -2535,7 +2518,6 @@ def migration_needed(root, kit):
     return bool(mp.actions)
 
 
-# ---------------------------------------------------------------- moving a project's records to the current format
 
 TASK_RE = re.compile(r"^(\s*-\s+\[[ xX]\]\s+)(.*)$")
 STATUS_WORDS = {"in progress": "doing", "in-progress": "doing", "wip": "doing", "started": "doing", "ongoing": "doing",
@@ -2595,7 +2577,6 @@ class MigrationPlanner:
         for rec in RECORDS:
             p = self.docs / self.name(rec)
             raws[rec] = read_text(p) if p.is_file() else None
-            # Converted with plain line ends; each file is written back with its own.
             eols[rec] = "\r\n" if raws[rec] and "\r\n" in raws[rec] else "\n"
             texts[rec] = raws[rec].replace("\r\n", "\n") if raws[rec] is not None else None
         new = dict(texts)
@@ -2828,7 +2809,6 @@ def _first_entry_index(text):
     return pos
 
 
-# ---------------------------------------------------------------- the plan files
 
 def plan_data(planner, kind, profile, answers_path, answers_bytes, project=""):
     acts = [a.to_json() for a in planner.actions]
@@ -3041,7 +3021,6 @@ def load_plan(builder):
     return data
 
 
-# ---------------------------------------------------------------- manifest
 
 def load_manifest(builder):
     raw = read_text(builder / MANIFEST)
@@ -3088,12 +3067,8 @@ def _prune_manifest_texts(builder, m):
                 pass
 
 
-# ---------------------------------------------------------------- integrity: approved texts, checks and repairs
-#
-# The manifest records, for every kit text, the fingerprint of the version the owner approved and where that approval
-# came from. The approved texts themselves are kept in ~/.builder/kit-texts/, one file per fingerprint, so a repair can
-# put one back. A check compares each file with its record and writes ~/.builder/kit-integrity.json, which the hub's
-# notice reads; nothing is repaired without the owner's choice.
+# Repairs use the approved text stored by fingerprint. A check only reports differences and never
+# repairs a file without the owner's choice.
 
 INTEGRITY = "kit-integrity.json"
 TEXTS = "kit-texts"
@@ -3101,9 +3076,6 @@ TEXTS = "kit-texts"
 # are the kit's too, but no assistant follows them as instructions, so verify alone checks them.
 MANAGED = ("core", "protocol", "skills", "roles", "hooks", "language", "interface")
 ROLE_SKILLS = ("role-orchestrator", "role-helper", "role-reviewer")
-# Where an approval came from: the installer's kind of plan, an edit in the hub, an edit the assistant made at the
-# owner's request, one of the owner's three choices on a reported change, or a text of the user's own that the hub
-# wrote (yours).
 SOURCES = ("install", "update", "upgrade", "migrate", "hub edit", "assistant edit", "accepted", "restored", "kit restored",
            "yours")
 # The approvals that mean the kit wrote its own text; every other source makes the text the owner's.
@@ -3143,9 +3115,10 @@ def hook_events(data, host):
 
 
 def drop_top_level_kit_hooks(data):
-    """Remove kit entries that a development build wrote at the top level of Antigravity CLI's hooks file.
+    """Remove kit hooks at the top level of Antigravity CLI's hooks file.
 
-    There they are read as named hooks of the wrong shape, which makes the CLI ignore the whole file."""
+    The CLI treats those entries as malformed named hooks and ignores the whole file.
+    """
     for key in [k for k, v in data.items() if k != HOOK_BOX["antigravity"] and isinstance(v, list)]:
         data[key] = [e for e in data[key] if not is_kit_hook(e)]
         if not data[key]:
@@ -3496,7 +3469,6 @@ def _as_text(data):
     if data is None:
         return None
     t = decode(data)
-    # The report is read as text. A checkout that stores carriage returns still shows the lines as the file reads.
     return plain_ends(t) if t is not None else "(not text: %d bytes)" % len(data)
 
 
@@ -3850,11 +3822,6 @@ def repair(profile, kit, name, action, write=None):
     return "Restored %s of %s.%s" % (what, where, " The text before is in %s." % short_path(profile, copy) if copy else "")
 
 
-# ---------------------------------------------------------------- assistants on and off
-#
-# Each assistant can be turned on (the kit installs everything it gives that assistant) or off (the kit takes all of it
-# out again, with a backup). Before the first turn on, detect_host looks for the assistant's program and folder; when it
-# finds neither, the owner points to them with set_host_location, or installs the assistant from its maker's page.
 
 INSTALLERS_NAME = "installers.json"
 LOCATIONS = "Assistant locations"
@@ -4486,7 +4453,7 @@ def _restore_host(profile, m, host, undo=None):
             continue
         target, rec = Path(key), info.get("record")
         if isinstance(rec, dict) and rec.get("form") in ("settings", "config"):
-            # The plan writes the kit's hooks and settings lines again from the kit's own, as every update does.
+            # Rebuild the kit's hooks and settings from the current templates, where an update can preserve unrelated entries.
             continue
         src = backup / info["backup"] if info.get("backup") else None
         cur = read_bytes(target)
@@ -4845,7 +4812,7 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
         if host == "claude":
             new = _settings_without_grant(new)
         if host == "grok" and json.loads(decode(new) or "{}") in ({}, {"hooks": {}}):
-            # The kit's own file: Grok Build reads every file in that folder, so the kit's hooks got one of their own.
+            # Grok Build loads every JSON file here, so the kit can remove its separate hook file without touching the user's.
             new = None
         if host == "grok-desktop":
             parsed = json.loads(decode(new) or "{}")
@@ -4949,7 +4916,6 @@ def _disable_host(profile, kit, host, keep_yours):
             "removed": removed, "changed": changed, "kept": kept, "backup": fwd(folder), "notes": notes}
 
 
-# ---------------------------------------------------------------- commands
 
 def make_profile(args):
     fixed = os.environ.get("BUILDER_KIT_HOME")
@@ -5260,11 +5226,9 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 else:
                     m["files"][act.target] = with_base(rec, act.target)
             for path, new in act.outcomes.get("mine", {}).items():
-                # The user's own version written to a new place, such as a theme moved to a new version's folder.
                 m["files"][fwd(path)] = with_base({"sha256": sha(new), "host": act.host, "kind": act.kind,
                                                    "action": "keep", "when": when, "source": source}, fwd(path))
             if act.kind not in MANAGED and isinstance(old, dict) and act.target in act.base and not act.outcomes.get("mine"):
-                # The owner keeping their version of a file of the hub's folder makes it the recorded one.
                 kept_bytes = read_bytes(act.target)
                 if kept_bytes is not None:
                     old.update(sha256=sha(kept_bytes), action="keep", when=when, source=source)
@@ -5301,13 +5265,11 @@ def update_manifest(m, data, planner, choices, kit, profile):
                 # The projects list is the assistants' to keep up to date, so a later change is no difference.
                 entry["form"] = "list"
             elif act.kind == "project":
-                # A set-up project's records and instructions are the project's from then on, written in by every session.
                 entry["form"] = "project"
             m["files"][key] = entry
     if isinstance(planner, Planner):
         for h in HOSTS:
-            # The hub's folder of an earlier version is no longer used once this version's is in place, so its files
-            # stop being checked; they stay on disk.
+            # Retain earlier hub folders on disk. Check only the version the kit uses.
             here = fwd(planner.tracker_dir(h)) + "/"
             if any(k.startswith(here) for k in m["files"]):
                 prefix = fwd(profile.kit_dir(h)) + "/tracker-"

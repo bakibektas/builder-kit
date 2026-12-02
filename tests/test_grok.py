@@ -260,7 +260,7 @@ class TestGrokHooks(Base):
         self.assertIn("builder-helper", out["reason"])
 
     def test_a_tool_input_of_an_unknown_shape_is_never_refused(self):
-        # The argument names come from a local session, not from xAI's documentation: other names mean no judgement.
+        # Unknown argument shapes get no judgement because the host does not document these field names.
         root = project(self.sandbox / "p")
         odd = self.payload(root, "PreToolUse", toolName="spawn_subagent", toolInput={"agent": "x", "message": "go"})
         self.assertIsNone(self.reply("grok", "PreToolUse", odd, block=True))
@@ -377,7 +377,7 @@ class TestGrokShippedFiles(unittest.TestCase):
 
 
 def grok_session(sessions, cwd, sid, turns, history, kind=None, agent="grok-build", model="grok-4.7"):
-    """Write one Grok Build session folder in the shape a local Grok Build 1.0 sample shows."""
+    """Write a fixture using Grok Build 1.0's session log layout."""
     folder = sessions / quote(str(cwd), safe="") / sid
     folder.mkdir(parents=True)
     summary = {"info": {"id": sid, "cwd": str(cwd)}, "agent_name": agent, "current_model_id": model,
@@ -449,7 +449,6 @@ class TestGrokLedger(unittest.TestCase):
         self.assertEqual((g["input"], g["cache_read"], g["output"], g["cache_write"]), (1000 - 600 + 500 - 100 + 300 - 100, 800, 100, 0))
         self.assertEqual(g["sessions"], 1)
         self.assertEqual(len(alog["files"]), 2)
-        # A second read of unchanged logs gives the same counts from the cache.
         self.assertEqual(self.trail.assistant_tokens(str(self.root))["grok"]["tokens"], g["tokens"])
 
     def test_the_helper_is_tied_to_its_brief_and_the_orchestrator_to_its_checkpoint(self):

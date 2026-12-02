@@ -5,13 +5,11 @@
 var KIT_UI=(function(){try{return JSON.parse(document.getElementById("kit-ui").textContent)}catch(x){return null}})()||{lang:"en",dir:"ltr",s:{},en:[],packs:[]};
 window.KIT_UI=KIT_UI;
 window.kitT=function(k,a){var s=KIT_UI.s[k];if(s==null)s=k;return a?s.replace(/\{([a-z_]+)\}/g,function(m,n){return a[n]!=null?String(a[n]):m}):s};
-/* English writes dates day first, as the rest of the kit does. */
 window.kitLang=function(){return KIT_UI.lang==="en"?"en-GB":KIT_UI.lang||undefined};
 window.kitNum=function(n){try{return Number(n).toLocaleString(kitLang())}catch(x){return String(n)}};
 (function(){
-/* The same moments as when_text in trail.py, in the interface language. A date without a time of day (day is its
-   YYYY-MM-DD) counts in calendar days of the viewer's time zone, so 24 November reads "3 days ago" all day on
-   27 November. After seven days a short date shows, with the year when it is not this year. */
+/* Match trail.py's when_text. Date-only records use the viewer's calendar days,
+   so their relative label stays the same throughout the day. */
 var RTF=null,RTS=null;
 function fmt(v,u,short){try{if(!RTF){RTF=new Intl.RelativeTimeFormat(kitLang(),{numeric:"auto"});RTS=new Intl.RelativeTimeFormat(kitLang(),{numeric:"auto",style:"short"})}
 return(short?RTS:RTF).format(v,u)}catch(x){return null}}
@@ -103,8 +101,7 @@ box.addEventListener("focusin",function(ev){var t=pt(ev);if(t&&!pinned)showP(t)}
 box.addEventListener("focusout",function(){if(!pinned)hideP()});
 box.addEventListener("click",function(ev){var t=pt(ev);if(!t){hideP();return}if(pinned&&cur===t){hideP();return}showP(t);pinned=true});
 if(wrap)wrap.addEventListener("scroll",hideP);
-/* The map is a canvas: drag to pan, the wheel zooms, arrows pan and + and - zoom from the keyboard. A drag that moved
-   does not count as a click on the node it ended on. */
+/* A pan must not also open the node where the pointer is released. */
 var drag=null,moved=false;
 if(wrap){wrap.addEventListener("pointerdown",function(ev){if(ev.button!==0)return;drag={x:ev.clientX,y:ev.clientY,l:wrap.scrollLeft,t:wrap.scrollTop};moved=false;wrap.classList.add("grabbing")});
 wrap.addEventListener("pointermove",function(ev){if(!drag)return;var dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;if(!moved&&Math.abs(dx)+Math.abs(dy)<5)return;
@@ -137,7 +134,6 @@ var q=f.querySelector("input[data-q]"),chips=f.querySelectorAll("[data-tag]"),al
 for(var i=0;i<all.length;i++)txt.push(fold(all[i].textContent));
 function any(){for(var t in on)if(on[t])return true;return false}
 function run(){var s=q?fold(q.value).trim():"",words=s?s.split(/\s+/):[],n=0,tot=0;
-/* A row the page added since, such as a task the hub just wrote, joins the rows the filter knows. */
 var now=f.querySelectorAll("[data-card]");if(now.length!==all.length){all=now;txt=[];for(var a=0;a<all.length;a++)txt.push(fold(all[a].textContent))}
 for(var i=0;i<all.length;i++){var gm=all[i].closest("[data-gm]");if(gm&&gm.hidden)continue;tot++;var ok=true;
 for(var w=0;w<words.length;w++){if(txt[i].indexOf(words[w])<0){ok=false;break}}
@@ -177,7 +173,6 @@ for(var p=0;p<pairs.length;p++){body.appendChild(pairs[p][0]);if(pairs[p][1])bod
 for(var j=0;j<ths.length;j++)if(ths[j].hasAttribute("aria-sort"))ths[j].setAttribute("aria-sort",ths[j]===th?dir:"none")})})(ths[i],i)}
 window.kitInitFilter=function(f){initFilter(f);var t=f.querySelector("table[data-sortable]");if(t)initSort(t)};
 
-/* A table row with more to show opens a details row under it; on is true to open, false to close, absent to switch. */
 function toggleRow(tr,on){var d=tr.nextElementSibling;if(!d||!d.classList.contains("xd"))return;if(on===undefined)on=d.hidden;d.hidden=!on;
 var b=tr.querySelector("button.xt");if(b)b.setAttribute("aria-expanded",on?"true":"false")}
 window.kitToggleRow=toggleRow;
@@ -189,19 +184,15 @@ if(d&&choice!==null){d.textContent=kitT("answered in hub",{choice:choice||kitT("
 var bs=card.querySelectorAll("button,textarea.acomment");for(var i=0;i<bs.length;i++)bs[i].disabled=true;
 var u=card.querySelector("[data-undo-answer]"),svc=window.kitService;if(u&&svc&&svc.live){u.hidden=false;u.disabled=false}}
 window.kitAnswered=answered;
-/* The answer was taken back: the card is an open question again, with its controls as they were before. */
 function reopen(card){card.classList.remove("answered");var d=card.querySelector("[data-adone]");if(d){d.textContent="";d.hidden=true}
 var bs=card.querySelectorAll("button,textarea.acomment");for(var i=0;i<bs.length;i++){bs[i].disabled=false;if(bs[i].hasAttribute("data-option-letter"))bs[i].setAttribute("aria-pressed","false")}
 var u=card.querySelector("[data-undo-answer]");if(u)u.hidden=true;if(card.kitReady)card.kitReady()}
 window.kitReopen=reopen;
-/* The Questions tab's count of questions waiting, moved by one after an answer (-1) or an undo (+1). */
 function badgeBy(pk,d){var t=pk?pk.querySelector('[data-tab="questions"]'):null;if(!t)return;var b=t.querySelector(".obadge");
 if(!b){b=document.createElement("span");b.className="obadge";var c=t.querySelector(".cnt");if(c)c.hidden=true;t.appendChild(document.createTextNode(" "));t.appendChild(b)}
 var n=Math.max(0,(parseInt(b.textContent,10)||0)+d);b.textContent=String(n);b.hidden=n<1}
 
-/* An open question. Served by trail.py serve, choosing an option saves the answer at once, with any comment typed
-   above it; a question without options is saved with its Save button. Opened as a file the card cannot write, so its
-   controls are off; the notice at the top of the project page says why. */
+/* A saved copy disables answer controls because only the local service can write project records. */
 function initDraft(card){
 var options=card.querySelectorAll("[data-option-letter]"),comment=card.querySelector(".acomment"),
 save=card.querySelector("[data-save-answer]"),undo=card.querySelector("[data-undo-answer]"),status=card.querySelector(".asnote"),
@@ -278,7 +269,6 @@ x.hidden=!ok;if(ok)n++}
 if(cnt)cnt.textContent=(p||t||w||r)?kitT("n of m shown",{n:kitNum(n),m:kitNum(rows.length)}):"";if(none)none.hidden=n>0}
 for(var i=0;i<sel.length;i++)sel[i].addEventListener("change",run)}
 
-/* Make one view live: the hub's home view, or a project view just copied out of its template. */
 window.kitInit=function(scope,sig,hk){
 var i,els=scope.querySelectorAll("time[data-ts]");
 for(i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r)els[i].textContent=r;var dd=els[i].getAttribute("data-day"),tt=dd?new Date(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)):new Date(Date.parse(els[i].getAttribute("data-ts")));if(!isNaN(tt))els[i].title=kitLongDate(tt)}

@@ -21,7 +21,6 @@ function kitPlanChoice(v,m){v=String(v||"").trim();var ps=(m&&m.plans)||[],low=v
 if(!v||low==="unknown")return{type:"none",tier:"base"};
 for(i=0;i<ps.length;i++)if(low===ps[i].name.toLowerCase()||(ps[i].aliases||[]).some(function(a){return a.toLowerCase()===low}))return{type:"plan",name:ps[i].name,tier:ps[i].tier};
 return{type:"file",name:v,tier:"base"}}
-/* The family ids marked recommended for a role on a plan. */
 function kitRecommended(m,role,plan){var r=((m&&m.recommend)||{})[role]||{};return(r[kitPlanChoice(plan,m).tier]||[]).slice()}
 /* How many lines a difference adds and removes; a removed line next to an added one counts as one changed line. */
 function kitDiffCount(rows){var add=0,del=0,chg=0,i=0;while(i<rows.length){var a=0,d=0;while(i<rows.length&&rows[i][0]==="-"){d++;i++}
@@ -36,7 +35,6 @@ out[a.target]=a.choices.indexOf(c)>=0?c:(a.recommend||a.choices[0])});return out
 function kitNoticePages(it){var k=it.kind,id=String(it.id||"");
 var page=k==="theme"?"appearance":(k==="hooks"||id.indexOf(":hooks")>=0)?"hooks":(k==="skills"||id.indexOf(":skill:")>=0)?"skills":id.indexOf(":role:")>=0?"assistants":"instructions";
 return[page,"setup"]}
-/* Returns {page: number of changes}, for the change icon on each side menu item. */
 function kitNoticeCounts(items){var n={};(items||[]).forEach(function(it){kitNoticePages(it).forEach(function(c){n[c]=(n[c]||0)+1})});return n}
 /* Returns {row id: [change ids]} for the rows of one settings page (instructions when page is left out). A row
    concerns a change of that page when its copy for that assistant is the changed file; a row that is one part of a
@@ -68,8 +66,7 @@ return{url:at(lo),cut:true}}
    mark is "kit" for the kit's text unchanged, "edited" or "yours", and order is the place the state gave it.
    A hook row also has event, the hook event name. tokens is null when a hook adds no text, and that row sorts last
    by weight. */
-/* The groups by who loads a text, in the order the token bar lays them side by side. "any" is texts any role loads
-   on request. It is not a role of its own, and Priority already says On request. */
+/* The token bar and the table use this order. The "any" group covers texts loaded on request. */
 var KIT_GROUPS=["global","orchestrator","helper","reviewer","any"];
 var KIT_ROLES=["orchestrator","helper","reviewer"];
 var HOOK_STAGES=[["SessionStart","UserPromptSubmit","SubagentStart"],["PreToolUse","PreInvocation"],["PostToolUse"],["SubagentStop","Stop"]];
@@ -78,7 +75,6 @@ function kitInstrIn(r,group){return!group||(r.roles||[]).indexOf(group)>=0}
 /* Returns [{kind, tokens, count}] for each group that has a row, in the order of KIT_GROUPS. A text of two
    roles counts in both. */
 function kitInstrGroups(rows){return KIT_GROUPS.map(function(k){var g={kind:k,tokens:0,count:0};rows.forEach(function(r){if(kitInstrIn(r,k)){g.tokens+=r.tokens||0;g.count++}});return g}).filter(function(g){return g.count})}
-/* Returns the tokens of all the rows, each text counted once. A row with no weight adds nothing. */
 function kitInstrTotal(rows){return rows.reduce(function(s,r){return s+(r.tokens||0)},0)}
 // A change in one assistant's copy makes the shared row custom.
 function kitInstrCustom(r){return r.mark!=="kit"}
@@ -114,10 +110,6 @@ if(by==="origin")return sign*(kitInstrCustom(a)-kitInstrCustom(b))||(am!==bm?(am
 if(by==="weight"){if(am!==bm)return am?1:-1;return sign*weight||rank||a.order-b.order}
 return sign*az(a,b)||rank||a.order-b.order})}
 /*/instr-core*/
-/* Settings is a page of the hub (#settings/<section>): sections on the left, the chosen section on the right. A view
-   preference changes the page at once and is kept in hub-settings.md through the service, or in this browser without
-   it. Every other change is saved through the service; opened as a file, those controls are off and one notice at the
-   top of the page says why. */
 (function(){
 var box=document.getElementById("kit-settings"),gear=document.getElementById("kit-gear"),svc=window.kitService,st=svc.state();
 var live=svc.live,el=kitEl,curRow=null,cat="appearance",root=document.documentElement;
@@ -132,7 +124,6 @@ function hubFile(){return tilde((st.paths||{}).hub||"~/.builder/hub-settings.md"
 function colName(c){return kitT("col "+c)}
 /* A file name, path or command shows as written: a browser's page translation must not change it. */
 function lit(tag,cls,text){var n=el(tag,cls,text);n.setAttribute("translate","no");return n}
-/* Several files, one per line, in the readable code style. */
 function files(list){var d=el("div","sp-files");list.forEach(function(f){d.appendChild(lit("code",null,tilde(f)))});return d}
 /* One popup for "where this is saved": a real button, so Enter and Space open it, and a second press closes it.
    The popup has nothing to focus, so focus stays on the button. */
@@ -161,7 +152,6 @@ function overlay(){try{return JSON.parse(kitLs("kit-view")||"{}")||{}}catch(x){r
 function keepView(sec,lab,val){var o=overlay();o[sec]=o[sec]||{};o[sec][lab]=val;kitLs("kit-view",JSON.stringify(o))}
 function isView(sec,lab){return KIT_VIEW.indexOf(sec+"|"+lab)>=0}
 
-/* ---- the page frame */
 var page,nav,conn,msgEl,built=false;
 function build(){built=true;box.textContent="";var head=el("div","spage-head");
 var back=el("a","backlink",kitT("all projects"));back.href="#home";head.appendChild(back);
@@ -171,10 +161,8 @@ if(!live)head.appendChild(copyNotice("copy cannot save","copy view works"));box.
 var body=el("div","spage-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label",kitT("settings categories"));
 CATS.forEach(function(c){var a=el("a",null,kitT(c[1]));a.href="#settings/"+c[0];a.setAttribute("data-cat",c[0]);a.appendChild(el("span","nbadge"));nav.appendChild(a)});
 page=el("section","sp-page");page.tabIndex=-1;page.setAttribute("aria-labelledby","sp-title");
-/* The row the user last touched is where a save reports "Saved" or what went wrong. */
 function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst,.krow,.sp-group"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);
 body.appendChild(nav);body.appendChild(page);box.appendChild(body);badge()}
-/* Shown by the router for #settings and #settings/<section>; hidden when another view opens. */
 function show(c,focus){if(!built)build();if(c==="you")c="instructions";if(!PAGES[c])c="appearance";cat=c;box.hidden=false;
 var as=nav.querySelectorAll("a");for(var i=0;i<as.length;i++){if(as[i].getAttribute("data-cat")===c)as[i].setAttribute("aria-current","page");else as[i].removeAttribute("aria-current")}
 draw();if(focus)page.focus({preventScroll:true});
@@ -182,22 +170,17 @@ if(live&&!svc.fresh())svc.load().then(function(r){if(r.ok){sync();if(!box.hidden
 function draw(){infoOpen=null;logoHold=null;var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep)}
 function hide(){box.hidden=true}
 window.kitSettings={show:show,hide:hide,section:function(){return cat}};
-/* The gear opens Settings; its yellow badge counts the kit text changes waiting for a review. */
 gear.addEventListener("click",function(){location.hash="#settings/"+(openNotices()?"setup":cat)});
 function openNotices(){return((st.integrity||{}).items||[]).length}
-/* The change icon: two small arrows in a circle, then the count. */
 function changeIcon(n){var w=el("span","chg-ico");w.setAttribute("aria-hidden","true");var NS="http://www.w3.org/2000/svg",sv=document.createElementNS(NS,"svg");sv.setAttribute("viewBox","0 0 12 12");
 var p=document.createElementNS(NS,"path");p.setAttribute("d","M2.5 5a3.5 3.5 0 0 1 6.3-1.6M9.5 7a3.5 3.5 0 0 1-6.3 1.6M8.8 1.6v1.9H6.9M3.2 10.4V8.5h1.9");p.setAttribute("fill","none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","1.3");
 sv.appendChild(p);w.appendChild(sv);if(n!=null)w.appendChild(document.createTextNode(kitNum(n)));return w}
 function badge(){var n=openNotices(),b=document.getElementById("kit-gear-badge");
 if(b){b.hidden=!n;b.textContent="";if(n)b.appendChild(changeIcon(n))}gear.setAttribute("aria-label",n?kitT("settings with changes",{n:kitNum(n)}):kitT("settings"));
-/* Each side menu item a change concerns carries the icon with its own count (kitNoticeCounts). */
 var per=kitNoticeCounts((st.integrity||{}).items),bs=nav?nav.querySelectorAll(".nbadge"):[];
 for(var i=0;i<bs.length;i++){var k=per[bs[i].parentNode.getAttribute("data-cat")]||0;bs[i].hidden=!k;bs[i].textContent="";
 if(k){bs[i].appendChild(changeIcon(k));bs[i].setAttribute("aria-label",kitT("changes to review count",{n:kitNum(k)}))}else bs[i].removeAttribute("aria-label")}}
-/* The rows of Instructions that a change concerns ({instruction id: [change ids]}), set as the page is drawn. */
 var noticeRows={};
-/* The change icon on an instruction row, with its count, a link to the review in Kit setup that opens those changes. */
 function noticeLink(id){var ids=noticeRows[id]||[];if(!ids.length)return null;var a=el("a","chg-link");a.href="#settings/setup";
 a.setAttribute("aria-label",kitT("changes to review in setup",{n:kitNum(ids.length)}));a.title=a.getAttribute("aria-label");a.appendChild(changeIcon(ids.length));
 a.addEventListener("click",function(){ids.forEach(function(x){noticeOpen[x]=true})});return a}
@@ -211,7 +194,6 @@ function send(change,done,where){where=where||curRow;if(!live){rowSay(where,kitT
 rowSay(where,kitT("saving"));svc.change(change).then(function(r){sync();
 if(r.ok){rowSay(where,kitT("saved"),"ok");say("");if(done)done(true,r.body);return}
 rowSay(where,svc.err(r.body),"err");if(done)done(false,r.body)})}
-/* A view preference: shown at once by the caller, then kept. */
 function hub(sec,lab,val){S()[sec][lab]=val;var where=curRow;if(sec==="Appearance")applyLook();
 var route=kitPrefRoute(sec,lab,live);
 if(route==="off"){rowSay(where,kitT("copy cannot save short"),"err");return}
@@ -220,15 +202,12 @@ keepView(sec,lab,val);
 if(route==="browser"){rowSay(where,kitT("saved in browser"),"ok");return}
 /* A view preference sets one value, so a file another program changed meanwhile is read again and the value set on it. */
 rowSay(where,kitT("saving"));svc.project({kind:"hub",values:[[sec,lab,val]]}).then(function(r){sync();rowSay(where,r.ok?kitT("saved"):svc.err(r.body),r.ok?"ok":"err")})}
-/* A control that saves through the service is off in a file copy of the hub; the page says why once, at its top. */
 function needs(ctl){if(!live){var all=ctl.querySelectorAll?ctl.querySelectorAll("input,select,textarea,button"):[];ctl.disabled=true;for(var i=0;i<all.length;i++)all[i].disabled=true}return ctl}
 /* A file copy of the hub cannot save: one notice at the top of a page says so, in place of a line under each control. */
 function copyNotice(main,second){var n=el("div","sp-copy");n.setAttribute("role","note");n.appendChild(el("p",null,kitT(main)));
 if(second)n.appendChild(el("p",null,kitT(second)));return n}
-/* Settings rows, the one layout of every section (tracker/DESIGN.md, "Settings rows"; owner's ruling, 30 November
-   2026): the label on one line in the fixed label column, then the control column with the control first, filling it,
-   and its help lines under it. Only row() and pair() build these parts; tests/test_settings_rows.py fails otherwise.
-   help is a line or a list of lines, each a string, a node, or {t, cls} for a marked line such as a warning. */
+/* Keep labels and help in the same place across settings by building rows only through row() and pair().
+   Help accepts a string, a node, a styled line {t, cls}, or a list of these. */
 function row(label,ctl,help){var r=el("div","sp-row"),pairs=ctl.classList&&ctl.classList.contains("sp-pair"),
 tg=pairs?null:ctl.id?ctl:ctl.querySelector?ctl.querySelector("select,input,textarea"):null,l;
 if(tg&&tg.id){l=el("label");l.htmlFor=tg.id}else l=el("span","sp-lab");
@@ -238,7 +217,6 @@ var w=el("div","sp-ctl");w.appendChild(ctl);r.appendChild(w);
 r.help=function(t,cls,i){var hs=w.querySelectorAll(":scope>.sp-help"),hp=hs[i||0];if(!hp){hp=el("p","sp-help");w.appendChild(hp)}
 hp.textContent="";if(t&&typeof t==="object")hp.appendChild(t);else hp.textContent=t||"";hp.className="sp-help"+(cls?" "+cls:"");hp.hidden=!t;return hp};
 var n=0;[].concat(help==null?[]:help).forEach(function(h){if(!h)return;if(h.t!=null)r.help(h.t,h.cls,n++);else r.help(h,null,n++)});return r}
-/* Two related switches in one row, each named beside its switch: the one shared pair style. */
 function pair(label,items,help){var g=el("div","sp-pair");g.setAttribute("role","group");g.setAttribute("aria-label",label);
 items.forEach(function(it){var l=el("label","sp-pair-item");l.appendChild(it[1]);l.appendChild(el("span",null,it[0]));g.appendChild(l)});return row(label,g,help)}
 /* A section opens with its heading and one intro line; its first row follows directly. add, when set, is
@@ -248,27 +226,22 @@ if(add){var b=needs(button(kitT(add[1]),function(){PAGES._add=PAGES._add===add[0
 var again=document.querySelector('.sp-page>h2 [data-add="'+add[0]+'"]');if(again)again.focus({preventScroll:true})},"sp-addbtn"));
 b.setAttribute("data-add",add[0]);b.setAttribute("aria-controls","sp-addform");b.setAttribute("aria-expanded",PAGES._add===add[0]?"true":"false");h.appendChild(b)}
 p.appendChild(h);p.appendChild(el("p","sp-lede",lede))}
-/* A group inside a section: one sub-heading style and its own intro line. A folded group opens when asked. */
 function group(p,title,lede,folded){var g=el(folded?"details":"section","sp-group");g.appendChild(el(folded?"summary":"h3","sp-sub",title));
 g.appendChild(el("p","sp-lede",lede));p.appendChild(g);return g}
-/* A value to read, not to change, such as a version; a path keeps its own spelling. */
 function shown(text,literal){return literal?lit("span","sp-value",text):el("span","sp-value",text)}
 var uid=0;function nid(){return"sp-f"+(++uid)}
 function seg(vals,cur,fn,label){var g=el("div","seg");g.setAttribute("role","group");g.setAttribute("aria-label",label);
 for(var i=0;i<vals.length;i++)(function(v){var b=el("button",null,v[1]);b.type="button";b.setAttribute("aria-pressed",v[0]===cur?"true":"false");
 b.addEventListener("click",function(){var bs=g.querySelectorAll("button");for(var k=0;k<bs.length;k++)bs[k].setAttribute("aria-pressed",bs[k]===b?"true":"false");fn(v[0])});g.appendChild(b)})(vals[i]);return g}
-/* Second-level tabs: the same control as a project's sub-views. */
 function subTabs(vals,cur,fn,label){var t=el("div","tablist sub");t.setAttribute("role","tablist");t.setAttribute("aria-label",label);
 vals.forEach(function(v){var b=el("button",null,v[1]);b.type="button";b.setAttribute("role","tab");b.setAttribute("aria-selected",v[0]===cur?"true":"false");b.tabIndex=v[0]===cur?0:-1;
 if(/^(claude|codex|antigravity|grok)$/.test(v[0])){b.setAttribute("data-host",v[0]);var d=el("i","dot sw-assistant-"+v[0]);d.setAttribute("aria-hidden","true");b.insertBefore(d,b.firstChild)}
 if(v[2]){var c=el("span","cnt",v[2]);b.appendChild(document.createTextNode(" "));b.appendChild(c)}
 b.addEventListener("click",function(){var bs=t.querySelectorAll("[role=tab]");for(var k=0;k<bs.length;k++){bs[k].setAttribute("aria-selected",bs[k]===b?"true":"false");bs[k].tabIndex=bs[k]===b?0:-1}fn(v[0])});b.addEventListener("keydown",function(ev){var bs=[].slice.call(t.querySelectorAll("[role=tab]")),i=bs.indexOf(b),d=ev.key==="ArrowRight"?1:ev.key==="ArrowLeft"?-1:0;if(!d)return;ev.preventDefault();var n=bs[(i+d+bs.length)%bs.length];n.focus();n.click()});t.appendChild(b)});return t}
 function select(vals,cur,fn){var s=el("select");s.id=nid();for(var i=0;i<vals.length;i++){var o=el("option",null,vals[i][1]);o.value=vals[i][0];if(vals[i][2])o.lang=vals[i][2];if(vals[i][0]===cur)o.selected=true;s.appendChild(o)}s.addEventListener("change",function(){fn(s.value)});return s}
-/* A text field fills its control column; a number field keeps the width of a number. */
 function input(val,type){var i=el("input");i.type=type||"text";i.id=nid();i.value=val==null?"":val;if(i.type!=="number")i.className="sp-full";return i}
 function area(val,rows){var t=el("textarea","sp-full");t.id=nid();t.value=val==null?"":val;t.rows=rows||4;return t}
 function button(t,fn,cls){var b=el("button",cls||null,t);b.type="button";b.addEventListener("click",fn);return b}
-/* A setting that is on or off: the switch alone. What it does is the help line of its row. */
 function toggle(on,fn){var c=el("input","kh-switch");c.type="checkbox";c.id=nid();c.checked=!!on;c.addEventListener("change",function(){fn(c.checked,c)});return c}
 /* The one colour control of the hub: a swatch and its code, kept in step both ways. A code that is not a colour is
    marked and not used; fn receives each valid colour. */
@@ -289,7 +262,6 @@ return"#"+[m[1],m[2],m[3]].map(function(n){return("0"+(+n).toString(16)).slice(-
 function packList(){var ps=(window.KIT_UI&&KIT_UI.packs)||[["en","English"]],a=[];for(var i=0;i<ps.length;i++)a.push([ps[i][0],ps[i][1],ps[i][0]]);return a}
 function packName(code){var ps=packList();for(var i=0;i<ps.length;i++)if(ps[i][0]===code)return ps[i][1];return code}
 
-/* ---- the look: theme, accent, text size, logo and name */
 var TH=kitJSON("kit-themes")||{themes:{},current:"default",brand_logo:""};
 var DARK_SEL=["@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){","}}",":root[data-theme=\"dark\"]{","}"];
 /* A token value as hub_theme.value_ok allows it, so a typed value can never leave its rule. */
@@ -324,12 +296,10 @@ if(ap["Mode"]==="light"||ap["Mode"]==="dark")root.setAttribute("data-theme",ap["
 root.setAttribute("data-density",ap["Density"]);root.setAttribute("data-motion",ap["Reduced motion"]);applyBrand();if(window.kitHome)window.kitHome.draw()}
 function applyDash(){var d=S()["Dashboard"],K=window.kitHome;if(!K)return;K.setDefault(d["Time window"]);K.setWindow(d["Time window"]);
 K.setColumns(String(d["Columns"]||"").split(",").map(function(x){return x.trim()}));K.setShow(d["Projects to show"]==="active"?"active":"all");K.sort(d["Sort"])}
-/* The accent on screen: the theme's own for the mode shown when Accent follows the theme. */
 function themeAccent(){var v=getComputedStyle(root).getPropertyValue("--kh-accent").trim();return toHex(v)||"#1b5fcc"}
 function noHosts(p,key){if((st.hosts||[]).length)return false;p.appendChild(el("p","empty",kitT(key||"no global file")));return true}
 function firstSentence(t){t=String(t||"").replace(/\*\*/g,"").replace(/`/g,"").replace(/\s+/g," ").trim();var m=/^.*?[.!?:](?=\s|$)/.exec(t);
 var f=m?m[0]:t;return f.length>140?f.slice(0,139)+"…":f}
-/* The same time window control as by the figures, for the default the hub opens with. */
 function windowPick(cur,fn){var w=el("div","wctl on");w.setAttribute("role","group");w.setAttribute("aria-label",kitT("time window"));
 var g=el("span","seg");w.appendChild(g);
 [7,30,90].forEach(function(n){var b=el("button",null,kitWinLabel(n));b.type="button";b.setAttribute("data-win",String(n));g.appendChild(b)});
@@ -337,7 +307,6 @@ var l=el("label","wnum"),i=el("input");i.type="number";i.min="1";i.max="3650";i.
 l.appendChild(i);l.appendChild(el("span",null,kitT("days unit")));w.appendChild(l);var all=el("button",null,kitT("all time button"));all.type="button";all.setAttribute("data-win","all");g.appendChild(all);
 var n0=kitWinParse(cur)||30;kitWinCtl(w,function(){return n0},function(n){if(n){n0=n;fn(String(n))}});return w}
 
-/* ---- differences: rows, a summary line, red and green lines, unchanged lines folded */
 /* Lines only in a, lines only in b and lines in both, in order: [[" "|"-"|"+", line]]. The common start and end are cut
    first, so a long file with one changed paragraph stays cheap; a middle too large to compare shows whole. */
 function diffLines(a,b){a=String(a==null?"":a).replace(/\r\n/g,"\n").split("\n");b=String(b==null?"":b).replace(/\r\n/g,"\n").split("\n");
@@ -349,13 +318,10 @@ for(i=n-1;i>=0;i--)for(j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max
 i=0;j=0;while(i<n&&j<m){if(A[i]===B[j]){out.push([" ",A[i]]);i++;j++}else if(L[i+1][j]>=L[i][j+1]){out.push(["-",A[i]]);i++}else{out.push(["+",B[j]]);j++}}
 while(i<n)out.push(["-",A[i++]]);while(j<m)out.push(["+",B[j++]])}
 for(i=ea;i<a.length;i++)out.push([" ",a[i]]);return out}
-/* A unified difference as the installer writes it, read back into the same rows. */
 function unifiedRows(t){return String(t||"").replace(/\r\n/g,"\n").split("\n").filter(function(l,i,all){return l||i<all.length-1}).map(function(l){
 var c=l.charAt(0);return/^(---|\+\+\+) /.test(l)?null:c==="@"?null:c==="+"?["+",l.slice(1)]:c==="-"?["-",l.slice(1)]:[" ",c===" "?l.slice(1):l]}).filter(function(r){return r})}
 function diffSummary(rows){var c=kitDiffCount(rows),out=[];if(c.changed)out.push(kitT(c.changed===1?"diff one changed":"diff changed",{n:kitNum(c.changed)}));
 if(c.added)out.push(kitT(c.added===1?"diff one added":"diff added",{n:kitNum(c.added)}));if(c.removed)out.push(kitT(c.removed===1?"diff one removed":"diff removed",{n:kitNum(c.removed)}));return out.join(", ")}
-/* The rows of a difference: a summary, a key naming the two sides, the changes in red and green with three lines
-   around each, and each run of unchanged lines folded behind a button that shows it. */
 function diffBox(rows,from,to){var d=el("div","kdiff"),any=rows.some(function(r){return r[0]!==" "});
 if(!any){d.appendChild(el("p","kdiff-same",kitT("diff same")));return d}
 var top=el("div","kdiff-top");top.appendChild(el("p","kdiff-sum",diffSummary(rows)));var leg=el("p","kdiff-leg");
@@ -376,16 +342,13 @@ function textOf(it){return it.tref?((st.texts||{})[it.tref]||""):it.text||""}
 function itemTitle(it){return it.tkey?kitT(it.tkey,it.targs||{}):it.title||it.name}
 function itemSummary(it){return it.summary_key?kitT(it.summary_key):it.summary||""}
 
-/* ---- Instructions: each instruction once, with every enabled assistant's copy in a column of its own */
 function copyText(c){return c.tref?((st.texts||{})[c.tref]||""):c.text||""}
 /* The kit's original for one copy (hub_kit.copies): an unchanged copy is its own original, a changed or removed copy
    carries it, and a text of the user's own has none. */
 function copyOrig(c){if(c.status==="default")return copyText(c);var d=c.dref?((st.texts||{})[c.dref]||""):c.default||"";return d||null}
-/* The record of one copy in the assistant's own list, for what the copies list leaves out: summary, title words, size. */
 function hostItem(e,k){var h=(st.hosts||[]).filter(function(x){return x.key===k})[0],c=e.copies[k];if(!h||!c)return null;
 return((e.kind==="core"?h.items:h.kit)||[]).filter(function(y){return(e.kind==="core"||y.file===c.file)&&y.key===e.key})[0]||null}
 function entryItem(e){var ks=Object.keys(e.copies);for(var i=0;i<ks.length;i++){var it=hostItem(e,ks[i]);if(it)return it}return{}}
-/* The assistants that have a copy, in the order of the enabled assistants. */
 function copyHosts(e){return(st.hosts||[]).map(function(h){return h.key}).filter(function(k){return!!e.copies[k]})}
 /* Hooks and role files speak each assistant's own dialect, so a save there writes one assistant's copy only. */
 function sharedText(e){return!(e.kind==="hooks"||/^kit:role:/.test(e.id))}
@@ -393,7 +356,6 @@ function markOf(e){var cs=copyHosts(e).map(function(k){return e.copies[k]});
 if(cs.length&&cs.every(function(c){return c.status==="added"}))return"yours";
 return e.differs||cs.some(function(c){return c.status==="changed"||c.status==="removed"})?"edited":"kit"}
 function sameText(a,b){return String(a||"").replace(/\r\n/g,"\n")===String(b||"").replace(/\r\n/g,"\n")}
-/* An assistant's name with the dot of its colour, the same colour as in the charts. */
 function hostTag(k){var t=el("span","htag");t.appendChild(el("i","dot sw-assistant-"+k));t.appendChild(el("span",null,hostLabel(k)));return t}
 var instOpen={};
 window.kitOpenRow=function(id){if(id)instOpen[id]=true};
@@ -402,10 +364,8 @@ window.kitOpenRow=function(id){if(id)instOpen[id]=true};
 function entryTitle(e){if(e.kind!=="core")return itemTitle(entryItem(e));if(e.item)return kitT("instr "+e.item);
 var k=copyHosts(e).filter(function(x){return e.copies[x].status!=="removed"})[0]||copyHosts(e)[0];return k?firstSentence(copyText(e.copies[k])||copyOrig(e.copies[k])):""}
 function groupName(g){return kitT("group "+g)}
-/* One coloured dot per assistant that has the text. The name is the dot's label and its tooltip. */
 function assistCell(hosts){var w=instrPart("span","sp-iadots","cell");(hosts||[]).forEach(function(k){var d=el("i","dot sw-assistant-"+k);
 d.setAttribute("role","img");d.setAttribute("aria-label",hostLabel(k));d.title=hostLabel(k);w.appendChild(d)});return w}
-/* The role groups of a row, each a small mark in the group's colour with its name. */
 function roleCell(roles){var w=instrPart("span","sp-irole","cell");(roles||[]).forEach(function(g){var m=el("span","sp-role"+(g==="any"?" is-any":"")),dot=el("i","sp-gmark sw-instr-"+g);
 dot.setAttribute("aria-hidden","true");m.appendChild(dot);m.appendChild(document.createTextNode(" "+groupName(g)));w.appendChild(m)});return w}
 /* An instruction's weight: a small bar in its group's colour against the largest row (max tokens), then the
@@ -423,7 +383,6 @@ if(!r.event){var rank=kitInstrRank(r);if(rank>=4&&rank<7)pr.title=kitT("priority
 head.appendChild(pr);return nm}
 function rowDetails(li){var row=instrPart("div",null,"row"),cell=instrPart("div",null,"cell");
 cell.setAttribute("aria-colspan","7");row.appendChild(cell);li.appendChild(row);return cell}
-/* The note on a text that two or more roles load: it shows in each of their groups and counts once in the total. */
 function sharedNote(cell,roles){if(roles.length>1)cell.appendChild(el("span","sp-ishared",kitT("shared roles",{names:kitT("list and",{list:roles.slice(0,-1).map(groupName).join(", "),last:groupName(roles[roles.length-1])})})))}
 function instRow(r,max){var e=r.e,core=e.kind==="core",it=entryItem(e),keys=copyHosts(e),mark=r.mark,shared=sharedText(e),
 active=keys.filter(function(k){return e.copies[k].status!=="removed"}),first=active[0]||keys[0],
@@ -447,7 +406,6 @@ var editCell=instrPart("div","sp-iedit","cell");if(!it.too_long)editCell.appendC
 var details=rowDetails(li);
 var sum=el("p","sp-isum",core?(e.item?kitT("instr "+e.item+" summary"):kitT("own instruction")):itemSummary(it));if(!core&&!it.summary_key)sum.dir="auto";details.appendChild(sum);
 if(it.too_long)details.appendChild(el("p","sp-hint",kitT("kit text too long",{file:tilde(e.copies[first].path)})));
-/* One save, through the queue, for each copy named; the view stays open and is drawn again from the new state. */
 function write(list){curRow=li;var i=0;(function next(){if(i>=list.length){draw();return}send(list[i++],function(ok){if(ok)next()},li)})()}
 function change(k,text,reset,ok,only){var c=e.copies[k],ch=core?{kind:"item",host:k,key:e.key}:{kind:"kit",file:c.file,key:e.key};
 ch.text=text;ch.reset=!!reset;ch.confirm=!!ok;if(only)ch.only=true;return ch}
@@ -456,7 +414,6 @@ function restore(ks){write(ks.map(function(k){return change(k,"",true,true,true)
 function needsRestore(k){var c=e.copies[k],o=copyOrig(c);return o!=null&&(c.status==="removed"||!sameText(o,copyText(c)))}
 function confirmIn(box,text,yes,fn){box.textContent="";box.appendChild(el("span",null,text+" "));box.appendChild(button(yes,function(){box.hidden=true;fn()},"primary"));
 box.appendChild(document.createTextNode(" "));box.appendChild(button(kitT("cancel"),function(){box.hidden=true}));box.hidden=false}
-/* A column: the assistant, its file, the difference between the kit's original and its copy, and its own restore. */
 function column(k){var c=e.copies[k],o=copyOrig(c),col=el("section","sp-col"),hd=el("h4","sp-colhead");hd.appendChild(hostTag(k));hd.appendChild(lit("code","sp-colpath",tilde(c.path)));col.appendChild(hd);
 col.setAttribute("aria-label",hostLabel(k));
 var twin=keys.filter(function(x){return x!==k&&sameText(e.copies[x].path,c.path)});
@@ -469,7 +426,6 @@ return col}
 var hasOrig=keys.some(function(k){return copyOrig(e.copies[k])!=null});
 if(hasOrig){var cols=el("div","sp-cols sp-idiff");keys.forEach(function(k){cols.appendChild(column(k))});ed.appendChild(cols)}
 else ed.appendChild(files(keys.map(function(k){return e.copies[k].path})));
-/* The text box: one shared text for every copy, or for a dialect text the copy of the assistant picked above it. */
 var target=first,tx=el("div","sp-itext"),ta=area(""),bd=el("div","sp-ibox");tx.hidden=hasOrig;
 function load(k){target=k;ta.value=copyText(e.copies[k])||copyOrig(e.copies[k])||"";ta.rows=Math.min(18,Math.max(5,(ta.value.match(/\n/g)||[]).length+1));boxDiff()}
 if(!shared&&keys.length>1)tx.appendChild(seg(keys.map(function(k){return[k,hostLabel(k)]}),target,load,kitT("edit copy of")));
@@ -494,7 +450,6 @@ var many=(st.hosts||[]).length>1;
 if(many)ed.appendChild(el("p","sp-applies"+(shared&&active.length>1?"":" own"),!shared?kitT("saves copy only"):active.length>1?kitT("saves for",{names:names(active)}):kitT("saves only for",{name:hostLabel(first)})));
 ed.appendChild(conf);ed.appendChild(acts);details.appendChild(ed);return li}
 
-/* An own skill read back into its parts: when to use it (the description) and its steps (the text after its title). */
 function skillParts(t){t=String(t||"").replace(/\r\n/g,"\n");var m=/^---\n[\s\S]*?description:\s*(.*)\n[\s\S]*?---\n+(?:#[^\n]*\n+)?([\s\S]*)$/.exec(t);return m?{when:m[1].trim(),steps:m[2].trim()}:{when:"",steps:t.trim()}}
 function ownSkillRow(r,max){var sk=r.sk,li=instrPart("li","sp-inst yours","rowgroup"),head=instrPart("div","sp-ihead","row"),pt=skillParts(sk.text);li.setAttribute("data-mark","yours");
 var roles=r.roles,cell=rowCells(head,r);cell.appendChild(lit("span","sp-ititle",sk.name));cell.appendChild(el("span","imark yours",kitT("mark yours")));sharedNote(cell,roles);
@@ -553,7 +508,6 @@ var all=el("option",null,kitT("all roles"));all.value="";s.appendChild(all);
 kitInstrGroups(rows).forEach(function(g){var o=el("option",null,groupName(g.kind)+" "+kitT("about tokens",{n:kitNum(g.tokens)}));o.value=g.kind;o.title=kitT("group "+g.kind+" help");s.appendChild(o)});
 s.value=sel||"";s.addEventListener("change",function(){(PAGES._groups||(PAGES._groups={}))[page]=s.value||null;draw();var again=document.querySelector(".sp-rolepick");if(again)again.focus({preventScroll:true})});
 cell.appendChild(s);return cell}
-/* The one table of Instructions, Skills and Hooks. Pages call listTable; this draws the header, the rows and the edit view. */
 function instTable(p,rows,sel,sort,opt){opt=opt||{};var page=opt.page||"instructions",max=rows.reduce(function(m,r){return Math.max(m,r.tokens||0)},0),
 list=kitInstrSort(kitInstrForGroup(rows,sel),sort.by,kitLang(),sort.dir);
 var t=instrPart("div","sp-itable","table"),hd=instrPart("div","sp-ithead","rowgroup"),cols=instrPart("div","sp-icols","row");
@@ -565,7 +519,6 @@ cols.appendChild(instrPart("span","sp-icol-empty","columnheader"));
 hd.appendChild(cols);var key=assistantKey(list.length?list:rows);if(key)hd.appendChild(key);t.appendChild(hd);p.appendChild(t);
 if(!list.length){p.appendChild(el("p","empty",kitT(opt.emptyKey||"no instructions yet")));return}
 var ul=instrPart("ul","sp-ilist","presentation");list.forEach(function(r){ul.appendChild(r.event?hookRow(r,max):r.e?instRow(r,max):ownSkillRow(r,max))});t.appendChild(ul)}
-/* Draws one page's token bar and table, and remembers which changes belong to these rows. */
 function listTable(p,rows,opt){opt=opt||{};var page=opt.page||"instructions",groups=PAGES._groups||(PAGES._groups={}),sel=groups[page];
 if(sel&&!rows.some(function(r){return kitInstrIn(r,sel)})){sel=null;groups[page]=null}
 var sort=(PAGES._sorts||(PAGES._sorts={}))[page]||{by:"weight",dir:kitInstrDirection("weight")};
@@ -574,7 +527,6 @@ noticeRows=kitNoticeRows((st.integrity||{}).items,copies,copyText,page);
 rows.forEach(function(r){if(r.noticeIds&&r.noticeIds.length)noticeRows[r.id]=r.noticeIds});
 weightBlock(p,rows,sel,page);instTable(p,rows,sel,sort,opt)}
 
-/* ---- Send feedback: an email in the format the kit's automation reads, opened in the owner's own email app */
 /* No kind is chosen until the person picks one: a guess would send a question as a bug report. */
 var FB={type:null,title:"",text:"",steps:"",expected:"",tech:true,images:[],reading:0,saving:false};
 var FB_IMAGE_MAX=5*1024*1024,FB_IMAGES_MAX=10;
@@ -597,7 +549,6 @@ var FB_CUT={saved:"(The rest of this message was too long for an email link. The
 copy:"(The rest of this message was too long for an email link. Paste the full text from the kit hub's preview below this note.)"};
 function feedbackPage(p){sectionHead(p,kitT("cat feedback"),kitT("fb address"));
 var pre=lit("pre","fb-preview sp-full",""),go,sendRow;
-/* The email opens only once it has a kind and a title; the help line under the button says what is missing. */
 function upd(){var m=feedbackMail(),ok=!!FB.type&&!!FB.title.trim();pre.textContent="To: "+m.to+"\nSubject: "+m.subject+"\n\n"+m.body;
 if(go){go.disabled=!ok||FB.reading>0||FB.saving;sendRow.help(kitT(ok?"fb send ready":"fb send needs"))}}
 p.appendChild(row(kitT("fb type"),seg(FB_TYPES.map(function(x){return[x[0],kitT(x[2])]}),FB.type,function(v){FB.type=v;draw()},kitT("fb type")),kitT("fb type help")));
@@ -605,7 +556,6 @@ var ti=input(FB.title);ti.maxLength=120;ti.addEventListener("input",function(){F
 var tx=area(FB.text,6);tx.addEventListener("input",function(){FB.text=tx.value;upd()});p.appendChild(row(kitT("fb message"),tx,kitT("fb text")));
 if(FB.type==="bug"){var s1=area(FB.steps,3),s2=area(FB.expected,2);s1.addEventListener("input",function(){FB.steps=s1.value;upd()});s2.addEventListener("input",function(){FB.expected=s2.value;upd()});
 p.appendChild(row(kitT("fb steps"),s1));p.appendChild(row(kitT("fb expected"),s2))}
-/* Images: choose files, drop them, or paste a screenshot; the service keeps them for the email. */
 var up=el("div","sp-upload"),drop=el("label","sp-drop"),fi=el("input"),list=el("ul","fb-images");fi.type="file";fi.multiple=true;fi.accept="image/png,image/jpeg,image/gif,image/webp";fi.id=nid();drop.htmlFor=fi.id;
 drop.appendChild(el("span",null,kitT("fb images choose")));
 function listImgs(){list.textContent="";FB.images.forEach(function(im,i){var li=el("li");li.appendChild(lit("span",null,im.name));li.appendChild(button(kitT("remove"),function(){FB.images.splice(i,1);listImgs();upd()},"quiet"));list.appendChild(li)})}
@@ -621,7 +571,7 @@ p.appendChild(row(kitT("fb tech"),toggle(FB.tech,function(on){FB.tech=on;upd()})
 p.appendChild(row(kitT("fb preview"),pre));
 go=button(kitT("fb open mail"),function(){var m=feedbackMail();if(!FB.type||!FB.title.trim())return;
 var mt=kitMailto(m,KIT_MAILTO_MAX,live?FB_CUT.saved:FB_CUT.copy);
-/* A cut text is saved whole beside the images, to attach; a saved copy of the hub cannot save, so the owner pastes it. */
+/* Keep the uncut text with the attachments. A saved copy cannot write it, so it leaves the text to copy. */
 var cutNote=mt.cut?kitT(live?"fb cut saved":"fb cut copy")+" ":"";if(mt.cut&&!live)sendRow.help(cutNote,"warn",1);
 if((FB.images.length||mt.cut)&&live){FB.saving=true;go.disabled=true;
 svc.change({kind:"feedback-images",title:FB.title,files:FB.images,text:mt.cut?m.body:null}).then(function(r){var f=((r.body||{}).info||{}).feedback||{};
@@ -631,12 +581,10 @@ sendRow.help(cutNote+kitT("fb attach files",{n:kitNum(f.files.length)})+" "+tild
 }else location.href=mt.url},"primary");
 sendRow=row(kitT("fb send"),go);p.appendChild(sendRow);upd()}
 
-/* ---- change notices: kit texts changed outside the hub, each opening in place with its difference and choices */
 var SAVED_BY={install:"saved installer","update":"saved installer",upgrade:"saved installer",migrate:"saved installer","hub edit":"saved hub",
 "assistant edit":"saved assistant",accepted:"saved accepted",restored:"saved restored","kit restored":"saved kit restored"};
 function savedWho(it){var k=SAVED_BY[it.approved_source||""];return k?kitT(k,{when:it.approved_when?kitDay(it.approved_when,true):kitT("unknown")}):""}
 var noticeOpen={};
-/* The owner's three choices on a change, named by what happens to the text. */
 var REPAIR={accept:"keep text now",approved:"back to saved",kit:"back to kit"};
 function noticeRow(it){var li=el("li","krow"),head=el("div","krow-head"),body=el("div","krow-body");
 var t=el("div","krow-what");t.appendChild(changeIcon(null));t.appendChild(el("span","krow-title",it.title||it.file.split(/[\\\/]/).pop()));
@@ -665,7 +613,6 @@ function noticesBlock(p){var its=(st.integrity||{}).items||[];if(!its.length)ret
 var sec=group(p,kitT(its.length===1?"integrity title one":"integrity title",{n:kitNum(its.length)}),kitT("integrity help"));sec.classList.add("knotices");
 var ul=el("ul","krows");its.forEach(function(it){ul.appendChild(noticeRow(it))});sec.appendChild(ul)}
 
-/* ---- Kit setup: the plan's choices as rows like the notices, then one action that updates the kit files */
 function actSentence(a){return kitT("act says "+a.action)}
 /* local: the choice stays on the page until the owner acts (turning an assistant on) instead of being saved at once. */
 function planRow(a,choices,ready,local){var li=el("li","krow plan-"+a.action+(a.conflict?" conflict":"")),head=el("div","krow-head");
@@ -677,7 +624,6 @@ a.choices.forEach(function(c){var l=el("label","krow-opt"),rb=el("input");rb.typ
 rb.addEventListener("change",function(){if(!rb.checked)return;choices[a.id]=c;ready();if(local)return;curRow=li;send({kind:"plan-choice",id:a.id,choice:c},null,li)});
 var tx=el("span");tx.appendChild(el("b",null,kitT("choice "+c)));tx.appendChild(el("span","sp-hint",kitT("choice "+c+" means")));l.appendChild(rb);l.appendChild(tx);g.appendChild(l)});li.appendChild(g)}
 if(a.diff)li.appendChild(expander(kitT("show difference"),function(){return diffBox(unifiedRows(a.diff),kitT("diff now"),kitT("diff after"))}));return li}
-/* The installer runs inside the service; its own words come back and stay on the page, a refusal as it wrote it. */
 var lastRun=null;
 function runInstaller(action,btn,after){if(!live)return;btn.disabled=true;lastRun={state:"",action:action,out:""};drawRun();
 svc.change({kind:"setup",action:action}).then(function(r){sync();btn.disabled=false;var inst=(r.body&&(((r.body.info||{}).installer)||r.body.installer))||{};
@@ -700,18 +646,15 @@ p.appendChild(el("h5","kplan-sub",kitT("plan actions",{n:kitNum(rest.length)})))
 if(!rest.length)p.appendChild(el("p","empty",kitT("no actions")));
 var al=el("ul","krows");rest.forEach(function(a){al.appendChild(planRow(a,choices,ready))});p.appendChild(al);
 var bar=el("div","sp-actions kplan-go");
-/* The installer runs inside the service and its own words come back; a refusal shows as it wrote it. */
 function run(action,btn){runInstaller(action,btn,ready)}
 apply=needs(button(kitT("update kit files"),function(){run("apply",apply)},"primary"));var verify=needs(button(kitT("check setup"),function(){run("verify",verify)}));
 need=el("span","sp-hint");bar.appendChild(apply);bar.appendChild(verify);bar.appendChild(need);p.appendChild(bar);
 p.appendChild(el("p","sp-hint",kitT("update kit help")));ready()}
 
-/* ---- Appearance > Adjust the theme: every token, in groups, edited in its row and saved on its own ---- */
 /* The page shrinks a photo to this long side and about this many bytes before it is saved. An SVG under LOGO_SVG
    stays a drawing and is cleaned by the service. These match hub_theme.LOGO_LONG_SIDE, LOGO_AIM and MAX_SVG.
    The service still refuses a stored file above 512 KB, so a picture is shrunk before it is sent. */
 var LOGO_SIDE=512,LOGO_AIM=48*1024,LOGO_SVG=200*1024;
-/* The mode the person is looking at. A token the theme sets once for both modes is not limited to this. */
 function viewMode(){var m=S()["Appearance"]["Mode"];if(m==="light"||m==="dark")return m;
 try{if(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)return "dark"}catch(x){}return "light"}
 function kbText(n){var k=(+n||0)/1024;return k<10?(Math.round(k*10)/10).toFixed(1):String(Math.round(k))}
@@ -786,8 +729,7 @@ rw._tok=t;rows.push({el:rw,hay:hay});ad.appendChild(rw)});ad.addEventListener("t
 function filterTokens(){var s=(window.kitFold?kitFold(q.value):q.value.toLowerCase()).trim(),words=s?s.split(/\s+/):[];
 tree.forEach(function(k){var kn=0;k.areas.forEach(function(a){var n=0;a.rows.forEach(function(r){var ok=!words.length||words.every(function(w){return r.hay.indexOf(w)>=0});r.el.hidden=!ok;if(ok)n++});
 a.el.hidden=!n;a.el.open=!!(words.length&&n);kn+=n});k.el.hidden=!kn;k.el.open=words.length?kn>0:true})}
-/* The kind and area names use summary, not the sub-heading style, so a folded group can keep its own intro line. */}
-/* ---- Appearance > Logo: the logo in use, then Edit for an image, a symbol or the kit logo ---- */
+/* Use summary so the group keeps its own introduction when expanded. */}
 function kindOf(u8){if(!u8||!u8.length)return "";if(u8.length>=8&&u8[0]===137&&u8[1]===80&&u8[2]===78&&u8[3]===71)return "png";
 if(u8.length>=3&&u8[0]===255&&u8[1]===216&&u8[2]===255)return "jpeg";
 if(u8.length>=6){var g=String.fromCharCode(u8[0],u8[1],u8[2],u8[3],u8[4],u8[5]);if(g==="GIF87a"||g==="GIF89a")return "gif"}
@@ -873,7 +815,6 @@ if(choice.type==="file")sendLogo({kind:"logo",data:choice.b64})},"primary")));ho
 rest();return rowEl}
 
 
-/* ---- Assistants: one tab per assistant, the subscription plan, Orchestrator mode and the model for each role */
 var ROLE_KEYS=["Orchestrator","Helper","Reviewer","Decision audit"];
 /* The model a role uses: the assistant's own setting, its own choice, or a family. A value from the file that is none
    of these stays the selected choice until the user picks another. What the choice means is said in the help line of
@@ -896,14 +837,11 @@ if(c.type==="file")vals.push([c.name,kitT("from your file",{name:c.name})]);
 return select(vals,c.type==="none"?"":c.name,fn)}
 var asHost=null,asPanel=null;
 
-/* ---- Assistants: a switch per assistant at the top of its tab. Turning one on checks first, the first time, that it
-   is installed; turning one off asks "Are you sure?" in place. Each answer opens under the switch's row. */
-/* Every assistant the kit knows, on or not (hub_kit.assistants); a state from before the switches lists the enabled. */
+/* Older state has only the enabled assistants, so use that list if the full catalogue is missing. */
 function asRows(){var rs=st.assistants||[];return rs.length?rs:(st.hosts||[]).map(function(h){return{key:h.key,label:h.label,state:"on",first_time:false,detect:null}})}
 function asOf(k){return asRows().filter(function(r){return r.key===k})[0]||null}
 function asShow(k,mode,more){asPanel=Object.assign({host:k,mode:mode},more||{});draw()}
 function asInfo(res){return((res.body||{}).info||{}).assistant||{}}
-/* Turning on: the installation check first when the assistant was never on, then the installer's turn on. */
 function turnOn(r,detect){if(!live)return;if(!(detect||r.first_time)){enable(r);return}
 asShow(r.key,"busy",{text:kitT("checking install",{name:r.label})});
 svc.change({kind:"assistant-detect",host:r.key}).then(function(res){sync();var d=asInfo(res);
@@ -914,15 +852,11 @@ function enable(r,picked){asShow(r.key,"busy",{text:kitT("turning on",{name:r.la
 svc.change({kind:"assistant-on",host:r.key,choices:picked||null}).then(function(res){sync();var R=asInfo(res);
 if(res.ok&&(R.asks||[]).length)asShow(r.key,"choose",{asks:R.asks,picked:{}});
 else if(res.ok)asShow(r.key,"done",{on:true,result:R});
-/* The installer refuses an assistant it cannot find, in its own words; the two ways to turn it on follow them. */
 else if(res.status===409)asShow(r.key,"missing",{detect:(asOf(r.key)||r).detect||{},err:svc.err(res.body)});
 else asShow(r.key,"error",{text:svc.err(res.body)})})}
 function turnOff(r){asShow(r.key,"busy",{text:kitT("turning off",{name:r.label})});
 svc.change({kind:"assistant-off",host:r.key,confirm:true}).then(function(res){sync();asShow(r.key,res.ok?"done":"error",res.ok?{on:false,result:asInfo(res)}:{text:svc.err(res.body)})})}
-/* A heading line and its list, for what turning off removes and what it keeps. */
 function listOf(title,items){var d=el("div","sp-aslist");d.appendChild(el("p",null,title));var ul=el("ul");items.forEach(function(t){ul.appendChild(el("li",null,t))});d.appendChild(ul);return d}
-/* What opens under the switch: the check running, the two ways on when the assistant was not found, the Are you sure,
-   the result, or what went wrong. */
 function asPanelFill(box,r,P){box.textContent="";box.className="sp-aspanel "+P.mode;
 if(P.mode==="busy"){box.appendChild(el("p","sp-hint",P.text));return}
 if(P.mode==="error"){box.appendChild(el("p","sp-msg err",P.text));return}
@@ -953,7 +887,6 @@ if(dl.command){h.appendChild(el("p",null,kitT("install command")));var cmd=el("d
 if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(dl.command).then(done,function(){});else{var t=document.createElement("textarea");t.value=dl.command;document.body.appendChild(t);t.select();try{document.execCommand("copy");done()}catch(x){}t.remove()}});
 cmd.appendChild(lit("code",null,dl.command));cmd.appendChild(cp);h.appendChild(cmd)}
 h.appendChild(el("p","sp-hint",kitT("install then",{name:r.label})));var b3=el("div","sp-actions");b3.appendChild(needs(button(kitT("check again"),function(){turnOn(asOf(r.key)||r,true)})));h.appendChild(b3);box.appendChild(h)}}}
-/* The switch row of one assistant, and the place under it where the answers open. */
 function switchRow(p,r){var on=r.state==="on",sw=needs(toggle(on,function(want,c){c.checked=on;if(want)turnOn(r);else asShow(r.key,"confirm")}));
 p.appendChild(row(kitT("kit for",{name:r.label}),sw,kitT(on?"kit for on help":r.state==="off"?"kit for off help":"kit for never help",{name:r.label})));
 var box=el("div","sp-aspanel");box.setAttribute("aria-live","polite");p.appendChild(box);if(asPanel&&asPanel.host===r.key)asPanelFill(box,r,asPanel)}
@@ -974,8 +907,6 @@ g.appendChild(h);g.appendChild(el("p","sp-lede",kitT("you lede")));p.appendChild
 if(!hs.length)return g;var y=hs[0].you;
 [["name","you name",["you name help"]],["role","you role",["you role help"]],["tone","you tone",["you tone help","language elsewhere"]]].forEach(function(x){var i=needs(input(y[x[0]]));
 i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});g.appendChild(row(kitT(x[1]),i,x[2].map(function(k){return kitT(k)})))});return g}
-/* Every section follows the one layout of row(): its heading, one intro line, then its rows. Groups of rows inside a
-   section use group(); lists of texts and plan steps follow the rows. One group may lead the rows. */
 var HOOK_TITLE={SessionStart:"hook session start",UserPromptSubmit:"hook prompt",SubagentStart:"hook helper start",PreToolUse:"hook before tool",PreInvocation:"hook before run",PostToolUse:"hook after tool",SubagentStop:"hook helper stop",Stop:"hook stop"};
 function hookEvents(text){var data;try{data=JSON.parse(text||"{}")}catch(x){return{}}
 if(!data||typeof data!=="object"||Array.isArray(data))return{};
@@ -1033,7 +964,6 @@ function pageRows(page){return textRows().filter(function(r){return kitRowPage(r
 var PAGES={
 appearance:function(p){var ap=S()["Appearance"];
 sectionHead(p,kitT("cat appearance"),kitT("appearance lede"));
-/* The name and the logo are their own group, above the theme. One of the two header switches stays on. */
 var both,sl=toggle(ap["Show logo"]!=="no",function(on,c){if(!on&&ap["Show name"]==="no"){c.checked=true;rowSay(both,kitT("one stays on"),"err");return}ap["Show logo"]=on?"yes":"no";applyLook();hub("Appearance","Show logo",ap["Show logo"])}),
 sn=toggle(ap["Show name"]!=="no",function(on,c){if(!on&&ap["Show logo"]==="no"){c.checked=true;rowSay(both,kitT("one stays on"),"err");return}ap["Show name"]=on?"yes":"no";applyLook();hub("Appearance","Show name",ap["Show name"])});
 both=pair(kitT("header shows"),[[kitT("show logo"),sl],[kitT("show name"),sn]],kitT("one stays on"));
@@ -1100,16 +1030,15 @@ var on=x.state==="on"||desk.state==="on";
 return Object.assign({},x,{state:on?"on":(x.state==="off"||desk.state==="off"?"off":"never")})});
 var r=tabs.filter(function(x){return x.key===asHost})[0]||tabs.filter(function(x){return x.state==="on"})[0]||tabs[0];asHost=r.key;
 var wrap=el("div","sp-tabrow");wrap.appendChild(subTabs(tabs.map(function(x){return[x.key,x.label,kitT(x.state==="on"?"assistant on mark":"assistant off mark")]}),r.key,function(v){asHost=v;asPanel=null;draw()},kitT("assistant")));
-/* Where the selected assistant's kit text is saved: both Grok Build surfaces for the Grok Build tab. */
 var saved=[];(st.hosts||[]).forEach(function(x){if((x.key===r.key||(r.key==="grok"&&x.key==="grok-desktop"))&&saved.indexOf(x.file)<0)saved.push(x.file)});
 if(r.state==="on"&&saved.length)wrap.appendChild(infoButton(kitT("where saved"),files(saved)));
 p.appendChild(row(kitT("assistant"),wrap,kitT("assistant tab help")));
-/* After the first row, so the page still opens heading, intro, row. The app imports Claude Code's hooks unless this is off. */
+/* Show this note after the first row to keep the shared opening layout. The app can run imported Claude Code hooks. */
 if(desk&&desk.state==="on"&&otherOn)p.appendChild(el("p","sp-hint",kitT("imports off")));
 function surface(row,name){return Object.assign({},row,{label:name})}
 if(r.key==="grok"&&desk&&term){switchRow(p,surface(desk,kitT("grok desktop")));switchRow(p,surface(term,kitT("grok terminal")))}
 else switchRow(p,r);
-/* The app's one-time import can copy the kit into a plugin. The line says which copies to remove, and it stays when the switch is off. */
+/* The duplicate-copy notice stays visible when the switch is off because the plugin can still hold imported kit files. */
 if(r.key==="antigravity"&&r.import_duplicate)p.appendChild(el("p","sp-hint",kitT("app import duplicate",{plugin:r.import_duplicate.plugin,files:r.import_duplicate.files})));
 /* An assistant that is off shows only its switch and its state. Both Grok Build switches stay, so either surface can be turned on. */
 if(r.state!=="on")return;
@@ -1142,7 +1071,6 @@ if(!hs.length)return;
 p.appendChild(row(kitT("decisions before review"),countField(hs[0].review_count,"review-count"),kitT("count help decisions")));
 p.appendChild(row(kitT("reviewer"),needs(seg([["blind",kitT("blind reviewer")],["self",kitT("self review")]],hs[0].review,function(v){send({kind:"review",value:v})},kitT("reviewer"))),kitT("decisions help")));
 p.appendChild(row(kitT("lessons before compaction"),countField(hs[0].lesson_count,"lessons-count"),kitT("count help lessons")))},
-/* Projects: one row per entry of the projects list, its id as the label and a switch that shows or hides it. */
 projects:function(p){var ps=st.projects||[];sectionHead(p,kitT("cat projects"),kitT("projects lede"));
 p.appendChild(row(kitT("saved in"),files([(st.paths||{}).projects||"~/.builder/projects/projects.md"]),kitT("projects saved help")));
 if(!ps.length){p.appendChild(el("p","empty",kitT("no project entries")));return}
@@ -1156,7 +1084,6 @@ p.appendChild(row(kitT("keep chats days"),days,[kitT("chat history help"),st.ret
 var g=group(p,kitT("token counts"),kitT("token counts help"));
 ["Claude Code","Codex","Antigravity CLI","Grok Build"].forEach(function(a){var k="Read tokens from "+a;g.appendChild(row(a,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a))))});
 g.appendChild(row(kitT("token cache"),needs(button(kitT("clear token cache"),function(){send({kind:"cache"})})),kitT("token cache help")))},
-/* Kit setup: the installed and planned versions, the changes waiting for a review, then the plan and its action. */
 setup:function(p){var S_=st.setup||{},hs=st.hosts||[],P=S_.plan;
 sectionHead(p,kitT("cat setup"),kitT("setup help"));
 p.appendChild(row(kitT("installed version"),shown((hs[0]&&hs[0].version)||st.version||kitT("unknown"))));
@@ -1168,7 +1095,6 @@ var ps=group(p,kitT("plan heading"),!S_.installer?kitT("installer not ready"):!P
 if(S_.installer&&!P){var chk=needs(button(kitT("check setup"),function(){runInstaller("verify",chk)}));var bar=el("div","sp-actions");bar.appendChild(chk);ps.appendChild(bar)}
 else if(P)planView(ps,P,S_);
 var rb=el("div","krun");rb.id="kit-run";rb.setAttribute("aria-live","polite");ps.appendChild(rb);drawRun();
-/* What is installed for each assistant, folded: the facts a person checks only now and then. */
 var det=group(p,kitT("installed heading"),kitT("installed lede"),true);det.classList.add("sp-installed");
 if(!hs.length)det.appendChild(el("p","empty",kitT("no global file")));
 hs.forEach(function(h_){var kit=h_.kit||[],dl=el("dl","sp-facts");det.appendChild(el("h5",null,h_.label));
@@ -1192,7 +1118,6 @@ else g.appendChild(row(kitT("command"),lit("code","sp-cmd","python3 <tracker fol
 (function(){if(live)return;var o=overlay(),any=false;for(var sec in o)for(var lab in o[sec])if(isView(sec,lab)&&S()[sec]){S()[sec][lab]=o[sec][lab];any=true}
 if(any){applyLook();applyDash()}})();
 
-/* ---- a project's own settings: its records language and whether the hub shows it */
 var pov=document.getElementById("kit-psettings");
 function closeP(btn){pov.hidden=true;document.body.classList.remove("kh-noscroll");if(btn)btn.focus()}
 pov.addEventListener("click",function(ev){if(ev.target===pov)closeP(pov.kitBtn)});
@@ -1203,7 +1128,6 @@ pov.textContent="";pov.kitBtn=btn;var pb=el("div","sp psp");pb.setAttribute("rol
 var head=el("div","sp-head"),h=el("h2",null,kitT("project settings"));h.id="ps-title";var nm=el("span","sp-conn",name);nm.dir="auto";
 head.appendChild(h);head.appendChild(nm);head.appendChild(button(kitT("close"),function(){closeP(btn)}));pb.appendChild(head);
 var pg=el("section","sp-page");pb.appendChild(pg);
-/* The same rows as the Settings page: a file copy says once, at the top, that it cannot save. */
 if(!live)pg.appendChild(copyNotice("copy cannot save"));
 pg.appendChild(el("p","sp-lede",kitT("project settings help")));
 var langRow=row(kitT("records language"),needs(select(packList(),want,function(v){curRow=langRow;send({kind:"project-language",project:pid,value:v},function(ok){if(ok){want=v;d.setAttribute("data-want",v);pending()}},langRow)})));
@@ -1236,8 +1160,7 @@ if(hit.classList.contains("tnew")){var note=hit.nextElementSibling&&hit.nextElem
 var plan=hit.closest("details");if(plan)plan.open=true;var f=hit.closest("[data-filter]");if(hit.hidden&&f&&f.kitReveal)f.kitReveal(hit);
 if(window.kitToggleRow)window.kitToggleRow(hit,true);
 var prev=scope.querySelector(".hit");if(prev)prev.classList.remove("hit");hit.classList.add("hit");if(hit.scrollIntoView)hit.scrollIntoView({block:"center"})}
-/* The stand-in row goes on top of the Maintenance plan's table. Without that plan, a copy of another plan's table
-   frame (its chips, filter and headings) holds it, so it looks and works like every other task row. */
+/* Reuse another plan's table frame when needed so the temporary task supports the usual filters. */
 function standIn(pp,title){var plan=pp.querySelector('details.plan[data-plan="maintenance"]'),tb=plan?plan.querySelector("table.tasks tbody"):null;
 if(!tb){var frame=pp.querySelector(".ptasks"),list=pp.querySelector(".plans");if(!frame||!list)return null;
 plan=el("details","plan ep-standing");plan.setAttribute("data-plan","maintenance");var sm=el("summary");sm.appendChild(el("i","edot"));
@@ -1271,7 +1194,6 @@ u.addEventListener("click",function(){if(!svc.live)return;noteEl.textContent=kit
 svc.project({kind:"utility",project:key,task:kind}).then(function(r){sync();
 if(!r.ok){u.disabled=false;noteEl.textContent=svc.err(r.body);return}var info=(r.body.info||{}).utility||{};
 inTasks(info.title,info.added);pointAt(scope,info.title,info.added)})})})(us[i])};
-/* A project opened straight from the address bar was shown before this script ran. */
 var pv0=document.getElementById("pview");if(pv0&&!pv0.hidden&&pv0.getAttribute("data-pkey"))window.kitProjectView(pv0,pv0.getAttribute("data-pkey"));
 markAll();badge();if(window.kitRouteSettings)window.kitRouteSettings();
 if(live)svc.load().then(function(r){if(r.ok){sync();markAll();if(!box.hidden)draw()}});

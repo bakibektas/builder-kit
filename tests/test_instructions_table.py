@@ -318,7 +318,7 @@ class TestCheckReport(unittest.TestCase):
 
 
 class TestWording(unittest.TestCase):
-    """The owner's words for the Instructions table and Kit setup, in every pack."""
+    """Check the Instructions table and Kit setup labels in every pack."""
 
     KEYS = ("add instruction", "add skill", "weight heading", "all roles", "no instructions yet", "no skills yet", "no hooks yet",
             "weight of", "weight aria", "about tokens", "tokens of", "tokens about n", "weight none",
@@ -407,7 +407,7 @@ class TestGroupColours(unittest.TestCase):
 
 
 class TestTableSource(unittest.TestCase):
-    """The table keeps the owner's layout: two add buttons, one form open at a time, a sticky header with the sort."""
+    """Check the layout and form constraints shared by the instruction tables."""
 
     def setUp(self):
         self.js = SETTINGS_JS.read_text(encoding="utf-8")

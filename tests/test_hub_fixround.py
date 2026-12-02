@@ -1,4 +1,4 @@
-# ABOUTME: Tests the hub's direct saves that replaced copy-to-assistant texts, and the readable-text floor of themes.
+# ABOUTME: Tests saving directly from the hub and enforcing minimum theme text sizes.
 # ABOUTME: Covers the logo upload, the name toggle, Projects to show, the remembered view, the theme check and pack fallbacks.
 """Every test works in a temporary home folder; nothing reads or writes the real user profile."""
 
@@ -102,8 +102,7 @@ class TestLogoUpload(Home):
         self.assertFalse(self.brand("logo.svg").exists())
 
     def test_other_files_and_large_files_are_refused(self):
-        # The person has no size limit. The service still refuses a file it cannot name by its bytes, and a file
-        # above the ceiling. A GIF is an image now, so it is not in this list.
+        # The service rejects files it cannot identify by their bytes and files above its storage ceiling.
         unknown = b"not an image"
         zero_icon = b"\x00\x00\x01\x00" + b"\x00" * 20
         huge = PNG + b"\x00" * ht.LOGO_CEILING

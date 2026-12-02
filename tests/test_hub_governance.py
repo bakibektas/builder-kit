@@ -57,7 +57,6 @@ class TestReviewState(unittest.TestCase):
         cart, terms, font, photos = self.st["tasks"]
         self.assertEqual([self.trail.task_state(t) for t in self.st["tasks"]], ["review", "done", "done", "todo"])
         self.assertEqual(cart["worked"], ["2026-11-20 Test Session (orchestrator)", "2026-11-21 Quick Fox (helper)"])
-        # A task still in progress whose review is requested is waiting for its review too.
         doing = self.trail.parse_status(".", "## Tasks\n\n- [ ] [plan: X] Y: z (doing)\n  - Review: requested\n")["tasks"][0]
         self.assertEqual(self.trail.task_state(doing), "review")
         blocked = self.trail.parse_status(".", "## Tasks\n\n- [ ] [plan: X] Y: z (blocked: no key)\n  - Review: requested\n")["tasks"][0]

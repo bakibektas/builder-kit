@@ -83,9 +83,8 @@ SPAN_FALLBACK_MAX_S = 7200  # an entry without active_s falls back to its first-
 USER_GAP_S = 1800  # your time: gaps between events of a session count when at most this long (30 min); longer ones are breaks
 LIST_ACTIVE_EVERY = 600  # seconds: "Last active" in the projects list moves at most this often
 
-# Published prices checked 2026-11-25. USD per million tokens: input, output,
-# 5-minute cache write, and cache read. Starting rates are used where rates vary.
-# https://platform.claude.com/docs/en/about-claude/pricing
+# USD per million tokens, in the order input, output, 5-minute cache write and cache read. Use
+# starting rates when prices vary. Source: https://platform.claude.com/docs/en/about-claude/pricing
 PRICES = {
     "fable-5-2": (8.00, 40.00, 10.00, 0.20),
     "fable-5-1": (10.00, 50.00, 12.50, 0.25),
@@ -236,11 +235,8 @@ def project_path(root, *parts):
     return path
 
 
-# ---------------------------------------------------------------- language packs: translated record names and words
-# Record words are read from `languages/` beside trail.py (or beside tracker/ in a checkout), then from
-# `builder-languages/` beside the protocol. The hub's buttons are read from `languages/interface/` and then from
-# `builder-interface/` beside the protocol. That folder is not one the assistant is sent to open. A later folder
-# overrides a key, and an empty interface does not wipe one already read. Each project is read through its own pack.
+# Installed language packs override the shipped keys. Keep interface text outside the folder assistants
+# read for the record vocabulary, and read each project's records with its own pack.
 PACKS_FOLDER = "languages"
 INSTALLED_PACKS_FOLDER = "builder-languages"
 INSTALLED_INTERFACE_FOLDER = "builder-interface"
@@ -631,11 +627,7 @@ def read_record(root, name):
     return records_view(nfc(read_text(path)), name, chain)
 
 
-# ---------------------------------------------------------------- interface strings
-# A project's view is rendered once and stored, but the hub is rebuilt at every render, so the interface language can
-# change in between. Interface strings are therefore written as markers, T() in text and TA() in an attribute, and
-# localize() swaps each marker for the string of the interface language when the hub is assembled. The marker
-# characters come from Unicode's private use area and are reserved for the kit's markup.
+# Use reserved Unicode markers so a cached project view can be localized again when the hub is built.
 UI_TEXT, UI_ATTR, UI_ARG, UI_END = "", "", "", ""
 UI_MARK = re.compile("[]([^]+)((?:[^]*)*)")
 UI_SLOT = re.compile(r"\{([a-z_]+)\}")
@@ -872,7 +864,7 @@ def english_view(text, name, pack):
     def decision_title(seg):
         start = re.match(r"^[\s*_`]*", seg).end()
         title = lead_id(seg[start:])
-        # A compacted line opens with every ID it covers ("K9, K10: ..."); they are the entry's IDs, not free text.
+        # Treat all leading IDs on a compacted line as record metadata so localized IDs still match.
         listed = re.match(r"^D\d+(?:\s*(?:,|and|&|\uff0c|\u3001|\u060c)\s*[^\s,:\uff0c\uff1a\u3001\u060c]+\d+)+(?=[*_`]*\s*%s)" % CO, title)
         if listed:
             title = ids(listed.group(0)) + title[listed.end():]
@@ -883,7 +875,7 @@ def english_view(text, name, pack):
                 cut = re.search(LPAR, rest)
                 rest = ids(rest) if not cut else ids(rest[:cut.start()]) + rest[cut.start():]
             title = key + rest
-        # An answer opens with the pack's word for DECIDED, then the question's ID ("KARAR S-4: ...").
+        # Accept the record language's decision keyword so it can resolve a localized question ID.
         hit = _lead(title, stamps, r"(?=\s)")
         if hit:
             title = hit[0] + re.sub(r"^(\s+)(.*)$", lambda m: m[1] + lead_id(m[2]), hit[1], flags=re.S)
@@ -957,7 +949,6 @@ def write_dashboard(path, content, legacy_title=None):
     atomic_write(path, content)
 
 
-# ---------------------------------------------------------------- utilities
 def log_error(message=None):
     """Add the exception being handled, or message when given, to state/errors.log; never raises."""
     try:
@@ -1371,7 +1362,6 @@ def session_dirs(root):
     return [x[0] for x in session_dirs_info(root)]
 
 
-# ---------------------------------------------------------------- transcript parsing
 def result_chars(c):
     """Character count of a tool_result content (str or list of text blocks); content is not kept."""
     if isinstance(c, str):
@@ -1511,13 +1501,12 @@ def total_tokens(agg):
     return sum(v["input"] + v["output"] + v["cache_write"] + v["cache_read"] for v in agg.values())
 
 
-# ---------------------------------------------------------------- assistant logs
 LOG_ASSISTANTS = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity CLI"), ("grok", "Grok Build"))
 # The colour mark class of each assistant (base.css); the theme sets its colour.
 LOG_COLORS = {"claude": "sw-assistant-claude", "codex": "sw-assistant-codex", "antigravity": "sw-assistant-antigravity",
               "grok": "sw-assistant-grok"}
 LOG_CACHE_FILE = "log-tokens.json"
-LOG_CACHE_V = 4  # 2: usage in segments between checkpoints; 3: a forked Codex helper's copied turns left out; 4: Antigravity brief read after its envelope header and hook steps
+LOG_CACHE_V = 4  # The cache version covers attribution across checkpoints, inherited Codex turns and Antigravity brief envelopes.
 LOG_HOOK_BUDGET_S = 8.0  # a hook has 30 seconds in all; logs not reached in time are read at the next render
 LOG_HEAD_BYTES = 1 << 20  # how far into a log its working folder is looked for
 LOG_TAIL_IDS = 20  # message ids kept per Claude transcript, so a message cut by the last read is not counted twice
@@ -2428,7 +2417,6 @@ def merge_assistant_summary(sm, rows, alog):
         sm["last_active"] = datetime.fromtimestamp(last, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-# ---------------------------------------------------------------- work ledger: usage and record events per task
 LEDGER_ROWS = 2000  # log lines the Ledger tab lists, newest first; the sums above it always count every line
 KIT_ROLE_TYPES = {"builder-helper": "helper", "builder-reviewer": "reviewer", "builder_helper": "helper", "builder_reviewer": "reviewer"}
 
@@ -2735,7 +2723,6 @@ def journal_marks(jents):
     return out
 
 
-# ---------------------------------------------------------------- task
 PH_FIELD = re.compile(r"<[A-Za-z][^<>\n]{0,80}>")  # a template placeholder such as <title> or <why it matters>
 STALE_S = 7 * 86400
 TITLE_STOP = {"the", "and", "for", "with", "from", "into", "onto", "of", "to", "in", "on", "at", "by", "a", "an", "or", "is", "be", "per", "via"}
@@ -2811,7 +2798,7 @@ def pick_task(root, cands, st, texts, now=None, snaps=None):
         sc = [(title_score(c[0], texts[-1]), i) for i, c in enumerate(pool)]
         best = max(v for v, _i in sc)
         if best >= 0.5:
-            pool = [pool[i] for v, i in sc if v == best]  # several named equally: decide among those
+            pool = [pool[i] for v, i in sc if v == best]
             if len(pool) == 1:
                 return pool[0]
     tss = [(snaps.get(tkey(c[0])), i) for i, c in enumerate(pool)]
@@ -2853,7 +2840,7 @@ def doing_tasks(root, text):
                 out.append((title, epic))
     if out:
         return out
-    # Older STATUS formats: use the dashboard's tolerant parser.
+    # Use the same tolerant parser as the hub so legacy task records give the same task status.
     try:
         for t in parse_status(root, text)["tasks"]:
             sx = (t.get("status") or "").lower()
@@ -2898,7 +2885,6 @@ def current_task(root, st=None, persist=False, texts=None):
     return "Unassigned", ""
 
 
-# ---------------------------------------------------------------- project files
 def read_text(path):
     try:
         if not os.path.isfile(path):
@@ -2912,7 +2898,7 @@ def read_text(path):
 TASK_RE = re.compile(r"^\s*[-*]\s*\[([ xX])\]\s*(.*)$")
 OPT_PAREN = re.compile(r"[(（]([A-Z])((?:[,，][^)）]*)?)[)）]\s*")
 OPT_PLAIN = re.compile(r"(?:^|[\s;:；：、؛،])(?:Q-\d+-)?([A-Z])(?:\)\s+|）\s*)")
-# One option letter, alone ("B") or in a question label ("Q-31-B"), as RECOMMEND and CHOSE give it.
+# RECOMMEND and CHOSE can reference an option by letter or by its full question option ID.
 OPTION_LETTER = re.compile(r"\s*(?:Q-\d+-)?([A-Z])(?![a-z])")
 OPT_WORD = re.compile(r"Option\s+([A-Z])\s*%s\s*" % CO)
 DEC_RE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})\s*%s\s*([^|｜]*?)\s*%s\s*(.*)$" % (BAR, BAR))
@@ -3372,7 +3358,7 @@ def _dec_file(path, src, used, text=None):
         dup = used.get(base, 0)
         used[base] = dup + 1
         if dup:
-            base += "|#%d" % dup  # identical date and text twice: keep the keys apart
+            base += "|#%d" % dup  # Use a distinct key so two identical entries on one date can each stay in the record.
         d = {"date": ddate, "who": who_raw, "text": segs[0].strip(), "why": "", "options": [], "chose": "", "revises": "", "rec": "", "comment": "", "tags": "", "task": "",
              "asked": asked, "via": via, "decided_line": bool(dm_), "line": line.strip(), "picked": "", "from": "",
              "key": hashlib.sha1(base.encode("utf-8", "replace")).hexdigest(), "src": src,
@@ -3408,7 +3394,7 @@ def _dec_file(path, src, used, text=None):
                 if o["letter"] == d["rec"]:
                     o["rec"] = True
         out.append(d)
-    # Older files: '## YYYY-MM-DD - Title' headings with Decision/Why fields.
+    # Accept dated headings with Decision and Why fields so older records remain readable.
     try:
         hents = parse_records(text)
     except Exception:
@@ -3461,7 +3447,6 @@ def parse_decisions(root):
     return parse_decision_sets(root)["originals"]
 
 
-# ---------------------------------------------------------------- decision ledger: D-numbers, batch reviews, clashes
 BATCH_AT = review_count.COUNT_DEFAULT
 DECISION_NUMBER = r"0{0,8}[1-9][0-9]{0,8}"
 DNUM_OWN = re.compile(
@@ -3476,7 +3461,6 @@ ASK_NUM = re.compile(r"\*\*\s*Ask\s+(\d{1,4})\b\s*[-–—:：]?\s*([^*]*)\*\*",
 REVIEW_BLIND = "every 10, with a blind reviewer"
 REVIEW_SELF = "every 10, no blind reviewer"
 REVIEW_MODES = (REVIEW_BLIND, REVIEW_SELF)
-# A missing or broken count means 10. The value still says who reviews.
 REVIEW_DEFAULT = REVIEW_BLIND
 PERSONALIZE = re.compile(r"^ {0,3}<!--\s*PERSONALIZE\b[^\r\n]*?-->\s*$", re.I)
 PERSONALIZE_END = re.compile(r"^ {0,3}<!--\s*/PERSONALIZE\s*-->\s*$", re.I)
@@ -3722,7 +3706,6 @@ def lesson_setting(instructions):
     return review_count.lesson_text(review_count.COUNT_DEFAULT)
 
 
-# ---------------------------------------------------------------- cost guardrails
 GUARD_DEFAULT_COST = 0.0  # live cost alerts are off unless a number is set (the hub always shows the estimated cost)
 GUARD_EVERY = 120  # seconds between guardrail checks in one session
 GUARD_TEXT = """Builder tracker: cost guardrails
@@ -3922,7 +3905,6 @@ def sync_events(entries, st, decs):
     return new
 
 
-# ---------------------------------------------------------------- log + lock
 LOCK_WAIT_S = 25  # Windows: give up waiting for a lock after this long (hooks time out at 30 s)
 
 
@@ -4025,7 +4007,6 @@ def rewrite_log(root, entries):
     atomic_write(p, "".join(json.dumps(x, separators=(",", ":")) + "\n" for x in entries))
 
 
-# ---------------------------------------------------------------- modes
 def lazy_signals(path, start=0, end=None, last_msg=None):
     """A cached call of run_signals, so the transcript chunk is re-read only when a choice needs it."""
     box = []
@@ -4449,7 +4430,7 @@ def mode_rescan(root_arg, times_only=False, budget=None):
 
     def times_of(path):
         if path not in tcache:
-            tcache.clear()  # one transcript at a time keeps memory small
+            tcache.clear()  # Stream one transcript at a time to keep memory bounded.
             tcache[path] = sorted(line_times(path))
         return tcache[path]
     with Locked(root):
@@ -4518,7 +4499,6 @@ def mode_rescan(root_arg, times_only=False, budget=None):
         root, nt, nh, skipped, ", %d left (run again with --times-only)" % left if left else ""))
 
 
-# ---------------------------------------------------------------- HTML
 def fam(model):
     m = (model or "").lower()
     for k in ("opus", "sonnet", "haiku"):
@@ -4989,7 +4969,6 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
             setstate(c, grey or n["ab"])
     setstate(root, False)
 
-    # ---- stretches
     def window(n):
         s = n["start"]
         if s is None:
@@ -5099,7 +5078,6 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
             n["fail"] = {"rows": rows, "tokens": sum(s["tokens"] for m, s in rows), "time": sum(tm) if tm else None, "atime": sum(atm) if atm else None, "worked": wk,
                          "span": max(s["b"] for m, s in rows) - n["sr"]["a"], "written": sum(s["written"] for m, s in rows)}
 
-    # ---- text rows and popovers
     pops = []
     for n in nodes:
         k = n["kind"]
@@ -5302,9 +5280,9 @@ DATE_PAT = r"\d{4}-\d{2}-\d{2}"
 HEAD_LINE = re.compile(r"^(#{2,3})\s+(\S.*?)\s*#*\s*$")
 PLACEHOLDER = re.compile(r"<[^>]*>|YYYY", re.I)
 SKIP_UNDATED = re.compile(r"^(archived|moved|how to|format|template|example|entries|contents|index)\b", re.I)
-FIELD_A = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)[.:：]\*\*\s*(.*)$")      # **Label:** text   /  **Label.** text
-FIELD_B = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)\*\*\s*[:：]\s*(.*)$")       # **Label**: text
-FIELD_C = re.compile(r"^\s*(?:[-*]\s+)?([A-Z][A-Za-z][\w'/&-]*(?: [\w'/&-]+){0,3}):\s+(\S.*)$")  # Label: text
+FIELD_A = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)[.:：]\*\*\s*(.*)$")
+FIELD_B = re.compile(r"^\s*(?:[-*]\s+)?\*\*([^*]{1,40}?)\*\*\s*[:：]\s*(.*)$")
+FIELD_C = re.compile(r"^\s*(?:[-*]\s+)?([A-Z][A-Za-z][\w'/&-]*(?: [\w'/&-]+){0,3}):\s+(\S.*)$")
 ITEM_BOLD = re.compile(r"^\*\*([^*]+?)\*\*(.*)$")
 
 
@@ -5526,7 +5504,6 @@ def plain_snip(body, n=220):
     return ""
 
 
-# ---------------------------------------------------------------- markdown (stdlib, HTML-escaping)
 IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
 LINK_EXT = IMG_EXT + (".md", ".pdf", ".html")
 FORBID_NAME = re.compile(r"^\.env|\.(key|pem)$", re.I)
@@ -5770,7 +5747,6 @@ def md_render(text, ctx, hb=3):
         return "<pre>%s</pre>" % e(text or "", False)
 
 
-# ---------------------------------------------------------------- artifacts tab: file list and generated view pages
 VIEW_VER = "4"
 VIEW_MAX_MD = 2 * 1024 * 1024
 VIEW_MAX_TXT = 1024 * 1024
@@ -5921,7 +5897,7 @@ def scan_artifacts(root):
         return [], stats
     dash = project_path(art, ".dashboard")
     vdir = project_path(dash, "view")
-    # Older versions wrote trail-map.html here; a user may keep it, and it is the kit's file, not a deliverable.
+    # Exclude the older generated trail map so it does not appear as a project deliverable.
     own = ("trail-map.html", "usage-log.jsonl")
     recs = []
     for dp, dn, fn in os.walk(art):
@@ -6032,7 +6008,6 @@ def artifacts_html(recs, stats, folder=""):
     return "".join(o)
 
 
-# ---------------------------------------------------------------- linked documents of a research entry
 DOC_CAP = 200 * 1024
 PAGE_DOC_CAP = 4 * 1024 * 1024
 
@@ -6316,7 +6291,6 @@ def write_task_history(root, snapshots, st, by_task, fmt_time, merge_models, agg
     atomic_write(p, "\n".join(out).rstrip("\n") + "\n")
 
 
-# ---------------------------------------------------------------- project identity and session-start context
 PH_RE = re.compile(r"<[^>]*>")
 PH_ABOUT = re.compile(r"not described yet|set up with the init command|^\(?\s*none( yet)?\s*\)?\.?$", re.I)
 GENERIC_NAMES = ("project notes", "project", "notes", "claude", "agents", "status", "readme", "claude.md", "agents.md")
@@ -6432,7 +6406,6 @@ def project_identity(root):
     except Exception:
         log_error()
     res = {"name": "", "name_src": "", "about": "", "about_src": "", "pid": "", "focus": "", "next": ""}
-    # name
     v = clean_val(pb.get("name"))
     if v:
         res["name"], res["name_src"] = v, "docs/STATUS.md Project block"
@@ -6448,7 +6421,6 @@ def project_identity(root):
             res["name"], res["name_src"] = nm, "projects list entry"
     if not res["name"]:
         res["name"], res["name_src"] = nfc(os.path.basename(root.rstrip("/"))) or root, "folder name"
-    # description
     v = clean_val(pb.get("about"))
     if v:
         res["about"], res["about_src"] = v, "docs/STATUS.md About line"
@@ -6462,7 +6434,6 @@ def project_identity(root):
             res["about"], res["about_src"] = v, "AGENTS.md Purpose"
     if not res["about"]:
         res["about_src"] = "none (hint shown)"
-    # meta
     pid = pb.get("project id") or ""
     res["pid"] = "" if PH_RE.search(pid) else pid
     fm = re.search(FOCUS_LINE, status)
@@ -6677,7 +6648,6 @@ def ctx_fig(ctx, measured, snaps):
         " fwarn" if warn else "", TA("context aria", n=e(fmt(total), True)), T("session start context"), e(ktok(total)), T("tokens unit"), bar, pop)
 
 
-# ---------------------------------------------------------------- raw file helpers (byte-preserving)
 def read_raw(path):
     if not os.path.isfile(path):
         raise FileNotFoundError(path)
@@ -6730,7 +6700,6 @@ class ListLock:
         lock_release(self.f)
 
 
-# ---------------------------------------------------------------- decision compaction: maintenance task in STATUS
 MAINT_TEXT = "Compact decisions: %d new decisions since the last compaction; follow the steps in the DECISIONS.md header"
 OLD_BUL2 = re.compile(r"^(\s*[-*]\s*)(?:\[(P\d)\]\s*|(P\d)\s+)?(todo|doing|blocked|done|waiting)\b\s*(\d{4}-\d{2}-\d{2})?\s*(\([^)]*\))?\s*([:—–-])\s*(.+)$", re.I)
 
@@ -6778,12 +6747,10 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
         lines.insert(idx, new_line + eol)
         return "".join(lines)
 
-    # 1. kit format: first "- [ ]" task line in a tasks section
     for i, v in enumerate(vis):
         if "task" in secs[i] and TASK_RE.match(v):
             ind = re.match(r"^\s*", v).group(0)
             return put(i, ind + task, eol_of(lines[i], default_eol)), "kit"
-    # 2. pipe table
     for i in range(len(vis) - 1):
         if "task" in secs[i] and vis[i].strip().startswith("|") and re.search(r"\btask\b", vis[i], re.I):
             sep = [c.strip() for c in vis[i + 1].strip().strip("|").split("|")]
@@ -6806,7 +6773,6 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
                         cells.append("")
                 row = "| " + " | ".join(cells) + " |"
                 return put(i + 2, row, eol_of(lines[i + 1], default_eol)), "table"
-    # 3. older bullet formats
     for i, v in enumerate(vis):
         if "task" in secs[i]:
             m = OLD_BUL2.match(v)
@@ -6816,7 +6782,6 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
                 sep = m.group(7)
                 lead = "todo" + (": " if sep == ":" else " %s " % sep)
                 return put(i, "%s%s%s%s" % (pre, mark, lead, label + " (Maintenance): " + body.split(": ", 1)[1]), eol_of(lines[i], default_eol)), "bullets"
-    # 4. an empty task or maintenance section
     for i, v in enumerate(vis):
         hm = re.match(r"^##\s+(.*?)\s*$", v)
         if hm and ("task" in hm.group(1).lower() or hm.group(1).strip().lower() == "maintenance"):
@@ -6825,7 +6790,6 @@ def insert_maint_task(text, n, body=None, label="Compact decisions", view=None, 
             if nxt < len(lines) and not lines[nxt].strip():
                 return put(nxt + 1, task, e_), "kit-empty-section"
             return put(nxt, e_ + task, e_), "kit-empty-section"
-    # 5. new section at the end
     t = text
     if t and not t.endswith("\n"):
         t += default_eol
@@ -6856,7 +6820,7 @@ def maintenance(root, sets):
         if os.environ.get("BUILDER_NO_STATUS_WRITE"):
             info["format"] = insert_maint_task(text, info["n"], body, view=view, todo=todo)[1]
             return info
-        text = read_raw(sp)  # re-read immediately before writing
+        text = read_raw(sp)  # Re-read under the lock so a concurrent edit is included before changing the record.
         view = english_view(text, "STATUS.md", pack) if pack else text
         if has_open_maint(view, root):
             info["open"], info["would_insert"] = True, False
@@ -6958,7 +6922,6 @@ def batch_maint(root, ledger, setting, write=False):
     return info
 
 
-# ---------------------------------------------------------------- the kit hub's two writes into a project
 def _cut_at_word(s, n):
     """Return s cut to at most n characters at a word boundary, without an ellipsis: the result stays a prefix of s."""
     s = " ".join((s or "").split())
@@ -7075,7 +7038,6 @@ def undo_entry(root, path, text, rec, today):
     clean = hs._one_line
     qm = hs.QUESTION_ID.match(rec.get("question") or "")
     qid = (rec["question"][:qm.end()].strip(" :.：．*_`") if qm else "")
-    # The DECIDED entry opens with the stamp and the question's ID, or the question itself when it has no ID.
     named = qid or _cut_at_word(clean(rec.get("question")).rstrip(" :.?"), 80)
     code = pack["_code"] if pack else "en"
     answer = rec.get("choice") if rec.get("choice") not in (None, "", "none") else rec.get("comment") or ""
@@ -7213,7 +7175,6 @@ def hub_answered(pid):
             for a in hs.given_answers(hs.parse_answers(read_text(os.path.join(hub_dir(), hs.ANSWERS_NAME)))) if a["project"] == pid}
 
 
-# ---------------------------------------------------------------- project identity: fill missing Name / About / Works with
 def identity_fill_text(text, entry, pack=None):
     """Return (new_text | None, [lines inserted], note). Inserts only the missing lines after the Project root line.
     pack: the language pack of a status record kept under the pack's names; the inserted labels then use its words."""
@@ -7274,7 +7235,7 @@ def mode_identity_fill(root_arg, dry=False):
         print("identity-fill %s: would insert (dry run): %s" % (root, " | ".join(want)))
         return
     with Locked(root):
-        text = read_raw(sp)  # re-read immediately before writing
+        text = read_raw(sp)  # Re-read under the lock to retain changes made after the initial read.
         new, want, note = identity_fill_text(text, entry, pack)
         if new is None:
             print("identity-fill %s: %s; nothing changed." % (root, note))
@@ -7283,7 +7244,6 @@ def mode_identity_fill(root_arg, dry=False):
     print("identity-fill %s: inserted %s" % (root, " | ".join(want)))
 
 
-# ---------------------------------------------------------------- projects list kept current
 def cut_words(s, n=120):
     s = " ".join((s or "").split())
     if len(s) <= n:
@@ -7429,7 +7389,6 @@ def saved_block_html(saved, md, ra=""):
     return "".join(parts)
 
 
-# ---------------------------------------------------------------- kit hub search rows and active records by area tag
 SEARCH_TITLE_MAX = 200  # characters of a record's headline kept in the page's search index
 SEARCH_TEXT_MAX = 300   # characters of the rest; a word past the cap is not found, which keeps 30 large projects small
 ENTRY_ID = re.compile(r"^[\s*_`]*((?:D\d+|Q-\d+)(?:\s*(?:,|and|&|，|、|،)\s*(?:D\d+|Q-\d+))*)[*_`]*\s*[:.：．]\s*")
@@ -7622,8 +7581,7 @@ def tag_counts(active):
     return {g: out[g] for g in TAG_GROUPS if g in out}
 
 
-# ---------------------------------------------------------------- kit hub: one page for every project, from per-project files
-OV_INACTIVE_DAYS = 183  # six months
+OV_INACTIVE_DAYS = 183
 HUB_FILE = "kit-hub.html"
 HUB_KEY = re.compile(r"[a-z0-9._-]{1,100}")
 
@@ -8283,7 +8241,6 @@ def build_hub():
         log_error()
         quota = []
     A(quota_fig(quota))
-    # The strip's second row: the tokens per day behind the figures above it, over the same window.
     A("<div class=\"schart\" role=\"group\" aria-labelledby=\"chart-h\"><div class=\"shead\"><h2 id=\"chart-h\">%s</h2>"
       "<button type=\"button\" class=\"quiet\" data-chart-table aria-pressed=\"false\">%s</button></div>"
       "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div>"
@@ -8402,7 +8359,7 @@ def build_hub():
         ra = rattr(s)
         have = s.get("lang") or "en"
         label = s["_root_label"]
-        if label == os.path.basename(s["root"].rstrip("/\\")):  # a store file from before folder_label
+        if label == os.path.basename(s["root"].rstrip("/\\")):  # Fall back to the folder path when a saved project view lacks a display label.
             label = folder_label(s["root"])
         pid = s.get("pid") or s.get("id") or ""
         want = asked.get(pid) if asked.get(pid) in all_packs() else have
@@ -8622,7 +8579,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
     logging them. A hook render (hook=True) leaves the hub alone when the Kit hub setting is off."""
     from html import escape as e
     check_templates()
-    if not hook:  # a hook learns the Kit hub setting later and may leave the hub alone
+    if not hook:
         check_generated_target(hub_path())
     INFO_N[0] = 0
     dsets = parse_decision_sets(root)
@@ -8630,7 +8587,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
     dsums = dsets["summaries"]
     maint = None
     if maintain:
-        maint = maintenance(root, dsets)  # may add one task to STATUS.md and one log entry
+        maint = maintenance(root, dsets)
     instructions = builder_instructions(root)
     ledger, bmaint = {}, None
     try:
@@ -8741,7 +8698,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
     except Exception:
         log_error()
     arows = assistant_rows(alog, entries)
-    # The headline counts every assistant; the per-task tables below still count only what the hooks recorded.
     head = {"total": sum(r["tokens"] for r in arows) if arows else tot["total"], "output": sum(r["output"] for r in arows) if arows else tot["output"]}
     today_k = datetime.now().strftime("%Y-%m-%d")
     days14 = [(datetime.now() - timedelta(days=13 - i)).strftime("%Y-%m-%d") for i in range(14)]
@@ -8829,7 +8785,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
     def sess_label(ts):
         return time_tag(ts)
 
-    # ---------------- task data
     status_keys = {tkey(t["title"]) for t in st["tasks"]}
     lineage = {"final": {}, "from": {}, "dropped": {}, "info": {}}
     try:
@@ -8915,7 +8870,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
         o3.append("</div>")
         return "".join(o3)
 
-    # ---------------- epics
     egroups = []
     for ep in set(cards_open) | set(cards_closed) | set(cards_drop):
         op, cl, dr = cards_open.get(ep, []), cards_closed.get(ep, []), cards_drop.get(ep, [])
@@ -8943,14 +8897,13 @@ def build_html(root, maintain=False, collect=True, hook=False):
             out.append("<span class=\"%s\" title=\"%s\"><span%s>%s) %s</span>%s%s</span>" % (cls, e(o["text"]), ra, e(o["letter"]), e(o["text"]), rec, tag))
         return "<div>%s</div>" % "".join(out)
 
-    # ---------------- trail map (mind map of decisions, costed)
     dseen = {}
     for x in events:
         if x.get("kind") == "decision_seen":
             dseen[x.get("key")] = x.get("ts")
             if x.get("key2"):
                 dseen[x["key2"]] = x.get("ts")
-    for d_ in decs:  # fall back to the old key for entries not yet migrated
+    for d_ in decs:  # Match the legacy key until the stored entry has a replacement key.
         if d_["key"] not in dseen and d_["okey"] in dseen:
             dseen[d_["key"]] = dseen[d_["okey"]]
     mm = {"svg_lr": "", "svg_tb": "", "pops": "", "lines": [], "dec_tip": {}}
@@ -8960,7 +8913,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
     except Exception:
         log_error()
 
-    # ---------------- decisions
     dsorted = sorted(decs, key=lambda d: (dseen.get(d["key"]) or "", d["date"], -d["idx"]), reverse=True)
     dbf = {}
     for x in events:
@@ -9069,7 +9021,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
             more += "<div><b>%s:</b> %s</div>" % (T("s:COMPACTED"), e(d["compacted"]))
         more += picked_html(d.get("picked"))
         shown = e(rest or d["text"])
-        # A user's answer opens with the DECIDED keyword and the question's ID; it reads as "Q-7 answered: <choice>".
         am = re.match(r"^\**DECIDED\b\**\s*(.*)$", rest or d["text"], re.I)
         if am:
             qid_, said = entry_id(am.group(1))
@@ -9199,7 +9150,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
                 T("date withdrawn", date=day_tag(w_["date"])), ra, e(w_["title"]),
                 T("withdrawn by user picked", stamp=e(w_["stamp"]), who="<bdi translate=\"no\">%s</bdi>" % e(w_["who"])) if w_["who"] else T("withdrawn by user", stamp=e(w_["stamp"]))))
 
-    # ---------------- sessions
     by = {}
     for x in entries:
         by.setdefault(x.get("session_id"), []).append(x)
@@ -9248,7 +9198,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
     if not by:
         sh.append("<p class=\"empty\">%s</p>" % T("nothing logged"))
 
-    # ---------------- journal, lessons, research (read from docs/)
     dline = day_tag
 
     def field_html(en, labels, skip_none=False, pack=None):
@@ -9339,7 +9288,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
     skip_self = set()
     for nm_ in ("RESEARCH.md", "research-archive.md"):
         skip_self.add(os.path.realpath(record_path(root, nm_)))
-    skip_self.add(os.path.realpath(os.path.join(art_dir, "trail-map.html")))  # an older version's page, never a source
+    skip_self.add(os.path.realpath(os.path.join(art_dir, "trail-map.html")))  # An existing generated page is output and must never be treated as a research source.
     budget = [PAGE_DOC_CAP]
     find_ctx = {"root": root, "art": art_dir, "dirs": [root, docs_dir], "abs": True}
 
@@ -9401,7 +9350,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
     journal_body = split_group(jrows, (), "the journal", len(jents), (T("date"), T("assistant"), T("s:Summary")))
     pstats["journal"], pstats["lessons_cur"], pstats["lessons_arc"] = len(jents), len(les_cur), len(les_arc)
 
-    # ---------------- work ledger: every task's agents, usage, tools, decisions and reviews, summed into plans
     wl = hub_module_ledger()
     lkey, ltasks = {}, []
     for i_, t in enumerate(st["tasks"]):
@@ -9445,7 +9393,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
                                 for k_, m_ in LG["tasks"].items()},
                       "untied_why": sorted({r_.get("why") or "" for r_ in LG["untied"]["log"]})}
 
-    # ---------------- decisions and lessons in force, by area tag
     active = {"decisions": [], "lessons": []}
     try:
         active = active_records(decs, dsums, les_cur)
@@ -9475,7 +9422,6 @@ def build_html(root, maintain=False, collect=True, hook=False):
         + mm_legend() + "<div class=\"svgwrap\" tabindex=\"0\" aria-label=\"%s\"%s>%s%s</div><div id=\"mmpop\" class=\"mmpop\" role=\"tooltip\"%s></div>" % (TA("mind map aria"), ra, mm["svg_lr"], mm["svg_tb"], ra) \
         + "<div id=\"mm-pops\" hidden>%s</div></div>" % mm["pops"]
 
-    # ---------------- the project strip's figures over all time, and what the project is, under its name
     nsess_all = lproj["sessions"]
     cost_all = lproj.get("cost") or 0
     strip_figs = "".join(x for x in (
@@ -9517,8 +9463,7 @@ def build_html(root, maintain=False, collect=True, hook=False):
         return role_words.get(r_) or e(r_)
 
     def agents_line(m_):
-        """The agents of a task, plan or project with their roles, such as 'Quiet Anvil (orchestrator)'; an agent known
-        only from its log, without a codename, is named by its role."""
+        """List agents by role, using the role as the display name for a session without a codename."""
         ags = wl.agents_view(m_)[1]
         parts, unnamed = [], {}
         for a_ in ags:
@@ -10335,8 +10280,7 @@ def mode_theme(action, name, source="default"):
         raise ValueError("The theme %s does not pass its checks; fix each error above." % name)
 
 
-# ---------------------------------------------------------------- task rules check and role hooks (every host)
-# Exit codes of `trail.py check`, documented in the tracker guide: hooks and scripts tell "problems" from "could not check".
+# The exit codes let hook callers distinguish task-rule problems from an unavailable check.
 CHECK_CLEAN, CHECK_FAILED, CHECK_PROBLEMS = 0, 1, 3
 # Codex cuts text a hook adds at about 2,500 tokens; a longer role pack is replaced by a pointer to its skill.
 CODEX_CONTEXT_CHARS = 9000
@@ -10372,7 +10316,6 @@ def task_problems(root, titles=True):
     return out
 
 
-# ---------------------------------------------------------------- compaction: the count each turn and the check after
 TIDY_AT = review_count.COUNT_DEFAULT
 TIDY_LINES = 1000
 TIDY_FOUR = ("DECISIONS.md", "LESSONS.md", "decisions-archive.md", "lessons-archive.md")
@@ -10559,11 +10502,11 @@ def tidy_default_folder(root):
 
 
 def tidy_check(root, before):
-    """Compare the four records of the project at root with their copies in the folder before.
+    """Compare the active and archived records with their saved copies.
 
-    Returns (rows, failures, summary): rows are (check, passed, details) for checks 1, 2, 5, 6 and 8 of the
-    tidy-records skill, failures lists (check, entry) for each entry that fails. Raises ValueError when before is not a
-    folder."""
+    Return (rows, failures, summary). Rows contain (check, passed, details), and failures contain
+    (check, entry). Raise ValueError when before is not a folder.
+    """
     if not os.path.isdir(before):
         raise ValueError("There is no copy of the records from before at %s. Save one first with: trail.py tidy-check "
                          "<project> --save" % before)
@@ -10584,7 +10527,7 @@ def tidy_check(root, before):
     arc_lines = {e for e, _v in arc_a}
     larc_text = "\n" + texts["lessons-archive.md"]["after"] + "\n"
 
-    # 1 Nothing lost: an entry that left a record, or an archived one, is in its archive word for word.
+    # Preserve existing archive entries and require an exact archive copy of every entry removed from active records.
     left_d = [e for e, v in rec_b if _no_tags(v) not in kept]
     left_l = [e for e, v in les_b if _no_tags(v, True) not in kept_l]
     for e in left_d + [e for e, _v in arc_b]:
@@ -10595,7 +10538,7 @@ def tidy_check(root, before):
             fail.append(("1 Nothing lost", e.split("\n", 1)[0]))
     one = "%d decisions and %d lessons left the records" % (len(left_d), len(left_l))
 
-    # 2 Every number: each number is still in the record, or archived and named by an entry of the record.
+    # Keep each decision ID reachable from the active record after archiving.
     own_a = set().union(*[_dec_ids(v) for _e, v in rec_a]) if rec_a else set()
     named = set(ANY_ID.findall(" ".join(v for _e, v in rec_a)))
     archived = set().union(*[_dec_ids(v) for _e, v in arc_a]) if arc_a else set()
@@ -10605,13 +10548,14 @@ def tidy_check(root, before):
             fail.append(("2 Every number", "%s is %s" % (n, "archived but no entry of the record names it" if n in archived
                                                            else "neither in the record nor in the archive")))
 
-    # 5 User rulings: each one is in the record with the same text; a tag may be added.
+    # Preserve the original wording of a user ruling even when adding a tag.
     rulings = [(e, v) for e, v in rec_b if _dec_parts(v)[1] == "user-request"]
     for e, v in rulings:
         if _no_tags(v) not in kept:
             fail.append(("5 User rulings", e))
 
-    # 6 Open work: open questions, decisions no completed batch review covers, rulings and recent lessons stay.
+    # Keep open questions, user rulings, decisions newer than the latest review or outside any reviewed
+    # range, and lessons from the last seven days in the active records.
     ranges = [tuple(map(int, m.groups())) for m in (BATCH_RANGE.match(_dec_parts(v)[2]) for _e, v in rec_b + arc_b) if m]
     newest_batch = next((i for i, (_e, v) in enumerate(rec_b) if BATCH_RANGE.match(_dec_parts(v)[2])), len(rec_b))
     fixed = []
@@ -10635,7 +10579,6 @@ def tidy_check(root, before):
         if _no_tags(v, True) not in kept_l:
             fail.append(("6 Open work", e.split("\n", 1)[0]))
 
-    # 8 Format: every decision line splits into date, who, text and known fields, with a reason.
     for e, v in rec_a:
         _d, who, text, fields = _dec_parts(v)
         keys = [re.match(r"^([A-Z][A-Z ]*?)\s*%s" % CO, f) for f in fields]
@@ -10780,9 +10723,8 @@ def spawn_problems(host, tool, args, root):
         if not args.get("task_name"):
             out.append("it has no `task_name` naming the task")
     elif host == "grok":
-        # Grok Build documents only toolName and toolInput; the argument names are those of a local session's
-        # spawn_subagent call (subagent_type, prompt, description), so a call without a prompt is of a shape the kit
-        # does not know and is not judged, while a prompt without a kit type is a helper of the wrong type.
+        # Grok Build documents the hook envelope but not the spawn arguments. Skip unrecognized shapes.
+        # A recognized prompt without a kit role is a helper start of the wrong type.
         if "prompt" in args:
             if args.get("subagent_type") not in kit:
                 out.append("its `subagent_type` is not `builder-helper` or `builder-reviewer`")
@@ -10974,7 +10916,7 @@ def grok_reply(event, data, block, st, root):
     in case it honours that; where it does not, both are ignored."""
     if event == "SessionStart":
         context = with_integrity(GROK_START, integrity_line())
-        # Grok Build documents no model in a hook's input; the check runs only if a later version passes one.
+        # Check the model only when the hook input supplies one.
         model = model_notice("grok", data.get("model"), root, st)
         return claude_like(event, context=context + ("\n\n" + model if model else ""))
     if event == "PreToolUse":

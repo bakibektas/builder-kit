@@ -22,7 +22,6 @@
   <text x="28" y="38" class="font hdr">How the location check prevents editing the wrong folder</text>
   <text x="28" y="56" class="font sub">Runs at every session start and resume, before any file is edited.</text>
 
-  <!-- Left column: three inputs -->
   <rect x="24" y="78" width="220" height="62" rx="9" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
   <text x="38" y="100" class="mono box-t">HERE</text>
   <text x="38" y="118" class="font box-b">Current working folder on disk</text>
@@ -38,36 +37,30 @@
   <text x="38" y="270" class="font box-b">Project id &amp; Project root in</text>
   <text x="38" y="284" class="mono box-b">docs/STATUS.md</text>
 
-  <!-- Converging lines to Compare box -->
   <line x1="244" y1="109" x2="296" y2="170" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
   <line x1="244" y1="185" x2="296" y2="185" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
   <line x1="244" y1="261" x2="296" y2="200" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
 
-  <!-- Center Compare box -->
   <rect x="300" y="138" width="176" height="94" rx="12" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
   <text x="322" y="168" class="font box-t">Compare paths</text>
   <text x="322" y="188" class="font box-b">Do HERE, THERE, and</text>
   <text x="322" y="203" class="font box-b">RECORD agree on</text>
   <text x="322" y="218" class="font box-b">the same folder?</text>
 
-  <!-- Right column: 3 outcomes -->
   <line x1="476" y1="162" x2="530" y2="112" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
   <line x1="476" y1="185" x2="530" y2="185" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
   <line x1="476" y1="208" x2="530" y2="262" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
 
-  <!-- Outcome 1: Pass -->
   <rect x="534" y="76" width="320" height="68" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
   <text x="548" y="98" class="font ok">Match: proceed</text>
   <text x="548" y="116" class="font box-b">Report "Project: id at HERE", read the notes,</text>
   <text x="548" y="131" class="font box-b">agree the next step, and continue work.</text>
 
-  <!-- Outcome 2: Fresh empty folder -->
   <rect x="534" y="154" width="320" height="68" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
   <text x="548" y="176" class="font warn">New chat + no STATUS.md: auto-register</text>
   <text x="548" y="194" class="font box-b">Create the five docs/ notes, set Project root to</text>
   <text x="548" y="209" class="font box-b">HERE, report what was created, and carry on.</text>
 
-  <!-- Outcome 3: Mismatch or missing identity -->
   <rect x="534" y="232" width="320" height="82" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
   <text x="548" y="254" class="font stop">Mismatch or no Project block: stop &amp; ask</text>
   <text x="548" y="272" class="font box-b">Write nothing. Ask a numbered question (1 or 2):</text>

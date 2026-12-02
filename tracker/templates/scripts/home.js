@@ -1,7 +1,5 @@
 /* ABOUTME: The kit hub's home view: the totals, the project table, the questions waiting and the token chart.
    ABOUTME: Sums every figure again for the time window on screen and draws the chart. */
-/* The home view: totals with the token chart under them, the project table and the questions waiting, all for one time
-   window. */
 (function(){
 var H=kitJSON("kit-home")||{series:[],p:{},window:30,sort:"last active",columns:[],show:"active"};
 var table=document.getElementById("ptable"),body=table?table.tBodies[0]:null,chart=document.getElementById("kit-chart"),asTable=false,win=kitWinParse(H.window)||30;
@@ -19,7 +17,6 @@ if(sortDir==="descending")c=-c;return c||rowVal(b,"last active")-rowVal(a,"last 
 for(var i=0;i<rs.length;i++)body.appendChild(rs[i]);cap();
 var ths=table.tHead.rows[0].cells;for(var j=0;j<ths.length;j++){var b=ths[j].querySelector("button[data-sort]");if(b)ths[j].setAttribute("aria-sort",b.getAttribute("data-sort")===k?sortDir:"none")}
 if(save){kitLs("kit-sort",k);kitLs("kit-sort-dir",sortDir)}}
-/* Every figure that counts over time is summed again from the day by day data, and every heading names the window. */
 function fill(scope,keys){var t=today(),els=scope.querySelectorAll("[data-wsum]");
 for(var i=0;i<els.length;i++){var m=els[i].getAttribute("data-wsum"),tr=els[i].closest("tr[data-key]"),list=tr?[tr.getAttribute("data-key")]:keys,v=0;
 for(var j=0;j<list.length;j++)v+=kitWinSum(pmap(list[j],m),win,t);

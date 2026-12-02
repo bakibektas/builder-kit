@@ -32,9 +32,7 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# One row per system. To move to another Python, change this table only:
-# take the SHA-256 from python.org's release page and from the SHA256SUMS
-# file of the python-build-standalone release.
+# Pin each system's archive to its publisher's SHA-256. A changed archive must fail the build.
 PYTHON_BUILDS = {
     "windows-x64": {
         "python": "3.15.2",
@@ -58,8 +56,7 @@ PYTHON_BUILDS = {
     },
 }
 
-# What a user does not need: development and test files, scratch work, Git
-# metadata. Matched against the first part of each path.
+# Exclude development material and Git metadata by the first part of each path.
 EXCLUDED_TOP = {".git", ".github", ".tmp", ".artifacts", "tests", "release"}
 EXCLUDED_NAMES = {".gitignore", ".DS_Store", "__pycache__"}
 # A package without these cannot install the kit or run the hub.
@@ -68,7 +65,7 @@ REQUIRED_FILES = {"README.md", "INSTALL.md", "PROTOCOL.md", "HISTORY.md", "insta
 
 SUMS_NAME = "SHA256SUMS.txt"
 CHUNK = 1 << 20
-ZIP_EPOCH = 315532800  # 1980-01-01 00:00:00 UTC
+ZIP_EPOCH = 315532800
 
 
 class BuildError(Exception):
@@ -123,7 +120,6 @@ def kit_files(source):
         paths = [p for p in listed.decode("utf-8").split("\0") if p]
     else:
         paths = [p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()]
-    # A tracked file deleted in the working tree has nothing to pack.
     files = sorted(p for p in paths if not is_excluded(p) and (source / p).is_file())
     missing = sorted(REQUIRED_FILES - set(files))
     if missing:

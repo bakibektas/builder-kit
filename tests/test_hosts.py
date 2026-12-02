@@ -313,7 +313,6 @@ class TestEnableDisable(HostHome):
         self.assertTrue((self.home / ".agents" / "skills" / "checkpoint" / "SKILL.md").is_file())
         self.assertTrue((self.home / ".codex" / "agents" / "builder_helper.toml").is_file())
         self.assertIn("hook codex", (self.home / ".codex" / "hooks.json").read_text(encoding="utf-8"))
-        # Claude Code's files are not touched by turning Codex on.
         self.assertEqual({p: p.read_bytes() for p in (self.home / ".claude").rglob("*") if p.is_file()}, before)
         self.assertEqual(self.answers_line("Assistants"), "Claude Code, Codex")
         self.assertEqual(self.manifest()["hosts"]["codex"]["state"], "on")
@@ -330,14 +329,12 @@ class TestEnableDisable(HostHome):
         self.assertTrue(backup.parent == self.builder / "backups")
         left = sorted(p.relative_to(claude).as_posix() for p in claude.rglob("*") if p.is_file())
         self.assertEqual(left, ["CLAUDE.md", "settings.json", "skills/my-notes/SKILL.md"])
-        # The owner's paragraph stays in their own instruction file; no kit text, version or preferences remain.
         entry = (claude / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertEqual(entry.strip(), OWN_PARAGRAPH)
         settings = json.loads((claude / "settings.json").read_text(encoding="utf-8"))
         self.assertEqual(settings["hooks"], {"Stop": [FOREIGN_HOOK]})
         self.assertEqual(settings["model"], "opus")
         self.assertNotIn(install.NARROW_GRANT, json.dumps(settings))
-        # Every removed text is in the backup, the edited skill with the owner's edit.
         self.assertIn("Also tidy the desk.", (backup / ".claude" / "skills" / "checkpoint" / "SKILL.md").read_text(encoding="utf-8"))
         self.assertTrue((backup / ".claude" / "builder-protocol.md").is_file())
         m = self.manifest()
@@ -399,7 +396,7 @@ class TestEnableDisable(HostHome):
         install.disable_host(self.profile, self.kit, "grok")
         self.assertEqual((grok / "config.toml").read_text(encoding="utf-8"), own)
         install.disable_host(self.profile, self.kit, "codex")
-        # The kit wrote Codex's settings file from nothing, so without the kit's line nothing of it is left.
+        # The kit created this file and owns its only value, so disabling the kit may remove it.
         self.assertFalse((self.home / ".codex" / "config.toml").exists())
         self.assertEqual(self.check(), [])
 
@@ -420,7 +417,6 @@ class TestEnableDisable(HostHome):
         asks = done["asks"]
         self.assertEqual([a["target"] for a in asks], [install.fwd(skill)])
         self.assertEqual(sorted(asks[0]["choices"]), ["kit", "mine"])
-        # The recommended choice comes preselected, so the owner only has to confirm it.
         self.assertEqual(asks[0]["choice"], asks[0]["recommend"])
         self.assertFalse((self.home / ".codex" / "AGENTS.md").exists())
         self.assertEqual(install.host_states(self.profile)["codex"], "never")
@@ -751,7 +747,7 @@ class TestHubAssistants(HostHome):
         return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
 
     def test_a_copy_customized_in_one_assistant_carries_the_kits_original_for_its_column(self):
-        # The owner's report: a skill customized in Codex's folder showed only the text box, with no difference.
+        # Customize just the Codex copy to exercise per-assistant differences.
         self.install(Assistants="Claude Code, Codex")
         codex = self.home / ".agents" / "skills" / "checkpoint" / "SKILL.md"
         codex.write_text(self.kit_skill("checkpoint") + "\nAlso tidy the desk.\n", encoding="utf-8")
@@ -762,10 +758,8 @@ class TestHubAssistants(HostHome):
         self.assertEqual((cx["status"], cl["status"]), ("changed", "default"))
         text = lambda c, f: c[f] or st["texts"].get(c[f[0] + "ref"], "")
         self.assertIn("Also tidy the desk.", text(cx, "text"))
-        # Each column compares its copy with the kit's original; an unchanged copy is its own original.
         self.assertEqual(text(cx, "default").strip(), self.kit_skill("checkpoint").strip())
         self.assertEqual(cl["default"] + cl.get("dref", ""), "")
-        # Each column names the file it saves to, so one copy can go back to the original alone.
         self.assertEqual((cx["file"], cl["file"]), ("kit:codex:skill:checkpoint", "kit:claude:skill:checkpoint"))
         self.assertEqual(skill["copies"]["claude"]["key"], "")
         core = {c["id"]: c for c in st["copies"]}["core:your role first"]
@@ -974,7 +968,6 @@ if __name__ == "__main__":
 
 class TestDetectCommand(unittest.TestCase):
     def test_an_assistant_found_as_an_app_is_reported_without_an_error(self):
-        # The Antigravity app is found by its bundle and has no command on the PATH.
         found = {"host": "antigravity", "installed": True, "found_by": "app",
                  "command": "/Applications/Antigravity.app", "settings_dir": "/Users/x/.gemini"}
         lines = []

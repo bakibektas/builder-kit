@@ -53,7 +53,7 @@ class TestRestoreKitVersion(unittest.TestCase):
 
 
 class TestNoMakeThemTheSame(unittest.TestCase):
-    """Making the copies the same overwrote one assistant's copy with no way back, so the page no longer offers it."""
+    """Ensure an assistant's instruction copy cannot be overwritten by copying over another assistant's text."""
 
     def test_no_text_or_route_is_left(self):
         js = (TRACKER / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")

@@ -328,7 +328,6 @@ class TestThemeFolders(Home):
         loaded = ht.load("contrast", str(self.home))
         self.assertEqual(loaded["errors"], [])
         self.assertEqual(loaded["tokens"]["--kh-radius-medium"], {"all": "9px"})
-        # What the kit's contrast theme sets is still inherited.
         self.assertEqual(loaded["tokens"]["--kh-accent"]["dark"], "#ffd60a")
         settings = hs.parse_hub_settings("## Appearance\n- Theme: contrast\n")
         look = hs.page_theme(hs.Paths(str(self.home), {}), settings)
@@ -358,7 +357,7 @@ class TestThemeFolders(Home):
                 "## Theme paper\n- light bg: #fafafa\n- dark bg: #101010\n")
         s = hs.parse_hub_settings(text)
         self.assertEqual(s["Appearance"]["Theme"], "default")
-        # Only the line the user changed counts in the section the kit used to write.
+        # In legacy Theme quiet settings, only deviations from the shipped defaults count as overrides.
         self.assertEqual(s["themes"]["quiet"], {"light accent": "#224488"})
         listed = ht.list_themes(str(self.home), s["themes"])
         self.assertEqual(listed["paper"]["source"], "settings")

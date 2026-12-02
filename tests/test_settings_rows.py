@@ -287,7 +287,6 @@ class TestRenderedRows(unittest.TestCase):
 
     def test_every_supported_assistant_has_a_tab_with_its_on_or_off_mark(self):
         self.assertEqual(self.out["assistants"]["tabs"], ["Claude Code On", "Codex Off", "Antigravity (App and CLI) Off", "Grok Build Off"])
-        # The place under the switch where its answers open, empty until the switch is used.
         self.assertEqual(self.out["assistants"]["panel"], 1)
 
     def test_plan_is_a_dropdown_and_models_are_families_with_recommendations(self):
@@ -299,7 +298,6 @@ class TestRenderedRows(unittest.TestCase):
         self.assertEqual(plan["value"], "Ultra")
         own = ["Use the assistant's own setting", "Let the assistant choose"]
         self.assertEqual(orch["options"], own + ["Fable (recommended)", "Opus (recommended)", "Sonnet", "Haiku"])
-        # On a plan above the base tier the helper is recommended Opus.
         self.assertEqual(helper["options"], own + ["Fable", "Opus (recommended)", "Sonnet", "Haiku"])
         self.assertEqual(audit["options"], own + ["Fable", "Opus (recommended)", "Sonnet", "Haiku"])
         self.assertEqual([s["groups"] for s in (orch, helper, reviewer, audit)], [0, 0, 0, 0])
@@ -313,7 +311,6 @@ class TestRenderedRows(unittest.TestCase):
         ins = self.out["instructions"]
         self.assertEqual(ins["pills"], ["Customized"])
         self.assertEqual(ins["origin"], "Custom")
-        # Each instruction names the assistants where it is active; the Instructions page has no assistant tabs.
         self.assertEqual(ins["tags"], ["Claude Code"])
         self.assertEqual(ins["hosttabs"], 0)
         self.assertEqual((ins["differs"], ins["same"]), (0, False))
@@ -321,15 +318,12 @@ class TestRenderedRows(unittest.TestCase):
     def test_the_edit_view_shows_the_difference_then_the_tools_then_the_actions(self):
         ins = self.out["instructions"]
         self.assertEqual(ins["order"], ["diff", "tools", "actions"])
-        # Open by default, with no toggle to show it: a summary line and the changed line in red and green.
         self.assertEqual(ins["diff"]["toggle"], False)
         self.assertGreaterEqual(ins["diff"]["del"], 1)
         self.assertGreaterEqual(ins["diff"]["add"], 1)
         self.assertEqual(ins["diff"]["sum"], "1 line changed")
         self.assertEqual(ins["tools"], ["Edit the text", "Restore all"])
-        # One column per enabled assistant: its name, its file and its own way back to the kit's original.
         self.assertEqual(ins["cols"], [["Claude Code", True, "Restore kit version"]])
-        # Cancel at the bottom left, Save at the bottom right, off until the text changed.
         self.assertEqual(ins["acts"], [["Cancel", False], ["Save", True]])
         self.assertEqual(ins["opened"], ["Hide the text", True])
 

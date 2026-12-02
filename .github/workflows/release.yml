@@ -37,9 +37,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The script uses only the standard library, so the runner's own python3 serves.
-      # It refuses a kit whose version differs from the tag, and any upstream
-      # Python archive whose SHA-256 differs from the pinned one.
+      # Keep the package build independent of runner-installed dependencies. The builder checks
+      # the kit version against the tag and verifies the pinned SHA-256 of every Python archive.
       - name: Build the packages
         env:
           TAG: ${{ github.ref_name }}

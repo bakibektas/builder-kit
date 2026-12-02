@@ -278,7 +278,6 @@ class TestCodexForkedHelper(unittest.TestCase):
             msg(now, "assistant", "Copper Finch [O] Starting a helper."),
             {"timestamp": iso(now), "type": "response_item", "payload": {"type": "function_call", "name": "spawn_agent", "arguments": "{}"}},
             {"timestamp": iso(now), "type": "event_msg", "payload": {"type": "turn_aborted"}},
-            # The helper's own turn.
             {"timestamp": iso(now + 1), "type": "turn_context", "payload": {"model": "gpt-test"}},
             {"timestamp": iso(now + 2), "type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": "x"}},
             msg(now + 3, "assistant", "Wrote the terms.\n\nTask: Launch the shop / Write the terms\nRole: helper"),
@@ -391,7 +390,6 @@ class TestLedgerRender(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertAlmostEqual(work["plans"][PLAN][field], sum(t[field] for t in tasks.values() if t["plan"] == PLAN), places=5)
                 self.assertAlmostEqual(work["project"][field], sum(p[field] for p in work["plans"].values()) + work["untied"][field], places=5)
-        # Every figure the strip and the home view show equals the ledger.
         self.assertEqual(summary["totals"]["tokens"], total)
         self.assertEqual(sum(n for d in summary["adays"].values() for n in d.values()), total)
         self.assertEqual({a: sum(d.values()) for a, d in summary["adays"].items()}, {"claude": 1907, "codex": 1970, "antigravity": 154})
@@ -400,7 +398,7 @@ class TestLedgerRender(unittest.TestCase):
 
         cart = tasks["Build the cart"]
         self.assertEqual(cart["decisions"], 1)
-        self.assertEqual(cart["sessions"], 2)  # the Antigravity helper belongs to its parent's session
+        self.assertEqual(cart["sessions"], 2)
         self.assertEqual(cart["tools"], {"Write": 1, "write_to_file": 1})
         self.assertEqual(cart["agents"], 3)
         self.assertEqual([(a["who"], a["roles"]) for a in cart["agents_list"]],
@@ -428,7 +426,6 @@ class TestLedgerRender(unittest.TestCase):
                 self.assertIn(visible, home)
         self.assertNotIn("Antigravity CLI</b>", home)
 
-        # A second render reads the cache and changes nothing.
         again, _hub, _summary = self.render()
         self.assertEqual(again["work"]["project"], work["project"])
         self.assertEqual(again["work"]["tasks"]["Build the cart"]["tokens"], want["Build the cart"])

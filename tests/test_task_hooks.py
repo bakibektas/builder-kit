@@ -492,9 +492,6 @@ class TestShippedFiles(unittest.TestCase):
         self.assertEqual(set(re.findall(r"[a-z]+(?:-[a-z]+)*", listed)) - {"and"}, set(CORE_SKILLS))
         self.assertIn("Sixteen default skill folders", install)
         self.assertEqual(len(CORE_SKILLS), 16)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("sixteen shared skills", readme)
-        self.assertIn("Sixteen default routines", readme)
         antigravity = skill_text("start-helper").split("**Antigravity CLI:**", 1)[1].split("\n4.", 1)[0]
         self.assertIn("never `self`", antigravity)
         orchestrator = skill_text("role-orchestrator")

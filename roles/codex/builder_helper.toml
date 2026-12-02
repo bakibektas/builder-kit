@@ -4,8 +4,8 @@
 name = "builder_helper"
 description = "Builder Kit helper. Carries out one bounded task from a brief that opens with Task: and Role: helper, then reports to the assistant that started it."
 # Set at install from the Helper entry of the Role models preference. Left out, the orchestrator chooses.
+# The installer replaces the empty model marker when an exact model ID is selected.
 # model = ""
-# model_reasoning_effort = ""
 developer_instructions = '''
 # Builder helper
 

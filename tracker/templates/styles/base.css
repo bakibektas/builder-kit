@@ -1,5 +1,4 @@
-/* The kit hub's structure, layout and components. Every colour, type size, family, radius, shadow and duration
-   comes from a design token (THEMING.md); the theme sets the tokens. A test fails on any raw value here. */
+/* Components use design tokens so themes can change their appearance without editing this sheet. */
 
 /* == Page == */
 *{box-sizing:border-box}
@@ -14,8 +13,7 @@ main{max-width:var(--kh-layout-max-width);margin:0 auto;padding:var(--kh-space-6
 /* Diagrams and charts are drawn left to right with time running to the right in every language, like the numbers on
    their axes; their own text still reads in its direction. */
 .chart svg,.svgwrap{direction:ltr}
-/* The hub's own words are English. In a right-to-left page each English phrase keeps its own order, so "6 days ago"
-   and a closing full stop stay where English puts them, while the phrase sits where the right-to-left layout puts it. */
+/* In right-to-left layouts, preserve the order and punctuation of English fallback phrases. */
 :root[dir=rtl] :is(time,.kupd,.fsub,.empty,.note,.muted,.kcount,.fcount,.cnt,.pupd,.ameta3,.asnote,.cmpnote,.sp-help,.sp-lede,.sp-hint,.sp-msg,.sp-st,.ptable th button,.ptable td.c-waiting span){unicode-bidi:plaintext}
 /* plaintext would align an English sentence by its own direction; it stays on the page's start edge instead. */
 :root[dir=rtl] :is(.empty,.note,.muted,.kcount,.ameta3,.sp-help,.sp-lede,.sp-hint,.sp-msg){text-align:right}
@@ -53,7 +51,6 @@ a:active{color:var(--kh-link-text-pressed)}
 a:focus-visible{color:var(--kh-link-text-focus)}
 /* A link in a sentence cannot rely on colour alone, so reading text keeps its links underlined. */
 .md a,.desc a{text-decoration-color:currentColor}
-/* The product name and a search result are links that keep the text colour; they show the link colour on hover. */
 #kit-results a,.kname{color:var(--kh-link-quiet-text);text-decoration-color:var(--kh-link-quiet-underline)}
 .kname:hover{color:var(--kh-link-quiet-text-hover);text-decoration-color:var(--kh-link-quiet-underline-hover)}
 
@@ -97,7 +94,6 @@ button.ghost:disabled,button.quiet:disabled{background:var(--kh-button-ghost-bg-
 /* A quiet button is an action written as a link: it sits in a line of text or beside a title. */
 button.quiet{min-height:var(--kh-control-height-small);padding:0 var(--kh-space-3);text-underline-offset:3px}
 button.quiet:hover{text-decoration:underline}
-/* An icon button: the gear, the info marks. */
 .gear,.ib{display:inline-flex;align-items:center;justify-content:center;width:var(--kh-icon-button-size);height:var(--kh-icon-button-size);min-height:0;padding:0;flex:none;
 border:var(--kh-button-border-width) solid var(--kh-icon-button-border);border-radius:var(--kh-icon-button-radius);background:var(--kh-icon-button-bg);color:var(--kh-icon-button-text);
 box-shadow:var(--kh-icon-button-shadow);line-height:0;cursor:pointer}
@@ -162,7 +158,6 @@ input[type=radio]:checked{background:var(--kh-radio-bg-selected);border-color:va
 input[type=radio]:checked::before{transform:scale(1)}
 input[type=radio]:disabled{background:var(--kh-radio-bg-disabled);border-color:var(--kh-radio-border-disabled)}
 input[type=radio]:disabled::before{background:var(--kh-radio-mark-disabled)}
-/* A switch is a checkbox drawn as a track and a knob, for settings that are on or off. */
 input[type=checkbox].kh-switch{width:var(--kh-switch-width);height:var(--kh-switch-height);border-radius:var(--kh-radius-round);place-content:center start;
 background:var(--kh-switch-track);border-color:var(--kh-switch-border);padding:0 var(--kh-space-1);box-shadow:none}
 input[type=checkbox].kh-switch::before{width:calc(var(--kh-switch-height) - 6px);height:calc(var(--kh-switch-height) - 6px);clip-path:none;border-radius:var(--kh-radius-round);
@@ -176,7 +171,6 @@ input[type=checkbox].kh-switch:checked::before{background:var(--kh-switch-thumb-
 :root[dir=rtl] input[type=checkbox].kh-switch:checked::before{transform:translateX(calc(var(--kh-switch-height) - var(--kh-switch-width)))}
 input[type=checkbox].kh-switch:disabled{background:var(--kh-switch-track-disabled);border-color:var(--kh-switch-border-disabled)}
 input[type=checkbox].kh-switch:disabled::before{background:var(--kh-switch-thumb-disabled)}
-/* Two related switches in one settings row, each named beside its switch. */
 .sp-pair{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-7);padding-top:var(--kh-space-1)}
 .sp-pair-item{display:inline-flex;align-items:center;gap:var(--kh-space-4);cursor:pointer;
 font-family:var(--kh-switch-family),var(--kh-font-script);font-size:var(--kh-switch-size);font-weight:var(--kh-switch-weight);
@@ -189,8 +183,7 @@ font-family:var(--kh-radio-family),var(--kh-font-script);font-size:var(--kh-radi
 line-height:var(--kh-radio-leading);letter-spacing:var(--kh-radio-tracking);text-transform:var(--kh-radio-case)}
 
 /* == Segmented controls == */
-/* A segmented control is one choice out of a few: the choices lie in a well, and the chosen one sits raised in it.
-   A button acts; a segment chooses. The two never look alike. */
+/* Distinguish the raised selection within the well from buttons that perform actions. */
 .seg{display:inline-flex;flex-wrap:wrap;gap:var(--kh-space-1);padding:var(--kh-space-1);background:var(--kh-segmented-track);
 border:var(--kh-border-width) solid var(--kh-segmented-track-border);border-radius:var(--kh-segmented-radius);vertical-align:middle}
 .seg button{min-height:var(--kh-segmented-height);border-radius:var(--kh-radius-small);box-shadow:none;
@@ -248,7 +241,6 @@ line-height:var(--kh-menu-leading);letter-spacing:var(--kh-menu-tracking);text-t
 #kit-results mark,.hit mark,mark{background:var(--kh-highlight-bg);color:var(--kh-highlight-text);text-decoration:underline}
 .hit{outline:var(--kh-focus-ring-width) solid var(--kh-focus-ring-color);outline-offset:3px}
 #home[hidden],#pview[hidden]{display:none!important}
-/* The way back to all projects: a link with an arrowhead that points back. */
 .backlink{display:inline-flex;align-items:center;gap:var(--kh-space-3);margin:0 0 var(--kh-space-4);font-size:var(--kh-label-size);font-weight:var(--kh-label-weight)}
 .backlink::before{content:"";width:6px;height:6px;border-inline-start:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
 :root[dir=rtl] .backlink::before{transform:rotate(-45deg)}
@@ -267,7 +259,6 @@ line-height:var(--kh-totals-leading);letter-spacing:var(--kh-totals-tracking);te
 line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-number-tracking);font-variant-numeric:var(--kh-table-number-figures)}
 .fnum.hot,.hot{color:var(--kh-totals-hot)}.zero,.none{color:var(--kh-meta-text)}
 .fsub{overflow:hidden;text-overflow:ellipsis}
-/* The strip's second row on the home view: the tokens per day under the figures, across the whole strip. */
 .schart{grid-column:1/-1;border-top:var(--kh-border-width) solid var(--kh-totals-divider);padding:var(--kh-space-4) var(--kh-space-6) var(--kh-space-3)}
 .schart .shead{margin:0 0 var(--kh-space-1)}.schart .shead h2{font-size:var(--kh-label-size);font-weight:var(--kh-label-weight);color:var(--kh-totals-label)}
 .schart .clegend{margin:0 0 var(--kh-space-1)}
@@ -284,7 +275,6 @@ line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-numbe
 .pstrip .fv{flex-wrap:wrap;row-gap:0}.pstrip .fsub.fline{flex-basis:100%}.pop .ctxt td.f .dot{margin-inline-end:var(--kh-space-2)}
 .pmain{display:flex;flex-direction:column;gap:var(--kh-space-3);min-width:0}
 .pabout .desc{margin:0}.pabout .ameta{margin-top:var(--kh-space-2)}
-/* Plans: each row opens to its tasks, its decisions and its figures. */
 /* The name takes the row's free width and the figures keep a column of their own, so every plan's progress starts at
    the same place and the list scans like a table. */
 details.plan>summary .pname{flex:1 1 22em}
@@ -310,14 +300,12 @@ details.plan[open]>.planbody{background:var(--kh-card-bg);border:var(--kh-border
 /* == Time window control == */
 .wbar{display:flex;justify-content:flex-end;margin:0 0 var(--kh-space-4)}
 .wctl{display:none;flex-wrap:wrap;align-items:center;gap:var(--kh-space-3) var(--kh-space-4)}.js .wctl,.wctl.on{display:flex}
-/* A label beside a control or above a group. */
 .wctl .wlab,.dgctl .lb,.sp-row>label,.sp-row>.sp-lab,.sp-ititle{color:var(--kh-label-text);font-family:var(--kh-label-family),var(--kh-font-script);font-size:var(--kh-label-size);
 font-weight:var(--kh-label-weight);line-height:var(--kh-label-leading);letter-spacing:var(--kh-label-tracking);text-transform:var(--kh-label-case)}
 .wnum{display:inline-flex;align-items:center;gap:var(--kh-space-2);color:var(--kh-meta-text);font-size:var(--kh-meta-size)}
 .wnum input{width:var(--kh-number-input-width)}
 
 /* == Panels == */
-/* A panel is a white sheet on the page that holds one group: the questions, the project table, the chart, a project's tabs. */
 .waiting,.projects,.tabgroup.main{background:var(--kh-panel-bg);border:var(--kh-border-width) solid var(--kh-panel-border);border-radius:var(--kh-panel-radius);
 box-shadow:var(--kh-panel-shadow);padding:var(--kh-panel-padding);margin:0 0 var(--kh-space-6);min-width:0}
 .tabgroup.main{padding:0}
@@ -366,11 +354,9 @@ td.c-now{width:34%;max-width:0}
 .ptable td.c-now{width:34%;max-width:0}
 .ptable tbody tr{cursor:pointer}
 .ptable tbody tr:hover td,table.xtable tr.xm:hover td{background:var(--kh-table-row-bg-hover)}
-/* The project's name is the link that opens it; the whole row answers a click as well. */
 .ptable td.c-project a{font-weight:var(--kh-label-weight)}
 .topen{display:inline-block;min-width:2ch;text-align:right;font-variant-numeric:var(--kh-table-number-figures)}
 .adots{display:inline-flex;gap:var(--kh-space-2)}.adots i{display:inline-block;width:var(--kh-legend-mark-size);height:var(--kh-legend-mark-size);border-radius:var(--kh-radius-round)}
-/* records as compact tables: a row opens its details below it */
 table.xtable td{vertical-align:baseline}
 table.xtable tr.xm{cursor:pointer}
 table.xtable tr.xm td{border-bottom:0}table.xtable tr.xm+tr.xd td{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
@@ -378,7 +364,6 @@ table.xtable tr.xm:has(+tr.xd[hidden]) td{border-bottom:var(--kh-border-width) s
 table.xtable tr.xr[hidden]+tr.xd{display:none!important}
 table.xtable tr.xd td{padding-top:0;color:var(--kh-disclosure-body-text);background:var(--kh-disclosure-body-bg);font-family:var(--kh-disclosure-body-family),var(--kh-font-script);font-size:var(--kh-disclosure-body-size);font-weight:var(--kh-disclosure-body-weight);line-height:var(--kh-disclosure-body-leading);letter-spacing:var(--kh-disclosure-body-tracking);text-transform:var(--kh-disclosure-body-case)}table.xtable tr.xd b{color:var(--kh-body-text)}
 table.xtable tr.xd div{margin:var(--kh-space-1) 0;max-width:80ch}
-/* The title of a row that opens: an arrowhead before it turns down when the row is open. */
 button.xt{min-height:0;padding:0;border:0;background:none;box-shadow:none;font:inherit;color:inherit;text-align:start;white-space:normal;cursor:pointer;display:inline;user-select:text}
 button.xt::before{content:"";display:inline-block;width:6px;height:6px;margin-inline-end:var(--kh-space-4);vertical-align:2px;border-inline-end:1.5px solid var(--kh-disclosure-marker);border-bottom:1.5px solid var(--kh-disclosure-marker);
 transform:rotate(-45deg);transition:transform var(--kh-motion-open) var(--kh-motion-easing)}
@@ -460,7 +445,6 @@ button.chip:disabled{background:var(--kh-chip-bg-disabled);color:var(--kh-chip-t
 .fbar input{min-width:200px}
 .dgctl{display:none;align-items:center;flex-wrap:wrap;gap:var(--kh-space-2) 0;margin:0 0 var(--kh-space-5)}.js .dgctl{display:flex}
 .dgctl .lb{margin-inline-end:var(--kh-space-4)}
-/* A Compact button and its note, which says when the task is open already and links to it. */
 .cmpbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-5);margin:0 0 var(--kh-space-5)}.cmpbar .cmpnote{margin:0}
 
 /* == Expandable rows == */
@@ -476,8 +460,7 @@ details.sess>summary:hover,details.plan>summary:hover,details.area>summary:hover
 details>summary:focus-visible{background:var(--kh-disclosure-bg-focus)}
 details[open]>summary{background:var(--kh-disclosure-bg-open)}
 details.sess>summary,details.plan>summary{padding:var(--kh-table-row-padding-y) var(--kh-table-row-inset);display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-5);align-items:baseline;color:var(--kh-meta-text)}
-/* Every row that opens carries the same arrowhead: it points along the reading direction when the row is closed and
-   down when it is open. */
+/* Point closed-row arrows along the reading direction so they work in both left-to-right and right-to-left layouts. */
 details.sess>summary::before,details.plan>summary::before,details.area>summary::before{content:"";flex:none;align-self:center;display:inline-block;width:6px;height:6px;
 border-inline-end:1.5px solid var(--kh-disclosure-marker);border-bottom:1.5px solid var(--kh-disclosure-marker);transform:rotate(-45deg);transition:transform var(--kh-motion-open) var(--kh-motion-easing)}
 details.sess>summary:hover::before,details.plan>summary:hover::before,details.area>summary:hover::before{border-color:var(--kh-disclosure-marker-hover)}
@@ -495,7 +478,6 @@ details.rdoc{border-top:var(--kh-border-width) solid var(--kh-table-row-border);
 .tag+.tag{margin-inline-start:0}
 .sub2{display:block}
 .module{margin:var(--kh-space-7) 0;min-width:0}
-/* by area */
 .areas{border-bottom:var(--kh-border-width) solid var(--kh-table-row-border);margin-inline:calc(var(--kh-table-row-inset) * -1)}
 .ahead,details.area>summary{display:grid;grid-template-columns:12px minmax(120px,200px) 56px minmax(0,1fr);gap:0 var(--kh-space-5);align-items:baseline;padding:var(--kh-table-row-padding-y) var(--kh-table-row-inset)}
 .ahead::before{content:""}
@@ -635,7 +617,6 @@ blockquote,.md blockquote{border-inline-start:var(--kh-border-width-strong) soli
 .desc{max-width:70ch;overflow-wrap:anywhere}.desc p{margin:0 0 .6em}.desc p:last-child{margin-bottom:0}.desc.hint{color:var(--kh-meta-text)}
 .ameta{max-width:70ch;margin-top:var(--kh-space-5);font-size:var(--kh-label-size);color:var(--kh-meta-text);overflow-wrap:anywhere}.ameta b{color:var(--kh-body-text)}
 .ameta+.ameta{margin-top:var(--kh-space-3)}
-/* The context card is a card: it groups the session-start figures and shows more on hover. */
 padding:var(--kh-space-5) var(--kh-space-6);cursor:help;min-width:0;align-self:start;transition:background-color var(--kh-motion-hover) var(--kh-motion-easing)}
 .ctxbar{display:flex;height:var(--kh-taskbar-height);overflow:hidden;background:var(--kh-taskbar-track);margin:var(--kh-space-4) 0 var(--kh-space-3);gap:var(--kh-taskbar-gap);border-radius:var(--kh-taskbar-radius)}
 .ctxbar span{display:block;min-width:2px}
@@ -741,7 +722,6 @@ background:var(--kh-button-primary-bg);color:var(--kh-button-primary-text);box-s
 .wtable .wans a:hover{background:var(--kh-button-primary-bg-hover);color:var(--kh-button-primary-text-hover)}
 .wtable .wans a:active{background:var(--kh-button-primary-bg-pressed);color:var(--kh-button-primary-text-pressed);box-shadow:var(--kh-button-shadow-pressed)}
 .waiting>button.quiet,.projects>button.quiet{margin-top:var(--kh-space-3)}
-/* A project's header: its name, folder and freshness, with its own settings button at the top right. */
 .phead{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--kh-space-4) var(--kh-space-6);margin:0 0 var(--kh-space-5)}
 .ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-6);min-width:0}
 .pfolder,.pupd{overflow-wrap:anywhere}
@@ -778,7 +758,6 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .cdlg h2{margin:0 0 var(--kh-space-4)}.cdlg p{margin:var(--kh-space-4) 0}
 .cdrow{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-4);margin:var(--kh-space-4) 0}.cdok{font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
 .cdmsg:empty{display:none}
-/* The Settings page: a back button and the title, then the section list beside the chosen section. */
 .spage{padding:0 0 var(--kh-space-8)}
 .spage-head{display:flex;flex-direction:column;align-items:flex-start;gap:var(--kh-space-3);margin:0 0 var(--kh-space-6)}
 .spage-head .backlink{margin:0}
@@ -792,7 +771,6 @@ font-weight:var(--kh-page-title-weight);line-height:var(--kh-page-title-leading)
 border:var(--kh-border-width) solid var(--kh-panel-border);border-radius:var(--kh-panel-radius);box-shadow:var(--kh-panel-shadow);overflow:hidden;overflow:clip}
 .sp-nav{position:sticky;top:var(--kh-header-height);align-self:stretch;background:var(--kh-settings-nav-bg);border-inline-end:var(--kh-border-width) solid var(--kh-settings-nav-border);
 padding:var(--kh-space-4);display:flex;flex-direction:column;gap:var(--kh-space-1)}
-/* The chosen section sits raised on the list, with a short bar in the accent at its start. */
 .sp-nav a{display:flex;align-items:center;gap:var(--kh-space-4);min-height:var(--kh-button-height);padding:0 var(--kh-space-4);text-decoration:none;
 border-radius:var(--kh-settings-category-radius);background:var(--kh-settings-category-bg);color:var(--kh-settings-category-text);
 font-family:var(--kh-settings-category-family),var(--kh-font-script);font-size:var(--kh-settings-category-size);font-weight:var(--kh-settings-category-weight);
@@ -806,7 +784,6 @@ line-height:var(--kh-settings-category-leading);letter-spacing:var(--kh-settings
 border-radius:var(--kh-radius-round);background:var(--kh-notify-bg);color:var(--kh-notify-text);font-family:var(--kh-notify-family),var(--kh-font-script);
 font-size:var(--kh-notify-size);font-weight:var(--kh-notify-weight);line-height:1}
 .nbadge{margin-inline-start:auto}.nbadge[hidden],.gear-badge[hidden]{display:none}
-/* The change icon on an instruction row is a link to the review in Kit setup, in the same calm colours as the badges. */
 .chg-link{display:inline-flex;align-items:center;min-height:var(--kh-notify-diameter);padding:0 var(--kh-space-1);border-radius:var(--kh-radius-round);
 background:var(--kh-notify-bg);color:var(--kh-notify-text);font-size:var(--kh-notify-size);font-weight:var(--kh-notify-weight);line-height:1;text-decoration:none}
 .gear{position:relative}
@@ -821,9 +798,7 @@ background:var(--kh-notify-bg);color:var(--kh-notify-text);font-size:var(--kh-no
 font-family:var(--kh-help-family),var(--kh-font-script);font-size:var(--kh-help-size);font-weight:var(--kh-help-weight);
 line-height:var(--kh-help-leading);letter-spacing:var(--kh-help-tracking);text-transform:var(--kh-help-case)}
 .sp-help.warn{color:var(--kh-state-warning)}
-/* The one intro line under a section's heading or a group's sub-heading, and a short explanation inside a list item. */
 .sp-lede{margin:0 0 var(--kh-space-5)}.sp-hint{margin:0}.sp-actions+.sp-hint{margin-top:var(--kh-space-3)}
-/* A file path or several: the readable code style, one per line. */
 .sp-files{display:flex;flex-direction:column;align-items:flex-start;gap:var(--kh-space-1);margin:0 0 var(--kh-space-5)}
 .sp-files code,.krow-meta code,.sp-help code,.sp-facts dd[translate=no]{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-code-text);
 background:var(--kh-code-bg);border:var(--kh-border-width) solid var(--kh-code-border);border-radius:var(--kh-code-radius);padding:0 var(--kh-space-2);overflow-wrap:anywhere}
@@ -839,7 +814,6 @@ border-top:var(--kh-border-width) solid var(--kh-settings-row-border);
 font-family:var(--kh-settings-row-family),var(--kh-font-script);font-size:var(--kh-settings-row-size);font-weight:var(--kh-settings-row-weight);
 line-height:var(--kh-settings-row-leading);letter-spacing:var(--kh-settings-row-tracking);text-transform:var(--kh-settings-row-case)}
 .sp-row>label,.sp-row>.sp-lab{color:var(--kh-settings-row-label);padding-top:var(--kh-space-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* The control column: every text field, text area, drop area and preview fills it; every select shares one width. */
 .sp-ctl{min-width:0}
 .sp-full,.sp-ctl .sp-drop,.sp-ctl .fb-preview,.sp-ctl .sp-cmd{box-sizing:border-box;width:100%;max-width:none}
 .sp-ctl select{width:100%;max-width:26rem}
@@ -858,7 +832,6 @@ line-height:var(--kh-settings-row-leading);letter-spacing:var(--kh-settings-row-
 .sp-actions{display:flex;flex-wrap:wrap;gap:var(--kh-space-4);align-items:center;padding:var(--kh-space-5) 0 0}
 .sp-inline{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-6);align-items:center}
 .sp-msg{min-height:1.2em;margin:var(--kh-space-3) 0 0}.sp-msg.ok{color:var(--kh-state-good)}.sp-msg.err{color:var(--kh-state-bad)}
-/* A group of rows inside a section: one sub-heading style, its intro line, then its rows or list. */
 .sp-group{margin:var(--kh-space-7) 0 0}
 .sp-page .sp-sub{margin:0 0 var(--kh-space-2);color:var(--kh-subsection-title-text);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight)}
 details.sp-group>summary.sp-sub{display:flex;align-items:baseline;gap:var(--kh-space-3);cursor:pointer;list-style:none}
@@ -867,13 +840,11 @@ details.sp-group>summary.sp-sub::before{content:"";flex:none;width:.45em;height:
 [dir=rtl] details.sp-group>summary.sp-sub::before{transform:translateY(-.15em) rotate(45deg)}
 details.sp-group[open]>summary.sp-sub::before{transform:translateY(-.3em) rotate(45deg)}
 .tablist.sub{margin:var(--kh-space-2) 0 var(--kh-space-4)}
-/* The one colour control: a swatch and its code side by side; a code that is not a colour gets a red edge. */
 .kh-colour{display:inline-flex;align-items:center;gap:var(--kh-space-3)}
 .kh-colour input[type=color]{width:var(--kh-colour-swatch-size);height:var(--kh-colour-swatch-size);padding:var(--kh-space-1);border:var(--kh-border-width) solid var(--kh-colour-swatch-border);
 border-radius:var(--kh-colour-swatch-radius);background:var(--kh-input-bg);cursor:pointer}
 .kh-colour input[type=text]{width:11ch;font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size)}
 .kh-colour.bad input[type=text]{border-color:var(--kh-colour-invalid)}
-/* An upload: a drop area across the control column that opens the file picker, then what is there now. */
 .sp-upload{display:flex;flex-direction:column;align-items:stretch;gap:var(--kh-space-3)}
 .sp-upload-now{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-4)}.sp-upload-now[hidden]{display:none}
 .sp-logo-prev{display:inline-flex;align-items:center;justify-content:center;min-width:var(--kh-control-height);height:var(--kh-control-height);padding:0 var(--kh-space-3);
@@ -885,7 +856,6 @@ border-radius:var(--kh-radius-medium);cursor:pointer;color:var(--kh-link-text)}
 .sp-upload input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .sp-upload:focus-within .sp-drop{outline:var(--kh-focus-width) solid var(--kh-focus-color);outline-offset:var(--kh-focus-offset)}
 .sp-upload:has(input:disabled) .sp-drop{cursor:not-allowed;color:var(--kh-text-muted)}
-/* Adjust the theme: saved changes as a list, then the picker with its search, groups and live preview. */
 .sp-tokens{list-style:none;margin:var(--kh-space-3) 0;padding:0}
 .sp-token{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:var(--kh-space-2) var(--kh-space-5);align-items:center;padding:var(--kh-space-3) 0;border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
 .sp-tname{display:flex;flex-direction:column}.sp-tcode{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-meta-text)}
@@ -902,7 +872,6 @@ min-height:var(--kh-button-height);border:0;border-radius:var(--kh-radius-small)
 .sp-pname{display:flex;flex-direction:column;margin:0 0 var(--kh-space-3)}
 .sp-len{display:inline-flex;gap:var(--kh-space-3)}
 .sp-adv{margin:var(--kh-space-5) 0 0}.sp-adv>summary{cursor:pointer;color:var(--kh-link-text)}
-/* The logo at rest: header size beside a larger preview. Edit replaces this line in the same control. */
 .sp-logo-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-4)}
 .sp-logo-head,.sp-logo-big{display:inline-flex;align-items:center;justify-content:center;color:var(--kh-logo-text);background:var(--kh-header-bg);border:var(--kh-border-width) solid var(--kh-border-subtle);border-radius:var(--kh-radius-medium);overflow:hidden}
 .sp-logo-head{height:var(--kh-logo-size);min-width:var(--kh-logo-size);padding:0 var(--kh-space-2)}
@@ -922,9 +891,6 @@ button.sp-sym svg{width:1.35rem;height:1.35rem}
 .sp-tokval{display:inline-flex;align-items:center;gap:var(--kh-space-2)}
 .sp-help.warn{color:var(--kh-state-warning)}
 .sp-upload>.sp-actions{justify-content:space-between}
-/* Projects in Settings: name, folder and About, with the switch that shows them in the hub. */
-/* Instructions: kit texts by kind, each opening its editor; a shared text says which assistants it saves for. */
-/* The edit view of a kit text: the difference first, then its two tools, the text box, and Cancel left with Save right. */
 .sp-idiff-host{margin:var(--kh-space-4) 0 0;font-weight:var(--kh-label-weight);color:var(--kh-settings-row-label)}
 .sp-itools{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-4);margin:var(--kh-space-4) 0 0}
 .sp-itools+.sp-confirm{margin-top:var(--kh-space-3)}
@@ -945,8 +911,7 @@ button.sp-sym svg{width:1.35rem;height:1.35rem}
 .sp-edit{margin-inline-start:auto}
 .sp-inst textarea{display:block;width:100%;resize:vertical;margin-top:var(--kh-space-3)}
 .sp-inst textarea.kcode{font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size)}
-/* The shared settings table (DESIGN.md, "The shared settings table"): the token bar, then rows on one grid
-   with the header that stays in view. The add button sits on the page heading. */
+/* Keep the header and rows on the same grid so columns stay aligned while the header is sticky. */
 .sp-weight{margin-top:var(--kh-space-6)}
 .sp-weight>h3{margin:0 0 var(--kh-space-2)}
 .ibar-wrap{position:relative;margin:var(--kh-space-3) 0 0}
@@ -1021,7 +986,6 @@ font-weight:var(--kh-table-header-weight);line-height:var(--kh-table-header-lead
 .kh-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .krun-list{margin:var(--kh-space-2) 0 0;padding-inline-start:var(--kh-space-6);font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);overflow-wrap:anywhere}
 .sp-facthelp{display:block;margin:var(--kh-space-1) 0 0}
-/* A difference between two texts: a summary, removed lines on the bad surface, added lines on the good one, unchanged runs folded. */
 .kx{margin:var(--kh-space-3) 0 0}
 .kx-btn::after,.krow-toggle::after{content:"";width:.4em;height:.4em;margin-inline-start:var(--kh-space-3);border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-.15em) rotate(45deg)}
 .kx-btn[aria-expanded=true]::after,.krow-toggle[aria-expanded=true]::after{transform:translateY(.1em) rotate(-135deg)}
@@ -1039,7 +1003,6 @@ font-weight:var(--kh-table-header-weight);line-height:var(--kh-table-header-lead
 button.kd-gap{display:flex;width:100%;justify-content:flex-start;min-height:0;padding:var(--kh-space-1) var(--kh-space-4);border:0;border-block:var(--kh-border-width) dashed var(--kh-code-border);
 border-radius:0;background:transparent;box-shadow:none;color:var(--kh-link-text);font-family:var(--kh-help-family),var(--kh-font-script);font-size:var(--kh-meta-size)}
 button.kd-gap:hover{background:var(--kh-interaction-hover);text-decoration:underline}
-/* Rows that open in place: the changes to review and the steps of the install plan share this look. */
 .krows{list-style:none;margin:var(--kh-space-3) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--kh-space-3)}
 .krow{background:var(--kh-krow-bg);border:var(--kh-border-width) solid var(--kh-krow-border);border-radius:var(--kh-krow-radius);padding:var(--kh-space-4) var(--kh-space-5)}
 .krow:has(.krow-toggle[aria-expanded=true]){background:var(--kh-krow-bg-open);border-color:var(--kh-krow-border-open)}
@@ -1061,7 +1024,6 @@ button.kd-gap:hover{background:var(--kh-interaction-hover);text-decoration:under
 .krow-opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--kh-space-3);align-items:start;cursor:pointer}
 .krow-opt>span{display:flex;flex-direction:column}
 .krow.conflict{border-inline-start:var(--kh-border-width-strong) solid var(--kh-state-warning)}
-/* Kit setup: the versions first, the changes to review, the plan, then one action that applies it. */
 .kplan-sub{margin:var(--kh-space-6) 0 var(--kh-space-2)}
 .kplan-go{margin:var(--kh-space-6) 0 0;padding:var(--kh-space-5) 0 0;border-top:var(--kh-border-width) solid var(--kh-settings-row-border)}
 .krun{margin:var(--kh-space-4) 0 0;padding:var(--kh-space-4) var(--kh-space-5);border:var(--kh-border-width) solid var(--kh-krow-border);border-radius:var(--kh-krow-radius);background:var(--kh-krow-bg)}
@@ -1108,7 +1070,6 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .wtable .wq{grid-column:1/3;grid-row:2}.wtable .wq span{white-space:normal}.wtable .wans{grid-column:3;grid-row:2;justify-self:end}
 .tablist.main{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tablist.main button{flex:none}
 .sp-ov{padding:0}.psp{height:100%;border:0;border-radius:0}
-/* On a phone the section list becomes a row that scrolls sideways above the chosen section. */
 .spage-body{grid-template-columns:minmax(0,1fr)}
 .sp-nav{position:static;flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:var(--kh-border-width) solid var(--kh-settings-nav-border);padding:var(--kh-space-2)}
 .sp-nav a{flex:none}.sp-nav a::before{display:none}
@@ -1119,7 +1080,6 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .sp-token{grid-template-columns:minmax(0,1fr) auto}
 .tablist .cmpbar{margin-inline-start:0;flex-wrap:wrap}
 }
-/* The work ledger: a task's log in its details, a plan's work totals, and the project's Ledger tab. */
 .wlog{margin:var(--kh-space-1) 0 0;padding-inline-start:var(--kh-space-6);font-size:var(--kh-meta-size)}.wlog li{margin:0 0 var(--kh-space-1)}
 .lgw,.ltable td.lw{color:var(--kh-meta-text);white-space:nowrap}
 .pwork{margin:var(--kh-space-4) 0 0}.pwork h4{margin:0}.ptotals{margin-top:var(--kh-space-2)}
@@ -1128,7 +1088,6 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .fquota .qlist{display:flex;flex-direction:column;gap:var(--kh-space-1);font-size:var(--kh-meta-size)}.qrow .dot{margin-inline-end:var(--kh-space-2)}
 .lhead{margin:var(--kh-space-6) 0 var(--kh-space-2)}.lwhy{margin:0 0 var(--kh-space-2);padding-inline-start:var(--kh-space-6);font-size:var(--kh-meta-size)}
 /* == One look per kind of control: sub tabs, the back button, project links, marks == */
-/* Sub tabs switch the view inside a tab: text with a line under the chosen one, the same everywhere. */
 .tablist:not(.main){gap:0 var(--kh-space-1);border-bottom:var(--kh-border-width) solid var(--kh-tablist-border)}
 .tablist:not(.main) button{border-radius:var(--kh-subtab-radius) var(--kh-subtab-radius) 0 0;border-bottom:var(--kh-subtab-indicator-width) solid var(--kh-subtab-indicator);margin-bottom:calc(var(--kh-border-width) * -1)}
 .tablist:not(.main) button:hover{border-bottom-color:var(--kh-subtab-indicator-hover)}
@@ -1150,7 +1109,6 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 @media (max-width:480px){
 .sp-infobox{position:fixed;inset-inline:16px;bottom:16px;top:auto;width:auto;max-width:none}
 }
-/* The compaction button sits at the end of its tab row. */
 .tablist .cmpbar{margin:0 0 var(--kh-space-1);margin-inline-start:auto;flex-wrap:nowrap}
 .tablist .cmpbar .cmpnote{font-size:var(--kh-meta-size);color:var(--kh-meta-text);max-width:28ch}
 .tablist .cmpbar~.tabinfo{margin-inline-start:var(--kh-space-3)}
@@ -1158,19 +1116,16 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 background:var(--kh-button-secondary-bg);color:var(--kh-button-secondary-text);margin:0}
 .tablist:not(.main) .cmpbar button:hover{background:var(--kh-button-secondary-bg-hover);border-color:var(--kh-button-secondary-border-hover)}
 .tablist:not(.main) .cmpbar button:disabled{background:var(--kh-button-secondary-bg-disabled);color:var(--kh-button-secondary-text-disabled);border-color:var(--kh-button-secondary-border-disabled)}
-/* The button that leads back: to all projects, to all research. */
 .backlink,a.rback{display:inline-flex;align-items:center;gap:var(--kh-space-3);min-height:var(--kh-back-height);padding:0 var(--kh-space-4);margin:0 0 var(--kh-space-4);
 border:var(--kh-border-width) solid var(--kh-back-border);border-radius:var(--kh-back-radius);background:var(--kh-back-bg);color:var(--kh-back-text);
 text-decoration:none;font-size:var(--kh-label-size);font-weight:var(--kh-label-weight)}
 .backlink:hover,a.rback:hover{background:var(--kh-back-bg-hover);text-decoration:none}
 a.rback::before{content:"";width:6px;height:6px;border-inline-start:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
 :root[dir=rtl] a.rback::before{transform:rotate(-45deg)}
-/* A project's name in the projects table is the control that opens the project. */
 a.plink{display:inline-flex;align-items:center;min-height:var(--kh-plink-height);padding:0 var(--kh-space-4);border:var(--kh-border-width) solid var(--kh-plink-border);
 border-radius:var(--kh-plink-radius);background:var(--kh-plink-bg);color:var(--kh-plink-text);text-decoration:none;font-weight:var(--kh-label-weight);white-space:nowrap}
 .ptable tbody tr:hover a.plink,a.plink:hover{background:var(--kh-plink-bg-hover);border-color:var(--kh-plink-border-hover);color:var(--kh-plink-text-hover)}
 .ptable td.c-project{vertical-align:middle}
-/* New since the last compaction, and a line that sums up earlier entries. */
 .dmark{display:inline-block;margin-inline-start:var(--kh-space-3);padding:0 var(--kh-space-2);border:var(--kh-border-width) solid;border-radius:var(--kh-mark-radius);
 font-size:var(--kh-badge-size);line-height:var(--kh-badge-leading);vertical-align:baseline;white-space:nowrap}
 .dmark.new{background:var(--kh-mark-new-bg);color:var(--kh-mark-new-text);border-color:var(--kh-mark-new-border)}
@@ -1183,7 +1138,6 @@ font-size:var(--kh-badge-size)}
 .dfacts dt{color:var(--kh-meta-text)}.dfacts dd{margin:0}
 table.xtable .dwhy{color:var(--kh-meta-text);width:30%}
 table.dtable th.c-id,table.dtable th.c-date{white-space:nowrap}
-/* More tags: the ten most used show; the rest open below, and a chosen one joins the row. */
 .moretags{display:inline-block}
 .moretags>summary{display:inline-flex;align-items:center;min-height:var(--kh-chip-height);padding:0 var(--kh-space-4);cursor:pointer;list-style:none;color:var(--kh-link-text);
 border:var(--kh-border-width) dashed var(--kh-chip-border);border-radius:var(--kh-chip-radius);font-size:var(--kh-chip-size)}
@@ -1200,40 +1154,33 @@ table.tasks tr.xm:has(+tr.xd:not([hidden])) td.tt .xt{white-space:normal;overflo
 table.xtable tr.xd td.xdm{max-width:0;overflow-wrap:anywhere}
 table.xtable tr.xd td.xdl{padding:0}
 table.tasks tr.xd td.xdm dl.tfacts{display:flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-6)}
-/* The trail map fills the space it has, and is dragged like a canvas. */
 .svgwrap{max-height:none;height:calc(100vh - var(--kh-header-height) - var(--kh-space-8) * 4);min-height:28rem;cursor:grab;touch-action:none}
 .svgwrap.grabbing{cursor:grabbing;user-select:none}
 .mm .k-mark .bx{fill:var(--kh-diagram-node-bg);stroke:var(--kh-diagram-node-border);stroke-dasharray:3 3}
 .mm .k-mark text{fill:var(--kh-meta-text)}
 .mm .rep .bx{stroke-dasharray:6 4;opacity:var(--kh-interaction-disabled-opacity)}
 .mm .rep text{text-decoration:line-through}
-/* A research entry's facts: date, confidence, sources and what it informed, as labels and values. */
 .rmeta{display:flex;flex-wrap:wrap;gap:var(--kh-space-2) var(--kh-space-7);margin:var(--kh-space-3) 0 var(--kh-space-4);padding:var(--kh-space-3) var(--kh-space-5);
 background:var(--kh-surface-sunken);border-radius:var(--kh-radius-medium)}
 .rmeta>div{display:flex;flex-direction:column}.rmeta dt{color:var(--kh-meta-text);font-size:var(--kh-meta-size)}.rmeta dd{margin:0;color:var(--kh-body-text)}
 /* The journal: date and assistant stay narrow; the summary takes the room and wraps. */
 table.xtable td.jdate{width:1%}table.xtable td.jwho{width:14%;white-space:nowrap}
 table.xtable td.x{overflow-wrap:anywhere}
-/* The change icon with its count: on the settings button, in the section list and on each changed row. */
 .chg-ico{display:inline-flex;align-items:center;gap:2px}.chg-ico svg{width:.85em;height:.85em;display:block}
 .krow-what>.chg-ico{color:var(--kh-state-needs-you)}
 .imark{display:inline-block;padding:0 var(--kh-space-2);border-radius:var(--kh-mark-radius);font-size:var(--kh-badge-size);line-height:var(--kh-badge-leading);white-space:nowrap}
 .imark.edited{background:var(--kh-mark-edited-bg);color:var(--kh-mark-edited-text)}
 .imark.yours{background:var(--kh-mark-yours-bg);color:var(--kh-mark-yours-text)}
-/* Send feedback: the email as it will be sent, and the images that go with it. */
 .fb-preview{margin:0;padding:var(--kh-space-4) var(--kh-space-5);max-height:24rem;overflow:auto;white-space:pre-wrap;background:var(--kh-code-bg);border:var(--kh-border-width) solid var(--kh-code-border);
 border-radius:var(--kh-code-radius);font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-code-text)}
 .fb-images{list-style:none;margin:0;padding:0}.fb-images:empty{display:none}.fb-images li{display:flex;gap:var(--kh-space-3);align-items:center}
 .kfeed{margin-inline-start:var(--kh-space-4);font-size:var(--kh-label-size);color:var(--kh-header-text)}
 @media (max-width:640px){.kfeed{display:none}}
 .sp-tcode,.sp-pcur{background:none;border:0;padding:0;align-self:flex-start}
-/* The compaction button and the info button close the tab row, in that order. */
 .tablist .cmpbar{order:90;margin-inline-start:auto}.tablist:has(.cmpbar) .tabinfo{order:91;margin-inline-start:var(--kh-space-3)}
-/* Assistant tags: the assistants where an instruction is active, each a dot in its chart colour and its name. */
 .sp-htags{display:inline-flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-4)}
 .htag{display:inline-flex;align-items:center;font-size:var(--kh-meta-size);color:var(--kh-meta-text);white-space:nowrap}
 .htag .dot{margin-inline-end:var(--kh-space-1)}
-/* The edit view: one column per assistant, side by side where they fit, stacked on a narrow screen. */
 .sp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:var(--kh-space-5) var(--kh-space-6);margin:var(--kh-space-3) 0 0}
 .sp-col{min-width:0}
 .sp-colhead{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-1) var(--kh-space-2);margin:0 0 var(--kh-space-2);font-size:var(--kh-body-size);font-weight:var(--kh-label-weight);color:var(--kh-settings-row-label)}
@@ -1243,7 +1190,6 @@ border-radius:var(--kh-code-radius);font-family:var(--kh-code-family),var(--kh-f
 .sp-col .sp-confirm{margin-top:var(--kh-space-2)}
 .sp-ibox:empty{display:none}
 .sp-itext>.seg{margin-top:var(--kh-space-3)}
-/* What opens under an assistant's switch: the check, the two ways on, the Are you sure and the result. */
 .sp-aspanel{margin:0 0 var(--kh-space-4);margin-inline-start:calc(var(--kh-settings-label-width) + var(--kh-space-6));padding:var(--kh-space-4) var(--kh-space-5);
 background:var(--kh-krow-bg-open);border:var(--kh-border-width) solid var(--kh-krow-border-open);border-radius:var(--kh-krow-radius)}
 .sp-aspanel:empty{display:none}

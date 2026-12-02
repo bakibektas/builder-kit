@@ -237,9 +237,9 @@ styles these classes through the tokens; it never needs to change the page's mar
 | Code and quotes | `code`, `pre`, `.sp-cmd`, `blockquote` | `--kh-code-*`, `--kh-quote-*` |
 | Scrollbars, focus ring, motion | every element | `--kh-scrollbar-*`, `--kh-focus-ring-*`, `--kh-motion-*` |
 
-## Controls of the fix round
+## Tokens for controls and status marks
 
-These component tokens give the newer controls their look; each has its group in the token list below.
+The reference below lists the tokens in each group.
 
 | Group | What it draws |
 | --- | --- |

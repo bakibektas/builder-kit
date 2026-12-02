@@ -44,7 +44,7 @@ def make_old_kit(dst):
     sk.write_text(text.replace(NEW_PARA, OLD_PARA), encoding="utf-8")
     proto = dst / "PROTOCOL.md"
     paras = proto.read_text(encoding="utf-8").split("\n\n")
-    # The earlier protocol lacks one paragraph near its end, so the kit's protocol text changed since then.
+    # Remove one paragraph to exercise a protocol update alongside the user's own changes.
     proto.write_text("\n\n".join(paras[:-2] + paras[-1:]), encoding="utf-8")
     for name in DROPPED_SKILLS:
         folder = dst / "skills" / name
@@ -76,7 +76,6 @@ class OldKitInstalled(unittest.TestCase):
         self.profile = install.Profile(home=str(self.home), env={})
         self.install_old()
 
-    # -- helpers
     def run_cmd(self, *argv):
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -135,8 +134,7 @@ class OldKitInstalled(unittest.TestCase):
         path.write_text("\n\n".join(paras[:at + 1] + [para] + paras[at + 1:]), encoding="utf-8")
 
     def customise(self):
-        """The five customisations of the owner's note: a user skill, a user paragraph, an edited kit skill, an edited
-        theme and custom hub settings, each saved the way the hub saves it."""
+        """Save a user skill, paragraph, edited kit skill, edited theme and hub settings through the service."""
         mine = self.skill("my-release-notes")
         self.hub_writes(mine, USER_SKILL)
         install.record_yours(self.profile, mine, kit=self.old)
@@ -187,28 +185,21 @@ class Upgrade(OldKitInstalled):
         for a in choices:
             self.assertEqual(self.run_cmd("choose", a["id"], "merge" if a is cp else "mine")[0], 0)
         self.apply()
-        # 1. The user's skill, untouched and still recorded as theirs.
         self.assertEqual(saved["skill"].read_bytes(), snap["skill"])
         self.assertEqual(self.manifest()["files"][install.fwd(saved["skill"])]["source"], "yours")
-        # 2. The user's paragraph, in its place right after the kit paragraph it followed.
         paras = install.paragraphs(self.entry().read_text(encoding="utf-8"))
         at = next(i for i, p in enumerate(paras) if p.startswith(ROLE_FIRST))
         self.assertEqual(paras[at + 1], USER_PARA)
         self.assertIn("Kit version %s" % install.Kit(ROOT).version, self.entry().read_text(encoding="utf-8"))
-        # 3. The edited kit skill whose kit text changed: merged, the user's words and the kit's both there.
         cp_text = self.skill("checkpoint").read_text(encoding="utf-8")
         self.assertIn("1. Write down the project id and root", cp_text)
         self.assertIn(NEW_PARA, cp_text)
         self.assertNotIn(OLD_PARA, cp_text)
-        # The edited kit skill whose kit text did not change: kept, without a question.
         self.assertIn("A lesson changes how I work next time.", self.skill("log-lesson").read_text(encoding="utf-8"))
-        # 4. The edited theme: the kit's theme edit moves into this version's hub folder; the user's theme stays.
         new_theme = self.tracker(install.Kit(ROOT).version) / "themes" / "default" / "theme.css"
         self.assertIn("#fdf8f0", new_theme.read_text(encoding="utf-8"))
         self.assertEqual(saved["theme"].read_bytes(), snap["theme"])
-        # 5. The hub settings, untouched.
         self.assertEqual(saved["settings"].read_bytes(), snap["settings"])
-        # A skill the kit no longer ships: kept when the user changed it or chose to keep it.
         for name in DROPPED_SKILLS:
             self.assertTrue(self.skill(name).is_file(), name)
         code, out = self.run_cmd("verify")
@@ -393,7 +384,7 @@ class SameVersionHub(unittest.TestCase):
         data = self.plan()
         self.assertEqual(data["actions"], [])
         self.assertIn(install.fwd(self.theme), " ".join(data["notes"]))
-        # As if the kit's own theme had changed since it was installed: the owner chooses, merge included.
+        # Simulate a theme changed by both sides so the plan offers a merge.
         m = json.loads((self.builder / install.MANIFEST).read_text(encoding="utf-8"))
         older = (ROOT / "tracker" / "themes" / "default" / "theme.css").read_text(encoding="utf-8").replace(
             "/* White. */", "/* Plain white. */")

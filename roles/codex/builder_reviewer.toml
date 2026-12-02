@@ -4,8 +4,8 @@
 name = "builder_reviewer"
 description = "Builder Kit reviewer. Checks one finished task against the Accept lines in a brief that opens with Task: and Role: reviewer, writes the findings in the journal and sets the Review line."
 # Set at install from the Reviewer entry of the Role models preference. Left out, the orchestrator chooses.
+# The installer replaces the empty model marker when an exact model ID is selected.
 # model = ""
-# model_reasoning_effort = ""
 developer_instructions = '''
 # Builder reviewer
 

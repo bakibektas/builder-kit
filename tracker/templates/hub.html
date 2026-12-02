@@ -9,8 +9,7 @@
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
 <title>{{TITLE}}</title>
 <script nonce="{{NONCE}}">(function(d){d.className+=" js";var m=d.getAttribute("data-mode");if(m==="light"||m==="dark")d.setAttribute("data-theme",m)})(document.documentElement)</script>
-<!-- The design tokens: the kit's default theme, the chosen theme laid over it, the token overrides from the settings
-     file, and the accent and text size from Appearance. Then the structure and components, which use only tokens. -->
+<!-- Load theme overrides after the defaults so each layer takes precedence in the cascade. -->
 <style id="kit-theme-default">{{THEME_DEFAULT}}</style>
 <style id="kit-theme">{{THEME}}</style>
 <style id="kit-tokens">{{THEME_TOKENS}}</style>

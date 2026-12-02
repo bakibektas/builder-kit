@@ -424,7 +424,6 @@ class TestDashboard(unittest.TestCase):
         options = "**Batch review from:** D5\n**Batch review at:** %s\n\n"
         for older_setting in ("2", "off"):
             with self.subTest(batch_review_at=older_setting):
-                # Review every ten is always on: an older per-project size or "off" changes nothing.
                 self.write(status, original.replace("## Now", options % older_setting + "## Now"))
                 stats, html = self.render_ledger(script, "codex")
                 self.assertEqual(stats["batch"]["at"], 10)
@@ -456,7 +455,6 @@ class TestDashboard(unittest.TestCase):
                         "hook_event_name": "Stop",
                     })
                 after = status.read_text(encoding="utf-8")
-                # Older "per decision" and "off" values fall back to review every ten.
                 self.assertEqual(after.count("Batch review: D1-D10"), 1)
                 self.assertNotIn("Batch review: D1-D11", after)
 
@@ -483,7 +481,6 @@ class TestDashboard(unittest.TestCase):
                         elif rest:
                             self.assertIn(rest, page.tabs | {"trail"})
                     elif parts[0] == "settings":
-                        # Settings is a page the router draws; its sections are the names it knows.
                         self.assertIn(parts[1] if len(parts) > 1 else "appearance", SETTINGS_SECTIONS)
                     elif fragment and fragment != "home":
                         self.assertIn(fragment, page.ids | page.tabs)
@@ -529,7 +526,6 @@ class TestDashboard(unittest.TestCase):
         self.assertNotIn("showDirectoryPicker", html)
         self.assertNotIn("createWritable", html)
         self.assertIn("#project/" + PROJECT_KEY, hub.links)
-        # The home lists each open question with a link that opens it in the project.
         self.assertTrue(any(link.startswith("#project/%s/find/e" % PROJECT_KEY) for link in hub.links))
         self.assertIn(preview_path.as_uri(), hub.previews)
         self.assertIn((self.artifacts / NOTES_NAME).as_uri(), hub.links)
@@ -736,7 +732,6 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("Second focus.", self.project_view(other))
         self.assertEqual(len(list(self.store().glob(f"project-{PROJECT_KEY}-*.json"))), 2)
         self.assert_local_links_exist(hub)
-        # Rendering either again keeps both, each under the key it had.
         self.run_tracker(script, "--host", "codex", "render", self.project)
         self.assertEqual(sorted(Page(self.hub).projects), sorted([PROJECT_KEY, other]))
 
@@ -784,11 +779,9 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual({s["label"]: sum(s["days"].values()) for s in chart["series"]}, {"Claude Code": 1640, "Codex": 3200, "Antigravity CLI": 595})
         self.assertTrue((self.profile / ".codex" / "builder-kit" / "state" / "log-tokens.json").is_file())
 
-        # A second render reads the cache and counts nothing twice.
         self.run_tracker(script, "--host", "codex", "render", self.project)
         self.assertEqual(self.stored_summary()["assistants"], expected)
 
-        # Logs that grow are read from where the last render stopped.
         now = datetime.now(timezone.utc).timestamp() - 60
         with logs["claude"].open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(claude_message(self.project, now, "msg-a-3", {"input_tokens": 1000, "output_tokens": 0})) + "\n")
@@ -841,7 +834,6 @@ class TestDashboard(unittest.TestCase):
             return " ".join(" ".join(parser.out).split())
         strip = re.search(r'<section class="strip".*?</section>', home, re.S).group(0)
         table = re.search(r'<table class="ptable".*?</table>', home, re.S).group(0)
-        # The time window control names the windows a reader can pick; it holds no figure.
         rest = re.sub(r'<div class="wbar">.*?</div></div>', "", home.replace(strip, "").replace(table, ""), flags=re.S)
         return home, text(strip), text(table), text(rest)
 
@@ -856,14 +848,12 @@ class TestDashboard(unittest.TestCase):
         self.run_tracker(script, "--host", "codex", "render", self.project)
         self.run_tracker(script, "--host", "codex", "render", other)
         home, strip, table, rest = self.home_parts()
-        # One figure per total in the strip, and each project once in the table with one cell per column.
         self.assertEqual(re.findall(r'data-fig="([a-z]+)"', home), ["waiting", "tasks", "decisions", "lessons", "tokens", "active"])
         rows = re.findall(r"<tr data-key=.*?</tr>", home, re.S)
         self.assertEqual(len(rows), 2)
         for row in rows:
             cells = re.findall(r'<td class="(c-[a-z-]+)', row)
             self.assertEqual(cells, ["c-project", "c-now", "c-waiting", "c-tasks", "c-decisions", "c-lessons", "c-tokens", "c-last-active", "c-assistants"])
-        # The token total and each project's own total appear once on the whole home view.
         everything = " ".join((strip, table, rest))
         for value in ("75k", "5k", "70k"):
             with self.subTest(value=value):
@@ -872,7 +862,6 @@ class TestDashboard(unittest.TestCase):
         # A date older than a week is written as YYYY-MM-DD in the file; the page script shows it in the interface language.
         bare = re.sub(r"\b(?:Q-\d+|Ask \d+|\d+ days?(?: ago)?|\d{4}-\d{2}-\d{2}|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: \d{4})?)\b", "", rest)
         self.assertFalse(re.search(r"\d", bare), bare)
-        # Each unit and time window is named in the column heading.
         for heading in ("Decisions, 30 days", "Lessons, 30 days", "Tokens, 30 days"):
             self.assertIn(heading, table)
 
@@ -885,7 +874,6 @@ class TestDashboard(unittest.TestCase):
         self.run_tracker(script, "--host", "codex", "render", self.project)
         self.assertEqual(self.stored_summary()["tstate"], {"done": 1, "doing": 1, "review": 0, "blocked": 1, "todo": 0})
         home, strip, table, rest = self.home_parts()
-        # The strip counts the blocked task among the open ones, and says so once.
         self.assertIn("Open tasks 2 1 in progress, 1 blocked", strip)
         self.assertNotIn("blocked", table + rest)  # visible text only: the bar names it in its hover title
         self.assertIn('title="1 done, 1 in progress, 1 blocked, 0 to do"', home)
@@ -893,14 +881,13 @@ class TestDashboard(unittest.TestCase):
         view = self.project_view()
         self.assertIn('<span class="st st-blocked">Blocked</span>', view)
         self.assertIn("Blocked: the supplier is closed", view)
-        # The blocked task waits in Needs a plan, since it names none, under the chip for blocked tasks.
         self.assertRegex(view, r'<tr class="xr xm" data-card data-tags="open\|blocked"[^>]*><td class="ts" data-v="1"><span class="st st-blocked">')
         self.assertIn('data-tag="blocked" aria-pressed="false">Blocked <span class="cnt">1</span></button>', view)
 
     def test_last_active_comes_from_the_records_not_the_file_times(self):
         _, script = self.install("codex")
         self.run_tracker(script, "--host", "codex", "render", self.project)
-        # The records were written just now, but their newest dated entry is the journal of 2026-09-21.
+        # Fresh file timestamps must not replace the record's latest entry date.
         summary = self.stored_summary()
         self.assertEqual(summary["last_day"], "2026-09-21")
         self.assertTrue(summary["last_active"].startswith("2026-09-2"))
@@ -984,7 +971,7 @@ class TestDashboard(unittest.TestCase):
         desktop.mkdir()
         name = {"nt": "Kit hub.lnk"}.get(os.name, "Kit hub.app" if sys.platform == "darwin" else "kit-hub.desktop")
         shortcut = desktop / name
-        # The page an earlier version put on the desktop opened the hub as a file, which cannot save.
+        # A legacy desktop page opens the hub as a file, where saving is unavailable.
         older = desktop / "Kit hub.html"
         self.write(older, PAGE_MARK + "\n<p>Opening the kit hub.</p>\n")
         self.run_tracker(script, "--host", "codex", "render", self.project)
@@ -995,7 +982,7 @@ class TestDashboard(unittest.TestCase):
         self.assertFalse(older.exists())
         if sys.platform != "darwin":
             program, arguments, note = self.shortcut_target(shortcut)
-            # It starts the local service, so the hub it opens can save; on Windows with the windowless Python.
+            # Saving requires the local service. Windows uses the windowless Python for the shortcut.
             self.assertTrue(arguments.rstrip().endswith("serve"), arguments)
             self.assertIn("trail.py", arguments)
             self.assertIn("generated by the Builder tracker", note)

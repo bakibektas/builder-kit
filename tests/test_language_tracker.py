@@ -409,7 +409,6 @@ class TestLanguageRender(unittest.TestCase):
             with self.subTest(visible=visible):
                 self.assertIn(visible, english_html)
                 self.assertIn(visible, local_html)
-        # IDs show as each project writes them.
         self.assertIn('Batch review due for <bdi translate="no">D11-D20</bdi>.', english_html)
         self.assertIn('Batch review due for <bdi translate="no">K11-K20</bdi>.', local_html)
         self.assertIn('data-qid translate="no">Q-4</bdi>', english_html)
@@ -431,7 +430,7 @@ class TestLanguageRender(unittest.TestCase):
 
     def test_english_project_is_unchanged_by_an_installed_pack(self):
         bare = self.install("codex", pack=False)
-        self.render(bare, self.english)  # the first render also writes the artifact view pages
+        self.render(bare, self.english)
         bare_stats, bare_html = self.render(bare, self.english)
         files = {p: p.read_bytes() for p in self.english.rglob("*.md")}
         install_test_pack(self.profile / ".codex")

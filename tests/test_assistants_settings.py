@@ -22,9 +22,7 @@ ROLES = ["Orchestrator", "Helper", "Reviewer", "Decision audit"]
 
 
 class TestModelsFiles(unittest.TestCase):
-    """The owner's lists: plans per maker, families top first, no versions and no other names.
-
-    Antigravity was checked again on 2 December 2026. The other lists stay as checked on 30 November 2026."""
+    """Check the plan and model family names used by the Settings pickers."""
 
     @classmethod
     def setUpClass(cls):
@@ -62,13 +60,12 @@ class TestModelsFiles(unittest.TestCase):
 
     def test_a_plan_without_the_coding_assistant_or_with_a_small_allowance_is_marked(self):
         access = {h: {p["name"]: p["access"] for p in self.models[h]["plans"]} for h in ("claude", "codex", "antigravity", "grok")}
-        # From the makers' pages on 30 November 2026: Claude Code needs a paid plan; Codex and Antigravity include a
-        # small allowance on Free.
+        # Free plans for Codex and Antigravity offer limited access, which the picker shows as a warning.
         self.assertEqual(access["claude"]["Free"], "none")
         self.assertEqual(access["codex"]["Free"], "limited")
         self.assertEqual(access["antigravity"]["Free"], "limited")
         self.assertEqual(access["claude"]["Pro"], "")
-        # x.ai/pricing, 30 November 2026: Free has "Limited Grok Build agent requests"; Plus and above include it.
+        # x.ai/pricing describes Free access to Grok Build as limited and lists it in Plus and higher plans.
         self.assertEqual(access["grok"], {"Free": "limited", "Plus": "", "Premium": "", "Super": "", "Ultra": ""})
         src = (TRACKER / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")
         self.assertIn('kitT("plan access "+k', src)

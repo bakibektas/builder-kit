@@ -1,10 +1,8 @@
 /* ABOUTME: The kit hub's search box and the router between the home view and one project.
    ABOUTME: Shows search results and opens the entry, project and tab an address names. */
-/* Search, and the router that shows the home view or one project. */
 (function(){
 var home=document.getElementById("home"),pv=document.getElementById("pview"),baseTitle=document.title,cur=null,ac=null,hk={sel:{},cur:{}};
 window.kitTab=function(g,n){if(hk.sel[g])hk.sel[g](n,false,true)};
-/* The product name changed in Appearance: the page title follows it at once. */
 window.kitSetTitle=function(t){baseTitle=t;var tp=cur===null?null:tpl(cur);document.title=tp?(tp.getAttribute("data-name")||kitT("project"))+" · "+t:t};
 function setHash(h){try{if((location.hash||"").slice(1)!==h)history.replaceState(null,"","#"+h)}catch(x){}remember(h)}
 /* The hub reopens on the view it was left on: kept in this browser, and through the service in hub-settings.md so a
@@ -61,7 +59,7 @@ function showSettings(sec,row){if(!window.kitSettings)return;if(ac){ac.abort();a
 document.title=kitT("settings")+" · "+baseTitle;setScope();
 /* An older address for User personalization opens Instructions, where that group sits, so a saved link still lands on it. */
 var focusYou=sec==="you";if(focusYou){sec="instructions";row="";try{history.replaceState(null,"","#settings/instructions")}catch(x){}}
-/* A skill or hook row used to live on Instructions. Open the page that lists it now, and open that row. */
+/* Redirect saved instruction links for skills and hooks to the page that can open their row. */
 if(row&&window.kitRowPage){var homePage=kitRowPage(row);if(homePage!=="instructions"&&(sec==="instructions"||!sec)){sec=homePage;try{history.replaceState(null,"","#settings/"+sec)}catch(x){}}}
 if(row&&window.kitOpenRow)window.kitOpenRow(row);
 window.kitSettings.show(sec||"appearance",true);window.scrollTo(0,0);

@@ -114,7 +114,6 @@ class TestReading(KitHome):
         expected |= {str(claude / "skills" / n / "SKILL.md") for n in os.listdir(ROOT / "skills") if n not in hk.OPTIONAL_SKILLS}
         expected |= {str(claude / "agents" / n) for n in os.listdir(ROOT / "roles" / "claude")}
         self.assertEqual(set(kit.values()), expected)
-        # An optional skill is listed only once it is installed.
         shutil.copytree(ROOT / "skills" / "full-audit", claude / "skills" / "full-audit")
         self.assertIn("kit:claude:skill:full-audit", self.paths.files())
 
@@ -146,7 +145,6 @@ class TestChanging(KitHome):
         self.assertEqual(sum(it["status"] != "default" for it in self.kit()), 1)
         self.apply({"kind": "kit", "file": sec["file"], "key": sec["key"], "reset": True})
         self.assertEqual(path.read_bytes(), (ROOT / "PROTOCOL.md").read_bytes())
-        # Emptying a section removes it; Put back restores it in its place.
         self.apply({"kind": "kit", "file": sec["file"], "key": sec["key"], "text": ""})
         self.assertEqual(self.item(sec["file"], sec["key"])["status"], "removed")
         self.apply({"kind": "kit", "file": sec["file"], "key": sec["key"], "reset": True})
@@ -164,7 +162,6 @@ class TestChanging(KitHome):
         self.assertEqual(self.item(role["file"])["status"], "changed")
         self.apply({"kind": "kit", "file": role["file"], "key": "", "reset": True, "confirm": True})
         reset = (self.home / ".claude" / "agents" / "builder-helper.md").read_text(encoding="utf-8")
-        # Reset puts back the kit's text and keeps the model the user chose at install.
         self.assertIn("model: sonnet", reset)
         self.assertIn("Bash, ", reset)
         self.assertEqual(self.item(role["file"])["status"], "default")

@@ -22,7 +22,6 @@
   <text x="28" y="38" class="font hdr">Orchestrator mode: one partner talks with you, helpers do the routine legwork</text>
   <text x="28" y="56" class="font sub">Available where your assistant supports starting helpers. Small jobs stay with the orchestrator.</text>
 
-  <!-- You -->
   <rect x="28" y="114" width="150" height="114" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
   <rect x="44" y="128" width="54" height="22" rx="6" fill="#334155"/>
   <text x="59" y="143" class="font pill">You</text>
@@ -30,13 +29,11 @@
   <text x="44" y="186" class="font box-body">approve steps,</text>
   <text x="44" y="202" class="font box-body">make decisions.</text>
 
-  <!-- Arrow You <-> Orchestrator -->
   <line x1="178" y1="156" x2="256" y2="156" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
   <text x="186" y="148" class="font edge-label">Tasks &amp; yes</text>
   <line x1="256" y1="186" x2="178" y2="186" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
   <text x="184" y="204" class="font edge-label">Checked reply</text>
 
-  <!-- Orchestrator -->
   <rect x="260" y="80" width="268" height="186" rx="12" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
   <rect x="276" y="96" width="136" height="24" rx="6" fill="#1D4ED8"/>
   <text x="286" y="112" class="mono pill">Quiet Anvil [O]</text>
@@ -47,7 +44,6 @@
   <text x="276" y="214" class="font box-body">- Inspects every result before reporting</text>
   <text x="276" y="232" class="font box-body">- Owns all five files in docs/</text>
 
-  <!-- Arrows Orchestrator <-> Helpers -->
   <line x1="528" y1="126" x2="606" y2="112" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr)"/>
   <line x1="606" y1="126" x2="528" y2="140" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr)"/>
 
@@ -57,22 +53,18 @@
   <line x1="528" y1="220" x2="606" y2="234" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr)"/>
   <line x1="606" y1="248" x2="528" y2="234" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr)"/>
 
-  <!-- Helper 1 -->
   <rect x="610" y="80" width="222" height="58" rx="10" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
   <text x="624" y="102" class="font box-title">Helper 1 (smaller model)</text>
   <text x="624" y="120" class="font box-body">Search files, return short summary</text>
 
-  <!-- Helper 2 -->
   <rect x="610" y="148" width="222" height="58" rx="10" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
   <text x="624" y="170" class="font box-title">Helper 2 (smaller model)</text>
   <text x="624" y="188" class="font box-body">Run bounded edits in owned paths</text>
 
-  <!-- Helper 3 -->
   <rect x="610" y="216" width="222" height="58" rx="10" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
   <text x="624" y="238" class="font box-title">Helper 3 (smaller model)</text>
   <text x="624" y="256" class="font box-body">Check one research lens, cite sources</text>
 
-  <!-- Footer note -->
   <rect x="28" y="282" width="804" height="26" rx="6" fill="#F1F5F9"/>
   <text x="42" y="299" class="font foot">Helpers never talk directly to you, never use [O], and never write project memory files unless specifically briefed to.</text>
 </svg>

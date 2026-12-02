@@ -73,11 +73,9 @@ PROJECT_RECORDS = ("decisions", "status")
 # {kind: interface key of its title}; the key with " why" appended gives the reason written after the title.
 UTILITY_TASKS = {"compact-decisions": "utility compact decisions", "compact-lessons": "utility compact lessons"}
 
-# ---------------------------------------------------------------- hub-settings.md
-# Themes are folders of design tokens (hub_theme.py). Before that, a theme was a `## Theme <name>` section of these
-# lines; such a section still works, each line setting the token hub_theme.LEGACY_TOKENS names.
+# Accept legacy theme sections by mapping their setting names to the equivalent design tokens.
 COLOR_TOKENS = ("bg", "ink", "muted", "line", "hover", "accent", "good", "warn", "bad", "s1", "s2", "s3")
-# The values the kit used to write out as `## Theme quiet`. In that section only a line the user changed counts.
+# Compare a legacy Theme quiet section to its shipped values so only user overrides take effect.
 THEME_QUIET = {
     "light bg": "#ffffff", "light ink": "#1c1e21", "light muted": "#646a73", "light line": "#e4e6e9", "light hover": "#f3f4f6",
     "light accent": "#1b5fcc", "light good": "#1e7a3c", "light warn": "#9a6400", "light bad": "#bf3a30",
@@ -106,8 +104,7 @@ HUB_FIELDS = {
                    ("Reduced motion", "system", ("system", "on", "off")),
                    ("Product name", PRODUCT_DEFAULT, "name"), ("Logo", "theme", ("theme", "brand")), ("Show logo", "yes", ("yes", "no")),
                    ("Show name", "yes", ("yes", "no"))],
-    # The hub reopens where it was left (Last view); an older file's "Default view" and "Show inactive" lines are ignored,
-    # since a file written with every default cannot tell a choice from a default.
+    # Ignore legacy view settings that cannot distinguish a user's choice from the shipped defaults.
     "Dashboard": [("Time window", "30", "window"), ("Columns", ", ".join(COLUMNS), "columns"), ("Sort", "last active", SORTS),
                   ("Projects to show", "all", ("all", "active")), ("Last view", "home", "view")],
     "Data and privacy": [("Read tokens from Claude Code", "on", ("on", "off")), ("Read tokens from Codex", "on", ("on", "off")),
@@ -337,7 +334,6 @@ def _set_in_lines(lines, label, value, eol, start=0, end=None):
             while k < end and lines[k].strip() and re.match(r"^\s+\S", lines[k]) and not lines[k].lstrip().startswith("- "):
                 k += 1
             return lines[:j] + [new] + lines[k:]
-    # Insert after the last list line of the region, else at its end.
     at = end
     while at > start and not lines[at - 1].strip():
         at -= 1
@@ -408,7 +404,6 @@ def page_theme(paths, settings):
             "logo": logo, "show_logo": ap["Show logo"] == "yes", "product": ap["Product name"], "errors": sorted(set(errors))}
 
 
-# ---------------------------------------------------------------- paths and files
 class Paths:
     """Where each file the panel can change lives, for one home folder and one environment."""
 
@@ -566,7 +561,6 @@ def inside_root(path, root):
     return os.path.normcase(ap).startswith(os.path.normcase(rp).rstrip("\\/") + os.sep)
 
 
-# ---------------------------------------------------------------- hub-answers.md
 ANSWERS_INTRO = ("# Answers from the kit hub\n\n"
                  "The kit hub adds one line here each time you answer a question on its page, and writes the same answer\n"
                  "into the project's decisions record. Your assistant treats such an answer as yours only when it is listed\n"
@@ -630,8 +624,7 @@ def given_answers(records):
     return [rec for rec in records if last.get((rec["project"], answer_key(rec["asked"], rec["question"]))) is rec and not rec["undone"]]
 
 
-# The ID a question opens with ("Q-4: ", or a pack's "S-4: "), left out of its key because records kept under a pack
-# write it in the pack's letters while the parsers read it in English.
+# Exclude the question prefix from its key so translated and English IDs refer to the same question.
 QUESTION_ID = re.compile(r"^[\s*_`]*[^\W\d_]{1,12}-\d+[*_`]*\s*[:.：．]\s*")
 
 
@@ -654,7 +647,6 @@ class Stale(ValueError):
     """The record no longer holds what the page showed, for example a question answered meanwhile in chat."""
 
 
-# ---------------------------------------------------------------- PERSONALIZE block
 def personalize_span(lines):
     """Return (first, last) line indexes inside the PERSONALIZE markers, or None."""
     start = next((i for i, l in enumerate(lines) if PERSONALIZE_START.search(l)), None)
@@ -710,7 +702,6 @@ def you_line(field, value):
     raise ValueError("Unknown field: %s" % field)
 
 
-# The two language lines of the PERSONALIZE block, in the kit's own wording. The name is the language's own name.
 LANGUAGE_LINES = {"language": ("Language", "%s (%s). Replies and the kit hub use it."),
                   "records-language": ("Records language", "%s (%s). New projects use its folder and file names, headings and entries.")}
 
@@ -738,10 +729,10 @@ HELPERS_ON = "orchestrator, hand routine legwork to helper assistants. Say \"wor
 
 
 def stored_label(host):
-    """The name written into Plans and Role models.
+    """Return the stored key for a Plans or Role models entry.
 
-    Antigravity's visible name contains parentheses. Writing those into the role line would hide
-    Orchestrator, so the file keeps the earlier name and the visible name is accepted when reading."""
+    Use the Antigravity CLI key because parentheses in its display name would hide the role field.
+    """
     return "Antigravity CLI" if host == "antigravity" else HOST_LABEL[host]
 
 
@@ -801,8 +792,7 @@ def review_value(p):
     return "self" if "no blind" in (p.get("Decision review") or "").lower() else "blind"
 
 
-# ---------------------------------------------------------------- instruction items
-# The four safety rails. Each pattern matches the opening words of the paragraphs that carry it, in every global file.
+# Match the opening of each safety rail in every supported global instruction file.
 RAILS = (
     ("reply opening", re.compile(r"^\*\*Open every reply with")),
     ("folder check", re.compile(r"^(\*\*Be a Builder without being asked|\*\*Before anything else at every start|\*\*If (that )?STATUS has no"
@@ -957,7 +947,6 @@ def set_paragraph(text, key, new_text, default_text=None):
     for k, a, b, _t in _keyed(paragraphs(text)):
         if k == key:
             if not body:
-                # Remove the paragraph and the blank line after it.
                 while b < len(lines) and not lines[b].strip():
                     b += 1
                     break
@@ -984,7 +973,6 @@ def _norm_block(s):
     return "\n".join(l.rstrip() for l in (s or "").replace("\r\n", "\n").strip("\n").split("\n")).strip("\n")
 
 
-# ---------------------------------------------------------------- projects list
 def project_entries(text):
     """Return the projects list entries: id, folder, about and whether the hub hides the project."""
     out = []
@@ -1019,7 +1007,6 @@ def set_project_hidden(text, folder, hidden):
     raise ValueError("The projects list has no entry for %s." % folder)
 
 
-# ---------------------------------------------------------------- Claude Code chat retention
 def retention_days(text):
     try:
         v = json.loads(text).get("cleanupPeriodDays") if text else None
@@ -1062,7 +1049,6 @@ def set_retention(text, days):
     return out
 
 
-# ---------------------------------------------------------------- state and changes
 def personal_language(paths, label):
     """Return the code that the PERSONALIZE line `label` (Language or Records language) names in the first enabled
     assistant file that names an installed language, or ''."""
@@ -1253,16 +1239,14 @@ def model_lists():
     malformed, including a recommendation naming a family the file does not list, offers nothing."""
     out = {}
     for host, _lab, _f in HOSTS:
-        # The desktop app uses the terminal tool's plans and families. It is not a fifth catalogue.
+        # Keep plan and family choices shared between the Grok Build desktop app and terminal.
         if host == "grok-desktop":
             continue
         try:
             data = json.loads((MODELS_DIR / (host + ".json")).read_text(encoding="utf-8"))
             fams = [{"id": str(f["id"]), "name": str(f["name"])} for f in data.get("families") or []]
-            # label is what the list shows (name, price, allowance); name is what the Plans line stores; aliases are
-            # earlier names of the same plan, so a file written before a maker renamed it still selects it.
-            # access says what the maker's own pages state about the coding assistant on that plan: "none" (not
-            # included, the kit cannot run) or "limited" (included with a small allowance); absent means included.
+            # Keep aliases so saved names still select the same plan. A plan with access "none" cannot run the
+            # kit. "limited" means the assistant has a small allowance, and an absent value means included.
             plans = [{"name": str(p["name"]), "label": str(p.get("label") or p["name"]), "tier": str(p["tier"]),
                       "aliases": [str(a) for a in p.get("aliases") or []], "access": str(p.get("access") or "")}
                      for p in data.get("plans") or []]
@@ -1277,7 +1261,7 @@ def model_lists():
             out[host] = {"families": fams, "plans": plans, "recommend": rec}
             apart = data.get("billed_apart")
             if isinstance(apart, dict) and apart.get("plan") and apart.get("models"):
-                # Models a plan can use that the subscription does not include. Not a family the page can pick.
+                # Paid extras can describe a plan but cannot be selected as model families.
                 out[host]["billed_apart"] = {"plan": str(apart["plan"]), "models": str(apart["models"])}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             out[host] = {"families": [], "plans": [], "recommend": {}}
@@ -1344,10 +1328,10 @@ _SYMBOLS = None
 
 
 def symbol_catalog():
-    """Return the bundled symbols [{id, name, svg}], or [] when the set is missing.
+    """Return bundled symbols as [{id, name, svg}], or [] if the set is missing.
 
-    The drawings were cleaned when the set was packed (hub_theme.sanitize_svg), and the page never fetches one.
-    They are read once and kept, so opening settings does not parse the file again."""
+    The bundled drawings pass sanitize_svg and need no network requests. Cache them for reuse.
+    """
     global _SYMBOLS
     if _SYMBOLS is None:
         path = Path(__file__).resolve().parent / "symbols" / "feather" / "symbols.json"
@@ -1692,7 +1676,6 @@ def plan_change(paths, change, info=None):
         new = None if value in (None, "") else str(value).strip()
         return {"hub": lambda old: set_section_value(old if old is not None else default_settings_text(), TOKEN_OVERRIDES, label, new)}
     if kind == "tokens-clear":
-        # Reset all on a kit theme: drop every Token overrides line. The theme's own file is not touched.
         return {"hub": lambda old: clear_section_lists(old if old is not None else default_settings_text(), TOKEN_OVERRIDES)}
     if kind == "cache":
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1761,7 +1744,6 @@ def plan_change(paths, change, info=None):
             raise Refused("This instruction is %s. Confirm the change first." % RAIL_TEXT[item["rail"]], 428, rail=item["rail"],
                           key="confirm rail first", args={"rail": item["rail"]})
         plan = {}
-        # The same paragraph in every assistant's file that holds it, each laid on that file's own kit default.
         for target in shared_targets(paths, change, files):
             t_host = target.split(":", 1)[1]
             t_default = read_text(os.path.join(paths.defaults_dir, default_global_name(t_host))) if paths.defaults_dir else None
@@ -1823,7 +1805,7 @@ class Writer:
         self.stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         self.backed = set()
         self.lock = threading.Lock()
-        # Opens a folder for the owner (feedback images); tests put a recorder here.
+        # Keep the folder opener replaceable so tests can record feedback actions without opening a window.
         self.opener = None
 
     def backup(self, fid, path):
@@ -2071,7 +2053,7 @@ class Writer:
                 data = base64.b64decode(str(change.get("data") or ""), validate=True)
             except (ValueError, binascii.Error):
                 raise Refused("The logo did not arrive as a file.", key="logo not a file")
-            # The person has no size limit. This refuses only a file the page should already have shrunk.
+            # Enforce the storage ceiling even for uploads that bypass the browser's image resizing.
             if len(data) > hub_theme.LOGO_CEILING:
                 raise Refused("The logo is larger than %d KB." % (hub_theme.LOGO_CEILING // 1024), key="logo too large",
                               args={"kb": hub_theme.LOGO_CEILING // 1024})
@@ -2194,7 +2176,6 @@ class Writer:
             elif "small letters" in low:
                 key = "theme name rule"
             else:
-                # The message names the token. A key would need the same slots, so the sentence is shown as written.
                 key = None
             raise Refused(msg, key=key)
         raise Refused("Unknown change: %s" % kind)
@@ -2227,7 +2208,6 @@ class Writer:
         return {fid: file_hash(path)}
 
 
-# ---------------------------------------------------------------- the local service
 LAUNCHER_PREFIX = "kit-hub-launch-"
 
 
@@ -2326,7 +2306,7 @@ class HubService:
                 if url.path == "/":
                     try:
                         html = svc.page()
-                    except Exception as exc:  # the hub page is missing or unreadable
+                    except Exception as exc:
                         return self._send(500, str(exc), "text/plain; charset=utf-8")
                     return self._send(200, inject(html), "text/html; charset=utf-8")
                 if url.path.startswith("/files/"):
@@ -2424,7 +2404,7 @@ class HubService:
                     if change.get("kind") in ("logo", "theme-create", "theme-rename", "theme-delete", "theme-token", "theme-reset") and svc.rebuild:
                         try:
                             svc.rebuild()
-                        except Exception as exc:  # the change is saved; the page already shows the logo
+                        except Exception as exc:
                             info["rebuild"] = str(exc)
                     try:
                         current = state(svc.paths, svc.version)
@@ -2554,10 +2534,7 @@ def inject(html):
     return html.replace("<head>", "<head>\n<meta name=\"kit-service\" content=\"cookie\">", 1)
 
 
-# ---------------------------------------------------------------- interface strings no pack carries yet
-# English for interface keys the packs do not carry yet. The tracker lays them under the English pack, so every
-# language shows them in English, marked as English, until its pack has its own words for these keys. Add a key here
-# only while its translations are pending; move it into the Interface section of every pack as soon as they exist.
+# Mark fallback strings as English for screen readers. Move a key to the packs when translations are available.
 UI_EN = {}
 # Keys every pack carries with the English text until a translation arrives. While a pack's string for such a key is
 # still the English one, the page marks it as English; remove a key once every pack has its own words for it.

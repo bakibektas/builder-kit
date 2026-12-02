@@ -1,5 +1,5 @@
 # ABOUTME: Reads the decision-review and lesson-compaction counts from a preference line.
-# ABOUTME: A missing or broken count means 10, so an older install keeps the count it always used.
+# ABOUTME: Falls back to a count of 10 when a preference is missing or invalid.
 """The counts that decide when a batch review and a lesson compaction run.
 
 The hub and the installer refuse a count outside 3 to 50 before they write. This module only

@@ -50,7 +50,7 @@ class Refusal(ValueError):
         self.status, self.key, self.args, self.extra = status, key, args or {}, extra
 
     def __str__(self):
-        # self.args holds the interface string's arguments, which replaced the exception's own message tuple.
+        # Keep the interface formatting arguments separate from the exception message.
         return self.message
 
 
@@ -62,8 +62,7 @@ def read_text(path):
         return None
 
 
-# Characters per token of the rough estimate. It is trail.CTX_DIV, the divisor of the session start context on the
-# project page, so an instruction's weight and that figure agree; tests/test_instructions_table.py fails if they part.
+# Use the session-start divisor so an instruction's weight agrees with the project figure.
 TOKEN_DIV = 3.8
 
 
@@ -132,7 +131,6 @@ def _with_eol(text, eol):
     return text.replace("\n", eol) if eol != "\n" else text
 
 
-# ---------------------------------------------------------------- where the files are
 def kit_root(paths):
     """Return the folder that holds the kit's own copies: the parent of the kit's global/ folder, or None."""
     return os.path.dirname(os.path.abspath(paths.defaults_dir)) if paths.defaults_dir else None
@@ -243,7 +241,6 @@ def file_map(paths, personalize):
     return out
 
 
-# ---------------------------------------------------------------- the protocol, one item per section
 def _title_key(title):
     return re.sub(r"[^\w ]+", "", _norm(title).lower().replace("`", "")).strip() or "section"
 
@@ -352,7 +349,6 @@ def set_section(text, key, new_text, kit_text):
     return head + _with_eol(body, eol) + eol + (eol if rest else "") + rest
 
 
-# ---------------------------------------------------------------- whole files, role files and hook entries
 MODEL_LINE = re.compile(r"^\s*#?\s*model(?:_reasoning_effort)?\s*[:=]")
 
 
@@ -624,7 +620,6 @@ def items(paths, host, personalize=None):
     return sorted(out, key=lambda it: order.get(it["kind"], 99))
 
 
-# ---------------------------------------------------------------- one change from the page
 def plan_change(paths, change, personalize):
     """Return (file id, function(old text) -> new text) for a "kit" change, or raise Refusal.
 
@@ -692,7 +687,6 @@ def plan_change(paths, change, personalize):
     return fid, lambda old: _with_eol(_block(text), _eol(old or kit)) + _eol(old or kit)
 
 
-# ---------------------------------------------------------------- integrity notice and Kit setup page
 def _load_json(path, limit=8 << 20):
     try:
         if os.path.getsize(path) > limit:
@@ -876,10 +870,8 @@ def _approval_facts(paths, items):
         pass
 
 
-# ---------------------------------------------------------------- assistants on and off, and copies side by side
 ANSWERS_NAME = "install-answers.md"
 LOCATIONS_LINE = re.compile(r"(?m)^-\s+Assistant locations:[ \t]*(.*?)\s*$")
-# The words the installer's answers use for each assistant, lower case.
 HOST_WORDS = {"claude": ("claude", "claude code"), "codex": ("codex",),
               "antigravity": ("antigravity", "antigravity cli", "antigravity (app and cli)", "agy", "gemini"),
               "grok": ("grok", "grok build", "grok cli", "grok build cli"),
@@ -1024,7 +1016,7 @@ def copies(hosts):
                 index[gid]["skill_roles"] = list(it.get("roles") or [])
             # A paragraph of the global file always carries its kit text; an unchanged one needs none beside it.
             default = "" if kind == "core" and it.get("status") == "default" else it.get("default") or ""
-            # A long text has moved to the shared texts by now, so its weight comes from the estimate made before.
+            # Use the weight calculated before deduplication because the shared copy holds only a text reference.
             tokens = it["tokens"] if "tokens" in it else estimate_tokens(it.get("text"))
             index[gid]["copies"][h["key"]] = {"path": path, "file": fid, "key": it["key"], "status": it.get("status") or "",
                                              "text": it.get("text") or "", "tref": it.get("tref") or "", "default": default,

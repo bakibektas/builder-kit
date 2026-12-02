@@ -142,7 +142,6 @@ class TestMixedLanguages(HubRun):
         keys = self.three_projects()
         before = views(self.hub.read_text(encoding="utf-8"))
         set_interface(self.profile, "ar")
-        # One render rebuilds the whole hub, so the other two projects change language without being rendered again.
         _stats, html = self.render(project_root(self.sandbox, "zh"))
         after = views(html)
         self.assertIn('<html lang="ar" dir="rtl"', html)
@@ -162,7 +161,6 @@ class TestMixedLanguages(HubRun):
         self.assertEqual(re.findall(r'data-fig="([a-z]+)"', home), ["waiting", "tasks", "decisions", "lessons", "tokens", "active"])
         parts = HomeText(home)
         self.assertIn("%s 3" % ui_text("tr", "waiting for you"), parts.text("strip"))
-        # Outside the strip and the table the only figures are the question IDs of each pack.
         rest = re.sub(r"(?:%s)-\d+" % "|".join(words_of(c)["Q"] for c in CODES), "", parts.text("rest"))
         self.assertFalse(re.search(r"\d", rest), rest)
 
@@ -175,9 +173,7 @@ class TestMixedLanguages(HubRun):
                             encoding="utf-8")
         stats, html = self.render(root)
         view = views(html)[stats["key"]]
-        # Project settings show the pending switch from these: the records language now and the one asked for.
         self.assertIn('data-pid="zh-kiln-2026-11-20" data-have="zh" data-want="tr"', view)
-        # Once the project's records are in the requested language the request is done and nothing is pending.
         settings.write_text(settings.read_text(encoding="utf-8").replace("zh-kiln-2026-11-20: tr", "zh-kiln-2026-11-20: zh"),
                             encoding="utf-8")
         stats, html = self.render(root)
@@ -207,7 +203,6 @@ class TestHalfSwitched(HubRun):
         view = views(html)[stats["key"]]
         for shown in ("Measure the sample", "Let the clay cool", "Recorded the gauge measurement", "Surface finish experiment"):
             self.assertIn(shown, view)
-        # The project counts as Turkish now: its status record is under the Turkish names.
         self.assertIn('data-have="tr"', view)
 
 
@@ -304,7 +299,6 @@ class TestLanguageRequests(unittest.TestCase):
         text = (self.home / ".builder" / "hub-settings.md").read_text(encoding="utf-8")
         self.assertIn("## Project languages\n\n- kiln-2026-01-01: tr\n", text)
         self.assertEqual(hs.parse_hub_settings(text)["Project languages"], {"kiln-2026-01-01": "tr"})
-        # A second request for the same project replaces its line.
         self.apply({"kind": "project-language", "project": "kiln-2026-01-01", "value": "ar"})
         self.assertEqual(hs.parse_hub_settings((self.home / ".builder" / "hub-settings.md").read_text(encoding="utf-8"))["Project languages"],
                          {"kiln-2026-01-01": "ar"})
@@ -335,7 +329,6 @@ class TestLanguageRequests(unittest.TestCase):
         claude = self.home / ".claude" / "CLAUDE.md"
         claude.write_text(claude.read_text(encoding="utf-8").replace("- Language: English (en).", "- Language: العربية (ar)."), encoding="utf-8")
         self.assertEqual(hs.interface_code(self.paths), "ar")
-        # A language without an installed pack counts as not set.
         claude.write_text(claude.read_text(encoding="utf-8").replace("العربية (ar)", "Klingon (tlh)"), encoding="utf-8")
         self.assertEqual(hs.interface_code(self.paths), "en")
 

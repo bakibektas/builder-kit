@@ -22,7 +22,7 @@ from pathlib import Path
 
 KIT_THEMES = Path(__file__).resolve().parent / "themes"
 DEFAULT_THEME = "default"
-# The theme name hub-settings.md used before themes were folders; it means the default theme.
+# Accept the legacy name for the default theme.
 LEGACY_DEFAULT = "quiet"
 TOKEN_NAME = re.compile(r"^--kh-[a-z0-9]+(?:-[a-z0-9]+)*$")
 THEME_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -51,7 +51,7 @@ DARK_SELECTORS = ('@media (prefers-color-scheme:dark){:root:not([data-theme="lig
 # Tokens a new theme starts with, copied with their current values, so a person sees at once what to change.
 STARTER_TOKENS = ("--kh-accent", "--kh-accent-hover", "--kh-accent-text", "--kh-surface-page", "--kh-surface-panel",
                   "--kh-surface-raised", "--kh-text-primary", "--kh-text-muted", "--kh-font-text", "--kh-radius-medium")
-# hub-settings.md theme lines from before themes were folders, and the token each one sets now.
+# Map legacy hub-settings.md theme keys to CSS tokens so existing themes remain usable.
 LEGACY_TOKENS = {"bg": "--kh-surface-page", "ink": "--kh-text-primary", "muted": "--kh-text-muted", "line": "--kh-border-subtle",
                  "hover": "--kh-interaction-hover", "accent": "--kh-accent", "good": "--kh-state-good", "warn": "--kh-state-warning",
                  "bad": "--kh-state-bad", "s1": "--kh-chart-assistant-claude", "s2": "--kh-chart-assistant-codex",
@@ -62,9 +62,8 @@ class ThemeError(ValueError):
     """A theme or logo that cannot be used; the message says why in plain words."""
 
 
-# ---------------------------------------------------------------- values and parsing
-# Only these CSS functions may appear in a token value. An allowlist, because a list of banned words misses
-# functions that load files (image-set, cross-fade, src and the next one CSS adds).
+# Use an allowlist because a blocklist would miss CSS functions that can load files,
+# including image-set, cross-fade, src and future additions.
 VALUE_FUNCTIONS = frozenset(("var", "calc", "min", "max", "clamp", "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch",
                              "oklab", "oklch", "color-mix", "cubic-bezier", "steps"))
 
@@ -238,7 +237,6 @@ def _plain_dir(path):
     return os.path.isdir(p) and os.path.normcase(os.path.realpath(p)) == os.path.normcase(p)
 
 
-# ---------------------------------------------------------------- finding and merging themes
 def user_themes_dir(home):
     return os.path.join(home, ".builder", "themes")
 
@@ -428,7 +426,6 @@ def load(name, home, legacy=None):
     return {"name": name, "tokens": merged, "chain": [i["name"] for i in links], "logo": logo, "errors": errors}
 
 
-# ---------------------------------------------------------------- CSS
 def _decls(items):
     return ";".join("%s:%s" % (k, v) for k, v in items)
 
@@ -485,7 +482,6 @@ def look_tokens(appearance):
     return out
 
 
-# ---------------------------------------------------------------- checks
 def _hex(c):
     return "#%02x%02x%02x" % tuple(int(round(max(0.0, min(1.0, x)) * 255)) for x in c[:3])
 
@@ -620,7 +616,6 @@ CONTRAST_PAIRS += [("--kh-input-placeholder", "--kh-input-bg", 4.5, None), ("--k
                    ("--kh-diagram-node-strong-text", "--kh-diagram-node-strong-bg", 4.5, None)]
 CONTRAST_PAIRS += [(fg, bg, 3.0, None) for fg in ("--kh-border-control", "--kh-focus-color")
                    for bg in ("--kh-surface-page", "--kh-surface-raised")]
-# Quiet text the hub shows on its surfaces: help lines, dates and counts, labels, empty states, notes, chart legends.
 CONTRAST_PAIRS += [(fg, bg, 4.5, None) for fg in ("--kh-help-text", "--kh-meta-text", "--kh-label-text", "--kh-empty-text",
                                                    "--kh-note-text", "--kh-legend-text", "--kh-code-text")
                    for bg in ("--kh-surface-page", "--kh-surface-panel", "--kh-surface-raised", "--kh-surface-overlay")]
@@ -871,7 +866,6 @@ def check(name, home, legacy=None):
     return not [x for x in report if x[0] == "error"], report
 
 
-# ---------------------------------------------------------------- a new theme
 def new_theme(name, source, home, legacy=None):
     """Create ~/.builder/themes/<name>, extending `source`, and return its folder.
 
@@ -1156,7 +1150,6 @@ def theme_edits(home, name):
     return out
 
 
-# ---------------------------------------------------------------- logos
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 SVG_TAGS = {"svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "title", "desc", "defs",
@@ -1376,7 +1369,6 @@ def compact_raster(width, height, rgba):
 
 
 
-# ---------------------------------------------------------------- the token reference
 def token_reference():
     """Return the reference of every token as Markdown: one table per group of the default theme, each row the
     token, its default (light and dark for a colour role) and its meaning. THEMING.md holds this text."""

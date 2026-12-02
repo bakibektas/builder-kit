@@ -27,7 +27,6 @@
   --kh-tablist-border: var(--kh-border-default);
   --kh-segmented-border-selected: var(--kh-border-strong);
   --kh-table-header-border: var(--kh-border-strong);
-  /* Controls that open something are drawn with a full-strength edge, like every other control of this theme. */
   --kh-plink-border: var(--kh-border-strong);
   --kh-back-border: var(--kh-border-strong);
   --kh-krow-border: var(--kh-border-default);
