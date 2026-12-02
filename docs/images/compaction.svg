@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" role="img">
+  <title>Compaction of decisions and lessons</title>
+  <desc>When enough new decisions or lessons have gathered, a task rewrites the live note so it shows what holds now. Every original entry is copied word for word into an archive first.</desc>
+  <rect width="880" height="250" rx="18" fill="#f6f3ec"/>
+  <text x="36" y="40" fill="#1c1915" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="650">Compaction keeps the live note short</text>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#1c1915">
+    <rect x="36" y="68" width="180" height="100" rx="12" fill="#ffffff" stroke="#d9d2c5"/>
+    <text x="52" y="100" font-weight="650">New entries</text>
+    <text x="52" y="126">Decisions or lessons</text>
+    <text x="52" y="148">since the last tidy</text>
+    <rect x="250" y="68" width="180" height="100" rx="12" fill="#ffffff" stroke="#d9d2c5"/>
+    <text x="266" y="100" font-weight="650">The count</text>
+    <text x="266" y="126">10 unless you set</text>
+    <text x="266" y="148">another number</text>
+    <rect x="464" y="68" width="180" height="100" rx="12" fill="#ffffff" stroke="#d9d2c5"/>
+    <text x="480" y="100" font-weight="650">Archive first</text>
+    <text x="480" y="126">Originals copied</text>
+    <text x="480" y="148">word for word</text>
+    <rect x="678" y="68" width="166" height="100" rx="12" fill="#1f4d40"/>
+    <text x="694" y="100" font-weight="650" fill="#ffffff">Live note</text>
+    <text x="694" y="126" fill="#e7f0ec">What holds now,</text>
+    <text x="694" y="148" fill="#e7f0ec">with the same numbers</text>
+    <path d="M216 118 H250 M430 118 H464 M644 118 H678" stroke="#1f4d40" stroke-width="2"/>
+    <text x="36" y="204" fill="#3f3a33">Your own rulings are not rewritten. A conflict between them becomes a question for you.</text>
+    <text x="36" y="228" fill="#3f3a33">Open questions and the newest decisions stay as they were written.</text>
+  </g>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="744" height="268" viewBox="0 0 744 268" role="img" aria-labelledby="title desc">
+<title id="title">Two setup questions</title>
+<desc id="desc">An example conversation. The assistant asks about a name and a records language and explains why. Sam chooses English for the project notes.</desc>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#192d39" stroke-width="1.5" stroke-linejoin="round"/></marker></defs>
+<rect x="1" y="1" width="742" height="266" rx="16" fill="#f7f6f1" stroke="#c7d0cf" stroke-width="1.5"/>
+<circle cx="44" cy="49" r="12" fill="#244e93"/>
+<text x="68" y="55" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="#244e93" font-weight="700" text-anchor="start">Assistant</text>
+<rect x="27" y="76" width="545" height="101" rx="12" fill="white" stroke="#cfdbdc" stroke-width="1.5"/>
+<text x="49" y="108" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="400" text-anchor="start">What should I call you? I’ll use that name in replies.</text>
+<text x="49" y="138" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="400" text-anchor="start">Which language should new project notes use?</text>
+<text x="49" y="161" font-family="Arial, Helvetica, sans-serif" font-size="16" fill="#405760" font-weight="400" text-anchor="start">This sets the names and contents of those files.</text>
+<rect x="247" y="195" width="469" height="49" rx="12" fill="#d8efea" stroke="none" stroke-width="1.5"/>
+<text x="269" y="226" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#18574b" font-weight="700" text-anchor="start">You</text>
+<text x="326" y="226" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="400" text-anchor="start">Call me Sam. Keep the notes in English.</text>
+</svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="784" height="302" viewBox="0 0 784 302" role="img" aria-labelledby="title desc">
+<title id="title">Where to find the project notes</title>
+<desc id="desc">Inside a project folder, docs holds the five working records. The artifacts folder holds deliverables, such as a schedule.</desc>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#192d39" stroke-width="1.5" stroke-linejoin="round"/></marker></defs>
+<rect x="1" y="1" width="782" height="300" rx="16" fill="#f7f6f1" stroke="#c7d0cf" stroke-width="1.5"/>
+<rect x="26" y="103" width="182" height="71" rx="12" fill="#244e93" stroke="none" stroke-width="1.5"/>
+<path d="M42 122h10l4 4h15v20H42z" stroke="white" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="83" y="146" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="white" font-weight="700" text-anchor="start">Your project</text>
+<path d="M209 138h24V73h27" stroke="#192d39" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M233 138v105h27" stroke="#192d39" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="268" y="40" width="130" height="68" rx="12" fill="#d8efea" stroke="none" stroke-width="1.5"/>
+<text x="290" y="82" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#192d39" font-weight="700" text-anchor="start">docs/</text>
+<path d="M398 74h28" stroke="#192d39" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="434" y="21" width="326" height="156" rx="12" fill="white" stroke="#c7d0cf" stroke-width="1.5"/>
+<path d="M453 39h17l6 6v22h-23z m16 0v7h7 m-17 5h11 m-11 5h11" stroke="#244e93" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="492" y="58" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="700" text-anchor="start">STATUS.md</text>
+<text x="492" y="85" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="400" text-anchor="start">JOURNAL.md</text>
+<text x="492" y="111" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="400" text-anchor="start">DECISIONS.md</text>
+<text x="492" y="138" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="400" text-anchor="start">LESSONS.md</text>
+<text x="492" y="164" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#192d39" font-weight="400" text-anchor="start">RESEARCH.md</text>
+<rect x="268" y="209" width="130" height="68" rx="12" fill="#fae8bd" stroke="none" stroke-width="1.5"/>
+<text x="289" y="250" font-family="Arial, Helvetica, sans-serif" font-size="21" fill="#192d39" font-weight="700" text-anchor="start">artifacts/</text>
+<path d="M398 243h28" stroke="#192d39" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="434" y="209" width="326" height="68" rx="12" fill="white" stroke="#c7d0cf" stroke-width="1.5"/>
+<path d="M453 228h17l6 6v22h-23z m16 0v7h7 m-17 5h11 m-11 5h11" stroke="#885926" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="492" y="250" font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#192d39" font-weight="400" text-anchor="start">Reports and other deliverables</text>
+</svg>

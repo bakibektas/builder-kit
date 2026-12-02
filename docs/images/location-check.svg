@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" role="img" aria-labelledby="lc-title lc-desc">
+  <title id="lc-title">Location check before editing files</title>
+  <desc id="lc-desc">Decision flow showing how the assistant compares HERE (current folder), THERE (earlier chat history), and RECORD (Project root in STATUS.md) before reading or changing any project file.</desc>
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .hdr { font-size: 15px; font-weight: 700; fill: #0F172A; }
+      .sub { font-size: 11.5px; fill: #475569; }
+      .box-t { font-size: 12.5px; font-weight: 700; fill: #0F172A; }
+      .box-b { font-size: 11px; fill: #334155; }
+      .ok { font-size: 11.5px; font-weight: 700; fill: #065F46; }
+      .stop { font-size: 11.5px; font-weight: 700; fill: #991B1B; }
+      .warn { font-size: 11.5px; font-weight: 700; fill: #92400E; }
+    </style>
+    <marker id="arr-lc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <rect x="8" y="8" width="864" height="324" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="28" y="38" class="font hdr">How the location check prevents editing the wrong folder</text>
+  <text x="28" y="56" class="font sub">Runs at every session start and resume, before any file is edited.</text>
+
+  <!-- Left column: three inputs -->
+  <rect x="24" y="78" width="220" height="62" rx="9" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+  <text x="38" y="100" class="mono box-t">HERE</text>
+  <text x="38" y="118" class="font box-b">Current working folder on disk</text>
+  <text x="38" y="132" class="font box-b">(from host environment)</text>
+
+  <rect x="24" y="154" width="220" height="62" rx="9" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+  <text x="38" y="176" class="mono box-t">THERE</text>
+  <text x="38" y="194" class="font box-b">Folder named by earlier chat</text>
+  <text x="38" y="208" class="font box-b">messages (unknown if new chat)</text>
+
+  <rect x="24" y="230" width="220" height="62" rx="9" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+  <text x="38" y="252" class="mono box-t">RECORD</text>
+  <text x="38" y="270" class="font box-b">Project id &amp; Project root in</text>
+  <text x="38" y="284" class="mono box-b">docs/STATUS.md</text>
+
+  <!-- Converging lines to Compare box -->
+  <line x1="244" y1="109" x2="296" y2="170" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
+  <line x1="244" y1="185" x2="296" y2="185" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
+  <line x1="244" y1="261" x2="296" y2="200" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
+
+  <!-- Center Compare box -->
+  <rect x="300" y="138" width="176" height="94" rx="12" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="322" y="168" class="font box-t">Compare paths</text>
+  <text x="322" y="188" class="font box-b">Do HERE, THERE, and</text>
+  <text x="322" y="203" class="font box-b">RECORD agree on</text>
+  <text x="322" y="218" class="font box-b">the same folder?</text>
+
+  <!-- Right column: 3 outcomes -->
+  <line x1="476" y1="162" x2="530" y2="112" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
+  <line x1="476" y1="185" x2="530" y2="185" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
+  <line x1="476" y1="208" x2="530" y2="262" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr-lc)"/>
+
+  <!-- Outcome 1: Pass -->
+  <rect x="534" y="76" width="320" height="68" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
+  <text x="548" y="98" class="font ok">Match: proceed</text>
+  <text x="548" y="116" class="font box-b">Report "Project: id at HERE", read the notes,</text>
+  <text x="548" y="131" class="font box-b">agree the next step, and continue work.</text>
+
+  <!-- Outcome 2: Fresh empty folder -->
+  <rect x="534" y="154" width="320" height="68" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+  <text x="548" y="176" class="font warn">New chat + no STATUS.md: auto-register</text>
+  <text x="548" y="194" class="font box-b">Create the five docs/ notes, set Project root to</text>
+  <text x="548" y="209" class="font box-b">HERE, report what was created, and carry on.</text>
+
+  <!-- Outcome 3: Mismatch or missing identity -->
+  <rect x="534" y="232" width="320" height="82" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+  <text x="548" y="254" class="font stop">Mismatch or no Project block: stop &amp; ask</text>
+  <text x="548" y="272" class="font box-b">Write nothing. Ask a numbered question (1 or 2):</text>
+  <text x="548" y="287" class="font box-b">moved or copy? Start fresh here or switch back?</text>
+  <text x="548" y="302" class="font box-b">Vague replies ("ok", "continue") ask again.</text>
+</svg>

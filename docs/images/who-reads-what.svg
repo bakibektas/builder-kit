@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" role="img">
+  <title>Three readers of the Builder Kit</title>
+  <desc>A person reads the README and the guides. Someone building on the kit reads those plus the working rules. The assistant reads the install procedure and the working rules.</desc>
+  <rect width="880" height="300" rx="18" fill="#f6f3ec"/>
+  <text x="36" y="42" fill="#1c1915" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="650">Three readers, three jobs</text>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <rect x="36" y="68" width="250" height="196" rx="14" fill="#ffffff" stroke="#d9d2c5"/>
+    <text x="54" y="100" fill="#1c1915" font-size="16" font-weight="650">A person</text>
+    <text x="54" y="128" fill="#3f3a33" font-size="14">Wants to understand the kit</text>
+    <text x="54" y="150" fill="#3f3a33" font-size="14">and use it day to day.</text>
+    <text x="54" y="186" fill="#1f4d40" font-size="14" font-weight="650">Reads</text>
+    <text x="54" y="210" fill="#1c1915" font-size="14">README</text>
+    <text x="54" y="232" fill="#1c1915" font-size="14">Install guide, Usage guide</text>
+    <rect x="314" y="68" width="250" height="196" rx="14" fill="#ffffff" stroke="#d9d2c5"/>
+    <text x="332" y="100" fill="#1c1915" font-size="16" font-weight="650">Someone building on it</text>
+    <text x="332" y="128" fill="#3f3a33" font-size="14">Wants to extend a project</text>
+    <text x="332" y="150" fill="#3f3a33" font-size="14">or change a routine.</text>
+    <text x="332" y="186" fill="#1f4d40" font-size="14" font-weight="650">Reads</text>
+    <text x="332" y="210" fill="#1c1915" font-size="14">The same guides</text>
+    <text x="332" y="232" fill="#1c1915" font-size="14">and the working rules</text>
+    <rect x="592" y="68" width="252" height="196" rx="14" fill="#ffffff" stroke="#d9d2c5"/>
+    <text x="610" y="100" fill="#1c1915" font-size="16" font-weight="650">The assistant</text>
+    <text x="610" y="128" fill="#3f3a33" font-size="14">Has to install the kit</text>
+    <text x="610" y="150" fill="#3f3a33" font-size="14">and follow it exactly.</text>
+    <text x="610" y="186" fill="#1f4d40" font-size="14" font-weight="650">Reads</text>
+    <text x="610" y="210" fill="#1c1915" font-size="14">INSTALL.md</text>
+    <text x="610" y="232" fill="#1c1915" font-size="14">PROTOCOL.md</text>
+  </g>
+</svg>

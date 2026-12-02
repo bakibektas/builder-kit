@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="548" viewBox="0 0 980 548" role="img" aria-labelledby="t d">
+<title id="t">Where the kit writes files</title>
+<desc id="d">Three places: the assistant's settings folder holds the instructions, protocol, skills, roles, hooks, language packs, template and program; ~/.builder holds answers, plan, manifest, approved texts, backups, projects list and hub page; each project folder holds AGENTS.md, CLAUDE.md, five records under docs and the artifacts folder.</desc>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .muted { fill: #59636e; }
+  .line { stroke: #8c959f; fill: none; stroke-width: 1.6; }
+  .box { fill: #f6f8fa; stroke: #d1d9e0; stroke-width: 1.2; }
+  .you { fill: #ddf4ff; stroke: #54aeff; stroke-width: 1.2; }
+  .asst { fill: #dafbe1; stroke: #4ac26b; stroke-width: 1.2; }
+  .warn { fill: #fff8c5; stroke: #d4a72c; stroke-width: 1.2; }
+  .tagyou { fill: #0969da; } .tagasst { fill: #1a7f37; } .tagwarn { fill: #9a6700; }
+  .tagtext { fill: #ffffff; font-weight: 600; }
+  .head { font-weight: 600; }
+  .arrow { fill: #8c959f; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #e6edf3; }
+    .muted { fill: #9198a1; }
+    .line { stroke: #656c76; }
+    .box { fill: #151b23; stroke: #3d444d; }
+    .you { fill: #0c2d6b; stroke: #1f6feb; }
+    .asst { fill: #04260f; stroke: #2ea043; }
+    .warn { fill: #3b2300; stroke: #9e6a03; }
+    .tagyou { fill: #1f6feb; } .tagasst { fill: #238636; } .tagwarn { fill: #9e6a03; }
+    .arrow { fill: #656c76; }
+  }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="box" x="20" y="20" width="300" height="486" rx="10"/>
+<text x="38" y="50" font-size="16" text-anchor="start" class="head">The assistant's settings folder</text>
+<text x="38" y="72" font-size="13" text-anchor="start" class="muted">for example ~/.claude/ for Claude Code</text>
+<rect class="you" x="32" y="92" width="276" height="40" rx="7"/>
+<text x="44" y="110" font-size="14" text-anchor="start" class="head">Instruction file</text>
+<text x="44" y="126" font-size="12.5" text-anchor="start" class="muted">read at the start of every chat</text>
+<rect class="you" x="32" y="140" width="276" height="40" rx="7"/>
+<text x="44" y="158" font-size="14" text-anchor="start" class="head">builder-protocol.md</text>
+<text x="44" y="174" font-size="12.5" text-anchor="start" class="muted">the full working rules</text>
+<rect class="you" x="32" y="188" width="276" height="40" rx="7"/>
+<text x="44" y="206" font-size="14" text-anchor="start" class="head">skills/</text>
+<text x="44" y="222" font-size="12.5" text-anchor="start" class="muted">sixteen routines</text>
+<rect class="you" x="32" y="236" width="276" height="40" rx="7"/>
+<text x="44" y="254" font-size="14" text-anchor="start" class="head">agents/</text>
+<text x="44" y="270" font-size="12.5" text-anchor="start" class="muted">helper and reviewer roles</text>
+<rect class="you" x="32" y="284" width="276" height="40" rx="7"/>
+<text x="44" y="302" font-size="14" text-anchor="start" class="head">hook settings</text>
+<text x="44" y="318" font-size="12.5" text-anchor="start" class="muted">small automatic checks</text>
+<rect class="you" x="32" y="332" width="276" height="40" rx="7"/>
+<text x="44" y="350" font-size="14" text-anchor="start" class="head">builder-languages/</text>
+<text x="44" y="366" font-size="12.5" text-anchor="start" class="muted">the language packs</text>
+<rect class="you" x="32" y="380" width="276" height="40" rx="7"/>
+<text x="44" y="398" font-size="14" text-anchor="start" class="head">builder-template/</text>
+<text x="44" y="414" font-size="12.5" text-anchor="start" class="muted">starter records</text>
+<rect class="you" x="32" y="428" width="276" height="40" rx="7"/>
+<text x="44" y="446" font-size="14" text-anchor="start" class="head">builder-kit/</text>
+<text x="44" y="462" font-size="12.5" text-anchor="start" class="muted">installer and hub program</text>
+<rect class="box" x="340" y="20" width="300" height="486" rx="10"/>
+<text x="358" y="50" font-size="16" text-anchor="start" class="head">~/.builder/</text>
+<text x="358" y="72" font-size="13" text-anchor="start" class="muted">in your home folder</text>
+<rect class="warn" x="352" y="92" width="276" height="40" rx="7"/>
+<text x="364" y="110" font-size="14" text-anchor="start" class="head">install-answers.md</text>
+<text x="364" y="126" font-size="12.5" text-anchor="start" class="muted">your setup answers</text>
+<rect class="warn" x="352" y="140" width="276" height="40" rx="7"/>
+<text x="364" y="158" font-size="14" text-anchor="start" class="head">install-plan.md</text>
+<text x="364" y="174" font-size="12.5" text-anchor="start" class="muted">the plan you approved</text>
+<rect class="warn" x="352" y="188" width="276" height="40" rx="7"/>
+<text x="364" y="206" font-size="14" text-anchor="start" class="head">kit-manifest.json</text>
+<text x="364" y="222" font-size="12.5" text-anchor="start" class="muted">what was installed</text>
+<rect class="warn" x="352" y="236" width="276" height="40" rx="7"/>
+<text x="364" y="254" font-size="14" text-anchor="start" class="head">kit-texts/</text>
+<text x="364" y="270" font-size="12.5" text-anchor="start" class="muted">approved copies of kit texts</text>
+<rect class="warn" x="352" y="284" width="276" height="40" rx="7"/>
+<text x="364" y="302" font-size="14" text-anchor="start" class="head">backups/</text>
+<text x="364" y="318" font-size="12.5" text-anchor="start" class="muted">files saved before changes</text>
+<rect class="warn" x="352" y="332" width="276" height="40" rx="7"/>
+<text x="364" y="350" font-size="14" text-anchor="start" class="head">projects/</text>
+<text x="364" y="366" font-size="12.5" text-anchor="start" class="muted">optional projects list</text>
+<rect class="warn" x="352" y="380" width="276" height="40" rx="7"/>
+<text x="364" y="398" font-size="14" text-anchor="start" class="head">kit-hub.html</text>
+<text x="364" y="414" font-size="12.5" text-anchor="start" class="muted">the optional hub page</text>
+<rect class="box" x="660" y="20" width="300" height="486" rx="10"/>
+<text x="678" y="50" font-size="16" text-anchor="start" class="head">Each project folder</text>
+<text x="678" y="72" font-size="13" text-anchor="start" class="muted">the project's own memory</text>
+<rect class="asst" x="672" y="92" width="276" height="40" rx="7"/>
+<text x="684" y="110" font-size="14" text-anchor="start" class="head">AGENTS.md</text>
+<text x="684" y="126" font-size="12.5" text-anchor="start" class="muted">project facts and rules</text>
+<rect class="asst" x="672" y="140" width="276" height="40" rx="7"/>
+<text x="684" y="158" font-size="14" text-anchor="start" class="head">CLAUDE.md</text>
+<text x="684" y="174" font-size="12.5" text-anchor="start" class="muted">points Claude Code to AGENTS.md</text>
+<rect class="asst" x="672" y="188" width="276" height="40" rx="7"/>
+<text x="684" y="206" font-size="14" text-anchor="start" class="head">docs/STATUS.md</text>
+<text x="684" y="222" font-size="12.5" text-anchor="start" class="muted">now, plans and tasks</text>
+<rect class="asst" x="672" y="236" width="276" height="40" rx="7"/>
+<text x="684" y="254" font-size="14" text-anchor="start" class="head">docs/JOURNAL.md</text>
+<text x="684" y="270" font-size="12.5" text-anchor="start" class="muted">what happened, newest first</text>
+<rect class="asst" x="672" y="284" width="276" height="40" rx="7"/>
+<text x="684" y="302" font-size="14" text-anchor="start" class="head">docs/DECISIONS.md</text>
+<text x="684" y="318" font-size="12.5" text-anchor="start" class="muted">decisions and questions</text>
+<rect class="asst" x="672" y="332" width="276" height="40" rx="7"/>
+<text x="684" y="350" font-size="14" text-anchor="start" class="head">docs/LESSONS.md</text>
+<text x="684" y="366" font-size="12.5" text-anchor="start" class="muted">what to do differently</text>
+<rect class="asst" x="672" y="380" width="276" height="40" rx="7"/>
+<text x="684" y="398" font-size="14" text-anchor="start" class="head">docs/RESEARCH.md</text>
+<text x="684" y="414" font-size="12.5" text-anchor="start" class="muted">findings with sources</text>
+<rect class="asst" x="672" y="428" width="276" height="40" rx="7"/>
+<text x="684" y="446" font-size="14" text-anchor="start" class="head">artifacts/</text>
+<text x="684" y="462" font-size="12.5" text-anchor="start" class="muted">finished deliverables</text>
+<text x="20" y="532" font-size="13" text-anchor="start" class="muted">Codex and Grok Build keep the kit's skills in ~/.agents/skills/; Antigravity keeps them in ~/.gemini/config/skills/.</text>
+</svg>

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="282" viewBox="0 0 1050 282" role="img" aria-labelledby="t d">
+<title id="t">A working session</title>
+<desc id="d">Six stages: start, task, work, review, done, session end. Below them: a checkpoint is saved before every report.</desc>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .muted { fill: #59636e; }
+  .line { stroke: #8c959f; fill: none; stroke-width: 1.6; }
+  .box { fill: #f6f8fa; stroke: #d1d9e0; stroke-width: 1.2; }
+  .you { fill: #ddf4ff; stroke: #54aeff; stroke-width: 1.2; }
+  .asst { fill: #dafbe1; stroke: #4ac26b; stroke-width: 1.2; }
+  .warn { fill: #fff8c5; stroke: #d4a72c; stroke-width: 1.2; }
+  .tagyou { fill: #0969da; } .tagasst { fill: #1a7f37; } .tagwarn { fill: #9a6700; }
+  .tagtext { fill: #ffffff; font-weight: 600; }
+  .head { font-weight: 600; }
+  .arrow { fill: #8c959f; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #e6edf3; }
+    .muted { fill: #9198a1; }
+    .line { stroke: #656c76; }
+    .box { fill: #151b23; stroke: #3d444d; }
+    .you { fill: #0c2d6b; stroke: #1f6feb; }
+    .asst { fill: #04260f; stroke: #2ea043; }
+    .warn { fill: #3b2300; stroke: #9e6a03; }
+    .tagyou { fill: #1f6feb; } .tagasst { fill: #238636; } .tagwarn { fill: #9e6a03; }
+    .arrow { fill: #656c76; }
+  }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="you" x="20" y="30" width="150" height="150" rx="10"/>
+<text x="95" y="58" font-size="16" text-anchor="middle" class="head">Start</text>
+<text x="95" y="86" font-size="13" text-anchor="middle">Checks the folder</text>
+<text x="95" y="106" font-size="13" text-anchor="middle">Reads STATUS and the</text>
+<text x="95" y="126" font-size="13" text-anchor="middle">latest journal entry</text>
+<text x="95" y="146" font-size="13" text-anchor="middle">Says the next step</text>
+<path class="line" d="M172,105 L190,105" marker-end="url(#a)"/>
+<rect class="asst" x="192" y="30" width="150" height="150" rx="10"/>
+<text x="267" y="58" font-size="16" text-anchor="middle" class="head">Task</text>
+<text x="267" y="86" font-size="13" text-anchor="middle">Plan and task in</text>
+<text x="267" y="106" font-size="13" text-anchor="middle">STATUS, with an owner</text>
+<text x="267" y="126" font-size="13" text-anchor="middle">and Accept lines</text>
+<path class="line" d="M344,105 L362,105" marker-end="url(#a)"/>
+<rect class="asst" x="364" y="30" width="150" height="150" rx="10"/>
+<text x="439" y="58" font-size="16" text-anchor="middle" class="head">Work</text>
+<text x="439" y="86" font-size="13" text-anchor="middle">Reads lessons and</text>
+<text x="439" y="106" font-size="13" text-anchor="middle">decisions before the</text>
+<text x="439" y="126" font-size="13" text-anchor="middle">first edit</text>
+<text x="439" y="146" font-size="13" text-anchor="middle">Records decisions</text>
+<path class="line" d="M516,105 L534,105" marker-end="url(#a)"/>
+<rect class="asst" x="536" y="30" width="150" height="150" rx="10"/>
+<text x="611" y="58" font-size="16" text-anchor="middle" class="head">Review</text>
+<text x="611" y="86" font-size="13" text-anchor="middle">A reviewer checks</text>
+<text x="611" y="106" font-size="13" text-anchor="middle">every Accept line</text>
+<text x="611" y="126" font-size="13" text-anchor="middle">and writes findings</text>
+<path class="line" d="M688,105 L706,105" marker-end="url(#a)"/>
+<rect class="asst" x="708" y="30" width="150" height="150" rx="10"/>
+<text x="783" y="58" font-size="16" text-anchor="middle" class="head">Done</text>
+<text x="783" y="86" font-size="13" text-anchor="middle">Only after</text>
+<text x="783" y="106" font-size="13" text-anchor="middle">Review: passed</text>
+<path class="line" d="M860,105 L878,105" marker-end="url(#a)"/>
+<rect class="you" x="880" y="30" width="150" height="150" rx="10"/>
+<text x="955" y="58" font-size="16" text-anchor="middle" class="head">Session end</text>
+<text x="955" y="86" font-size="13" text-anchor="middle">Closes own tasks</text>
+<text x="955" y="106" font-size="13" text-anchor="middle">Merges lessons</text>
+<text x="955" y="126" font-size="13" text-anchor="middle">Writes the handoff</text>
+<rect class="warn" x="20" y="206" width="1010" height="56" rx="10"/>
+<text x="38" y="230" font-size="14" text-anchor="start">Checkpoint before every report: update STATUS, add a journal entry, commit where Git is available,</text>
+<text x="38" y="250" font-size="14" text-anchor="start">and end the reply with “checkpoint saved”. A chat that closes or crashes has already saved its work.</text>
+</svg>

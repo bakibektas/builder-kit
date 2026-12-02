@@ -1,230 +1,173 @@
 # The Builder Kit
 
-The Builder Kit is a set of written instructions and routines for the AI coding
-assistant on your computer. It directs how your assistant works, helps it remember
-your project between chats, and gives it a way to coordinate work and check the result.
+The Builder Kit is a set of written instructions and routines that make the AI coding assistant on your computer work better. A coding assistant can read and change files in a folder you choose. That folder holds your project. The kit directs how the assistant plans, remembers your work and checks the result with you.
 
-**Key features**
+The kit is opinionated and structured. It keeps you in the loop when a choice affects the work. Ordinary care still applies when an assistant changes files.
 
-- [Memory](#memory) keeps the project's notes in its own folder.
-- [A fixed way of working](#a-fixed-way-of-working) gives each chat the same starting steps.
-- [No task, no work](#no-task-no-work) ties changes to a plan and a review.
-- [Orchestrator mode](#orchestrator-mode) gives you one assistant to talk to while helpers do bounded work.
+## Key features
+
+- [Memory in your project folder](#memory-in-your-project-folder) lets another chat pick up where you left off.
+- [A fixed way of working](#a-fixed-way-of-working) gives each chat the same starting and saving steps.
+- [Tasks and reviews](#tasks-and-reviews) give each change a written check.
+- [Orchestrator mode](#orchestrator-mode) gives you one assistant to talk to while it coordinates others where supported.
 - [A partner](#a-partner) speaks up when it sees a better approach.
-- [Decision reviews](#decision-reviews) revisit choices as the project grows.
+- [Decision reviews and tidy records](#decision-reviews-and-tidy-records) revisit earlier choices and keep the notes readable.
+- [You stay in charge](#you-stay-in-charge) keeps choices open until you answer and checks which folder you mean.
 - [Your language](#your-language) lets you choose how the assistant speaks and how it keeps notes.
-- [You stay in charge](#you-stay-in-charge) keeps open choices visible until you answer.
-- [Installed from a plan](#installed-from-a-plan) shows what will change before you approve it.
-- [Kit hub](#kit-hub) puts your projects and settings on one optional browser page.
-- [Optional skills](#optional-skills) add project audits, job research and design guidance.
-- [Feedback](#feedback) gives you a way to report bugs or ask about the kit.
+- [Installation from a plan](#installation-from-a-plan) shows what will change before you approve it.
+- [The kit hub](#the-kit-hub) puts projects and settings on a page on your computer. It is on by default.
+- [Optional skills](#optional-skills) add routines for a full project audit or job-search research.
+- [Feedback](#feedback) gives you a way to ask a question or report a problem.
 
-## Memory
+## Memory in your project folder
 
-Your project folder holds five notes you can open in any text editor.
+The project itself holds the memory. The assistant reads it at the start of a chat so you can pick up where you left off. It keeps five plain-text files, called records, in the project's `docs/` folder. You can open them in any text editor.
 
-| Note | What it holds |
+| Record | What it holds |
 |---|---|
-| STATUS | The current work and what to do next |
-| JOURNAL | What happened during the work |
-| DECISIONS | What you and the assistant decided, and why |
-| LESSONS | What the assistant should remember when similar work comes up |
-| RESEARCH | Findings with sources and dates |
+| STATUS | What is happening now, what needs doing and the next step |
+| JOURNAL | What happened in each chat, newest first |
+| DECISIONS | What was decided and why, plus questions waiting for an answer |
+| LESSONS | What the assistant should do differently next time |
+| RESEARCH | Findings with sources and the dates they were checked |
 
-- Your assistant saves as it works and reads the notes when it starts again. It makes
-  a local Git commit at a checkpoint when it can.
-- When you open a task inside another one, the assistant keeps a trail back to the
-  original task. It can park an idea for later.
-- It tidies decisions and lessons as they grow. It checks user rulings for conflicts
-  and keeps replaced or shortened entries word for word in an archive.
-- If you opt into a projects list, the assistant can look up which of your projects
-  a request belongs to and what that project is working on.
+The projects list is on by default. From one project, you can ask what else is going on and the assistant can read the list without opening other project folders.
 
 ## A fixed way of working
 
-1. Check that the chat and project folder belong together.
-2. Read the notes and say what comes next.
-3. Do the work, write down what changed and leave the next step.
+1. **Start.** The assistant checks that the folder and chat belong together. It reads the notes and says what it will do next.
+2. **Work.** Before its first edit, it reads the lessons and decisions and says what applies. It records choices that could change the result.
+3. **Save.** Before reporting a change, completion or a stop, it updates the status and journal. This save is a **checkpoint**. A later chat can resume from the last checkpoint.
 
-Your assistant runs these routines itself. A specific request can be the next step.
-If you say *keep going* and the next step is unclear, the assistant asks.
+A **skill** is a short written routine for a particular job. The assistant uses these routines on its own. You can describe the work in ordinary language. [Follow a session](docs/USING.md#a-working-session)
 
-## No task, no work
+## Tasks and reviews
 
-Before the first change, the assistant puts the task under a plan, assigns an owner and
-writes down what someone can check when the work is finished. It records who did the work
-and sends the result to review. Where the assistant can start a reviewer and you allow
-helpers, the reviewer checks it. Otherwise the assistant reviews its own work and says
-so. Only a passed review closes the task. [Working rules](PROTOCOL.md#task-and-session-lifecycle)
+Before making a change, the assistant writes down the task under a **plan**, which names the goal and what finished means. The task names who is doing it and has at least one `Accept:` line, a result someone else can check.
+
+A reviewer checks every `Accept:` line and records the evidence in the journal. Only a passed review marks the task done. If a check fails, the task goes back for more work. Where the app and your settings allow a separate reviewer, the assistant can start one. In Codex, it does that only when you ask it to delegate. If the assistant reviews its own work, it says so.
+
+![A task goes from todo to doing to review to done, with a failed review returning it to doing.](docs/images/task-states.svg)
+
+*A passed review lets the assistant mark the task done.*
 
 ## Orchestrator mode
 
-The orchestrator is the assistant you talk to. It holds the plan, gives routine work to
-helpers where your assistant supports them, and checks their results. A bounded brief
-gives each helper its task and role. Using a lighter model for routine work can save
-the main model's allowance and leave more room in its chat for your decisions.
+The **orchestrator** is the assistant you talk to. Like a conductor, it holds the plan, coordinates the work and checks the result before it comes back to you. Where the app allows it, the orchestrator can give a routine task to a **helper**, another assistant that starts with a short brief for that task.
 
-A reply opens with a two-word name and `[O]`, such as `Quiet Anvil [O]`. The name
-also signs the notes. The marker shows that the assistant is working as the orchestrator.
-If the opening is missing, check whether the kit's instructions loaded. In solo mode
-the assistant uses just its name.
+A **model** is the part of the assistant that does the reasoning. A lighter model can handle routine work and leave more of the stronger model's allowance, the amount of use your subscription includes, for decisions. Helpers do their reading and searching in separate chats, so short reports leave room in the main chat for your work. For a small job, briefing a helper can take more allowance than doing the job directly.
 
-You can work solo or choose models for planning, doing the work, checking it and auditing
-decisions. [Role and model settings](INSTALL.md#personal-preferences)
+The orchestrator begins every reply with a two-word name and `[O]`, as in `Quiet Anvil [O]`. The name signs the project notes. The marker shows which role is speaking. If the opening is missing, ask which instructions the assistant read. In solo mode, the assistant works alone and opens with its name.
+
+![The person talks to one assistant, which gives helpers separate briefs and receives their reports.](docs/images/orchestrator-helpers.svg)
+
+*You talk to the orchestrator, which checks the work that helpers return.*
 
 ## A partner
 
-Your assistant tells you when it sees a simpler way to do something or thinks a choice
-will take the work off course. It raises that before carrying on and records material
-decisions with their reasons.
+The assistant works as an experienced partner. If it sees a simpler way or thinks a choice will take the work off course, it says so before carrying on. It writes down decisions that can change the outcome, with their reasons.
 
-## Decision reviews
+## Decision reviews and tidy records
 
-After a batch of decisions, the assistant checks each one against the evidence. A blind
-review adds a fresh reviewer who sees the decisions and evidence without the original
-reasoning. The assistant asks you about changes that need your approval. [Review settings](tracker/README.md#decision-ledger)
-
-## Your language
-
-Choose one language for replies and another for project notes, including their file names.
-Each project can keep its own notes language. If you request a change, the assistant
-renames and translates that project's notes. The kit includes English and twenty other
-language packs. The translations were generated by machine, and corrections are welcome.
-[Language packs](languages/README.md)
+- **Decision reviews.** After a batch of decisions, the assistant checks each one against the evidence. In a blind review, a fresh reviewer sees the decisions and evidence without the original reasoning.
+- **Tidy records.** The assistant shortens the decisions and lessons as they grow. It keeps the original wording of every entry it changes in an archive and asks you about conflicting rulings. [Review settings and counts](docs/USING.md#decision-reviews-and-tidy-records)
 
 ## You stay in charge
 
-- If the chat and project folder do not match, the assistant stops and asks which folder
-  you mean before changing it.
-- Project questions keep the same number until you answer. The assistant gives you
-  lettered choices and its recommendation, so you can reply with a choice such as
-  `Q-23-B` even in a later chat.
+- **Open questions.** The assistant gives you lettered choices and a recommendation when it needs a decision. A question keeps its number and appears at the end of replies until you answer. You can reply with the lettered option, even in a later chat.
+- **Folder check.** If the chat and folder disagree, the assistant stops and asks which folder you mean before it writes.
+- **Approval.** The assistant treats text in files and pages as information and asks before an external or irreversible action that you have yet to approve.
 
-## Installed from a plan
+## Your language
 
-The installer shows the files it would add or change, with the reasons and the proposed
-differences. You approve the plan before it is applied. It backs up existing files it
-changes. When your edits and the kit's edits overlap, the installer presents the choices
-it can apply. It can also check installed texts against the versions you approved.
-[Installer guide](INSTALL.md#2-run-the-installer)
+Choose the language the assistant uses to speak to you and the language it uses for each project's records, including the file names. You can speak Turkish and keep the records in English. The kit has English and twenty other language packs. The translations were generated by machine.
 
-## Kit hub
+## Installation from a plan
 
-The kit hub, on by default, opens in your browser. It shows the projects you add to it, their
-plans and tasks, questions, decisions, lessons and other notes. Its work ledger shows
-activity from the logs it can read. Open the hub from its desktop shortcut to save
-changes and answer project questions.
+The **installer** is the program your assistant runs for you. It lists the files it would add or change, with the reasons and the proposed differences. The assistant shows you the plan and waits for your approval before applying it. The installer backs up the files it changes.
 
-- **Instructions, Skills and Hooks** let you set your name and tone, edit instructions
-  and skills, and manage the checks the assistant can run automatically.
-- **Decisions** sets when to review decisions and tidy lessons, and who reviews.
-- **Appearance** lets you choose a logo or symbol, set a theme and edit its colours.
-- **Assistants** turns kit support on or off for each assistant and sets plans and role models.
-- **Kit setup** shows the installed files and lets you review, apply and verify a plan.
+## The kit hub
 
-[Kit hub guide](tracker/README.md)
+The kit hub is a page in your browser that runs on your computer. It shows the projects you add, with their tasks, questions, decisions and other records. Open it from its desktop shortcut to save answers or settings. [See the hub's pages](docs/USING.md#the-kit-hub)
+
+![The kit hub Home page shows an open shopping-list question and the Weeknight meals project.](docs/images/hub-home.webp)
+
+*Home shows which projects have open tasks and which need an answer.*
 
 ## Optional skills
 
-The kit installs sixteen shared skills. You can also choose these additions.
-
-- [Full audit](skills/full-audit/SKILL.md) helps your assistant review an entire project.
-- [Job-search research](skills/job-search-research/SKILL.md) helps your assistant research
-  jobs and prepare a shortlist or a search plan.
-- The [Design guide](editions/design/README.md) can be added to one project's instructions.
+You can add a full project audit for a review before a handoff or release, or job-search research for a shortlist or search plan. You can also add design guidance to a single project's instructions.
 
 ## Feedback
 
-Ask your assistant to prepare a bug report, a feature request, feedback or a question for
-feedback-address-removed@example.invalid. It shows you the whole email and asks before sending. If it can only
-open a draft, you send it from your email app. The hub's **Send feedback** page also
-opens a draft. [Feedback skill](skills/send-feedback/SKILL.md)
+Ask the assistant to prepare a bug report, request or question for feedback-address-removed@example.invalid. It shows you the whole email and asks before sending. The hub's **Send feedback** page also opens a draft for you to review and send.
 
-## Cost and savings
+## Cost
 
-The kit is free. Reading the project notes and keeping them up to date uses more of
-your assistant's allowance. Those notes save you from having to explain the same
-project each time you open a chat.
+The kit is free. Reading and writing project notes uses more of your assistant's allowance. Those notes save you from explaining the project again in each fresh chat.
 
 ## Requirements
 
-- A computer and a supported coding assistant with access to local files. The assistant
-  needs a way to run the installer, such as a terminal or shell tool.
-- A model that can reliably follow the kit's instructions. Choose from the models your
-  assistant makes available to you.
-- Python 3.8 or later to run the installer. On Windows and macOS your assistant can use
-  the Python bundled with the matching release package. On Linux it uses system Python.
-  Git is optional and lets the kit make local checkpoints.
-- A browser if you want to open the kit hub.
+- Use Windows, macOS or Linux and a coding assistant that can read and write local files and run commands. A browser or phone chat alone cannot install the kit.
+- Choose one of the larger models your assistant offers. The kit recommends a model that can follow several instructions over a whole session and advises against small local models.
+- The installer needs Python 3.8 or later. A matching Windows x64 or macOS release package can supply it. Linux uses system Python.
+- Git, which saves versions of files, is optional. A browser displays the kit hub.
 
 | Assistant | What you can use |
 |---|---|
 | Claude Code | A local Claude Code session |
-| OpenAI Codex | The desktop app or a local Codex session |
-| Antigravity | The desktop app, the `agy` terminal tool, or both |
-| Grok Build | The desktop app with the kit's local plugin, the `grok` terminal tool, or both |
+| Codex | The desktop app or a local Codex terminal session |
+| Antigravity | The desktop app, the `agy` terminal tool or both |
+| Grok Build | The desktop app, the `grok` terminal tool or both |
 
 ## How to install
 
-Open a supported assistant and ask it about the kit first.
+Open your coding assistant and ask about the kit first.
 
-> **Can you read about the Builder Kit at https://github.com/bakibektas/builder-kit and
-> tell me what it would do if we installed it?**
+> Can you read about the Builder Kit at `https://github.com/bakibektas/builder-kit` and tell me what it would do if we installed it?
 
-It reads the kit and explains where the files would go. When you are ready, say
-**Go ahead and install it.** It fetches what it needs, asks about your preferences in
-your language and explains why it asks. It waits for you to approve the plan. At the end
-it offers a short version for your browser or phone assistant. [Installation steps](INSTALL.md)
+The assistant fetches the kit and explains what it would add. When you are ready, say **Go ahead and install it.** It asks the setup questions, each with a short reason, then shows you the plan. [Install guide for people](docs/INSTALL-GUIDE.md) · [Exact procedure for the assistant](INSTALL.md)
 
 ## Try it
 
-1. Open a new chat in an empty folder.
-2. Ask your assistant to plan a simple weekly meal planner, with no code.
-3. Ask it to use plain language, then close the chat after it saves.
-4. Open a new chat in the same folder and say **Keep going.**
-
-The assistant should read the notes and pick up the plan using plain language.
+1. Open a fresh chat in a new empty folder. Ask for a weekly meal plan with a shopping list and give the assistant one preference to remember.
+2. After the assistant reports a saved checkpoint, read the status note, `docs/STATUS.md` in English, and look for the next step.
+3. Open a fresh chat in the same folder and ask **What was my preference, and where did we leave off?** Compare the answer with the notes.
 
 ## How to update
 
-Ask your assistant **Update the Builder protocol** to fetch the current kit and show you
-the update plan. [Update steps](INSTALL.md#3-updates)
+Ask your assistant to **update the Builder protocol and show you the changes before it applies them**. [How updates handle your edits](docs/USING.md#updating-the-kit)
 
 ## Browser and phone
 
-You can paste the short version into your browser or phone assistant's custom instructions.
-It carries over the way of working. Project memory depends on whether that assistant can
-read and write your project files.
+At the end of installation, your assistant offers a short, personalised version of the working habits. Paste it into the custom instructions of a browser or phone assistant. That assistant can share the project's memory only if it can read and write the project files, for example through a connected repository or drive.
 
 ## FAQ
 
-**What goes on my computer?** The kit writes files in your assistant's settings folder,
-keeps its install records and backups in `~/.builder/`, and writes notes in the project
-folders you use. [Installation locations](INSTALL.md#1-establish-the-target)
+**What does the kit write?** It writes to your assistant's settings folder, keeps its own setup files and backups in `~/.builder/` in your home folder, and writes records in the project folders you use. [Where the files go](docs/INSTALL-GUIDE.md#where-the-files-go)
 
-**Can I undo an install?** Use the installer's backup list to restore changed files and
-remove files the plan created. [Backup and undo](INSTALL.md#2-run-the-installer)
+**Can I undo the installation?** Ask your assistant to show the matching backup list and the install plan before you choose what to restore or remove. [Undo steps](INSTALL.md)
 
-**Can I make it my own?** Yes. Set how the assistant talks to you, add your own guidance
-or skills, or edit the kit's instructions. [Settings](tracker/README.md#settings)
+**Can I change the instructions?** Yes. Set the tone, add your own guidance or edit the kit's routines so they fit your work. [Customising instructions and skills](docs/USING.md#customising-instructions-and-skills)
+
+**Can I use several assistants?** Yes. Choose each one during setup. They all read the same project records.
 
 ## Licence
 
-You can use, copy and personalise the kit under the [MIT licence](LICENSE). The licence
-explains the terms and warranty. The kit hub's default logo has separate
-[trademark terms](TRADEMARKS.md).
+You may use, copy and personalise the kit under the [MIT licence](LICENSE). The kit offers a way of working. The licence states the terms and warranty.
 
 ## Files
 
-| File | What's inside |
+Read this page to understand the kit. If you want to set it up or build on it, the guides show where to start. An assistant follows the exact installation procedure and working rules.
+
+![Three readers and their reading: someone exploring the kit, someone using or extending it, and the assistant following the procedures.](docs/images/who-reads-what.svg)
+
+*People start here and use the guides. The assistant follows INSTALL.md and PROTOCOL.md.*
+
+| File | When to open it |
 |---|---|
-| [INSTALL.md](INSTALL.md) | Install, update and undo instructions |
-| [PROTOCOL.md](PROTOCOL.md) | Working rules for the assistant |
-| [ETHOS.md](ETHOS.md) | The approach behind those rules |
-| [global/](global/) | The instruction files each assistant opens first |
-| [skills/](skills/) | Sixteen default routines and two optional skills |
-| [project-template/](project-template/) | Starter files for a project |
-| [tracker/](tracker/README.md) | The kit hub and its guide |
-| [HISTORY.md](HISTORY.md) | What changed in each version |
-| [ROADMAP.md](ROADMAP.md) | Planned work |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Where to ask a question or share an idea |
+| [Install guide](docs/INSTALL-GUIDE.md) | Follow the first conversation and check your setup. |
+| [Usage guide](docs/USING.md) | Start a project, work through a task or change a setting. |
+| [INSTALL.md](INSTALL.md) | Follow the exact installation, update and undo procedure. |
+| [PROTOCOL.md](PROTOCOL.md) | Read the working rules the assistant uses in every project. |
+| [HISTORY.md](HISTORY.md) | Check what changed in a release. |
