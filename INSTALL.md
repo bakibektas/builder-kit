@@ -139,6 +139,7 @@ The installer writes to these places, and nowhere else:
 | Global entry | `global/CLAUDE.md` → `~/.claude/CLAUDE.md` | `global/AGENTS.md` → `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` | `global/GEMINI.md` → `~/.gemini/GEMINI.md` | `global/GROK.md` → `$GROK_HOME/AGENTS.md`, default `~/.grok/AGENTS.md` |
 | `PROTOCOL.md` | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry | `builder-protocol.md` beside the global entry |
 | All 21 language packs, `languages/<code>.md` | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry | `builder-languages/` beside the global entry |
+| Hub interface texts, `languages/interface/<code>.md` | `builder-interface/` beside the global entry | `builder-interface/` beside the global entry | `builder-interface/` beside the global entry | `builder-interface/` beside the global entry |
 | Project template, `project-template/` | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry | `builder-template/` beside the global entry |
 | The installer itself, `install.py` | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry | `builder-kit/install.py` beside the global entry |
 | Sixteen default skill folders in `skills/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` | `~/.agents/skills/`, shared with Codex |
@@ -282,7 +283,9 @@ a blind reviewer, or none when the user works solo. The count is the number set 
 `Lesson compaction` is `every N` for how many new lessons gather before they are compacted, with the same number.
 Language and Records language take one
 of the language packs listed in `languages/README.md`; when the user's language has none,
-say so and ask which listed language to use instead. Tell the user in one line that both
+say so and ask which listed language to use instead. The pack holds the record words and
+phrases; the hub's buttons and labels are installed from `languages/interface/` into
+`builder-interface/` beside the global entry, where the assistant is not sent. Tell the user in one line that both
 languages can be changed later in the kit hub's settings, or by asking the assistant.
 
 ### Roles and hooks

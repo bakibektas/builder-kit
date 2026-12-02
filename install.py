@@ -150,6 +150,99 @@ def join_paragraphs(paras, like=""):
     return text.replace("\n", "\r\n") if "\r\n" in like else text
 
 
+# A language pack is one run of `- key = value` lines. It has no blank line the paragraph merge can use, so the move
+# of an old pack's Interface section compares keys, not paragraphs.
+PACK_ENTRY = re.compile(r"^-\s+(\S.*?)\s+=\s+(\S.*?)\s*$")
+
+
+def pack_has_interface(text):
+    """True when text still holds the hub's Interface section, wherever it sits in the file."""
+    plain = plain_ends(text or "")
+    return plain.startswith("## Interface\n") or plain == "## Interface" or "\n## Interface\n" in plain
+
+
+def split_pack_text(text):
+    """Return (record words, interface section or None).
+
+    The words are the bytes before the Interface heading, and the interface section starts at that heading. A file
+    with no such heading returns its text and None. Both parts end with a newline when they are not empty."""
+    plain = plain_ends(text or "")
+    if plain.startswith("## Interface\n") or plain == "## Interface":
+        ui = plain if plain.endswith("\n") else plain + "\n"
+        return "", ui
+    at = plain.find("\n## Interface\n")
+    if at < 0:
+        if not plain:
+            return "", None
+        return plain if plain.endswith("\n") else plain + "\n", None
+    return plain[:at + 1], plain[at + 1:]
+
+
+def pack_map(text):
+    """Return {key: value} of the `- key = value` lines, first occurrence of a key wins."""
+    found = {}
+    for line in plain_ends(text or "").split("\n"):
+        m = PACK_ENTRY.match(line)
+        if m and m.group(1) not in found:
+            found[m.group(1)] = m.group(2)
+    return found
+
+
+def pack_changed(base, other):
+    """Return the keys whose value was added, removed or edited between base and other."""
+    a, b = pack_map(base), pack_map(other)
+    return {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+
+
+def merge_pack(base, mine, kit):
+    """Return (text, clean) by merging `- key = value` lines onto the kit's text.
+
+    A key the owner changed and the kit did not keeps the owner's value. A key both changed keeps the owner's value
+    and is not clean. The kit's other lines stay, so a heading the kit wrote is the one installed. A key only the
+    owner has is kept at the end."""
+    base_m, mine_m, kit_m = pack_map(base), pack_map(mine), pack_map(kit)
+    keep, clean = {}, True
+    for key, value in mine_m.items():
+        old, new = base_m.get(key), kit_m.get(key)
+        if key not in base_m:
+            if key not in kit_m:
+                keep[key] = value
+            elif value != new:
+                keep[key] = value
+                clean = False
+            continue
+        if value != old:
+            keep[key] = value
+            if key not in kit_m or new != old:
+                clean = False
+    lines = plain_ends(kit or "").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    out, seen = [], set()
+    for line in lines:
+        m = PACK_ENTRY.match(line)
+        if m and m.group(1) in keep and m.group(1) not in seen:
+            out.append("- %s = %s" % (m.group(1), keep[m.group(1)]))
+            seen.add(m.group(1))
+        else:
+            out.append(line)
+    for key, value in mine_m.items():
+        if key in keep and key not in seen:
+            out.append("- %s = %s" % (key, value))
+    text = "\n".join(out)
+    return (text + "\n" if text else ""), clean
+
+
+def with_line_ends(text, like):
+    """Return text encoded as UTF-8, with the Windows line ends of like when it has them."""
+    body = plain_ends(text or "")
+    if body and not body.endswith("\n"):
+        body += "\n"
+    if like and "\r\n" in like:
+        body = body.replace("\n", "\r\n")
+    return body.encode("utf-8")
+
+
 def _matches(a, b):
     """Return {index in a: index in b} for the paragraph keys the two lists share, in order."""
     out = {}
@@ -1170,7 +1263,7 @@ def installed_answers(profile, kit):
 
 # ---------------------------------------------------------------- the plan
 
-KIND_ORDER = {"core": 0, "protocol": 1, "": 2, "language": 3, "skills": 4, "roles": 5, "hooks": 6}
+KIND_ORDER = {"core": 0, "protocol": 1, "": 2, "language": 3, "interface": 4, "skills": 5, "roles": 6, "hooks": 7}
 
 
 class Action:
@@ -1274,7 +1367,7 @@ class Planner:
             return None, None
         if rec.get("base"):
             return rec["base"], stored_text(self.p.builder, rec["base"])
-        if rec.get("kit_sha256") and kind in ("skills", "protocol", "language"):
+        if rec.get("kit_sha256") and kind in ("skills", "protocol", "language", "interface"):
             return rec["kit_sha256"], stored_text(self.p.builder, rec["kit_sha256"])
         found = self.earlier_base(rec, rel, host)
         if found is not None:
@@ -1702,6 +1795,152 @@ class Planner:
                 self.adapted.add(host)
                 return
 
+    def _claim(self, target):
+        """Reserve target so a later step does not plan it again. Return the path, or None when it is already reserved."""
+        target = Path(target)
+        if fwd(target) in self.planned:
+            return None
+        self.planned.add(fwd(target))
+        return target
+
+    def _write_kit_text(self, target, data, host, kind, rel, reason):
+        """Plan target as the kit's data, with no question. data None plans nothing."""
+        target = self._claim(target)
+        if target is None or data is None:
+            return None
+        cur = read_bytes(target)
+        cur_t, new_t = decode(cur), decode(data)
+        if cur == data or (cur_t is not None and new_t is not None and norm(cur_t) == norm(new_t)):
+            return self.same(target)
+        if cur is None:
+            act = Action("create", target, host, kind, "The kit's %s is not installed yet." % rel,
+                         copy_note(rel, data), {"kit": {target: data}})
+        else:
+            act = Action("update", target, host, kind, reason,
+                         udiff(cur_t, new_t, Path(rel).name) if cur_t is not None and new_t is not None else "A file that is not text.",
+                         {"kit": {target: data}})
+        act.base = {target: data}
+        return self.add(act)
+
+    def _pack_unedited(self, path, cur_t):
+        """True when cur_t is a released pack, or the kit text this install last recorded, so the owner did not edit it."""
+        if known_file_version(cur_t):
+            return True
+        rec = self.rec(path)
+        if not rec or is_own_file(rec):
+            return False
+        for key in ("base", "kit_sha256"):
+            raw = stored_text(self.p.builder, rec.get(key)) if rec.get(key) else None
+            got = decode(raw) if raw else None
+            if got is not None and norm(got) == norm(cur_t):
+                return True
+        return False
+
+    def _plan_portion(self, target, host, kind, rel, mine_text, kit_bytes, base_text, cur_text, reason_owner):
+        """Plan one half of a pack that still holds both halves in one file.
+
+        mine_text is the owner's half only, never the whole old file. When there is no earlier kit text, mine and kit
+        are the two choices: the new kit text is not treated as the ancestor, or every old line would look like an
+        edit and the kit's updates would be dropped. The kit bytes are the ancestor stored for the next update."""
+        target = self._claim(target)
+        if target is None or kit_bytes is None:
+            return None
+        kit_text = decode(kit_bytes) or ""
+        mine_text = mine_text or ""
+        cur = read_bytes(target)
+        name = Path(rel).name
+        if base_text is None:
+            if norm(mine_text) == norm(kit_text):
+                # _claim already reserved the path; write without reserving twice.
+                self.planned.discard(fwd(target))
+                return self._write_kit_text(target, kit_bytes, host, kind, rel, reason_owner)
+            mine_b = with_line_ends(mine_text, cur_text or mine_text)
+            act = Action("update" if cur is not None else "create", target, host, kind,
+                         "You changed this file before the hub's interface texts moved, and there is no earlier kit text "
+                         "to merge with. kit uses the kit's text; mine keeps your lines, without the hub's interface texts "
+                         "left in the record pack.",
+                         udiff(cur_text if cur is not None else mine_text, kit_text, name),
+                         {"mine": {target: mine_b}, "kit": {target: kit_bytes}},
+                         choices=["mine", "kit"], recommend="kit",
+                         extra={"kept": {"current": sha(cur if cur is not None else mine_b), "kit": sha(kit_bytes)}})
+            act.base = {target: kit_bytes}
+            return self.add(act)
+        merged, clean = merge_pack(base_text, mine_text, kit_text)
+        if norm(merged) == norm(kit_text):
+            self.planned.discard(fwd(target))
+            return self._write_kit_text(target, kit_bytes, host, kind, rel, reason_owner)
+        owner, kit_delta = pack_changed(base_text, mine_text), pack_changed(base_text, kit_text)
+        merged_b = with_line_ends(merged, cur_text or mine_text)
+        if owner and not kit_delta:
+            act = Action("update" if cur is not None else "create", target, host, kind, reason_owner,
+                         udiff(cur_text if cur is not None else "", merged, name), {"kit": {target: merged_b}})
+            act.base = {target: kit_bytes}
+            return self.add(act)
+        mine_b = with_line_ends(mine_text, cur_text or mine_text)
+        how = ("Your changes and the kit's touch different lines, so merge keeps both." if clean else
+               "You and the kit changed the same lines, so merge keeps yours.")
+        before = cur_text if cur is not None else ""
+        act = Action("update" if cur is not None else "create", target, host, kind,
+                     "You changed this text and the kit's own text changed too. %s kit uses the kit's text (yours goes "
+                     "to the backup); mine keeps yours, without the hub's interface texts left in the record pack." % how,
+                     udiff(before, kit_text, name) + "\n\nWith merge:\n" + udiff(before, merged, name),
+                     {"merge": {target: merged_b}, "kit": {target: kit_bytes}, "mine": {target: mine_b}},
+                     choices=["merge", "kit", "mine"], recommend="merge",
+                     extra={"kept": {"current": sha(cur if cur is not None else mine_b), "kit": sha(kit_bytes)}})
+        act.base = {target: kit_bytes}
+        return self.add(act)
+
+    def plan_language_split(self, host, lang, iface, cur, cur_t, words, ui, rel, ui_rel):
+        """Move an installed pack that still holds the Interface section into the two files.
+
+        An unedited pack is replaced. An edited one keeps the owner's lines in the half they belong to, and the
+        record pack is left without the hub's buttons."""
+        mine_words, mine_ui = split_pack_text(cur_t)
+        if self._pack_unedited(lang, cur_t):
+            self._write_kit_text(lang, words, host, "language", rel,
+                                 "Moves the hub's interface texts out of %s, which you had not changed." % rel)
+            self._write_kit_text(iface, ui, host, "interface", ui_rel,
+                                 "Installs the hub's interface texts from %s." % ui_rel)
+            return
+        base_t = None
+        base_sha, base = self.base_of(lang, "language", rel, host)
+        if base is not None:
+            base_t = decode(base)
+        elif base_sha:
+            base_t = None
+        if not base_t or not pack_has_interface(base_t):
+            # No whole earlier text to merge against. Do not use the new kit file as that ancestor.
+            self._plan_portion(lang, host, "language", rel, mine_words, words, None, cur_t,
+                               "Keeps the record words you changed in %s." % rel)
+            self._plan_portion(iface, host, "interface", ui_rel, mine_ui or "", ui, None, mine_ui or "",
+                               "Keeps the hub's interface lines you changed, in %s." % ui_rel)
+            return
+        base_words, base_ui = split_pack_text(base_t)
+        self._plan_portion(lang, host, "language", rel, mine_words, words, base_words, cur_t,
+                           "Keeps the record words you changed and moves the hub's interface texts out of %s." % rel)
+        self._plan_portion(iface, host, "interface", ui_rel, mine_ui or "", ui, base_ui or "", mine_ui or "",
+                           "Keeps the hub's interface lines you changed, in %s." % ui_rel)
+
+    def plan_language(self, host, code):
+        """Plan one language: record words in builder-languages/, hub texts in builder-interface/.
+
+        builder-interface/ sits beside the protocol, outside the folder the assistant is sent to. An installed pack
+        that still holds an Interface section is split on this update, and nothing of that section is left behind."""
+        rel = "languages/%s.md" % code
+        ui_rel = "languages/interface/%s.md" % code
+        words, ui = self.kit.read(rel), self.kit.read(ui_rel)
+        d = self.p.entry_dir(host)
+        lang = d / "builder-languages" / ("%s.md" % code)
+        iface = d / "builder-interface" / ("%s.md" % code)
+        cur = read_bytes(lang)
+        cur_t = decode(cur) if cur else None
+        if cur_t is not None and pack_has_interface(cur_t):
+            self.plan_language_split(host, lang, iface, cur, cur_t, words, ui, rel, ui_rel)
+            return
+        self.kit_file(lang, words, host, "language", rel)
+        if ui is not None:
+            self.kit_file(iface, ui, host, "interface", ui_rel)
+
     # -- one assistant
     def plan_host(self, host):
         if host == "grok-desktop":
@@ -1715,8 +1954,7 @@ class Planner:
         for rel in kit.files("project-template"):
             self.kit_file(d / "builder-template" / rel[len("project-template/"):], kit.read(rel), host, "", rel)
         for code in sorted(kit.packs):
-            rel = "languages/%s.md" % code
-            self.kit_file(d / "builder-languages" / ("%s.md" % code), kit.read(rel), host, "language", rel)
+            self.plan_language(host, code)
         for name in kit.skills():
             if name in OPTIONAL_SKILLS and name not in a.optional.get(host, []):
                 continue
@@ -2030,7 +2268,9 @@ class Planner:
     def kit_source(self, host, key):
         """Return the kit file an installed file was copied from, as a path inside the kit, or None for another file."""
         p = Path(key)
-        for folder, prefix in ((self.p.skills_dir(host), "skills/"), (self.p.entry_dir(host) / "builder-languages", "languages/"),
+        for folder, prefix in ((self.p.skills_dir(host), "skills/"),
+                               (self.p.entry_dir(host) / "builder-languages", "languages/"),
+                               (self.p.entry_dir(host) / "builder-interface", "languages/interface/"),
                                (self.p.entry_dir(host) / "builder-template", "project-template/")):
             try:
                 return prefix + p.relative_to(folder).as_posix()
@@ -2793,7 +3033,7 @@ INTEGRITY = "kit-integrity.json"
 TEXTS = "kit-texts"
 # The groups of kit texts whose changes are reported. The tracker copy, the private Python and the project template
 # are the kit's too, but no assistant follows them as instructions, so verify alone checks them.
-MANAGED = ("core", "protocol", "skills", "roles", "hooks", "language")
+MANAGED = ("core", "protocol", "skills", "roles", "hooks", "language", "interface")
 ROLE_SKILLS = ("role-orchestrator", "role-helper", "role-reviewer")
 # Where an approval came from: the installer's kind of plan, an edit in the hub, an edit the assistant made at the
 # owner's request, one of the owner's three choices on a reported change, or a text of the user's own that the hub
@@ -2911,6 +3151,8 @@ def managed_path(profile, host, path):
         return True
     if rp.parent == d / "builder-languages" and rp.suffix == ".md":
         return True
+    if rp.parent == d / "builder-interface" and rp.suffix == ".md":
+        return True
     if rp.parent == profile.agents_dir(host).resolve() and rp.name in ROLE_FILES[host]:
         return True
     try:
@@ -2950,6 +3192,8 @@ def kit_rel(profile, host, kind, path, form):
         return "PROTOCOL.md"
     if kind == "language":
         return "languages/" + path.name
+    if kind == "interface":
+        return "languages/interface/" + path.name
     if kind in ("skills", "roles"):
         try:
             return "skills/" + path.resolve().relative_to(profile.skills_dir(host).resolve()).as_posix()
@@ -3083,6 +3327,8 @@ def text_title(profile, host, kind, key, form, own=False):
         return "Builder protocol for %s" % label
     if kind == "language":
         return "Language pack %s for %s" % (p.stem, label)
+    if kind == "interface":
+        return "Hub interface texts %s for %s" % (p.stem, label)
     rel = kit_rel(profile, host, kind, key, form) or p.name
     parts = rel.split("/")
     name = parts[1] if len(parts) > 1 else p.name
@@ -3103,6 +3349,8 @@ def text_id(profile, host, kind, key, form):
         return "%s:protocol:%s" % (host, p.name)
     if kind == "language":
         return "%s:language:%s" % (host, p.stem)
+    if kind == "interface":
+        return "%s:interface:%s" % (host, p.stem)
     rel = (kit_rel(profile, host, kind, key, form) or p.name).split("/", 1)[-1]
     return "%s:skill:%s" % (host, rel[:-len("/SKILL.md")] if rel.endswith("/SKILL.md") and rel.count("/") == 1 else rel)
 
@@ -3353,6 +3601,8 @@ def _own_place(profile, key, installed=()):
         p = Path(key).resolve()
         if p.parent == (profile.entry_dir(host) / "builder-languages").resolve():
             return host, "language"
+        if p.parent == (profile.entry_dir(host) / "builder-interface").resolve():
+            return host, "interface"
         try:
             p.relative_to(profile.skills_dir(host).resolve())
             return host, "skills"
@@ -4470,7 +4720,8 @@ def _off_plan(prof, kit, host, states, files, keep_yours):
             own = [p for p in Planner(kit, prof, None, "").own_paragraphs(cur) if p.strip() != KEPT_MARK] if keep_yours else []
             plan[entry] = ("\n\n".join(p.strip("\r\n") for p in own) + "\n").encode("utf-8") if own else None
     d = prof.entry_dir(host)
-    for p in [d / "builder-protocol.md"] + _files_under(d / "builder-template") + _files_under(d / "builder-languages"):
+    for p in ([d / "builder-protocol.md"] + _files_under(d / "builder-template") + _files_under(d / "builder-languages")
+              + _files_under(d / "builder-interface")):
         if p.is_file():
             plan[p] = None
     skills = prof.skills_dir(host).resolve()
@@ -4549,7 +4800,7 @@ def disable_host(profile, kit, host, keep_yours=True):
     """Turn one assistant off: take out every text the kit installed for it, each kept in a backup first.
 
     That is the kit's instruction file (or its line in the owner's own file), the protocol, the project template, the
-    language packs, the skills, the role files, the kit's hook entries and permission lines, and the kit's program
+    language packs, the hub's interface texts, the skills, the role files, the kit's hook entries and permission lines, and the kit's program
     folder, kept while the hub runs from it. Hooks, settings and paragraphs that are not the kit's stay. keep_yours
     (the default) keeps the owner's own skills and paragraphs; False takes them out too. A skills folder that another
     assistant still on shares stays, and passes to it. The backup is ~/.builder/backups/<date>-<host>/. The manifest
@@ -5011,6 +5262,12 @@ def cmd_verify(args, kit, out):
             packs = list((d / "builder-languages").glob("*.md")) if (d / "builder-languages").is_dir() else []
             if len(packs) < len(kit.packs):
                 problems.append("builder-languages beside %s holds %d packs, not %d." % (fwd(target), len(packs), len(kit.packs)))
+            faces = list((d / "builder-interface").glob("*.md")) if (d / "builder-interface").is_dir() else []
+            if len(faces) < len(kit.packs):
+                problems.append("builder-interface beside %s holds %d files, not %d." % (fwd(target), len(faces), len(kit.packs)))
+            for pack in packs:
+                if pack_has_interface(read_text(pack) or ""):
+                    problems.append("%s still holds the hub's interface texts." % fwd(pack))
         for sk in sorted(profile.skills_dir(h).glob("*/SKILL.md")) if profile.skills_dir(h).is_dir() else []:
             if fwd(sk) not in m["files"]:
                 continue

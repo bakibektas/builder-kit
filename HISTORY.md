@@ -56,6 +56,7 @@ What changed in each release, and why. Newest first.
   every install uses the same words; corrections are welcome. Each project keeps its own
   notes language, and the switch-language routine renames and translates a project's
   notes when you change it. [Your language](README.md#your-language)
+- **Hub texts apart from the packs.** A language pack now holds the words of the records and the phrases the assistant says. The hub's buttons and labels live in `languages/interface/`, which the assistant is not sent to read.
 - **A local commit at every checkpoint.** Where Git is installed, each checkpoint commits
   the files it changed, so any change can be undone. The install suggests Git when it is
   missing, and fetches the kit by clone, archive download or file by file, asking the user

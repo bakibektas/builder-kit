@@ -12,7 +12,7 @@ import unittest
 from html import escape
 from pathlib import Path
 
-from test_hub_scripts import HomeText, project_root, set_interface, ui_text, write_project
+from test_hub_scripts import HomeText, interface_text, project_root, set_interface, ui_text, write_project
 from test_language_tracker import install_tracker, load_tracker, pack_words, records
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +91,7 @@ class TestMixedLanguages(HubRun):
         # The Turkish pack carries every interface string, so nothing falls back to English. A string no pack carries
         # yet (hub_service.UI_EN), or one every pack still holds in English (hub_service.UI_PENDING), shows in
         # English, marked as English.
-        english = {k: v for k, v in pack_words((ROOT / "languages" / "en.md").read_text(encoding="utf-8").split("\n## Interface\n", 1)[1]).items()}
+        english = {k: v for k, v in pack_words(interface_text("en")).items()}
         newer = [re.compile(re.sub(r"\\{\w+\\}", ".*", re.escape(escape(v, True))))
                  for v in list(hs.UI_EN.values()) + [english[k] for k in hs.UI_PENDING if k in english]]
         for fallback in re.findall(r'<span lang="en">(.*?)</span>', html):
@@ -257,7 +257,7 @@ class TestProjectPacks(unittest.TestCase):
         self.assertEqual(self.trail.project_language(commented), "en")
 
     def test_every_interface_key_the_code_uses_is_in_the_reference_pack(self):
-        english = pack_words((ROOT / "languages" / "en.md").read_text(encoding="utf-8").split("\n## Interface\n", 1)[1])
+        english = pack_words(interface_text("en"))
         used = set()
         for path in [TRACKER / "trail.py", TRACKER / "hub_service.py", TRACKER / "hub_theme.py"] + sorted(
                 p for p in (TRACKER / "templates").rglob("*") if p.suffix in (".html", ".js")):

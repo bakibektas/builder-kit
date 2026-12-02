@@ -532,9 +532,32 @@ def front_description(text):
     return first_sentence(d.group(1).strip().strip("'\"")) if d else ""
 
 
+def assistant_pack(text):
+    """Return the record words of a language pack, without a trailing Interface section.
+
+    An install from before the split still holds the hub's buttons in the same file. The Instructions page counts and
+    shows only the words the assistant reads. The line ends of text are kept. A file that does not hold that section
+    is returned as it is."""
+    if not text:
+        return text or ""
+    plain = text.replace("\r\n", "\n")
+    if plain.startswith("## Interface\n") or plain == "## Interface":
+        body = ""
+    else:
+        at = plain.find("\n## Interface\n")
+        if at < 0:
+            return text
+        body = plain[:at + 1]
+    return body.replace("\n", "\r\n") if "\r\n" in text else body
+
+
 def spec_items(spec, languages=None):
     """Return the items of one kit file, each with the file id, kind, path, rail and a title or title key."""
     cur, kit = read_text(spec["path"]), read_text(spec["kit"]) or ""
+    if spec["kind"] == "language":
+        # The row weighs the words the assistant reads, not the hub's buttons, even when an old file still holds both.
+        cur = None if cur is None else assistant_pack(cur)
+        kit = assistant_pack(kit)
     base = {"file": spec["id"], "kind": spec["kind"], "path": spec["path"], "name": spec["name"], "title": ""}
     if spec["form"] == "sections":
         if cur is None:

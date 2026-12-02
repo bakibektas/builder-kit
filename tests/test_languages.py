@@ -51,16 +51,33 @@ class TestLanguages(unittest.TestCase):
     def setUpClass(cls):
         cls.reference = read_pack(LANGUAGES / "en.md")
         cls.english = {key: value for _, key, value in cls.reference}
+        cls.ui_reference = read_pack(LANGUAGES / "interface" / "en.md")
+        cls.ui_english = {key: value for _, key, value in cls.ui_reference}
 
     def packs(self):
         # Missing packs are reported once, by test_every_pack_exists.
         paths = [(code, LANGUAGES / f"{code}.md") for code in CODES]
         return [(code, path, read_pack(path)) for code, path in paths if path.is_file()]
 
+    def interface_packs(self):
+        paths = [(code, LANGUAGES / "interface" / f"{code}.md") for code in CODES]
+        return [(code, path, read_pack(path)) for code, path in paths if path.is_file()]
+
     def test_every_pack_exists(self):
         for code in CODES:
             with self.subTest(language=code):
                 self.assertTrue((LANGUAGES / f"{code}.md").is_file())
+                self.assertTrue((LANGUAGES / "interface" / f"{code}.md").is_file())
+
+    def test_record_packs_hold_no_interface_section(self):
+        for code in ("en",) + CODES:
+            path = LANGUAGES / f"{code}.md"
+            with self.subTest(language=code):
+                text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+                self.assertNotIn("\n## Interface\n", "\n" + text)
+                self.assertFalse(text.startswith("## Interface\n"))
+                ui = (LANGUAGES / "interface" / f"{code}.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+                self.assertTrue(ui.startswith("## Interface\n"))
 
     def test_header_names_the_language_and_says_it_is_machine_translated(self):
         for code, path, _ in self.packs():
@@ -141,26 +158,26 @@ class TestLanguages(unittest.TestCase):
                             self.assertIn(product, value, key)
 
     def test_every_pack_has_every_interface_key(self):
-        expected = [key for key, _ in values(self.reference, "Interface")]
+        expected = [key for _, key, _ in self.ui_reference]
         self.assertGreater(len(expected), 0)
-        for code, _, entries in self.packs():
+        for code, _, entries in self.interface_packs():
             with self.subTest(language=code):
-                self.assertEqual([key for key, _ in values(entries, "Interface")], expected)
+                self.assertEqual([key for _, key, _ in entries], expected)
 
     def test_interface_placeholders_match_english(self):
-        for code, _, entries in self.packs():
+        for code, _, entries in self.interface_packs():
             with self.subTest(language=code):
-                for key, value in values(entries, "Interface"):
+                for _, key, value in entries:
                     self.assertEqual(sorted(UI_PLACEHOLDER.findall(value)),
-                                     sorted(UI_PLACEHOLDER.findall(self.english[key])), key)
+                                     sorted(UI_PLACEHOLDER.findall(self.ui_english[key])), key)
 
     def test_request_texts_keep_their_file_words(self):
-        for code, _, entries in self.packs():
+        for code, _, entries in self.interface_packs():
             with self.subTest(language=code):
-                for key, value in values(entries, "Interface"):
+                for _, key, value in entries:
                     if not key.startswith("paste"):
                         continue
-                    source = self.english[key]
+                    source = self.ui_english[key]
                     for quoted in QUOTED.findall(source):
                         self.assertIn(quoted, value, key)
                     for word in SETTINGS_WORDS:
@@ -168,15 +185,16 @@ class TestLanguages(unittest.TestCase):
                             self.assertIn(word, value, key)
 
     def test_interface_keeps_commands_paths_and_product_names(self):
-        for code, _, entries in self.packs():
+        for code, _, entries in self.interface_packs():
             with self.subTest(language=code):
-                for key, value in values(entries, "Interface"):
+                for _, key, value in entries:
                     for word in VERBATIM:
-                        if word in self.english[key]:
+                        if word in self.ui_english[key]:
                             self.assertIn(word, value, key)
 
     def test_no_long_dashes_in_any_pack(self):
-        for path in sorted(LANGUAGES.glob("*.md")):
+        paths = sorted(LANGUAGES.glob("*.md")) + sorted((LANGUAGES / "interface").glob("*.md"))
+        for path in paths:
             with self.subTest(file=path.name):
                 text = path.read_text(encoding="utf-8")
                 for dash in LONG_DASHES:

@@ -327,7 +327,8 @@ You work in two languages. Your preferences name both.
   English. A new project takes the `Records language` preference.
 
 The language packs in `builder-languages/` beside this protocol, one file per language
-(`<code>.md`), hold every translated word. Wherever these instructions say
+(`<code>.md`), hold the words of the records and the phrases you say. The hub's buttons
+and labels are not in these packs. Wherever these instructions say
 `docs/STATUS.md`, `docs/JOURNAL.md`, `docs/DECISIONS.md`, `docs/LESSONS.md`,
 `docs/RESEARCH.md`, `artifacts/`, a heading, a label, a keyword, a tag, `Trail`, `back to`
 or `Parked`, use the word of the records language's pack. Use the `Language` pack's

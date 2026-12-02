@@ -1,6 +1,6 @@
 # Language packs
 
-A language pack is one file that holds the words the Builder Kit uses in your language: the names of the note files and folders, the headings and labels inside the notes, the short keywords of decision entries, the tag words, a few fixed sentences the assistant says and the words of the kit hub's pages. English is the reference pack. The other packs are machine-translated, and corrections are welcome.
+A language pack is one file that holds the words a project's records use and the phrases the assistant says: the names of the note files and folders, the headings and labels inside the notes, the short keywords of decision entries, the tag words and a few fixed sentences. The hub's buttons and labels are not in the pack. They live in `languages/interface/`, and the install copies them to `builder-interface/` beside the global entry, where the assistant is not sent. English is the reference pack. The other packs are machine-translated, and corrections are welcome.
 
 ## Two languages
 
@@ -13,7 +13,7 @@ You can change both later in the kit hub's settings, or by asking your assistant
 
 ## All packs are installed
 
-The install copies every pack into a `builder-languages/` folder beside the kit's instructions, for each assistant you set up. The assistant takes every translated word from a pack and never invents its own, so the same notes have the same names in every install. It also recognises notes written under the names of any pack, so it never starts English notes beside Turkish ones. A language without a pack is not offered.
+The install copies every pack into a `builder-languages/` folder beside the kit's instructions, for each assistant you set up. The hub's buttons and labels are copied from `languages/interface/` to `builder-interface/` beside the same instructions, and the assistant is not sent to that folder. The assistant takes every translated word from a pack and never invents its own, so the same notes have the same names in every install. It also recognises notes written under the names of any pack, so it never starts English notes beside Turkish ones. A language without a pack is not offered.
 
 ## Each project has its own records language
 

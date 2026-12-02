@@ -74,9 +74,16 @@ class TestSetup(unittest.TestCase):
                 self.assertIn("`builder-languages/` beside this file", text)
                 config = self.staging / config_name
                 config.mkdir()
-                shutil.copytree(ROOT / "languages", config / "builder-languages",
-                                ignore=shutil.ignore_patterns("README.md"))
-                self.assertEqual(len(list((config / "builder-languages").glob("*.md"))), 21)
+                dest = config / "builder-languages"
+                dest.mkdir()
+                for pack in (ROOT / "languages").glob("*.md"):
+                    if pack.name != "README.md":
+                        shutil.copy(pack, dest / pack.name)
+                self.assertEqual(len(list(dest.glob("*.md"))), 21)
+                self.assertFalse((dest / "interface").exists())
+                for pack in dest.glob("*.md"):
+                    body = "\n" + pack.read_text(encoding="utf-8").replace("\r\n", "\n")
+                    self.assertNotIn("\n## Interface\n", body)
         install = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
         self.assertIn("`builder-languages/` beside the global entry", install)
         self.assertNotIn("builder-language.md", install)

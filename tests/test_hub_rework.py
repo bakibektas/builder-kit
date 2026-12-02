@@ -13,6 +13,7 @@ from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 
+from test_hub_scripts import interface_text
 from test_language_tracker import WORDS, install_test_pack, install_tracker, load_tracker, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -357,8 +358,7 @@ class TestTwoSettingsAndTasks(HubWrites):
 
 class TestInstructionCatalogue(unittest.TestCase):
     def test_every_kit_paragraph_has_a_title_summary_and_category(self):
-        english = (ROOT / "languages" / "en.md").read_text(encoding="utf-8").split("\n## Interface\n", 1)[1]
-        interface = set(re.findall(r"^- (.+?) = ", english, re.M))
+        interface = set(re.findall(r"^- (.+?) = ", interface_text("en"), re.M))
         for name in ("CLAUDE.md", "AGENTS.md", "GEMINI.md"):
             text = (KIT_GLOBAL / name).read_text(encoding="utf-8")
             for item in hs.instruction_items(text, text):

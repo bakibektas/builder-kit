@@ -171,7 +171,7 @@ class TestChanging(KitHome):
 
         pack = self.item("kit:claude:language:en")
         self.assertEqual(pack["targs"], {"name": "English"})
-        self.apply({"kind": "kit", "file": pack["file"], "key": "", "text": pack["text"].replace("- save = Save", "- save = Keep")})
+        self.apply({"kind": "kit", "file": pack["file"], "key": "", "text": pack["text"].replace("- docs = docs", "- docs = papers")})
         self.assertEqual(self.item(pack["file"])["status"], "changed")
         self.apply({"kind": "kit", "file": pack["file"], "key": "", "reset": True})
         self.assertEqual((self.home / ".claude" / "builder-languages" / "en.md").read_bytes(), (ROOT / "languages" / "en.md").read_bytes())

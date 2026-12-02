@@ -111,7 +111,7 @@ class TestManifest(Installed):
         files = self.manifest()["files"]
         managed = {k: r for k, r in files.items() if r.get("kind") in install.MANAGED}
         kinds = {r["kind"] for r in managed.values()}
-        self.assertEqual(kinds, {"core", "protocol", "skills", "roles", "hooks", "language"})
+        self.assertEqual(kinds, {"core", "protocol", "skills", "roles", "hooks", "language", "interface"})
         for key, rec in managed.items():
             with self.subTest(file=key):
                 self.assertEqual(rec["source"], "install")

@@ -72,7 +72,7 @@ class TestModelsFiles(unittest.TestCase):
         self.assertEqual(access["grok"], {"Free": "limited", "Plus": "", "Premium": "", "Super": "", "Ultra": ""})
         src = (TRACKER / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")
         self.assertIn('kitT("plan access "+k', src)
-        en = (TRACKER.parent / "languages" / "en.md").read_text(encoding="utf-8")
+        en = (TRACKER.parent / "languages" / "interface" / "en.md").read_text(encoding="utf-8").replace("\r\n", "\n")
         self.assertIn("- plan access none = {assistant} is not included in the {plan} plan", en)
 
     def test_only_families_top_first_and_no_versions_or_patterns(self):
@@ -174,11 +174,13 @@ class TestStoredLines(unittest.TestCase):
         self.assertEqual(hs.assistant_lines("claude", "plan", ""), ("Plans", "Claude Code=unknown"))
 
     def test_the_english_pack_names_the_role_and_has_no_newest_suffix(self):
-        en = (ROOT / "languages" / "en.md").read_text(encoding="utf-8")
-        self.assertIn("- role decision audit = Decision and lesson audit\n", en)
-        self.assertNotIn("(newest)", en)
-        for gone in ("other model", "model newest", "model a version", "model follows newest", "model unknown"):
-            self.assertNotIn("\n- %s = " % gone, en)
+        ui = (ROOT / "languages" / "interface" / "en.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+        words = (ROOT / "languages" / "en.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertIn("- role decision audit = Decision and lesson audit\n", ui)
+        for en in (ui, words):
+            self.assertNotIn("(newest)", en)
+            for gone in ("other model", "model newest", "model a version", "model follows newest", "model unknown"):
+                self.assertNotIn("\n- %s = " % gone, en)
 
 
 class TestPageChoices(unittest.TestCase):

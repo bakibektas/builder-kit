@@ -27,9 +27,18 @@ GROUP_TOKENS = ["--kh-chart-instr-" + k for k in ("global", "orchestrator", "hel
 
 
 def interface(code):
-    text = (ROOT / "languages" / (code + ".md")).read_text(encoding="utf-8")
-    part = text.split("\n## Interface\n", 1)[1]
-    return dict(re.findall(r"(?m)^- (.+?) = (.*)$", part))
+    text = (ROOT / "languages" / "interface" / (code + ".md")).read_text(encoding="utf-8").replace("\r\n", "\n")
+    if text.startswith("## Interface\n"):
+        text = text.split("\n", 1)[1]
+    elif "\n## Interface\n" in text:
+        text = text.split("\n## Interface\n", 1)[1]
+    return dict(re.findall(r"(?m)^- (.+?) = (.*)$", text))
+
+
+def pack_files():
+    """Every pack file the assistant or the hub reads, so a removed key cannot linger in either."""
+    folders = (ROOT / "languages", ROOT / "languages" / "interface")
+    return [p for folder in folders for p in sorted(folder.glob("*.md")) if p.name != "README.md"]
 
 
 class TestTokenEstimate(unittest.TestCase):
@@ -373,7 +382,7 @@ class TestWording(unittest.TestCase):
         for key in ("apply plan", "apply help", "add own instruction", "add own help", "own what", "plan made", "setup checked", "plan applied", "kind core", "kind core help", "kind own skills"):
             with self.subTest(key=key):
                 self.assertNotIn('"%s"' % key, js)
-                for pack in (ROOT / "languages").glob("*.md"):
+                for pack in pack_files():
                     self.assertIsNone(re.search(r"(?m)^- %s = " % re.escape(key), pack.read_text(encoding="utf-8")), pack.name)
                 self.assertNotIn(key, hs.UI_PENDING)
 

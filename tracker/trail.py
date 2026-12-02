@@ -237,11 +237,13 @@ def project_path(root, *parts):
 
 
 # ---------------------------------------------------------------- language packs: translated record names and words
-# Every pack is read: the kit's copy, `languages/` beside trail.py in an installed tracker or beside tracker/ in the
-# kit, then the host's installed copy, `builder-languages/` beside its protocol, whose words win key by key because the
-# assistant writes records with them. Each project is read through its own pack (see project_packs).
+# Record words are read from `languages/` beside trail.py (or beside tracker/ in a checkout), then from
+# `builder-languages/` beside the protocol. The hub's buttons are read from `languages/interface/` and then from
+# `builder-interface/` beside the protocol. That folder is not one the assistant is sent to open. A later folder
+# overrides a key, and an empty interface does not wipe one already read. Each project is read through its own pack.
 PACKS_FOLDER = "languages"
 INSTALLED_PACKS_FOLDER = "builder-languages"
+INSTALLED_INTERFACE_FOLDER = "builder-interface"
 PACK_ORDER = ("en", "zh", "es", "hi", "ar", "pt", "bn", "ru", "ja", "de", "fr", "tr", "ko", "it", "id", "vi", "ur", "fa",
               "mr", "te", "ta")
 RECORDS_LANGUAGE = "Records language"
@@ -356,40 +358,100 @@ def parse_pack(text, code=""):
     return words
 
 
-def pack_folders():
-    """Return the folders packs are read from, in reading order (see PACKS_FOLDER)."""
+def _kit_languages():
+    """Return the languages folder beside this tracker, or the checkout's languages/ when the tracker has none."""
     own = SOURCE_DIR / PACKS_FOLDER
-    kit = own if own.is_dir() else SOURCE_DIR.parent / PACKS_FOLDER
-    return (str(kit), os.path.join(HOST_HOME, INSTALLED_PACKS_FOLDER))
+    return own if own.is_dir() else SOURCE_DIR.parent / PACKS_FOLDER
+
+
+def pack_folders():
+    """Return the folders record-word packs are read from, in reading order (see PACKS_FOLDER)."""
+    return (str(_kit_languages()), os.path.join(HOST_HOME, INSTALLED_PACKS_FOLDER))
+
+
+def interface_folders():
+    """Return the folders of hub interface texts, in reading order.
+
+    They sit beside the record packs, outside builder-languages/, so the assistant is not sent to them."""
+    return (str(_kit_languages() / "interface"), os.path.join(HOST_HOME, INSTALLED_INTERFACE_FOLDER))
+
+
+def _merge_words(base, pack):
+    """Return base with pack's record words over it. An empty interface or name does not wipe the base's."""
+    if not base:
+        return pack
+    ui = dict(base.get("_ui") or {})
+    if pack.get("_ui"):
+        ui.update(pack["_ui"])
+    merged = {k: v for k, v in base.items() if not str(k).startswith("_")}
+    for k, v in pack.items():
+        if not str(k).startswith("_"):
+            merged[k] = v
+    # A file with no heading reports its code as the name. Keep a name that came from a heading.
+    name = pack.get("_name") or ""
+    merged["_code"] = pack.get("_code") or base.get("_code")
+    merged["_name"] = name if name and name != pack.get("_code") else (base.get("_name") or name)
+    merged["_ui"] = ui
+    merged["_records"] = any(k != w for k, w in merged.items() if not str(k).startswith("_"))
+    return merged
+
+
+def _read_word_folder(folder, packs):
+    """Merge every record pack in folder into packs. A directory such as interface/ is not a pack."""
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return
+    for fn in names:
+        if not fn.lower().endswith(".md") or fn.lower() == "readme.md":
+            continue
+        pack = parse_pack(read_text(os.path.join(folder, fn)), fn[:-3])
+        if not pack or not pack["_code"]:
+            continue
+        code = pack["_code"]
+        packs[code] = _merge_words(packs.get(code), pack)
+
+
+def _read_interface_folder(folder, packs):
+    """Fill _ui from a folder of interface files. Record words and names stay as they were.
+
+    An interface file is merged only into _ui. Folding it in as a whole pack would wipe the record words, because
+    the file has none."""
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return
+    for fn in names:
+        if not fn.lower().endswith(".md") or fn.lower() == "readme.md":
+            continue
+        pack = parse_pack(read_text(os.path.join(folder, fn)), fn[:-3])
+        if not pack or not pack.get("_ui"):
+            continue
+        code = pack["_code"]
+        base = packs.get(code)
+        if base:
+            ui = dict(base.get("_ui") or {})
+            ui.update(pack["_ui"])
+            base["_ui"] = ui
+        else:
+            pack["_records"] = False
+            packs[code] = pack
 
 
 def all_packs():
     """Return {code: pack} for every readable pack, English first and then in the kit's order.
 
-    A pack in the host's installed folder overrides the kit's pack of the same code key by key, so an installed pack
-    that lacks a newer key still has the kit's word for it. A file that is not a pack is skipped."""
-    folders = pack_folders()
+    Reading order is the kit's record words, the kit's interface texts, the installed record words (a file that still
+    holds an Interface section keeps those strings until the installed interface file overrides them) and then
+    builder-interface/, whose strings win. A later pack overrides key by key, so one that lacks a newer key still has
+    the kit's word for it. A file that is not a pack is skipped."""
+    folders = pack_folders() + interface_folders()
     if folders not in _LANGUAGE_PACKS:
         packs = {}
-        for folder in folders:
-            try:
-                names = sorted(os.listdir(folder))
-            except OSError:
-                continue
-            for fn in names:
-                if not fn.lower().endswith(".md") or fn.lower() == "readme.md":
-                    continue
-                pack = parse_pack(read_text(os.path.join(folder, fn)), fn[:-3])
-                if not pack or not pack["_code"]:
-                    continue
-                base = packs.get(pack["_code"])
-                if base:
-                    ui = dict(base["_ui"], **pack["_ui"])
-                    merged = dict(base, **pack)
-                    merged["_ui"] = ui
-                    merged["_records"] = any(k != w for k, w in merged.items() if not k.startswith("_"))
-                    pack = merged
-                packs[pack["_code"]] = pack
+        _read_word_folder(folders[0], packs)
+        _read_interface_folder(folders[2], packs)
+        _read_word_folder(folders[1], packs)
+        _read_interface_folder(folders[3], packs)
         rank = {c: i for i, c in enumerate(PACK_ORDER)}
         _LANGUAGE_PACKS[folders] = dict(sorted(packs.items(), key=lambda kv: (rank.get(kv[0], len(rank)), kv[0])))
     return _LANGUAGE_PACKS[folders]

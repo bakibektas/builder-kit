@@ -190,6 +190,7 @@ class TestDesktopPlugin(DesktopHome):
         self.assertTrue((self.home / ".agents" / "skills" / "start-helper" / "SKILL.md").is_file())
         self.assertFalse((self.cursor / "builder-protocol.md").exists())
         self.assertFalse((self.cursor / "builder-languages").exists())
+        self.assertFalse((self.cursor / "builder-interface").exists())
         self.assertFalse((self.cursor / "builder-template").exists())
         self.assertTrue((self.cursor / "builder-kit" / "tracker-3.0.0" / "trail.py").is_file())
         self.assertEqual(self.run_cmd("verify")[0], 0, self.run_cmd("verify")[1])

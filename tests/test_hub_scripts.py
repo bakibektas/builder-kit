@@ -24,13 +24,22 @@ def pack_text(code):
     return (ROOT / "languages" / (code + ".md")).read_text(encoding="utf-8")
 
 
+def interface_text(code):
+    """Return the hub's interface lines for code, without the Interface heading."""
+    path = ROOT / "languages" / "interface" / (code + ".md")
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n") if path.is_file() else ""
+    if text.startswith("## Interface\n"):
+        return text.split("\n", 1)[1]
+    if "\n## Interface\n" in text:
+        return text.split("\n## Interface\n", 1)[1]
+    return ""
+
+
 def ui_text(code, key):
     """The interface string `key` in the pack of `code`, as the hub shows it (the English one when the pack lacks it)."""
     words = {}
     for name in ("en", code):
-        text = pack_text(name)
-        part = text.split("\n## Interface\n", 1)[1] if "\n## Interface\n" in text else ""
-        words.update(pack_words(part))
+        words.update(pack_words(interface_text(name)))
     return words[key]
 
 

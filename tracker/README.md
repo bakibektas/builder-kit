@@ -203,7 +203,7 @@ An entry is in force when it is in `docs/DECISIONS.md` or `docs/LESSONS.md` itse
 
 ### Languages
 
-The kit has a language pack for each of 21 languages, English included. A pack is one file that holds every translated word the kit uses, from the names of the record files to the hub's buttons. The hub reads the packs from the `languages/` folder you copied beside the tracker, and from the `builder-languages/` folder that the kit installs beside each assistant's instructions.
+The kit has a language pack for each of 21 languages, English included. A pack holds the words of the records and the phrases the assistant says. The hub reads its buttons and labels from `languages/interface/` beside the tracker and from `builder-interface/` beside each assistant's instructions, and the assistant's packs are the record words in `builder-languages/`.
 
 The hub uses two languages, and they can differ:
 
@@ -352,7 +352,7 @@ It writes the manifest, runs the check and returns the file's name in the manife
 | `checked` | When the check ran, as an ISO 8601 date and time |
 | `id` | A name for the change that stays the same until it is repaired; the hub sends it back with the owner's choice |
 | `host` | `claude`, `codex`, `antigravity` or `grok` |
-| `kind` | The group of the text: `core`, `roles`, `skills`, `protocol`, `hooks` or `language` |
+| `kind` | The group of the text: `core`, `roles`, `skills`, `protocol`, `hooks`, `language` or `interface` |
 | `title` | A plain name for the text; without it the hub shows the file name |
 | `file` | The file's absolute path |
 | `change` | `edited`, `missing`, `added`, `hook removed` or `broken` (the file cannot be read) |
