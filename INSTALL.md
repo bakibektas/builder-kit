@@ -108,8 +108,9 @@ default. It installs `.cursor-plugin/plugin.json`, the always-applied rule
 `rules/builder-kit.mdc`, and the selected role files and `hooks/hooks.json`. Skills go in
 `~/.agents/skills/`, shared with Codex and Grok Build terminal. With hooks or the hub on,
 the tracker and its kit source files go in `~/.cursor/builder-kit/tracker-<version>/`.
-A desktop-only install has no separate protocol, template, language-pack or installer
-file beside its rule.
+Beside the rule, in `rules/`, it places `builder-protocol.md`, `builder-template/`,
+`builder-languages/` and `builder-interface/`, which the rule and the session-start skill
+read, so a desktop-only install is complete.
 
 The sixteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
 log-lesson, next-task, premortem, research-method, review-task, role-helper,
