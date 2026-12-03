@@ -1176,3 +1176,4 @@
 - search settings = Search settings
 - search settings label = Search the settings by name, help text or value
 - no setting matches = No setting matches.
+- language row help now = The hub and your assistant's replies use this language. The hub changes to it as soon as you choose it.

@@ -60,6 +60,11 @@ function kitNote(m,t,cls,base){clearTimeout(m.kitFade);clearTimeout(m.kitGone);m
 if(cls!=="ok"||!t)return;m.kitFade=setTimeout(function(){m.classList.add("sp-fade");
 m.kitGone=setTimeout(function(){m.textContent="";m.classList.remove("sp-fade")},KIT_NOTE_FADE_MS)},KIT_NOTE_MS)}
 /*/note-core*/
+/*language-core*/
+/* The interface words are built into the page, so a new interface language shows only in a page built again. Once the
+   service has saved the choice the page reloads on the same address, which opens the same view and scroll position. */
+function kitLanguageSaved(ok,loc){if(ok)loc.reload()}
+/*/language-core*/
 /*find-core*/
 /* The settings search: entries are {cat, where, label, help, value}, one per row a Settings page draws, and k is an
    entry's place in that list. Every word of the query must appear, folded as the project search folds; rows whose
@@ -145,8 +150,12 @@ document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&infoOpen)
 /* The popup is placed against the window, so it closes when anything under it scrolls or the window changes size. */
 document.addEventListener("scroll",function(ev){if(infoOpen&&!(ev.target.nodeType===1&&infoOpen.pop.contains(ev.target)))infoOpen.close(false)},true);
 window.addEventListener("resize",function(){if(infoOpen)infoOpen.close(false)});
+/* The circled i of the project view's info buttons, drawn the same way, so every info button in the hub looks alike. */
+function infoIcon(){var NS="http://www.w3.org/2000/svg",sv=document.createElementNS(NS,"svg");sv.setAttribute("viewBox","0 0 20 20");sv.setAttribute("aria-hidden","true");sv.setAttribute("focusable","false");
+[["circle",{cx:10,cy:10,r:8.25,fill:"none",stroke:"currentColor","stroke-width":1.5}],["circle",{cx:10,cy:6.2,r:1.15,fill:"currentColor"}],
+["path",{d:"M10 9v5.4",stroke:"currentColor","stroke-width":1.8,"stroke-linecap":"round"}]].forEach(function(p){var n=document.createElementNS(NS,p[0]);for(var k in p[1])n.setAttribute(k,p[1][k]);sv.appendChild(n)});return sv}
 function infoButton(label,body){
-var b=el("button","sp-info");b.type="button";b.textContent="?";
+var b=el("button","ib sp-info");b.type="button";b.appendChild(infoIcon());
 b.setAttribute("aria-label",label);b.setAttribute("aria-expanded","false");
 var pop=el("div","sp-infobox");pop.hidden=true;pop.setAttribute("role","dialog");pop.setAttribute("aria-label",label);
 if(typeof body==="string")pop.textContent=body;else pop.appendChild(body);
@@ -179,10 +188,17 @@ var body=el("div","spage-body");nav=el("nav","sp-nav");nav.setAttribute("aria-la
 CATS.forEach(function(c){var a=el("a",null,kitT(c[1]));a.href="#settings/"+c[0];a.setAttribute("data-cat",c[0]);a.appendChild(el("span","nbadge"));nav.appendChild(a)});
 page=el("section","sp-page");page.tabIndex=-1;page.setAttribute("aria-labelledby","sp-title");
 function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst,.krow,.sp-group"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);
-body.appendChild(nav);body.appendChild(page);box.appendChild(body);badge()}
+body.appendChild(nav);body.appendChild(page);box.appendChild(body);badge();
+nav.addEventListener("scroll",navEdges,{passive:true});window.addEventListener("resize",navEdges)}
+/* On a narrow window the categories form one row that scrolls sideways without a scrollbar: the current one is brought
+   to the middle, and an edge fades where more categories wait, in the reading direction of the page. */
+function navEdges(){if(!nav)return;var max=nav.scrollWidth-nav.clientWidth,x=Math.abs(nav.scrollLeft);
+nav.classList.toggle("more-start",max>1&&x>1);nav.classList.toggle("more-end",max>1&&x<max-1)}
+function navInView(a){if(a&&nav.scrollWidth>nav.clientWidth){var r=a.getBoundingClientRect(),n=nav.getBoundingClientRect();
+nav.scrollLeft+=(r.left+r.width/2)-(n.left+n.width/2)}navEdges()}
 function show(c,focus){if(!built)build();if(c==="you")c="instructions";if(!PAGES[c])c="appearance";cat=c;box.hidden=false;headMode();
-var as=nav.querySelectorAll("a");for(var i=0;i<as.length;i++){if(as[i].getAttribute("data-cat")===c)as[i].setAttribute("aria-current","page");else as[i].removeAttribute("aria-current")}
-draw();if(focus)page.focus({preventScroll:true});
+var as=nav.querySelectorAll("a"),here=null;for(var i=0;i<as.length;i++){if(as[i].getAttribute("data-cat")===c){as[i].setAttribute("aria-current","page");here=as[i]}else as[i].removeAttribute("aria-current")}
+navInView(here);draw();if(focus)page.focus({preventScroll:true});
 if(live&&!svc.fresh())svc.load().then(function(r){if(r.ok){sync();if(!box.hidden)draw()}})}
 function draw(){infoOpen=null;logoHold=null;var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep);
 if(hitWant&&hitWant.cat===cat)showHit()}
@@ -693,7 +709,7 @@ var c=getComputedStyle(s).color;s.parentNode.removeChild(s);return c}
 function contrastWarn(t,rowEl){if(!rowEl)return;if(t[3]!=="colour"||!t[5]||!(+t[6])){rowEl.help("",null,1);return}
 var ratio=colourRatio(usedColour(t[0]),usedColour(t[5]));
 if(ratio!=null&&ratio<+t[6])rowEl.help(kitT("theme contrast",{ratio:(Math.round(ratio*10)/10).toFixed(1),need:String(t[6])}),"warn",1);else rowEl.help("",null,1)}
-function paintVal(btn,t){var cur=getComputedStyle(root).getPropertyValue(t[0]).trim();btn.textContent="";
+function paintVal(btn,t){var cur=getComputedStyle(root).getPropertyValue(t[0]).trim();btn.textContent="";btn.title=cur;
 if(t[3]==="colour"){var sw=el("i","sp-swatch");sw.style.background=toHex(cur)||"transparent";btn.appendChild(sw)}btn.appendChild(lit("code",null,cur))}
 function closeToken(save){var ed=tokenEdit;if(!ed)return;tokenEdit=null;if(save&&ed.flush)ed.flush();else if(ed.drop)ed.drop();
 if(ed.node&&ed.node.parentNode)ed.node.parentNode.removeChild(ed.node);if(ed.row)ed.row.help("",null,2)}
@@ -1025,7 +1041,7 @@ theme.appendChild(row(kitT("reduce motion"),seg([["system",kitT("follow system")
 adjustBlock(theme)},
 language:function(p){var L=st.languages||{};sectionHead(p,kitT("cat language"),kitT("language lede"));
 var cur=L.interface||(window.KIT_UI&&KIT_UI.lang)||"en";
-p.appendChild(row(kitT("language"),needs(select(packList(),cur,function(v){L.interface=v;send({kind:"language",value:v})})),kitT("language row help")));
+p.appendChild(row(kitT("language"),needs(select(packList(),cur,function(v){L.interface=v;send({kind:"language",value:v},function(ok){kitLanguageSaved(ok,location)})})),kitT("language row help now")));
 if(noHosts(p,"no global file records"))return;
 p.appendChild(row(kitT("records language"),needs(select(packList(),L.records||"en",function(v){L.records=v;send({kind:"records-language",value:v})})),kitT("records language row help")))},
 dashboard:function(p){var d=S()["Dashboard"];sectionHead(p,kitT("cat dashboard"),kitT("dashboard lede"));

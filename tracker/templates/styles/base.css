@@ -50,7 +50,7 @@ a:hover{color:var(--kh-link-text-hover);text-decoration-color:var(--kh-link-unde
 a:active{color:var(--kh-link-text-pressed)}
 a:focus-visible{color:var(--kh-link-text-focus)}
 /* A link in a sentence cannot rely on colour alone, so reading text keeps its links underlined. */
-.md a,.desc a{text-decoration-color:currentColor}
+.md a,.desc a,.sp-help a,.sp-lede a,.fb-cats a{text-decoration-color:currentColor}
 #kit-results a,.kname{color:var(--kh-link-quiet-text);text-decoration-color:var(--kh-link-quiet-underline)}
 .kname:hover{color:var(--kh-link-quiet-text-hover);text-decoration-color:var(--kh-link-quiet-underline-hover)}
 
@@ -210,6 +210,9 @@ line-height:var(--kh-product-name-leading);letter-spacing:var(--kh-product-name-
 .kname:hover .kproduct{color:var(--kh-product-name-text-hover)}
 .kh-logo{display:inline-flex;align-items:center;flex:none;color:var(--kh-logo-text)}
 .kh-logo svg,.kh-logo img{display:block;height:var(--kh-logo-size);width:auto;max-width:calc(var(--kh-logo-size) * 4)}
+/* The pointer passes through the logo to its link, so hovering shows no tooltip from the logo file's own title; the
+   link carries the hub's name. */
+.kh-logo svg,.kh-logo img{pointer-events:none}
 .kh-logo [data-kh=dot]{fill:var(--kh-logo-dot);transform-box:fill-box;transform-origin:center;animation:var(--kh-logo-motion)}
 @keyframes kh-logo-pulse{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
 .ksearch{display:none;margin-inline-start:auto;position:relative;align-items:center;width:min(var(--kh-search-width),42vw)}.js .ksearch{display:flex}
@@ -258,14 +261,15 @@ border-radius:var(--kh-totals-radius);box-shadow:var(--kh-totals-shadow);margin:
 .fig{padding:var(--kh-space-5) var(--kh-space-6) var(--kh-space-4);border-inline-start:var(--kh-border-width) solid var(--kh-totals-divider);min-width:0}.fig:first-child{border-inline-start:0}
 /* The figure that waits for the user is the one place on the strip that carries the accent. */
 .fig:has(.fnum.hot){background:var(--kh-totals-hot-bg)}
-.fl{display:block;color:var(--kh-totals-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+.fl{display:block;color:var(--kh-totals-label);overflow-wrap:anywhere;
 font-family:var(--kh-totals-family),var(--kh-font-script);font-size:var(--kh-totals-size);font-weight:var(--kh-totals-weight);
 line-height:var(--kh-totals-leading);letter-spacing:var(--kh-totals-tracking);text-transform:var(--kh-totals-case)}
 .fv{display:flex;align-items:baseline;gap:var(--kh-space-4);white-space:nowrap}
 .fnum{color:var(--kh-totals-number);font-family:var(--kh-totals-number-family),var(--kh-font-script);font-size:var(--kh-totals-number-size);font-weight:var(--kh-totals-number-weight);
 line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-number-tracking);font-variant-numeric:var(--kh-table-number-figures)}
 .fnum.hot,.hot{color:var(--kh-totals-hot)}.zero,.none{color:var(--kh-meta-text)}
-.fsub{overflow:hidden;text-overflow:ellipsis}
+/* The detail under a figure wraps rather than cuts: its last part, such as the red blocked count, matters most. */
+.fsub{white-space:normal;overflow-wrap:anywhere;min-width:0}
 .schart{grid-column:1/-1;border-top:var(--kh-border-width) solid var(--kh-totals-divider);padding:var(--kh-space-4) var(--kh-space-6) var(--kh-space-3)}
 .schart .shead{margin:0 0 var(--kh-space-1)}.schart .shead h2{font-size:var(--kh-label-size);font-weight:var(--kh-label-weight);color:var(--kh-totals-label)}
 .schart .clegend{margin:0 0 var(--kh-space-1)}
@@ -287,7 +291,9 @@ line-height:var(--kh-totals-number-leading);letter-spacing:var(--kh-totals-numbe
 details.plan>summary .pname{flex:1 1 22em}
 details.plan>summary .pmeta{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-1) var(--kh-space-5);flex:0 1 30em;min-width:0}
 details.plan>summary .pmeta>span{display:inline-flex;align-items:center;gap:var(--kh-space-3)}
-@media (max-width:640px){details.plan>summary .pname{flex:1 1 0}details.plan>summary .pmeta{flex-basis:100%;padding-inline-start:calc(6px + var(--kh-space-5) + var(--kh-legend-mark-size) + var(--kh-space-2))}}
+/* A plan's colour is drawn for that page alone and means nothing a reader could look up, so plan rows show no dot. */
+details.plan>summary .edot{display:none}
+@media (max-width:640px){details.plan>summary .pname{flex:1 1 0}details.plan>summary .pmeta{flex-basis:100%;padding-inline-start:calc(6px + var(--kh-space-5))}}
 details.plan .tbar{width:60px;margin:0}
 details.plan .pname{display:inline-flex;flex-direction:column;min-width:0}
 details.plan .pgoal{font-size:var(--kh-meta-size);color:var(--kh-meta-text);overflow-wrap:anywhere}
@@ -351,6 +357,11 @@ td.c-now{width:34%;max-width:0}
 .clip{display:block;overflow:hidden;text-overflow:ellipsis}
 .ptable{min-width:0;table-layout:auto}
 .ptable th,.ptable td{white-space:nowrap;padding-inline-end:var(--kh-space-6)}.ptable th:last-child,.ptable td:last-child{padding-inline-end:var(--kh-table-row-inset)}
+/* The table fits its panel without sideways scrolling: a heading or a project name breaks onto a second line before Now
+   loses its share, so Now and the sort column stay readable. */
+.ptable th{white-space:normal;vertical-align:bottom}
+.ptable td.c-project{white-space:normal;width:22%;min-width:10em}.ptable td.c-project a.plink{white-space:normal;overflow-wrap:break-word}
+.ptable [data-empty]{display:none}
 /* A heading that sorts its column is a button in the heading's own type; two arrows say so, and one arrow shows the
    order when the table is sorted by it. */
 :is(.ptable th,table.tasks th,.sp-icols :where([role=columnheader])) button{min-height:0;padding:0;border:0;border-radius:var(--kh-radius-small);background:none;box-shadow:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;gap:var(--kh-space-2)}
@@ -435,6 +446,9 @@ font-family:var(--kh-chip-family),var(--kh-font-script);font-size:var(--kh-chip-
 line-height:var(--kh-chip-leading);letter-spacing:var(--kh-chip-tracking);text-transform:var(--kh-chip-case)}
 /* A chip that is not a button only names something, so it has no edge and takes the look of a tag. */
 .chip:not(button){background:var(--kh-tag-bg);color:var(--kh-tag-text);border-color:var(--kh-tag-border);cursor:default}
+/* An option chip's own text sits in a span and a note such as " (chosen)" follows it as loose text, which a flex box
+   would trim; keeping white space there keeps the space before the note. */
+.chip:not(button){white-space:pre-wrap}.chip:not(button)>span{white-space:normal}
 .chip.ch{background:var(--kh-chip-bg-selected);color:var(--kh-chip-text-selected);border-color:var(--kh-chip-border-selected)}
 button.chip{cursor:pointer}
 button.chip:hover{background:var(--kh-chip-bg-hover);color:var(--kh-chip-text-hover);border-color:var(--kh-chip-border-hover)}
@@ -734,6 +748,8 @@ background:var(--kh-button-primary-bg);color:var(--kh-button-primary-text);box-s
 .ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-6);min-width:0}
 .pfolder,.pupd{overflow-wrap:anywhere}
 .psetbtn{flex:none}
+/* On a phone the title, folder and description take the whole width and Project settings follows under them. */
+@media (max-width:640px){.phead{flex-direction:column;align-items:stretch}.phead .psetbtn{align-self:flex-start}}
 
 /* == Files == */
 .alist{display:grid;gap:0;border-bottom:var(--kh-border-width) solid var(--kh-table-row-border)}
@@ -817,7 +833,8 @@ border:var(--kh-border-width) solid var(--kh-note-border);border-radius:var(--kh
 border-top:var(--kh-border-width) solid var(--kh-settings-row-border);
 font-family:var(--kh-settings-row-family),var(--kh-font-script);font-size:var(--kh-settings-row-size);font-weight:var(--kh-settings-row-weight);
 line-height:var(--kh-settings-row-leading);letter-spacing:var(--kh-settings-row-tracking);text-transform:var(--kh-settings-row-case)}
-.sp-row>label,.sp-row>.sp-lab{color:var(--kh-settings-row-label);padding-top:var(--kh-space-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A long label (German, Russian, Tamil) wraps in its column, so the whole name of what the control sets is read. */
+.sp-row>label,.sp-row>.sp-lab{color:var(--kh-settings-row-label);padding-top:var(--kh-space-2);white-space:normal;overflow-wrap:anywhere;hyphens:auto}
 .sp-ctl{min-width:0}
 .sp-full,.sp-ctl .sp-cmd{box-sizing:border-box;width:100%;max-width:none}
 .sp-ctl select{width:100%;max-width:26rem}
@@ -889,7 +906,9 @@ button.sp-sym svg{width:1.35rem;height:1.35rem}
 .sp-kind>summary,.sp-parea>summary{cursor:pointer;padding:var(--kh-space-2) 0;color:var(--kh-label-text);font-weight:var(--kh-label-weight)}
 .sp-parea{margin-inline-start:var(--kh-space-4)}
 .sp-tokedit{margin-top:var(--kh-space-3)}
-.sp-tokval{display:inline-flex;align-items:center;gap:var(--kh-space-2)}
+/* A long value, such as a font list, ends in an ellipsis inside the panel; the button's title holds all of it. */
+.sp-tokval{display:inline-flex;align-items:center;gap:var(--kh-space-2);max-width:100%;min-width:0}
+.sp-tokval code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-help.warn{color:var(--kh-state-warning)}
 .sp-upload>.sp-actions{justify-content:space-between}
 .sp-idiff-host{margin:var(--kh-space-4) 0 0;font-weight:var(--kh-label-weight);color:var(--kh-settings-row-label)}
@@ -940,7 +959,6 @@ font-family:var(--kh-legend-family),var(--kh-font-script);font-size:var(--kh-leg
 .sp-irole{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kh-space-2)}
 .sp-role{display:inline-flex;align-items:center;gap:var(--kh-space-2);font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
 .sp-role .sp-gmark{width:.55em;height:.55em;min-height:0;border-radius:var(--kh-radius-round)}
-.sp-role.is-any{color:var(--kh-chart-instr-any)}
 .sp-akey{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-5);margin-top:var(--kh-space-2);font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
 .sp-akey-item{display:inline-flex;align-items:center}
 .sp-rolepick{width:100%;max-width:14rem;min-height:0;padding-block:var(--kh-space-1)}
@@ -1048,6 +1066,8 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .strip .fig:nth-child(n+4){border-top:var(--kh-border-width) solid var(--kh-totals-divider)}}
 @media (max-width:640px){
 .kfile{display:none}.ksearch{width:auto;flex:1}
+/* A phone has no slash key, so its hint gives way to the placeholder, which ends in an ellipsis when a language's words still run longer. */
+.ksearch kbd{display:none}.ksearch input{padding-inline-end:var(--kh-input-padding-x);text-overflow:ellipsis}
 /* With a logo the name leaves the narrow header, but stays the link's name for screen readers. */
 .kname.has-logo .kproduct{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .wbar{justify-content:flex-start}
@@ -1059,7 +1079,7 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .ptable tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--kh-space-1) var(--kh-space-5);padding:var(--kh-space-4) 0;border-top:var(--kh-border-width) solid var(--kh-table-row-border)}
 .ptable tr[hidden]{display:none}
 .ptable td{display:block;border:0;padding:0!important;max-width:none!important;width:auto!important}
-.ptable td.c-project{grid-column:1;grid-row:1}.ptable td.c-waiting{grid-column:2;grid-row:1}.ptable td.c-last-active{grid-column:3;grid-row:1}
+.ptable td.c-project{grid-column:1;grid-row:1;min-width:0}.ptable td.c-project a.plink{max-width:100%}.ptable td.c-waiting{grid-column:2;grid-row:1}.ptable td.c-last-active{grid-column:3;grid-row:1}
 .ptable td.c-now{grid-column:1/3;grid-row:2;color:var(--kh-meta-text)}.ptable td.c-tasks{grid-column:3;grid-row:2}
 .ptable td.c-decisions,.ptable td.c-lessons,.ptable td.c-tokens,.ptable td.c-assistants{display:none}
 .ptable td.c-waiting span::after{content:" " attr(data-after);color:var(--kh-meta-text)}
@@ -1073,8 +1093,18 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .tablist.main{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tablist.main button{flex:none}
 .sp-ov{padding:0}.psp{height:100%;border:0;border-radius:0}
 .spage-body{grid-template-columns:minmax(0,1fr)}
-.sp-nav{position:static;flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:var(--kh-border-width) solid var(--kh-settings-nav-border);padding:var(--kh-space-2)}
+.sp-nav{position:static;flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:var(--kh-border-width) solid var(--kh-settings-nav-border);padding:var(--kh-space-2);scrollbar-width:none}
+.sp-nav::-webkit-scrollbar{display:none}
 .sp-nav a{flex:none}.sp-nav a::before{display:none}
+/* Without a scrollbar, a fade over the nav's own background at an edge says more categories wait there; the script sets
+   more-start and more-end from the scroll position. The fades stay at the edges and take no room from the links. */
+.sp-nav::before,.sp-nav::after{content:"";position:sticky;flex:none;align-self:stretch;width:var(--kh-space-8);z-index:1;pointer-events:none;opacity:0;
+background:linear-gradient(to right,var(--kh-settings-nav-bg),transparent)}
+.sp-nav::before{inset-inline-start:0;margin-inline-end:calc(var(--kh-space-8) * -1)}
+.sp-nav::after{inset-inline-end:0;margin-inline-start:calc(var(--kh-space-8) * -1);background:linear-gradient(to left,var(--kh-settings-nav-bg),transparent)}
+:root[dir=rtl] .sp-nav::before{background:linear-gradient(to left,var(--kh-settings-nav-bg),transparent)}
+:root[dir=rtl] .sp-nav::after{background:linear-gradient(to right,var(--kh-settings-nav-bg),transparent)}
+.sp-nav.more-start::before,.sp-nav.more-end::after{opacity:1}
 .sp-page{padding:var(--kh-space-5) var(--kh-space-5) var(--kh-space-6)}
 .sp-row{grid-template-columns:minmax(0,1fr)}.sp-row>label,.sp-row>.sp-lab{padding-top:0}
 .krow-head{grid-template-columns:minmax(0,1fr)}.krow-toggle{grid-column:1;grid-row:auto;justify-self:start}
@@ -1102,9 +1132,8 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .tablist button .dot{margin-inline-end:var(--kh-space-1)}
 .sp-tabrow{display:flex;align-items:center;gap:var(--kh-space-2);min-width:0}
 .sp-tabrow .tablist{flex:1;min-width:0}
-.sp-info{display:inline-flex;align-items:center;justify-content:center;width:1.5rem;height:1.5rem;padding:0;border:var(--kh-border-width) solid var(--kh-button-secondary-border);border-radius:var(--kh-button-radius);background:var(--kh-button-secondary-bg);color:var(--kh-button-secondary-text);font:inherit;line-height:1;cursor:pointer}
-.sp-info[aria-expanded=true]{border-color:var(--kh-accent)}
-.sp-info-wrap{position:relative;display:inline-flex;flex:none}
+/* A Settings info button is the project view's .ib, set apart from its heading by the same space as .ibw. */
+.sp-info-wrap{position:relative;display:inline-flex;flex:none;vertical-align:middle;margin-inline-start:var(--kh-space-3)}
 /* An info box opens in the top layer, placed by the script beside its button, so a panel that clips cannot cut it. */
 .sp-infobox{position:fixed;inset:auto;margin:0;z-index:60;overflow:visible;width:max-content;max-width:min(22rem,calc(100vw - 32px));padding:var(--kh-space-3) var(--kh-space-4);background:var(--kh-menu-bg);color:var(--kh-body-text);border:var(--kh-border-width) solid var(--kh-menu-border);border-radius:var(--kh-button-radius);box-shadow:var(--kh-menu-shadow)}
 .sp-infobox[hidden]{display:none}
@@ -1152,6 +1181,9 @@ border:var(--kh-border-width) dashed var(--kh-chip-border);border-radius:var(--k
 /* Every table header stays in view while its rows scroll; a long table scrolls inside its own box. */
 .scroll{max-height:var(--kh-table-max-height);overflow:auto}
 .twrap{max-height:var(--kh-table-max-height);overflow:auto}
+/* While rows wait below a box's foot, its last visible row fades into the card, so a cut row reads as more to come. */
+:is(.scroll,.twrap).more-below::after{content:"";position:sticky;bottom:0;display:block;height:var(--kh-space-8);margin-top:calc(var(--kh-space-8) * -1);
+background:linear-gradient(transparent,var(--kh-panel-bg));pointer-events:none;z-index:3}
 table thead th{position:sticky;top:0;z-index:2;background:var(--kh-table-header-sticky-bg)}
 /* An opened row shows its whole title; a closed task row cuts a long one, with the full title on hover. */
 table.tasks td.tt .xt{display:block;max-width:60ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

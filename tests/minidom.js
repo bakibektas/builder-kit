@@ -132,6 +132,18 @@ class Element extends Node {
   set id(v) { this.setAttribute("id", v); }
   get className() { return this.getAttribute("class") || ""; }
   set className(v) { this.setAttribute("class", v); }
+  get classList() {
+    const el = this, words = () => el.className.split(/\s+/).filter(Boolean);
+    const set = (on, c) => { const w = words().filter((x) => x !== c); if (on) w.push(c); el.className = w.join(" "); };
+    return {
+      contains: (c) => words().includes(c),
+      add: (...cs) => cs.forEach((c) => { if (!words().includes(c)) set(true, c); }),
+      remove: (...cs) => cs.forEach((c) => set(false, c)),
+      toggle: (c, on) => { const want = on === undefined ? !words().includes(c) : !!on; if (want !== words().includes(c)) set(want, c); return want; },
+    };
+  }
+  /* Inline style is kept as plain properties; nothing reads it back as an attribute. */
+  get style() { return this._style || (this._style = {}); }
   get hidden() { return this.hasAttribute("hidden"); }
   set hidden(v) { if (v) this.setAttribute("hidden", ""); else this.removeAttribute("hidden"); }
   get open() { return this.hasAttribute("open"); }
@@ -139,6 +151,11 @@ class Element extends Node {
   get type() { return this.getAttribute("type") || ""; }
   set type(v) { this.setAttribute("type", v); }
   get isContentEditable() { return false; }
+  /* The table parts the hub's scripts walk: a table's head and bodies, a section's rows and a row's cells. */
+  get tHead() { return this.children.find((c) => c.localName === "thead") || null; }
+  get tBodies() { return this.children.filter((c) => c.localName === "tbody"); }
+  get rows() { return this.children.filter((c) => c.localName === "tr"); }
+  get cells() { return this.children.filter((c) => c.localName === "td" || c.localName === "th"); }
   /* As in a browser, what a person types lives apart from the value attribute and wins over it from then on. */
   get value() {
     if (!CONTROLS.has(this.localName)) return undefined;

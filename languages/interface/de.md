@@ -1176,3 +1176,4 @@
 - search settings = Einstellungen durchsuchen
 - search settings label = Einstellungen nach Name, Hilfetext oder Wert durchsuchen
 - no setting matches = Keine Einstellung passt.
+- language row help now = Die Zentrale und die Antworten deines Assistenten nutzen diese Sprache. Die Zentrale wechselt zu ihr, sobald du sie wählst.

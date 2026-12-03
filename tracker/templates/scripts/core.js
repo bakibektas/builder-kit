@@ -20,10 +20,11 @@ return year?shortDate(d,new Date()):shortDate(d,d)};
 window.kitLongDate=function(d){try{return new Intl.DateTimeFormat(kitLang(),{dateStyle:"long"}).format(d)}catch(x){return d.toDateString()}};
 function rel(ts,day){var now=new Date(),then,p;
 if(day){p=/^(\d{4})-(\d{2})-(\d{2})/.exec(day);if(!p)return null;then=new Date(+p[1],+p[2]-1,+p[3])}
-else{var t=Date.parse(ts);if(isNaN(t))return null;then=new Date(t);var d=Math.max(0,now-t);
-if(d<60000)return kitT("just now");if(d<3600000)return fmt(-Math.floor(d/60000),"minute",true);if(then.toDateString()===now.toDateString())return fmt(-Math.floor(d/3600000),"hour",true)}
+else{var t=Date.parse(ts);if(isNaN(t))return null;then=new Date(t);var d=now-t;
+if(d>=0){if(d<60000)return kitT("just now");if(d<3600000)return fmt(-Math.floor(d/60000),"minute",true);if(then.toDateString()===now.toDateString())return fmt(-Math.floor(d/3600000),"hour",true)}}
 var a=new Date(now.getFullYear(),now.getMonth(),now.getDate()),b=new Date(then.getFullYear(),then.getMonth(),then.getDate()),n=Math.round((a-b)/86400000);
-if(n<=7)return fmt(-Math.max(0,n),"day");
+/* A date ahead, such as a plan's target, counts forward the same way: "tomorrow", "in 3 days", then its date. */
+if(Math.abs(n)<=7)return fmt(-n,"day");
 return shortDate(then,now)}
 function lsGet(k){try{return localStorage.getItem(k)}catch(x){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(x){}}
@@ -41,7 +42,8 @@ rtl=getComputedStyle(b).direction==="rtl",l=Math.max(8,Math.min((rtl?r.right-w+4
 if(t+h>vh-8)t=Math.max(8,r.top-h-gap);p.style.left=l+"px";p.style.top=t+"px"};
 window.kitPopClose=function(p){if(p.hidePopover&&p.hasAttribute("popover")){try{if(p.matches(":popover-open"))p.hidePopover()}catch(x){}}};
 (function(){var cur=null,mode="";
-function ibOf(n){return n&&n.closest?n.closest(".ib"):null}
+/* An info button of Settings shares the look but opens its own popup on click, and has no aria-describedby. */
+function ibOf(n){var b=n&&n.closest?n.closest(".ib"):null;return b&&b.hasAttribute("aria-describedby")?b:null}
 function pop(b){return document.getElementById(b.getAttribute("aria-describedby"))}
 function hide(){if(!cur)return;var p=pop(cur);if(p){p.classList.remove("on");kitPopClose(p)}cur.setAttribute("aria-expanded","false");cur=null;mode=""}
 function show(b,m){if(cur&&cur!==b)hide();var p=pop(b);if(!p)return;cur=b;mode=m;p.classList.add("on");b.setAttribute("aria-expanded","true");kitPopOpen(p,b,2)}
@@ -80,7 +82,8 @@ t.addEventListener("keydown",function(ev){var a=names(),i=a.indexOf(t.getAttribu
 if(ev.key==="ArrowRight")d=1;else if(ev.key==="ArrowLeft")d=-1;else if(ev.key==="Home")d=-i;else if(ev.key==="End")d=a.length-1-i;else return;
 ev.preventDefault();sel(a[(i+d+a.length)%a.length],true,true)})})(tabs[k])}}
 
-function initTrail(box,sig,hk){var svs=box.querySelectorAll("svg.mm"),wrap=box.querySelector(".svgwrap"),zl=box.querySelector(".zl"),zi=box.querySelector("[data-z=in]"),zo=box.querySelector("[data-z=out]"),zr=box.querySelector("[data-z=reset]"),fb=box.querySelector("[data-fs]"),ob=box.querySelector("[data-ob]"),pop=box.querySelector("#mmpop");
+/* Only the maps inside .svgwrap turn and zoom; the legend's samples share their class and keep their own size. */
+function initTrail(box,sig,hk){var svs=box.querySelectorAll(".svgwrap svg.mm"),wrap=box.querySelector(".svgwrap"),zl=box.querySelector(".zl"),zi=box.querySelector("[data-z=in]"),zo=box.querySelector("[data-z=out]"),zr=box.querySelector("[data-z=reset]"),fb=box.querySelector("[data-fs]"),ob=box.querySelector("[data-ob]"),pop=box.querySelector("#mmpop");
 var z=1,base=[],ori="lr",scrolled=false,cur=null,pinned=false;
 for(var si=0;si<svs.length;si++)base.push([parseFloat(svs[si].getAttribute("width")),parseFloat(svs[si].getAttribute("height"))]);
 function zoom(v){z=Math.max(0.3,Math.min(3,Math.round(v*100)/100));
@@ -276,6 +279,16 @@ x.hidden=!ok;if(ok)n++}
 if(cnt)cnt.textContent=(p||t||w||r)?kitT("n of m shown",{n:kitNum(n),m:kitNum(rows.length)}):"";if(none)none.hidden=n>0}
 f.kitRun=run;for(var i=0;i<sel.length;i++)sel[i].addEventListener("change",run)}
 
+/* A table box that scrolls inside its card is marked more-below while rows wait under its foot, and the stylesheet
+   fades its last visible row. A box in a hidden tab measures nothing until shown, so a change of its size counts too. */
+function scrollCues(scope,sig){var bs=scope.querySelectorAll(".scroll,.twrap");if(!bs.length)return;
+function mark(b){b.classList.toggle("more-below",b.scrollHeight-b.clientHeight-b.scrollTop>1)}
+/* The table inside is watched as well: a filter that hides rows changes it, not the box. */
+var ro=window.ResizeObserver?new ResizeObserver(function(es){for(var i=0;i<es.length;i++)mark(es[i].target.closest(".scroll,.twrap"))}):null;
+for(var i=0;i<bs.length;i++)(function(b){b.addEventListener("scroll",function(){mark(b)},{passive:true});
+if(ro){ro.observe(b);if(b.firstElementChild)ro.observe(b.firstElementChild)}mark(b)})(bs[i]);
+if(ro&&sig)sig.addEventListener("abort",function(){ro.disconnect()})}
+window.kitScrollCues=scrollCues;
 function times(scope){var els=scope.querySelectorAll("time[data-ts]");
 for(var i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r&&els[i].textContent!==r)els[i].textContent=r;var dd=els[i].getAttribute("data-day"),tt=dd?new Date(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)):new Date(Date.parse(els[i].getAttribute("data-ts")));if(!isNaN(tt))els[i].title=kitLongDate(tt)}}
 function fileLinks(scope){if(!svcLive())return;var fl=scope.querySelectorAll('img[src^="file:"],a[href^="file:"]');for(var i=0;i<fl.length;i++){var at=fl[i].tagName==="IMG"?"src":"href";fl[i].setAttribute(at,fileLink(fl[i].getAttribute(at)))}}
@@ -307,7 +320,7 @@ var backs=scope.querySelectorAll("a.rback");for(i=0;i<backs.length;i++)backs[i].
 var drafts=scope.querySelectorAll("[data-answer-draft]");for(i=0;i<drafts.length;i++)initDraft(drafts[i]);
 /* Images and links to project files inside records (research documents, for example) go through the service too. */
 fileLinks(scope);
-initArtifacts(scope,sig)};
+initArtifacts(scope,sig);scrollCues(scope,sig)};
 /* After the live refresh merged fresh records into a view: its times, filters and sums are worked out again, and the
    question cards and file links that arrived are made live like the ones the view opened with. */
 window.kitRefresh=function(scope,added){times(scope);

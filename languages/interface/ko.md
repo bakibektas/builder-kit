@@ -1176,3 +1176,4 @@
 - search settings = 설정 검색
 - search settings label = 이름, 도움말, 값으로 설정 검색
 - no setting matches = 일치하는 설정이 없습니다.
+- language row help now = 허브와 어시스턴트 답변은 이 언어를 씁니다. 고르는 즉시 허브가 이 언어로 바뀝니다.

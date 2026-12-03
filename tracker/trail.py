@@ -10485,7 +10485,7 @@ def build_html(root, maintain=False, collect=True, hook=False, hub=True):
                 ("tdone", "done"), ("tdoing", "doing"), ("treview", "review"), ("tblocked", "blocked"), ("ttodo", "todo")) if n[s_])
             n_unrev = sum(1 for t in tasks_ if id(t) in unrev_ids)
             facts = [x for x in (
-                "<span class=\"tag\">%s</span>" % T("plan " + r["state"]) if r["state"] != "active" else "",
+                "<span class=\"tag\">%s</span>" % T("plan " + r["state"]),
                 "<span class=\"tbar\" aria-hidden=\"true\">%s</span><span class=\"pprog\">%s</span>" % (bar, T("n of m done", n=n["done"], m=total)) if total else T("no tasks yet"),
                 T("n in progress", n=n["doing"]) if n["doing"] else "",
                 T("n in review", n=n["review"]) if n["review"] else "",

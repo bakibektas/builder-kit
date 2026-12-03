@@ -1176,3 +1176,4 @@
 - search settings = Buscar en ajustes
 - search settings label = Buscar ajustes por nombre, texto de ayuda o valor
 - no setting matches = Ningún ajuste coincide.
+- language row help now = El centro y las respuestas de tu asistente usan este idioma. El centro cambia a él en cuanto lo eliges.

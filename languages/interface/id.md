@@ -1176,3 +1176,4 @@
 - search settings = Cari pengaturan
 - search settings label = Cari pengaturan menurut nama, teks bantuan, atau nilai
 - no setting matches = Tidak ada pengaturan yang cocok.
+- language row help now = Pusat dan balasan asistenmu memakai bahasa ini. Pusat langsung beralih ke bahasa ini begitu kamu memilihnya.

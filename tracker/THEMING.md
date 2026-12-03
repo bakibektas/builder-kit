@@ -1467,7 +1467,7 @@ a dark value. The command `trail.py theme tokens` prints the same list.
 | `--kh-table-header-bg` | `transparent` | Table header background at rest. |
 | `--kh-table-header-sticky-bg` | `var(--kh-surface-panel)` | Table header background while it stays in view over the rows scrolling under it. |
 | `--kh-table-header-border` | `var(--kh-border-default)` | Table header border at rest. |
-| `--kh-table-header-mark` | `var(--kh-border-control)` | The arrows of a heading that can sort its column. |
+| `--kh-table-header-mark` | `var(--kh-text-muted)` | The arrows of a heading that can sort its column; read as text, so 4.5:1. |
 | `--kh-table-header-mark-selected` | `var(--kh-text-primary)` | The arrow of the heading the table is sorted by. |
 | `--kh-table-header-family` | `var(--kh-type-meta-family)` | Table header text: family. |
 | `--kh-table-header-size` | `var(--kh-type-meta-size)` | Table header text: size. |

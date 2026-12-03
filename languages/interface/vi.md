@@ -1176,3 +1176,4 @@
 - search settings = Tìm trong cài đặt
 - search settings label = Tìm cài đặt theo tên, nội dung trợ giúp hoặc giá trị
 - no setting matches = Không có cài đặt nào phù hợp.
+- language row help now = Trung tâm và câu trả lời của trợ lý dùng ngôn ngữ này. Trung tâm chuyển sang ngôn ngữ này ngay khi bạn chọn.

@@ -1176,3 +1176,4 @@
 - search settings = 設定を検索
 - search settings label = 名前、説明文、値で設定を検索
 - no setting matches = 一致する設定はありません。
+- language row help now = ハブとアシスタントの返答はこの言語を使います。選ぶとすぐにハブがこの言語に切り替わります。

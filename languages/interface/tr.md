@@ -1176,3 +1176,4 @@
 - search settings = Ayarlarda ara
 - search settings label = Ayarlarda ada, yardım metnine veya değere göre ara
 - no setting matches = Eşleşen ayar yok.
+- language row help now = Merkez ve asistanının yanıtları bu dili kullanır. Seçtiğin anda merkez bu dile geçer.

@@ -1176,3 +1176,4 @@
 - search settings = 搜索设置
 - search settings label = 按名称、帮助文字或值搜索设置
 - no setting matches = 没有匹配的设置。
+- language row help now = 中心和助手的回复使用此语言。选择后中心会立即切换到此语言。

@@ -26,11 +26,18 @@ var ls=scope.querySelectorAll("[data-wlabel]");for(var k=0;k<ls.length;k++)ls[k]
 function setWindow(n){n=kitWinParse(n);if(!n)return;win=n;fill(document.getElementById("home"),Object.keys(H.p||{}));
 drawChart();if(MAP[sortKey])sortRows(sortKey,sortDir,false);if(markCtl)markCtl()}
 function setColumns(list){if(!table)return;cols=list;var all=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
-for(var i=0;i<all.length;i++){var on=list.indexOf(all[i])>=0,cs=table.querySelectorAll(".c-"+all[i].replace(" ","-"));for(var j=0;j<cs.length;j++)cs[j].hidden=!on}}
+for(var i=0;i<all.length;i++){var on=list.indexOf(all[i])>=0,cs=table.querySelectorAll(".c-"+all[i].replace(" ","-"));for(var j=0;j<cs.length;j++)cs[j].hidden=!on}emptyCols()}
+/* A column with nothing in any listed project, such as Assistants before any assistant's log is read, takes no room,
+   so the columns that do say something have it. It is marked apart from hidden, which records the person's choice. */
+function emptyCols(){if(!body||!table.tHead)return;var ths=table.tHead.rows[0].cells,shown=[],i,j;
+for(j=0;j<body.rows.length;j++)if(body.rows[j].getAttribute("data-in")!=="0")shown.push(body.rows[j]);if(!shown.length)return;
+for(i=0;i<ths.length;i++){var k=(/(?:^|\s)(c-[a-z-]+)/.exec(ths[i].className)||[])[1];if(!k||k==="c-project")continue;var empty=true;
+for(j=0;j<shown.length;j++){var c=shown[j].querySelector("."+k);if(c&&c.textContent.trim()){empty=false;break}}
+var cs=table.querySelectorAll("."+k);for(j=0;j<cs.length;j++){if(empty)cs[j].setAttribute("data-empty","");else cs[j].removeAttribute("data-empty")}}}
 function setShow(v){if(!body)return;showing=v;var bs=document.querySelectorAll("[data-show]"),n=0;
 for(var i=0;i<bs.length;i++)bs[i].setAttribute("aria-pressed",bs[i].getAttribute("data-show")===v?"true":"false");
 for(var j=0;j<body.rows.length;j++){var on=v==="all"||body.rows[j].getAttribute("data-active")==="1";body.rows[j].setAttribute("data-in",on?"1":"0");if(on)n++}
-var none=document.getElementById("ptable-none");if(none)none.hidden=n>0;cap()}
+var none=document.getElementById("ptable-none");if(none)none.hidden=n>0;cap();emptyCols()}
 /* Only the first CAP listed projects show, so the table stays short; the button lists the rest. */
 var CAP=8,capOff=false,pmore=document.querySelector("[data-pmore]");
 function cap(){if(!body)return;var n=0;for(var i=0;i<body.rows.length;i++){var r=body.rows[i],on=r.getAttribute("data-in")!=="0";if(on)n++;r.hidden=!on||(!capOff&&n>CAP)}

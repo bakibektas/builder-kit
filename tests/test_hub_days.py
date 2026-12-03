@@ -78,6 +78,16 @@ process.stdout.write(JSON.stringify(%s.map(c => rel(c[0] + "T12:00:00", c[0]))))
             with self.subTest(hour=hour):
                 self.assertEqual(self.page_rel("en", DAY_CASES, hour, minute), [c[1] for c in DAY_CASES])
 
+    def test_page_script_names_future_dates_as_coming(self):
+        if not NODE:
+            self.skipTest("Node.js is not installed; the page's date code runs only in a browser here")
+        # A plan's target date lies ahead; it must never read "today" when it is weeks away.
+        future = [("2026-11-28", "tomorrow"), ("2026-11-30", "in 3 days"), ("2026-12-04", "in 7 days"),
+                  ("2026-12-20", "20 Dec"), ("2027-01-15", "15 Jan 2027")]
+        for hour, minute in HOURS:
+            with self.subTest(hour=hour):
+                self.assertEqual(self.page_rel("en", future, hour, minute), [c[1] for c in future])
+
     def test_page_script_names_dates_in_the_interface_language(self):
         if not NODE:
             self.skipTest("Node.js is not installed; the page's date code runs only in a browser here")
