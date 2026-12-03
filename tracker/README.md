@@ -265,6 +265,25 @@ It creates **Kit hub.lnk** on Windows, **Kit hub.app** on macOS, or
 service so the hub can save. On macOS, if the system tools that make the icon fail, the
 shortcut keeps the system's default icon and works the same.
 
+The shortcut does not start the tracker directly. It runs the launcher,
+`~/.builder/kit-hub-launch.py`, a small file that only you can read and change. The
+launcher names the tracker to start and the assistant it belongs to, and starts that
+tracker's `serve` from the tracker's own folder. The tracker lives in a folder named after
+its version, so a new version means a new folder. Every install and update points the
+launcher at the tracker it installed, so the same shortcut opens the new hub without being
+changed. The shortcut command points the launcher at its own tracker, and
+`trail.py --host <host key> launcher` does only that.
+
+If the tracker the launcher names is missing, the launcher shows a short message (a window
+on Windows and macOS, a notice on Linux when the system has a tool for one) that asks you to
+have your assistant update the kit or make the shortcut again.
+
+A shortcut the command made before is replaced where it is, on the desktop or among your
+apps. A shortcut made by kit 3.0.0 starts the 3.0.0 tracker directly. An update replaces
+it like any other, and also puts the launcher in place of the 3.0.0 tracker's `trail.py`,
+passing on what the shortcut asks for. So a 3.0.0 shortcut the update cannot reach opens the
+current hub too.
+
 When the desktop cannot take the shortcut, the command puts it where the system lists
 your apps and says why:
 
@@ -276,10 +295,13 @@ your apps and says why:
 
 On macOS the desktop is private to the apps you allowed in System Settings > Privacy &
 Security > Files and Folders. Allow the app the command ran in and run it again to put the
-shortcut on the desktop.
+shortcut on the desktop. With `--keep-desktop`, a desktop the system refuses gets nothing
+and the command exits with 3, so the person can allow it before the next try; the installer
+works this way.
 
 The command exits with 0 when the shortcut is on the desktop, 2 when it went to the apps
-folder, and 1 when none could be made; then it prints the `serve` command to use instead.
+folder, 3 as just described, and 1 when none could be made; then it prints the `serve`
+command to use instead.
 Add `--check` to change nothing and print where the shortcut is: it exits with 0 when it
 finds one and 1 when it does not.
 

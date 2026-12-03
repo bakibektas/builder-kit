@@ -238,7 +238,7 @@ class TestInstallerShortcut(InstallScratch):
     def test_apply_makes_the_shortcut_the_person_asked_for_and_verify_checks_it_is_still_there(self):
         made = self.home / "Desktop" / NAMES[system_kind()]
 
-        def fake(tracker, host, home, out):
+        def fake(tracker, host, home, out, keep_desktop=False):
             made.parent.mkdir(parents=True, exist_ok=True)
             made.write_text("shortcut", encoding="utf-8")
             out("Shortcut " + install.fwd(made))
@@ -260,7 +260,7 @@ class TestInstallerShortcut(InstallScratch):
         self.assertIn("shortcut", out.split("Kit hub shortcut", 1)[1])
 
     def test_a_shortcut_that_could_not_be_made_is_said_plainly_after_apply(self):
-        def fake(tracker, host, home, out):
+        def fake(tracker, host, home, out, keep_desktop=False):
             out("No shortcut was made: the desktop refused it.")
             return 1, ""
         with mock.patch.object(install, "make_shortcut", side_effect=fake):

@@ -8653,10 +8653,52 @@ def mac_icon(app, png):
             pass
 
 
+LAUNCH_FILE = "kit-hub-launch.py"
+
+
+def launch_module():
+    """Return the launcher template module, kit_hub_launch.py beside this file, loaded by path."""
+    spec = _importlib_util.spec_from_file_location("kit_hub_launch", str(SOURCE_DIR / "kit_hub_launch.py"))
+    module = _importlib_util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def hub_launcher_path():
+    """Return ~/.builder/kit-hub-launch.py, the file the Kit hub shortcut runs."""
+    return os.path.join(hub_dir(), LAUNCH_FILE)
+
+
+def write_hub_launcher():
+    """Write the launcher, readable and writable by its owner only, naming this tracker and HOST; return its path.
+
+    Raises OSError when it cannot be written, ValueError when its place is a link or the template beside this file is
+    missing or wrong."""
+    path = hub_launcher_path()
+    if os.path.islink(path):
+        raise ValueError("%s is a link, so it was left unchanged." % path)
+    text = launch_module().filled(read_text(str(SOURCE_DIR / "kit_hub_launch.py")), str(Path(__file__).resolve()), HOST)
+    atomic_write(path, text)
+    os.chmod(path, 0o600)
+    return path
+
+
+def mode_launcher():
+    """Point the launcher at this tracker and HOST, as an install or update does. Returns 0, or 1 when it could not
+    be written; prints `Launcher <path>` or why."""
+    try:
+        print("Launcher " + write_hub_launcher())
+        return 0
+    except (OSError, ValueError) as exc:
+        print("The Kit hub launcher could not be written: %s" % (str(exc).strip() or exc.__class__.__name__))
+        return 1
+
+
 def _write_shortcut(p, kind):
     """Write the shortcut at p for the system kind, with the kit's icon, replacing a shortcut this command made there
-    before."""
-    exe, script = launcher_python(), str(Path(__file__).resolve())
+    before. It runs the launcher, so its own contents never name the tracker's folder, which changes with each
+    version."""
+    exe, script = launcher_python(), hub_launcher_path()
     png = shortcut_icon()
     os.makedirs(os.path.dirname(p), exist_ok=True)
     if kind == "windows":
@@ -8664,11 +8706,11 @@ def _write_shortcut(p, kind):
         _powershell("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KIT_LNK); $s.TargetPath = $env:KIT_EXE; "
                     "$s.Arguments = $env:KIT_ARGS; $s.WorkingDirectory = $env:KIT_DIR; $s.Description = $env:KIT_NOTE; "
                     "if ($env:KIT_ICON) { $s.IconLocation = $env:KIT_ICON }; $s.Save()",
-                    {"KIT_LNK": p, "KIT_EXE": exe, "KIT_ARGS": subprocess.list2cmdline([script, "--host", HOST, "serve"]),
+                    {"KIT_LNK": p, "KIT_EXE": exe, "KIT_ARGS": subprocess.list2cmdline([script]),
                      "KIT_DIR": hub_dir(), "KIT_NOTE": "Opens the kit hub so it can save. " + SHORTCUT_MARK,
                      "KIT_ICON": ico + ",0" if ico else ""})
     elif kind == "mac":
-        command = "%s >/dev/null 2>&1 &" % " ".join(shlex.quote(x) for x in (exe, script, "--host", HOST, "serve"))
+        command = "%s >/dev/null 2>&1 &" % " ".join(shlex.quote(x) for x in (exe, script))
         apple = "do shell script \"%s\"" % command.replace("\\", "\\\\").replace("\"", "\\\"")
         if os.path.isdir(p):
             shutil.rmtree(p)
@@ -8685,7 +8727,7 @@ def _write_shortcut(p, kind):
         # Icon takes an absolute path as it is, without quoting; a line break would end the entry.
         icon = "Icon=%s\n" % png if png and "\n" not in png and "\r" not in png else ""
         atomic_write(p, "[Desktop Entry]\n# %s\nType=Application\nName=Kit hub\nComment=Opens the kit hub so it can save\n"
-                        "Exec=%s %s --host %s serve\n%sTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), HOST, icon))
+                        "Exec=%s %s\n%sTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), icon))
         os.chmod(p, 0o755)
 
 
@@ -8702,17 +8744,51 @@ def shortcut_places():
     return [(desk, "" if desk else "No desktop folder was found."), (app_shortcut_dir(), "")]
 
 
-def mode_shortcut(check=False):
-    """Put a shortcut that starts the kit hub's local service and opens the hub through it, so the hub can save. Run
-    only when the user asks for it. Returns 0 when the shortcut is on the desktop, 2 when it went to the folder of the
-    user's apps instead, 1 when none could be made; every outcome but 0 prints why and what to do.
+def _refused(exc):
+    """True when exc is the system refusing this program a folder, as macOS does with the Desktop of a person who has
+    not allowed the program in."""
+    return isinstance(exc, PermissionError) or "not permitted" in str(exc).lower()
 
-    Windows gets 'Kit hub.lnk', which runs the windowless Python; macOS 'Kit hub.app', a small AppleScript application;
-    Linux 'kit-hub.desktop'. None leaves a terminal open. A desktop the command cannot write to (macOS keeps it private
-    to the apps the person allowed), a missing desktop, a foreign file of the same name, or a write that leaves nothing
-    behind sends the shortcut to the apps folder. The command replaces only a shortcut it made itself, and removes the
-    older 'Kit hub.html' page it made, which opened the hub as a file that cannot save. With check it changes nothing
-    and reports where the shortcut is: 0 found, 1 not found."""
+
+def _place_shortcut(p, kind):
+    """Write the shortcut at p unless a file there was not made by this command; raise why it could not be made."""
+    if os.path.lexists(p) and not _ours(p, kind):
+        raise ValueError("%s already exists and was not made by the Builder tracker, so it was left unchanged." % p)
+    _write_shortcut(p, kind)
+    if not _shortcut_made(p, kind):
+        raise ValueError("The shortcut was written to %s, but it is not there." % p)
+
+
+def _kit_shortcuts(places, name, kind):
+    """Return [(index of the place, path)] of the shortcuts this command made, in the order of places. A place the
+    system does not let this program read shows none."""
+    found = []
+    for i, (folder, why) in enumerate(places):
+        p = os.path.join(folder, name) if folder and not why else ""
+        try:
+            if p and os.path.lexists(p) and _ours(p, kind):
+                found.append((i, p))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+    return found
+
+
+def mode_shortcut(check=False, keep_desktop=False):
+    """Put a shortcut that starts the kit hub's local service and opens the hub through it, so the hub can save. Run
+    only when the user asks for it, and by the installer. Returns 0 when the shortcut is on the desktop, 2 when it is in
+    the folder of the user's apps instead, 1 when none could be made, 3 when keep_desktop is set and the system refused
+    the desktop; every outcome but 0 prints why and what to do.
+
+    The shortcut runs the launcher, ~/.builder/kit-hub-launch.py, which this command first points at itself; each
+    install or update points it at the tracker it installed, so the shortcut keeps opening the current hub. Windows gets
+    'Kit hub.lnk', which runs the windowless Python; macOS 'Kit hub.app', a small AppleScript application; Linux
+    'kit-hub.desktop'. None leaves a terminal open. A shortcut this command made before, in either place, is replaced
+    where it is. Otherwise a desktop the command cannot write to (macOS keeps it private to the apps the person
+    allowed), a missing desktop, a foreign file of the same name, or a write that leaves nothing behind sends the
+    shortcut to the apps folder; with keep_desktop a refused desktop makes nothing instead, so the person can allow it
+    and the command can run again. The command replaces only a shortcut it made itself, and removes the older
+    'Kit hub.html' page it made, which opened the hub as a file that cannot save. With check it changes nothing and
+    reports where the shortcut is: 0 found, 1 not found."""
     kind = system_kind()
     name = SHORTCUT_NAMES[kind]
     places = shortcut_places()
@@ -8724,20 +8800,41 @@ def mode_shortcut(check=False):
                 return 0
         print("No Kit hub shortcut was found on the desktop or in %s." % places[-1][0])
         return 1
-    reasons = []
+    try:
+        launcher = write_hub_launcher()
+    except (OSError, ValueError) as exc:
+        print("No shortcut was made: the launcher it runs could not be written (%s)." % (str(exc).strip() or exc.__class__.__name__))
+        return 1
+    reasons, replaced = [], []
+    for i, p in _kit_shortcuts(places, name, kind):
+        try:
+            _place_shortcut(p, kind)
+            replaced.append((i, p))
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            reasons.append((str(exc).strip() or exc.__class__.__name__).rstrip(".") + ".")
+    if replaced:
+        print("Shortcut " + replaced[0][1])
+        for _i, p in replaced[1:]:
+            print("Also replaced %s." % p)
+        print("Replaced the Kit hub shortcut where it was. It now starts the hub through %s, which each update points "
+              "at the kit it installs." % launcher)
+        return 0 if replaced[0][0] == 0 else 2
     for i, (folder, why) in enumerate(places):
         if why:
             reasons.append(why)
             continue
         p = os.path.join(folder, name)
         try:
-            if os.path.lexists(p) and not _ours(p, kind):
-                raise ValueError("%s already exists and was not made by the Builder tracker, so it was left unchanged." % p)
-            _write_shortcut(p, kind)
-            if not _shortcut_made(p, kind):
-                raise ValueError("The shortcut was written to %s, but it is not there." % p)
+            if i == 0:
+                # Listing the folder is what macOS refuses first, before any write is tried.
+                os.listdir(folder)
+            _place_shortcut(p, kind)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             text = str(exc).strip() or exc.__class__.__name__
+            if keep_desktop and i == 0 and _refused(exc):
+                print("Desktop refused: %s Nothing was made. Allow this program to use the Desktop and run the command "
+                      "again; without keep-desktop it goes where the system lists your apps." % (text.rstrip(".") + "."))
+                return 3
             if kind == "mac" and i == 0 and "not permitted" in text.lower():
                 text += (" macOS lets an app write to the Desktop only after you allow it in System Settings > Privacy & "
                          "Security > Files and Folders, for the app this command ran in")
@@ -11535,6 +11632,9 @@ def main(argv=None):
     shortcut = commands.add_parser("shortcut", help="put a shortcut on the desktop that opens the kit hub through its local "
                                    "service; exit 0 on the desktop, 2 in the apps folder instead, 1 when none was made")
     shortcut.add_argument("--check", action="store_true", help="change nothing; say where the shortcut is, exit 1 when there is none")
+    shortcut.add_argument("--keep-desktop", action="store_true", help="when the system refuses the desktop, make nothing "
+                          "and exit 3 instead of using the apps folder")
+    commands.add_parser("launcher", help="point ~/.builder/kit-hub-launch.py, which the Kit hub shortcut runs, at this tracker")
     serve = commands.add_parser("serve", help="open the kit hub through a local service on 127.0.0.1 so its settings panel can save changes")
     serve.add_argument("--idle", type=float, default=30, help="minutes without a request before the service stops (default 30)")
     serve.add_argument("--no-open", action="store_true", help="print the launcher file to open without opening a browser")
@@ -11568,7 +11668,9 @@ def main(argv=None):
         if mode == "version":
             print(VERSION)
         elif mode == "shortcut":
-            return mode_shortcut(args.check)
+            return mode_shortcut(args.check, args.keep_desktop)
+        elif mode == "launcher":
+            return mode_launcher()
         elif mode == "serve":
             mode_serve(args.idle, not args.no_open)
         elif mode == "theme":

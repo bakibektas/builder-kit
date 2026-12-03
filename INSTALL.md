@@ -168,7 +168,9 @@ Do these steps in order. Each command prints what it did; read it before the nex
    when a file changed since the plan was made; then run `plan` again and show what
    changed. Otherwise it backs up every file it touches, writes exactly what the plan
    lists, records the manifest and prints each file. With `Desktop shortcut: yes` it then
-   makes the [Kit hub shortcut](#kit-hub) and prints where it went.
+   makes the [Kit hub shortcut](#kit-hub) and prints where it went. A line that starts with
+   `For the assistant:` is for you: do what it says, and pass on the sentence after
+   `For the user:` in the user's language. Never ask the user to type a command.
 7. **Verify.** Run `<python> <kit>/install.py verify` and pass on what it says. With
    `Desktop shortcut: yes`, check the shortcut as [Kit hub](#kit-hub) says before you report
    the install as done.
@@ -356,13 +358,20 @@ that is missing from the list.
 
 Ask whether the user wants a desktop shortcut that opens the hub so it can save, and write
 the answer in `Desktop shortcut`. On `yes`, `apply` makes it and prints `Shortcut <path>`.
-When the desktop cannot take it (macOS keeps the Desktop private to the apps the user
-allowed, or there is no desktop folder), the shortcut goes where the system lists the
-user's apps, and a `Not on the desktop:` line says why and how to open it. Before you report
+The shortcut runs `~/.builder/kit-hub-launch.py`, which every install and update points at
+the hub it installed, so the shortcut keeps working after an update.
+When macOS refuses the Desktop (it keeps the Desktop private to the apps the user allowed),
+`apply` makes nothing yet and prints a `For the assistant:` line. Ask the user, in their
+language, to click Allow if the computer asks whether this app may use the Desktop folder.
+When they say they are ready, run the `install.py shortcut` command that line gives, once,
+yourself. If the Desktop is still refused, or there is no desktop folder, the shortcut goes
+where the system lists the user's apps, and a `Not on the desktop:` line says why and how to
+open it. Before you report
 the install as done, run `<python> <tracker>/trail.py --host <host key> shortcut --check`.
 It prints `Shortcut <path>` and exits with 0 only when the shortcut exists. Tell the user
 where the shortcut is; when it is not on the desktop, pass on the reason and what to do. When
-no shortcut could be made, say so, and give the `serve` command the installer printed.
+no shortcut could be made, say so, and open the hub for the user with the `serve` command
+the installer printed whenever they need it.
 The hub opens in its own window with Microsoft Edge or Google Chrome when one is installed,
 else as a tab in the default browser; any current browser works (Safari, Chrome, Edge,
 Firefox). [The shortcut command](tracker/README.md#desktop-shortcut)
@@ -388,6 +397,15 @@ The installer recognises every earlier version from 1.4 on,
 moves the old preferences into the current lines (for example `Trail HTML` becomes `Kit
 hub` and `Address` becomes the preferred name), and uses the same
 [file choices](#what-the-plan-does-with-the-users-existing-setup) as a first install.
+
+**The Kit hub shortcut follows the update.** An answers file written before the
+`Desktop shortcut` question has no line for it. Then the installer answers `yes` when the
+manifest records a shortcut or it finds one the kit made, and `no` otherwise; do not ask.
+`apply` points the launcher at the new hub and replaces a shortcut the kit made where it
+is. The plan also puts a small hand-over in place of each earlier hub's program, so a
+shortcut from kit 3.0.0 that the installer cannot reach, such as one on a Mac Desktop it
+may not open, still opens the new hub. Handle the `For the assistant:` lines as in
+[Kit hub](#kit-hub).
 
 **A setup the user has translated is left alone.** When the instructions are in the user's
 own words, the plan says so and makes every file a choice, with keeping theirs
