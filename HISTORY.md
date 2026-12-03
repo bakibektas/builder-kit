@@ -12,7 +12,7 @@ What changed in each release, and why. Newest first.
 - Turning an assistant off or recording its location when the answers file is missing starts from the installed answers, so the next On is not refused for missing setup answers.
 - The setup question about keeping Claude Code chats says that `yes` keeps an existing setting and sets 365 days only when none is set.
 - The Grok Build desktop plugin keeps only `builder-kit.mdc` in `rules/` and its support files in `builder/`, as the app treats every Markdown file under `rules/` as a rule and showed about 50 extra rules. An update moves the files of a 3.0.0 install.
-- The hub opened from its shortcut updates itself when records, settings or kit texts change on disk, keeping the view and anything being typed, so no reload by hand is needed.
+- The hub opened from its shortcut updates itself in place when records, settings or kit texts change on disk, without reloading the page, so open sections, tabs, sort, scroll position, typed text and open confirmations stay. A reload had closed them, and a part being edited now waits until the edit ends. After a kit update the hub offers a reload instead of taking one.
 - A Keep chats number below 30 days is saved only after the user confirms it, on Enter or on leaving the field. Claude Code deletes older chats the next time it starts, so a slip of the keyboard could delete chat history.
 - Each file the hub changes or deletes keeps its own backup. Two own skills, or two themes, changed in one hub session had shared one backup name, so the first original was lost. Deleting a theme now backs it up first.
 - Changing the hub's language keeps the records language you see. The next update had moved the records to the new language as well.
@@ -21,6 +21,7 @@ What changed in each release, and why. Newest first.
 - One slow connection no longer holds the hub: each request runs on its own.
 - The session-start model check repeats the Orchestrator setting only when it names a model, since the setting comes from a project's instruction file.
 - The desktop shortcut shows the kit's logo on Windows, macOS and Linux, instead of the system's default icon.
+- The shortcut opens the hub in its own window, without address bar or tabs, with Microsoft Edge or Google Chrome when one is installed, and otherwise in the default browser. A browser without the hub's sign-in gets a page in the hub's language saying why, instead of a line of code.
 
 ## 3.0.0 (2026-11-25)
 

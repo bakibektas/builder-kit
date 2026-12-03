@@ -1183,3 +1183,4 @@
 - hub elsewhere why = Bu bir güvenlik önlemidir: ayarlarını yalnızca merkezi açan tarayıcı penceresi görebilir ya da değiştirebilir, böylece bu bilgisayardaki başka hiçbir program ya da web sayfası bunu yapamaz.
 - launch used title = Bu açılış bağlantısı zaten kullanıldı
 - launch used text = Bir açılış bağlantısı merkezi yalnızca bir kez açar. Merkezi açmak için Kit merkezi kısayolunu yeniden kullan.
+- new version reload = Yeni sürüm hazır, yeniden yükle

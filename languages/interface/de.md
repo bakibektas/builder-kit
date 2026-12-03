@@ -1183,3 +1183,4 @@
 - hub elsewhere why = Das ist eine Sicherheitsmaßnahme: Nur das Browserfenster, das die Zentrale geöffnet hat, kann deine Einstellungen sehen oder ändern, also kann es kein anderes Programm und keine andere Webseite auf diesem Computer.
 - launch used title = Dieser Startlink wurde schon benutzt
 - launch used text = Ein Startlink öffnet die Zentrale nur einmal. Um die Zentrale zu öffnen, nutze die Verknüpfung der Kit-Zentrale noch einmal.
+- new version reload = Neue Version verfügbar, neu laden

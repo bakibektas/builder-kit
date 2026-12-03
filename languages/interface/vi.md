@@ -1183,3 +1183,4 @@
 - hub elsewhere why = Đây là biện pháp bảo mật: chỉ cửa sổ trình duyệt đã mở trung tâm mới xem hoặc đổi được cài đặt của bạn, nên không chương trình hay trang web nào khác trên máy tính này làm được.
 - launch used title = Liên kết mở này đã được dùng rồi
 - launch used text = Một liên kết mở chỉ mở trung tâm một lần. Để mở trung tâm, hãy dùng lại lối tắt Trung tâm bộ công cụ.
+- new version reload = Đã có phiên bản mới, tải lại

@@ -1183,3 +1183,4 @@
 - hub elsewhere why = È una misura di sicurezza: solo la finestra del browser che ha aperto il centro può vedere o cambiare le tue impostazioni, quindi nessun altro programma o pagina web su questo computer può farlo.
 - launch used title = Questo link di avvio è già stato usato
 - launch used text = Un link di avvio apre il centro una sola volta. Per aprire il centro, usa di nuovo il collegamento del centro del kit.
+- new version reload = Nuova versione disponibile, ricarica

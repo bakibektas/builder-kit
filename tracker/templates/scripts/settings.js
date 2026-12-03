@@ -174,7 +174,14 @@ draw();if(focus)page.focus({preventScroll:true});
 if(live&&!svc.fresh())svc.load().then(function(r){if(r.ok){sync();if(!box.hidden)draw()}})}
 function draw(){infoOpen=null;logoHold=null;var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep)}
 function hide(){box.hidden=true}
-window.kitSettings={show:show,hide:hide,section:function(){return cat}};
+/* A change on disk while the settings show: the page is drawn once from the state before and once from the state now,
+   and only what differs reaches the screen, a changed row as a fresh row with its own controls. Both drawings number
+   their fields alike, so ids play no part in the comparison. Returns kitMerge's result, or null when nothing shows. */
+function refresh(old,now,o){if(box.hidden||!built)return null;var u=uid,a=el("section"),b=el("section"),row=curRow,r;
+st=old;try{PAGES[cat](a)}finally{st=now}uid=u;PAGES[cat](b);curRow=row;
+r=kitMerge(a,b,page,{ids:false,take:true,held:o&&o.held,atomic:function(x){return x.nodeType===1&&/(^|\s)(sp-row|sp-inst|krow)(\s|$)/.test(x.getAttribute("class")||"")}});
+badge();return r}
+window.kitSettings={show:show,hide:hide,refresh:refresh,section:function(){return cat}};
 gear.addEventListener("click",function(){location.hash="#settings/"+(openNotices()?"setup":cat)});
 function openNotices(){return((st.integrity||{}).items||[]).length}
 function changeIcon(n){var w=el("span","chg-ico");w.setAttribute("aria-hidden","true");var NS="http://www.w3.org/2000/svg",sv=document.createElementNS(NS,"svg");sv.setAttribute("viewBox","0 0 12 12");
@@ -417,7 +424,7 @@ ch.text=text;ch.reset=!!reset;ch.confirm=!!ok;if(only)ch.only=true;return ch}
 /* Putting the kit's original back is a confirmed step already, so it also stands for the safety rail's confirmation. */
 function restore(ks){write(ks.map(function(k){return change(k,"",true,true,true)}))}
 function needsRestore(k){var c=e.copies[k],o=copyOrig(c);return o!=null&&(c.status==="removed"||!sameText(o,copyText(c)))}
-function confirmIn(box,text,yes,fn){box.textContent="";box.appendChild(el("span",null,text+" "));box.appendChild(button(yes,function(){box.hidden=true;fn()},"primary"));
+function confirmIn(box,text,yes,fn){box.setAttribute("data-kit-ask","");box.textContent="";box.appendChild(el("span",null,text+" "));box.appendChild(button(yes,function(){box.hidden=true;fn()},"primary"));
 box.appendChild(document.createTextNode(" "));box.appendChild(button(kitT("cancel"),function(){box.hidden=true}));box.hidden=false}
 function column(k){var c=e.copies[k],o=copyOrig(c),col=el("section","sp-col"),hd=el("h4","sp-colhead");hd.appendChild(hostTag(k));hd.appendChild(lit("code","sp-colpath",tilde(c.path)));col.appendChild(hd);
 col.setAttribute("aria-label",hostLabel(k));
@@ -946,7 +953,7 @@ eb.setAttribute("aria-expanded",ed.hidden?"false":"true");if(!ed.hidden)li.class
 var editCell=instrPart("div","sp-iedit","cell");editCell.appendChild(eb);head.appendChild(editCell);li.appendChild(head);
 var details=rowDetails(li);if(r.off)details.appendChild(el("p","sp-hint",kitT("hook off now")));
 var ask=el("div","sp-confirm");ask.hidden=true;
-function confirmIn(box,text,yes,fn){box.textContent="";box.appendChild(el("span",null,text+" "));box.appendChild(button(yes,function(){box.hidden=true;fn()},"primary"));
+function confirmIn(box,text,yes,fn){box.setAttribute("data-kit-ask","");box.textContent="";box.appendChild(el("span",null,text+" "));box.appendChild(button(yes,function(){box.hidden=true;fn()},"primary"));
 box.appendChild(document.createTextNode(" "));box.appendChild(button(kitT("cancel"),function(){box.hidden=true}));box.hidden=false}
 function current(){return hookEvents(copyText(r.copy))}
 function write(next){send({kind:"kit",file:r.file,key:"",text:JSON.stringify(next),only:true,confirm:true},function(ok){if(ok)draw()},li)}

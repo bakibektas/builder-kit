@@ -94,6 +94,8 @@ button.ghost:disabled,button.quiet:disabled{background:var(--kh-button-ghost-bg-
 /* A quiet button is an action written as a link: it sits in a line of text or beside a title. */
 button.quiet{min-height:var(--kh-control-height-small);padding:0 var(--kh-space-3);text-underline-offset:3px}
 button.quiet:hover{text-decoration:underline}
+/* The live refresh's offer to reload after a kit update: small and out of the way, never in front of the content's start. */
+.kit-newver{position:fixed;inset-block-end:var(--kh-space-4);inset-inline-end:var(--kh-space-4);z-index:30;font-size:var(--kh-meta-size);box-shadow:var(--kh-elevation-raised)}
 .gear,.ib{display:inline-flex;align-items:center;justify-content:center;width:var(--kh-icon-button-size);height:var(--kh-icon-button-size);min-height:0;padding:0;flex:none;
 border:var(--kh-button-border-width) solid var(--kh-icon-button-border);border-radius:var(--kh-icon-button-radius);background:var(--kh-icon-button-bg);color:var(--kh-icon-button-text);
 box-shadow:var(--kh-icon-button-shadow);line-height:0;cursor:pointer}

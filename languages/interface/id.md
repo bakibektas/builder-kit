@@ -1183,3 +1183,4 @@
 - hub elsewhere why = Ini langkah keamanan: hanya jendela browser yang membuka pusat yang bisa melihat atau mengubah pengaturanmu, jadi tidak ada program atau halaman web lain di komputer ini yang bisa.
 - launch used title = Tautan pembuka ini sudah dipakai
 - launch used text = Tautan pembuka hanya membuka pusat sekali. Untuk membuka pusat, pakai lagi pintasan Pusat kit.
+- new version reload = Versi baru tersedia, muat ulang

@@ -1183,3 +1183,4 @@
 - hub elsewhere why = This is a security measure: only the browser window that opened the hub can see or change your settings, so no other program or web page on this computer can.
 - launch used title = This launch link was used already
 - launch used text = A launch link opens the hub only once. To open the hub, use the Kit hub shortcut again.
+- new version reload = New version available, reload

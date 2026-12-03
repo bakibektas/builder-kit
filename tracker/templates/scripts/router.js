@@ -96,6 +96,9 @@ if(m==="plans"&&p[3]){var ds=pv.querySelectorAll("details.plan");for(var i=0;i<d
 remember(h);return}
 showHome();remember("home")}
 window.addEventListener("hashchange",route);
+/* The live refresh merged fresh records into the page: the search index is read again at the next search, and the views
+   work out their times, filters, sums and new question cards again. */
+document.addEventListener("kit-live",function(ev){idx=null;var added=(ev.detail&&ev.detail.added)||[];window.kitRefresh(home,added);if(cur!==null)window.kitRefresh(pv,added)});
 /* Settings loads after this script; it calls back once it can show a #settings address. */
 window.kitRouteSettings=function(){var h=(location.hash||"").slice(1);if(/^settings/.test(h))route()};
 /* Without an address, the hub opens where it was left; a view that no longer exists opens home. */

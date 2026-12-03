@@ -1183,3 +1183,4 @@
 - hub elsewhere why = 这是一项安全措施：只有打开中心的那个浏览器窗口才能查看或更改你的设置，因此这台电脑上的其他程序或网页都无法这样做。
 - launch used title = 此启动链接已用过
 - launch used text = 启动链接只能打开中心一次。要打开中心，请再次使用工具包中心快捷方式。
+- new version reload = 有新版本，重新加载

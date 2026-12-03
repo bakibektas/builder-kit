@@ -1183,3 +1183,4 @@
 - hub elsewhere why = É uma medida de segurança: só a janela do navegador que abriu a central pode ver ou mudar suas configurações, então nenhum outro programa ou página da web neste computador pode.
 - launch used title = Este link de abertura já foi usado
 - launch used text = Um link de abertura abre a central só uma vez. Para abrir a central, use de novo o atalho da Central do kit.
+- new version reload = Nova versão disponível, recarregar

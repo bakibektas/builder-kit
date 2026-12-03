@@ -227,12 +227,13 @@ window.kitFileLink=fileLink;
 function initArtifacts(scope,sig){var af=scope.querySelector("[data-afilter]");if(!af)return;
 var q=af.querySelector("input[data-q]"),chips=af.querySelectorAll("button[data-atag]"),cards=af.querySelectorAll("[data-acard]"),cnt=af.querySelector(".fcount"),none=af.querySelector(".fnone"),cur="",txt=[];
 for(var i=0;i<cards.length;i++)txt.push(fold(cards[i].textContent));
-function run(){var s=q?fold(q.value).trim():"",words=s?s.split(/\s+/):[],n=0;
+function run(){var s=q?fold(q.value).trim():"",words=s?s.split(/\s+/):[],n=0,now=af.querySelectorAll("[data-acard]");
+if(now.length!==cards.length){cards=now;txt=[];for(var a=0;a<cards.length;a++)txt.push(fold(cards[a].textContent))}
 for(var i=0;i<cards.length;i++){var ok=!cur||cards[i].getAttribute("data-type")===cur;
 for(var w=0;ok&&w<words.length;w++){if(txt[i].indexOf(words[w])<0)ok=false}
 cards[i].hidden=!ok;if(ok)n++}
 if(cnt)cnt.textContent=(s||cur)?kitT("n of m shown",{n:kitNum(n),m:kitNum(cards.length)}):"";if(none)none.hidden=n>0}
-if(q)q.addEventListener("input",run);
+af.kitRun=run;if(q)q.addEventListener("input",run);
 for(var c=0;c<chips.length;c++)(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-atag"),was=cur===t;cur=was?"":t;
 for(var k=0;k<chips.length;k++)chips[k].setAttribute("aria-pressed",chips[k]===b&&!was?"true":"false");run()})})(chips[c]);
 var v=scope.querySelector("#aviewer");if(!v)return;
@@ -258,20 +259,22 @@ listen(document,"keydown",function(ev){if(ev.key==="Escape"&&!v.hidden&&!nat())c
 
 /* The work ledger's log: a row shows when it matches every chosen plan, task, agent and role. The task list narrows to
    the tasks of the chosen plan, and a chosen task outside that plan is let go. */
-function initLedger(f){var sel=f.querySelectorAll("select[data-lf]"),rows=f.querySelectorAll("tr[data-lrow]"),cnt=f.querySelector(".fcount"),none=f.querySelector(".fnone");
+function initLedger(f){var sel=f.querySelectorAll("select[data-lf]"),cnt=f.querySelector(".fcount"),none=f.querySelector(".fnone");
 function pick(k){var s=f.querySelector('select[data-lf="'+k+'"]');return s?s.value:""}
-function run(){var p=pick("plan"),ts=f.querySelector('select[data-lf="task"]'),i;
+function run(){var p=pick("plan"),ts=f.querySelector('select[data-lf="task"]'),rows=f.querySelectorAll("tr[data-lrow]"),i;
 if(ts){for(i=1;i<ts.options.length;i++)ts.options[i].hidden=!!p&&ts.options[i].getAttribute("data-plan")!==p;
 if(ts.selectedIndex>0&&ts.options[ts.selectedIndex].hidden)ts.value=""}
 var t=pick("task"),w=pick("who"),r=pick("role"),n=0;
 for(i=0;i<rows.length;i++){var x=rows[i],ok=(!p||x.getAttribute("data-lplan")===p)&&(!t||x.getAttribute("data-ltask")===t)&&(!w||x.getAttribute("data-lwho")===w)&&(!r||x.getAttribute("data-lrole")===r);
 x.hidden=!ok;if(ok)n++}
 if(cnt)cnt.textContent=(p||t||w||r)?kitT("n of m shown",{n:kitNum(n),m:kitNum(rows.length)}):"";if(none)none.hidden=n>0}
-for(var i=0;i<sel.length;i++)sel[i].addEventListener("change",run)}
+f.kitRun=run;for(var i=0;i<sel.length;i++)sel[i].addEventListener("change",run)}
 
+function times(scope){var els=scope.querySelectorAll("time[data-ts]");
+for(var i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r&&els[i].textContent!==r)els[i].textContent=r;var dd=els[i].getAttribute("data-day"),tt=dd?new Date(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)):new Date(Date.parse(els[i].getAttribute("data-ts")));if(!isNaN(tt))els[i].title=kitLongDate(tt)}}
+function fileLinks(scope){if(!svcLive())return;var fl=scope.querySelectorAll('img[src^="file:"],a[href^="file:"]');for(var i=0;i<fl.length;i++){var at=fl[i].tagName==="IMG"?"src":"href";fl[i].setAttribute(at,fileLink(fl[i].getAttribute(at)))}}
 window.kitInit=function(scope,sig,hk){
-var i,els=scope.querySelectorAll("time[data-ts]");
-for(i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r)els[i].textContent=r;var dd=els[i].getAttribute("data-day"),tt=dd?new Date(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)):new Date(Date.parse(els[i].getAttribute("data-ts")));if(!isNaN(tt))els[i].title=kitLongDate(tt)}
+var i;times(scope);
 listen(scope,"click",function(ev){var tr=ev.target.closest?ev.target.closest("tr.xm"):null;if(!tr||!scope.contains(tr))return;
 if(ev.target.closest("a")||(ev.target.closest("button")&&!ev.target.closest("button.xt")))return;toggleRow(tr)},sig);
 var b=scope.querySelector("#toggle-all");
@@ -297,6 +300,14 @@ if(rl)rl.hidden=!!found;hk.rvCur=found?slug:null;if(found){var tp=scope.querySel
 var backs=scope.querySelectorAll("a.rback");for(i=0;i<backs.length;i++)backs[i].addEventListener("click",function(ev){ev.preventDefault();hk.showView(null);if(hk.onResearchBack)hk.onResearchBack()});
 var drafts=scope.querySelectorAll("[data-answer-draft]");for(i=0;i<drafts.length;i++)initDraft(drafts[i]);
 /* Images and links to project files inside records (research documents, for example) go through the service too. */
-if(svcLive()){var fl=scope.querySelectorAll('img[src^="file:"],a[href^="file:"]');for(i=0;i<fl.length;i++){var at=fl[i].tagName==="IMG"?"src":"href";fl[i].setAttribute(at,fileLink(fl[i].getAttribute(at)))}}
+fileLinks(scope);
 initArtifacts(scope,sig)};
+/* After the live refresh merged fresh records into a view: its times, filters and sums are worked out again, and the
+   question cards and file links that arrived are made live like the ones the view opened with. */
+window.kitRefresh=function(scope,added){times(scope);
+for(var i=0;i<added.length;i++){var n=added[i];if(n.nodeType!==1||!scope.contains(n))continue;
+var ds=n.matches("[data-answer-draft]")?[n]:n.querySelectorAll("[data-answer-draft]");for(var j=0;j<ds.length;j++)initDraft(ds[j]);
+if(n.parentNode)fileLinks(n.parentNode)}
+var fs=scope.querySelectorAll("[data-filter],[data-lfilter],[data-afilter]");for(i=0;i<fs.length;i++)if(fs[i].kitRun)fs[i].kitRun();
+if(scope.kitFill)scope.kitFill()};
 })();

@@ -1183,3 +1183,4 @@
 - hub elsewhere why = Es una medida de seguridad: solo la ventana del navegador que abrió el centro puede ver o cambiar tus ajustes, así que ningún otro programa ni página web de este equipo puede hacerlo.
 - launch used title = Este enlace de inicio ya se usó
 - launch used text = Un enlace de inicio abre el centro una sola vez. Para abrir el centro, usa de nuevo el acceso directo del Centro del kit.
+- new version reload = Nueva versión disponible, recargar
