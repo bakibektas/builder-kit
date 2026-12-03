@@ -105,7 +105,7 @@ def extract_release(ref, folder):
 class TestUpdateFrom300Layout(DesktopLayout):
     def setUp(self):
         super().setUp()
-        self.old_kit = extract_release("v3.0.0", self.box / "kit-3.0.0")
+        self.old_kit = extract_release("1599b06", self.box / "kit-3.0.0")
         self.run_old("answers", "--force")
         path = self.builder / install.ANSWERS_MD
         text = path.read_text(encoding="utf-8")
