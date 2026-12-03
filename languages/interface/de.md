@@ -1178,3 +1178,8 @@
 - billed apart = Bei {plan} und darüber werden diese Modelle getrennt vom Abonnement abgerechnet: {models}.
 - app import duplicate = Der Import der App hat Kit-Texte in das Plugin {plugin} kopiert: {files}. Entfernen Sie diese Kopien, damit das Kit nicht zweimal geladen wird. Andere Dateien in diesem Plugin bleiben unverändert.
 - app usage not counted = Gespräche der Antigravity-App werden noch nicht gezählt. Dieses Diagramm nutzt die agy-Protokolle.
+- hub elsewhere title = Diese Zentrale ist in einem anderen Browser geöffnet
+- hub elsewhere text = Um sie hier zu öffnen, nutze die Verknüpfung der Kit-Zentrale noch einmal.
+- hub elsewhere why = Das ist eine Sicherheitsmaßnahme: Nur das Browserfenster, das die Zentrale geöffnet hat, kann deine Einstellungen sehen oder ändern, also kann es kein anderes Programm und keine andere Webseite auf diesem Computer.
+- launch used title = Dieser Startlink wurde schon benutzt
+- launch used text = Ein Startlink öffnet die Zentrale nur einmal. Um die Zentrale zu öffnen, nutze die Verknüpfung der Kit-Zentrale noch einmal.

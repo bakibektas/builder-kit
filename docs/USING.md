@@ -132,7 +132,7 @@ The decision and lesson counts both start at ten. A finished decision review, a 
 
 ## The kit hub
 
-The kit hub is on by default. Open it from the **Kit hub** desktop shortcut to save an answer or change a setting; opened that way, the page updates itself when records or settings change. Otherwise ask the assistant to add a project or refresh it after the records change. A saved copy of the page carries a banner and opens for reading.
+The kit hub is on by default. Open it from the **Kit hub** desktop shortcut to save an answer or change a setting; opened that way, the page updates itself when records or settings change. The shortcut opens the hub in its own window with Microsoft Edge or Google Chrome when one is installed, or else as a tab in your default browser; any current browser works (Safari, Chrome, Edge, Firefox). Otherwise ask the assistant to add a project or refresh it after the records change. A saved copy of the page carries a banner and opens for reading.
 
 ### Home
 

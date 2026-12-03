@@ -233,9 +233,14 @@ the service saves the full text in `message.txt` beside the images under
 <python> <tracker>/trail.py --host <host key> serve
 ```
 
-The service listens on your computer at `127.0.0.1` and opens the hub in a browser.
+The service listens on your computer at `127.0.0.1` and opens the hub in its own window,
+without address bar or tabs, with Microsoft Edge or Google Chrome when one is installed,
+or else as a tab in your default browser. Any current browser shows the hub: Safari,
+Chrome, Edge or Firefox.
 A local launcher starts the authenticated browser session. Its key works once.
 The service requires that session to serve the hub and checks the origin on writes.
+Another browser, or the same one after the service restarted, gets a page in the hub's
+language that asks you to use the shortcut again.
 It refuses a conflicting write when a record changed since the page read it.
 While the page is open and visible, it asks the service every few seconds, and when you
 come back to its tab, whether a file it shows changed: the projects list, a project's
@@ -254,7 +259,9 @@ Ask your assistant to make the shortcut, or run:
 ```
 
 It creates **Kit hub.lnk** on Windows, **Kit hub.app** on macOS, or
-**kit-hub.desktop** on Linux. Opening it runs the service so the hub can save.
+**kit-hub.desktop** on Linux, each with the kit's logo as its icon. Opening it runs the
+service so the hub can save. On macOS, if the system tools that make the icon fail, the
+shortcut keeps the system's default icon and works the same.
 
 When the desktop cannot take the shortcut, the command puts it where the system lists
 your apps and says why:

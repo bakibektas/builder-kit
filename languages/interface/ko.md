@@ -1178,3 +1178,8 @@
 - billed apart = {plan} 이상에서는 이 모델이 구독과 별도로 청구됩니다: {models}.
 - app import duplicate = 앱의 가져오기가 키트 글을 {plugin} 플러그인으로 복사했습니다: {files}. 키트가 두 번 로드되지 않도록 그 복사본을 지우세요. 그 플러그인의 다른 파일은 그대로 둡니다.
 - app usage not counted = Antigravity 앱 대화는 아직 집계되지 않습니다. 이 차트는 agy 로그를 사용합니다.
+- hub elsewhere title = 이 허브는 다른 브라우저에서 열려 있습니다
+- hub elsewhere text = 여기에서 열려면 키트 허브 바로 가기를 다시 사용하세요.
+- hub elsewhere why = 이는 보안 조치입니다. 허브를 연 브라우저 창만 설정을 보거나 바꿀 수 있으므로 이 컴퓨터의 다른 프로그램이나 웹 페이지는 그럴 수 없습니다.
+- launch used title = 이 실행 링크는 이미 사용되었습니다
+- launch used text = 실행 링크는 허브를 한 번만 엽니다. 허브를 열려면 키트 허브 바로 가기를 다시 사용하세요.

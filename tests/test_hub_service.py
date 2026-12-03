@@ -494,7 +494,8 @@ class TestServeCommand(Home):
             seen["exists"] = os.path.isfile(svc.launcher)
         out = io.StringIO()
         with mock.patch.object(trail, "HOME", str(self.home)), mock.patch.dict(os.environ, {"BUILDER_PROJECTS_LIST": str(self.paths.projects)}), \
-                mock.patch.object(hs.HubService, "serve", fake_serve), mock.patch("webbrowser.open") as opened, contextlib.redirect_stdout(out):
+                mock.patch.object(hs.HubService, "serve", fake_serve), mock.patch.object(trail, "open_hub_window") as opened, \
+                contextlib.redirect_stdout(out):
             self.assertEqual(trail.hub_path(), str(self.home / ".builder" / "kit-hub.html"))
             trail.mode_serve(1, open_browser=True)
         svc, text = seen["svc"], out.getvalue()

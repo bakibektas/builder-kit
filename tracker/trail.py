@@ -8589,15 +8589,87 @@ SHORTCUT_OPEN = {"windows": "It is in the Start menu as Kit hub; right-click it 
                  "linux": "It is in the applications menu as Kit hub."}
 
 
+def shortcut_icon():
+    """Return the kit's 256-pixel PNG icon beside this program, or None when it is missing."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons", "kit-hub.png")
+    return path if os.path.isfile(path) else None
+
+
+def windows_icon(png):
+    """Write ~/.builder/kit-hub.ico, which holds the PNG as its one image, and return its path, or None when the PNG
+    cannot be read or the file cannot be written. Windows reads a PNG inside an .ico of 256 pixels or less."""
+    path = os.path.join(hub_dir(), "kit-hub.ico")
+    tmp = None
+    try:
+        with open(png, "rb") as f:
+            data = f.read()
+        # An icon file holding one image; width and height 0 mean 256. Then one plane, 32 bits per pixel, the image
+        # size, and the image right after this 22-byte header.
+        head = bytes((0, 0, 1, 0, 1, 0, 0, 0, 0, 0)) + (1).to_bytes(2, "little") + (32).to_bytes(2, "little") + \
+            len(data).to_bytes(4, "little") + (22).to_bytes(4, "little")
+        os.makedirs(hub_dir(), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".builder-", suffix=".tmp", dir=hub_dir())
+        with os.fdopen(fd, "wb") as f:
+            f.write(head + data)
+        os.replace(tmp, path)
+        return path
+    except OSError:
+        return None
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+MAC_ICON_SIZES = (("icon_16x16", 16), ("icon_16x16@2x", 32), ("icon_32x32", 32), ("icon_32x32@2x", 64),
+                  ("icon_128x128", 128), ("icon_128x128@2x", 256), ("icon_256x256", 256))
+
+
+def mac_icon(app, png):
+    """Replace the AppleScript applet's default icon with the kit's: sips draws each size, iconutil packs them into
+    applet.icns. Returns True when the icon was replaced; on any failure the default icon stays and nothing is said,
+    since the shortcut works either way."""
+    res = os.path.join(app, "Contents", "Resources")
+    iconset = os.path.join(res, "kit-hub.iconset")
+    try:
+        os.makedirs(iconset, exist_ok=True)
+        for name, size in MAC_ICON_SIZES:
+            done = subprocess.run(["/usr/bin/sips", "-z", str(size), str(size), png, "--out",
+                                   os.path.join(iconset, name + ".png")], capture_output=True, text=True, timeout=60)
+            if done.returncode:
+                return False
+        icns = os.path.join(res, "kit-hub.icns")
+        done = subprocess.run(["/usr/bin/iconutil", "-c", "icns", "-o", icns, iconset], capture_output=True, text=True,
+                              timeout=60)
+        if done.returncode or not os.path.isfile(icns):
+            return False
+        os.replace(icns, os.path.join(res, "applet.icns"))
+        # Finder keeps showing an icon it cached until the bundle's time changes.
+        os.utime(app, None)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+    finally:
+        shutil.rmtree(iconset, ignore_errors=True)
+        try:
+            os.remove(os.path.join(res, "kit-hub.icns"))
+        except OSError:
+            pass
+
+
 def _write_shortcut(p, kind):
-    """Write the shortcut at p for the system kind, replacing a shortcut this command made there before."""
+    """Write the shortcut at p for the system kind, with the kit's icon, replacing a shortcut this command made there
+    before."""
     exe, script = launcher_python(), str(Path(__file__).resolve())
+    png = shortcut_icon()
     os.makedirs(os.path.dirname(p), exist_ok=True)
     if kind == "windows":
+        ico = windows_icon(png) if png else None
         _powershell("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KIT_LNK); $s.TargetPath = $env:KIT_EXE; "
-                    "$s.Arguments = $env:KIT_ARGS; $s.WorkingDirectory = $env:KIT_DIR; $s.Description = $env:KIT_NOTE; $s.Save()",
+                    "$s.Arguments = $env:KIT_ARGS; $s.WorkingDirectory = $env:KIT_DIR; $s.Description = $env:KIT_NOTE; "
+                    "if ($env:KIT_ICON) { $s.IconLocation = $env:KIT_ICON }; $s.Save()",
                     {"KIT_LNK": p, "KIT_EXE": exe, "KIT_ARGS": subprocess.list2cmdline([script, "--host", HOST, "serve"]),
-                     "KIT_DIR": hub_dir(), "KIT_NOTE": "Opens the kit hub so it can save. " + SHORTCUT_MARK})
+                     "KIT_DIR": hub_dir(), "KIT_NOTE": "Opens the kit hub so it can save. " + SHORTCUT_MARK,
+                     "KIT_ICON": ico + ",0" if ico else ""})
     elif kind == "mac":
         command = "%s >/dev/null 2>&1 &" % " ".join(shlex.quote(x) for x in (exe, script, "--host", HOST, "serve"))
         apple = "do shell script \"%s\"" % command.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -8607,12 +8679,16 @@ def _write_shortcut(p, kind):
         if res.returncode:
             raise ValueError("The shortcut could not be written: %s" % res.stderr.strip())
         atomic_write(os.path.join(p, "Contents", "Resources", "builder-tracker.txt"), SHORTCUT_MARK + "\n")
+        if png:
+            mac_icon(p, png)
     else:
         def q(x):
             # The quoting a .desktop Exec line asks for: double quotes, with a backslash before \ " $ and `.
             return '"%s"' % re.sub(r'([\\"$`])', r"\\\1", x)
+        # Icon takes an absolute path as it is, without quoting; a line break would end the entry.
+        icon = "Icon=%s\n" % png if png and "\n" not in png and "\r" not in png else ""
         atomic_write(p, "[Desktop Entry]\n# %s\nType=Application\nName=Kit hub\nComment=Opens the kit hub so it can save\n"
-                        "Exec=%s %s --host %s serve\nTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), HOST))
+                        "Exec=%s %s --host %s serve\n%sTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), HOST, icon))
         os.chmod(p, 0o755)
 
 
@@ -8735,14 +8811,88 @@ def hub_watch():
     return [hub_path()]
 
 
+# Browsers that show a page as an app window, without address bar, tabs or bookmarks, most preferred first. Windows
+# names the program under each program folder and puts Edge first, since every Windows 10 and 11 has it; macOS names
+# the app bundle; Linux names the command on the PATH.
+APP_BROWSERS = {
+    "windows": ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"),
+    "mac": ("Google Chrome.app", "Microsoft Edge.app"),
+    "linux": ("google-chrome", "chromium", "chromium-browser", "microsoft-edge"),
+}
+APP_WINDOW_SIZE = "1280,860"
+
+
+def app_browser(kind, env=None, home=None, exists=os.path.exists, which=shutil.which):
+    """Return the path of the first browser in APP_BROWSERS[kind] that is installed, or None.
+
+    Windows looks under Program Files, Program Files (x86) and the user's local app data folder (from env, the process
+    environment by default), macOS under /Applications and the Applications folder of home (HOME by default), Linux on
+    the PATH through which. exists and which are what the file system and the PATH are asked through."""
+    if kind == "linux":
+        return next((p for p in map(which, APP_BROWSERS[kind]) if p), None)
+    if kind == "windows":
+        env = os.environ if env is None else env
+        bases = [env.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
+    else:
+        bases = ["/Applications", os.path.join(home or HOME, "Applications")]
+    for name in APP_BROWSERS[kind]:
+        for base in filter(None, bases):
+            path = os.path.join(base, *name.split("/"))
+            if exists(path):
+                return path
+    return None
+
+
+def app_window_command(browser, url, kind):
+    """Return the command line that opens url in an app window of browser, a path from app_browser.
+
+    It passes only the page and a window size, never a profile, a user data folder or another setting, so the person's
+    browser keeps its own profile and settings."""
+    flags = ["--app=" + url, "--window-size=" + APP_WINDOW_SIZE]
+    return ["open", "-na", browser, "--args"] + flags if kind == "mac" else [browser] + flags
+
+
+def open_hub_window(url):
+    """Open url in an app window of Edge or Chrome when one is installed, else in the default browser.
+
+    The browser starts detached, without a console window on Windows, so stopping the service never closes it and it
+    never holds the service up. Any failure to find or start it falls back to the default browser without a message."""
+    import webbrowser
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        kind = system_kind()
+        browser = app_browser(kind)
+        if browser:
+            cmd = app_window_command(browser, url, kind)
+            if kind == "mac":
+                # open starts the app on its own and returns, with an error status when it cannot.
+                subprocess.run(cmd, check=True, timeout=30, **quiet)
+            elif kind == "windows":
+                flags = getattr(subprocess, "DETACHED_PROCESS", 0x8) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+                subprocess.Popen(cmd, creationflags=flags, close_fds=True, **quiet)
+            else:
+                subprocess.Popen(cmd, start_new_session=True, close_fds=True, **quiet)
+            return
+    except Exception:
+        # The default browser still opens the hub, so no failure here is worth stopping the service for.
+        pass
+    webbrowser.open(url)
+
+
+def refusal_texts(code):
+    """Return (lang, dir, {key: string}) in interface language code for the pages hub_service.refusal_page makes."""
+    lang, direction = page_language(all_packs().get(code))
+    return lang, direction, {k: ui_text(code, k) for k in hub_module().REFUSAL_EN}
+
+
 def mode_serve(idle_minutes=30, open_browser=True):
     """Serve the kit hub from 127.0.0.1 so it can save changes. Run on request and by the desktop shortcut.
 
     The browser opens an owner-only launcher page in ~/.builder; the service's secrets are never printed or put on the
-    browser's command line. The service writes only the files hub_service.Paths.files names. It stops after
-    idle_minutes without a request or when the panel asks it to. Without a hub page yet, it builds an empty one first.
-    Raises ValueError when the hub page was not made by the tracker."""
-    import webbrowser
+    browser's command line. It opens in an app window of Edge or Chrome when one is installed (see open_hub_window).
+    The service writes only the files hub_service.Paths.files names. It stops after idle_minutes without a request or
+    when the panel asks it to. Without a hub page yet, it builds an empty one first. Raises ValueError when the hub page
+    was not made by the tracker."""
     hs = hub_module()
 
     def say(text):
@@ -8761,14 +8911,15 @@ def mode_serve(idle_minutes=30, open_browser=True):
         build_hub()
     page()
     hub_watch()
-    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60, rebuild=build_hub, watch=hub_watch)
+    svc = hs.HubService(hub_paths(), page, VERSION, idle=max(1.0, idle_minutes) * 60, rebuild=build_hub, watch=hub_watch,
+                        refusal=lambda: refusal_texts(interface_language()))
     try:
         launcher = svc.write_launcher()
         say("Kit hub with settings, served at %s" % svc.origin)
         say("To open it, open this file in your browser (it works once): %s" % launcher)
         say("The service stops after %d minutes without use, or from Settings > About in the hub." % max(1, round(idle_minutes)))
         if open_browser:
-            webbrowser.open(file_url(launcher))
+            open_hub_window(file_url(launcher))
         svc.serve()
     except KeyboardInterrupt:
         pass
@@ -11048,6 +11199,9 @@ HOST_LABELS = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigr
 MODEL_ID = {"claude": re.compile(r"^claude-[a-z0-9.\-]+$"), "codex": re.compile(r"^(?:gpt|o\d|codex)[a-z0-9.\-]*$"),
             "antigravity": re.compile(r"^gemini-[a-z0-9.\-]+$"), "grok": re.compile(r"^grok-[a-z0-9.\-]+$")}
 MODEL_ID_START = {"claude": "claude-", "codex": "gpt-", "antigravity": "gemini-", "grok": "grok-"}
+# A family setting is one short word, an optional version and an optional "latest" (`Opus latest`, `sonnet 4.5`).
+# The setting comes from a project's instruction file, so anything else is never repeated into the session text.
+MODEL_WORD = re.compile(r"^[a-z][a-z0-9.\-]{0,23}(?: \d[\d.]{0,7})?(?: latest)?$")
 
 
 def orchestrator_setting(root):
@@ -11071,7 +11225,8 @@ def model_notice(host, model, root, st):
     """The line that tells the orchestrator its session model differs from its setting, once per session, or None.
 
     model is what the host reported to the hook; a family setting (`Opus latest`, `opus`) matches any model of that
-    family, a pinned id only itself, and `auto` or `host default` anything."""
+    family, a pinned id only itself, and `auto` or `host default` anything. The setting is quoted only when it is a
+    model id of the host or a family word (MODEL_WORD); for any other text the line says it names no model."""
     if isinstance(model, dict):
         model = model.get("id") or ""
     actual = re.sub(r"\[.*?\]$", "", str(model or "")).strip().lower()
@@ -11088,6 +11243,10 @@ def model_notice(host, model, root, st):
         return None
     st["model_told"] = True
     label = HOST_LABELS[host]
+    if not (MODEL_ID[host].match(want) or MODEL_WORD.match(want)):
+        return ("Builder Kit model check: the Orchestrator setting for %s does not name a model (%s model ids start "
+                "with %s); this session runs %s. In your first reply, say this once in one line and suggest "
+                "correcting the setting in the kit hub." % (label, label, MODEL_ID_START[host], actual))
     if not is_family and not MODEL_ID[host].match(family):
         return ("Builder Kit model check: the Orchestrator setting for %s names %s, which is not a model name %s uses "
                 "(its model ids start with %s); this session runs %s. In your first reply, say this once in one line "
