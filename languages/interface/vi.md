@@ -30,7 +30,12 @@
 - which projects = Dự án được hiện
 - active = Đang hoạt động
 - all = Tất cả
-- no projects yet = Chưa có dự án nào. Hãy kết xuất một dự án bằng {command} để thêm vào đây.
+- no projects yet = Chưa có dự án nào. Hãy nhờ trợ lý thiết lập Builder Kit trong một thư mục dự án, hoặc bắt đầu trò chuyện trong một dự án đã có nó: dự án sẽ tự hiện ở đây.
+- folder refused = Trung tâm bộ công cụ chưa được đọc thư mục này. Trên máy Mac: bấm Cho phép khi máy Mac hỏi về thư mục này, hoặc bật {app} trong Cài đặt hệ thống, Quyền riêng tư & Bảo mật, Tệp và thư mục. Trung tâm sẽ tự thử lại.
+- folder refused short = Chưa đọc được thư mục
+- records older = Ghi chép của bộ công cụ trong thư mục này đang ở dạng cũ. Hãy bắt đầu trò chuyện trong dự án này: trợ lý của nó sẽ cập nhật chúng, rồi dự án sẽ tự hiện ở đây.
+- records older short = Ghi chép cần cập nhật
+- saved view old = Chế độ xem này được lưu từ trước và có thể đã cũ.
 - now = Hiện tại
 - waiting = Đang chờ
 - last active = Hoạt động gần nhất

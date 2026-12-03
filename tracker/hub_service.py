@@ -2407,7 +2407,7 @@ class HubService:
                 if url.path == "/api/changes":
                     try:
                         with svc.lock:
-                            version = svc.changes()
+                            version = svc.changes(parse_qs(url.query).get("front") == ["1"])
                     except Exception:
                         return self._send(500, {"error": "The hub could not check its files."})
                     return self._send(200, {"version": version})
@@ -2515,9 +2515,10 @@ class HubService:
     def origin(self):
         return "http://127.0.0.1:%d" % self.port
 
-    def changes(self):
-        """Bring the page up to date through watch, then return the version of everything the page shows."""
-        extra = self.watch() if self.watch else ()
+    def changes(self, front=False):
+        """Bring the page up to date through watch, then return the version of everything the page shows. front says
+        the page has just come back to the front; watch is then called with front=True."""
+        extra = (self.watch(front=True) if front else self.watch()) if self.watch else ()
         return changes_version(self.paths, extra or ())
 
     @property

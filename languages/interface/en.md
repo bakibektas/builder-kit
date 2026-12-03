@@ -30,7 +30,12 @@
 - which projects = Which projects to list
 - active = Active
 - all = All
-- no projects yet = No projects yet. Render a project with {command} to add it here.
+- no projects yet = No projects yet. Ask your assistant to set up the Builder Kit in a project folder, or start a chat in a project that has it: it shows up here by itself.
+- folder refused = The Kit hub may not read this folder yet. On a Mac: click Allow when the Mac asks about this folder, or turn on {app} under System Settings, Privacy & Security, Files and Folders. The hub tries again by itself.
+- folder refused short = Cannot read this folder yet
+- records older = The kit's records in this folder are in an older form. Start a chat in this project: its assistant brings them up to date, and the project then shows here by itself.
+- records older short = Records need an update
+- saved view old = This view was saved earlier and may be out of date.
 - now = Now
 - waiting = Waiting
 - last active = Last active

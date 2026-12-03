@@ -30,7 +30,12 @@
 - which projects = Quais projetos mostrar
 - active = Ativos
 - all = Todos
-- no projects yet = Ainda não há projetos. Gere um projeto com {command} para adicioná-lo aqui.
+- no projects yet = Ainda não há projetos. Peça ao seu assistente para configurar o Builder Kit numa pasta de projeto, ou comece uma conversa num projeto que já o tenha: ele aparece aqui sozinho.
+- folder refused = A Central do kit ainda não pode ler esta pasta. Num Mac: clique em Permitir quando o Mac perguntar sobre esta pasta, ou ative {app} em Ajustes do Sistema, Privacidade e Segurança, Arquivos e Pastas. A central tenta de novo sozinha.
+- folder refused short = Ainda não é possível ler a pasta
+- records older = Os registros do kit nesta pasta estão num formato antigo. Comece uma conversa neste projeto: o assistente dele os atualiza, e então o projeto aparece aqui sozinho.
+- records older short = Os registros precisam de atualização
+- saved view old = Esta visão foi salva antes e pode estar desatualizada.
 - now = Agora
 - waiting = Aguardando
 - last active = Última atividade

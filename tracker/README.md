@@ -24,6 +24,30 @@ Open the hub from its [desktop shortcut](#desktop-shortcut) to save changes.
   notes, work activity and deliverables. The served hub can preview supported file
   types, including HTML in a sandboxed frame.
 
+### Projects the hub cannot read
+
+The hub lists every project in the projects list. When it cannot show one in full, the
+project's row says why, and a note above the projects table says what to do:
+
+- **The system refuses the folder.** On macOS the Documents, Desktop and Downloads folders,
+  iCloud Drive and network or removable drives are private to the apps you allowed, and the
+  hub opened from its shortcut is an app of its own, Kit hub. Click **Allow** when macOS
+  asks, or turn on Kit hub under System Settings > Privacy & Security > Files and Folders.
+  Until then the hub keeps the project's last saved view, marked as possibly out of date.
+  On opening, the hub waits a few seconds for your answer before it builds the page; after
+  that the open page looks again every few checks and when you come back to it, and shows
+  the project without a reload.
+- **The records are in an older form.** The next chat in the project brings them up to
+  date, and the project then shows in full.
+
+A folder that is gone or holds no kit records is left out. The error log,
+`builder-kit/state/errors.log` in the assistant's folder, names each listed project the hub
+leaves out or shows only in part, and why, once until the reason changes.
+
+Each chat that starts or ends in a project saves the project's view for the hub, because
+the assistant can read its own project folder. It skips that when the project's records
+have not changed since the view it saved last.
+
 ### Search
 
 Select the search box or press `/`. The home search covers every rendered project.
@@ -264,6 +288,13 @@ It creates **Kit hub.lnk** on Windows, **Kit hub.app** on macOS, or
 **kit-hub.desktop** on Linux, each with the kit's logo as its icon. Opening it runs the
 service so the hub can save. On macOS, if the system tools that make the icon fail, the
 shortcut keeps the system's default icon and works the same.
+
+On macOS the app is named Kit hub in Privacy & Security, keeps the same identifier each
+time it is made, and tells macOS in one sentence why it asks for your Documents, Desktop or
+Downloads folder or a network or removable drive: it reads the kit's records in your
+project folders to show them. The command then signs the app again on your computer, with
+no developer identity, because macOS may refuse to open an app changed after it was signed.
+When the signing tool is missing or refuses, the shortcut is kept as made.
 
 The shortcut does not start the tracker directly. It runs the launcher,
 `~/.builder/kit-hub-launch.py`, a small file that only you can read and change. The

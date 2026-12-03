@@ -30,7 +30,12 @@
 - which projects = Projets à afficher
 - active = Actifs
 - all = Tous
-- no projects yet = Pas encore de projet. Générez un projet avec {command} pour l'ajouter ici.
+- no projects yet = Pas encore de projet. Demandez à votre assistant d'installer le Builder Kit dans un dossier de projet, ou lancez une conversation dans un projet qui l'a déjà : il apparaîtra ici de lui-même.
+- folder refused = Le Centre du kit ne peut pas encore lire ce dossier. Sur un Mac : cliquez sur Autoriser quand le Mac pose la question pour ce dossier, ou activez {app} dans Réglages Système, Confidentialité et sécurité, Fichiers et dossiers. Le centre réessaie de lui-même.
+- folder refused short = Dossier pas encore lisible
+- records older = Les registres du kit dans ce dossier sont sous une forme ancienne. Lancez une conversation dans ce projet : son assistant les met à jour, puis le projet apparaît ici de lui-même.
+- records older short = Registres à mettre à jour
+- saved view old = Cette vue a été enregistrée plus tôt et n'est peut-être plus à jour.
 - now = Maintenant
 - waiting = En attente
 - last active = Dernière activité

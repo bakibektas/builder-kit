@@ -7970,12 +7970,13 @@ def write_hub_entry(summary, section, title, root_label, search=None, head=None)
     """Store one project's home-view summary, full view and search rows in the hub folder, replacing its earlier render.
 
     head holds the parts of the project's header made at its render: "about", shown under its name, and "figs", the
-    figures over all time that join the windowed ones in its strip.
+    figures over all time that join the windowed ones in its strip. The entry keeps the project's file stamp (see
+    project_stamp), so store_view can tell that nothing changed since.
 
     The file is named by the Project id and the folder (store_file), so a render from any assistant replaces the one
     before it. A file of the older name, the id key alone, is removed once it holds this same folder."""
     entry = {"v": 1, "host": HOST, "summary": summary, "title": title, "root_label": root_label, "section": section,
-             "search": search or [], "head": head or {}}
+             "search": search or [], "head": head or {}, "stamp": safe_stamp(summary["root"])}
     write_json(store_file(summary["id"], summary["root"]), entry)
     legacy = os.path.join(hub_store(), "project-%s.json" % hub_key(summary["id"]))
     s = (read_json(legacy) or {}).get("summary") if os.path.isfile(legacy) else None
@@ -7984,6 +7985,35 @@ def write_hub_entry(summary, section, title, root_label, search=None, head=None)
             os.remove(legacy)
         except OSError:
             log_error()
+
+
+def safe_stamp(root):
+    """Return project_stamp(root), or None when a record folder is a link, which project_stamp refuses; a view stored
+    without a stamp is always stored again."""
+    try:
+        return project_stamp(root)
+    except (OSError, ValueError):
+        return None
+
+
+def store_view(root):
+    """Store the project's view in the hub store, unless a stored view of this folder carries the project's current
+    file stamp; return True when it rendered. The session start and stop hooks call it, because the assistant may read
+    a folder the hub cannot (macOS asks each app on its own). The Kit hub setting off stores nothing."""
+    if hub_setting(builder_instructions(root)) == "off":
+        return False
+    stamp, tail = safe_stamp(root), "-%s.json" % root_hash(root)
+    try:
+        names = os.listdir(hub_store())
+    except OSError:
+        names = []
+    for n in names:
+        en = read_json(os.path.join(hub_store(), n)) if n.startswith("project-") and n.endswith(tail) else None
+        if stamp is not None and isinstance(en, dict) and en.get("stamp") == stamp:
+            return False
+    with Locked(root):
+        build_html(root, collect=False, hook=True, hub=False)
+    return True
 
 
 def registered_folders():
@@ -7999,18 +8029,126 @@ def _nk(p):
     return os.path.normcase(os.path.realpath(p))
 
 
+def folder_access(path):
+    """Return "ok" when this program can read the folder, "refused" when the system will not let it, or "gone" when no
+    folder is there.
+
+    macOS keeps Documents, Desktop, Downloads, iCloud Drive and network or removable volumes private to the apps the
+    person allowed, and refuses the rest with "Operation not permitted", sometimes already when the folder is looked up."""
+    try:
+        if not stat.S_ISDIR(os.stat(path).st_mode):
+            return "gone"
+        os.listdir(path)
+    except OSError as exc:
+        return "refused" if _refused(exc) else "gone"
+    return "ok"
+
+
+def listed_state(folder):
+    """Return what the hub can do with a listed folder: "ok" for a kit project it can read, "refused" (see
+    folder_access), "gone", "older" for a folder whose status record lacks a Project block that names it, which its
+    assistant brings up to date at the next chat there, or "not a project"."""
+    access = folder_access(folder)
+    if access != "ok":
+        return access
+    if is_project_dir(folder):
+        return "ok"
+    try:
+        return "older" if os.path.isfile(record_path(folder, "STATUS.md")) else "not a project"
+    except (OSError, ValueError):
+        return "not a project"
+
+
+# The listed folders the hub shows as a row with a note instead of a full view, with the interface keys of the note
+# on the home view and of its short form in the project's row.
+FOLDER_NOTES = {"refused": ("folder refused", "folder refused short"), "older": ("records older", "records older short")}
+UNSHOWN_WHY = {"refused": "the system does not let the hub read the folder (on a Mac: Privacy & Security, Files and Folders)",
+               "gone": "the folder is not there", "not a project": "the folder holds no kit records",
+               "older": "the kit records in the folder are in an older form; its assistant updates them at the next chat there"}
+
+
+MAC_APP_NAME = "Kit hub"  # the shortcut app's name, which macOS shows in its privacy settings in every language
+
+
+def folder_note(state):
+    """Return the hub's note for a listed folder in state "refused" or "older": what is wrong and what to do."""
+    return T(FOLDER_NOTES[state][0], app="<bdi translate=\"no\">%s</bdi>" % MAC_APP_NAME)
+
+
+def unshown_summary(folder, state):
+    """Return the hub summary of a listed folder the hub has no view of and cannot show: its name, folder and state."""
+    path = os.path.expanduser(folder)
+    name = os.path.basename(path.rstrip("/\\")) or folder
+    return {"key": "folder-%s" % root_hash(path), "name": name, "root": path, "built": "", "_section": "", "_title": name,
+            "_about": "", "_figs": "", "_root_label": folder_label(path), "_search": [], "_state": state}
+
+
+def unshown_listed():
+    """Return {folder key: (folder as listed, state)} for each listed folder, not hidden from the hub, that the hub
+    cannot show as a project, with its state from listed_state."""
+    hidden = {_nk(f) for f in hub_module().hidden_folders(read_text(projects_list_path()))}
+    out = {}
+    for folder in registered_folders():
+        k = _nk(os.path.expanduser(folder))
+        if k in hidden or k in out:
+            continue
+        state = listed_state(k)
+        if state != "ok":
+            out[k] = (folder, state)
+    return out
+
+
+def note_unshown(unshown):
+    """Name in the error log each listed folder the hub cannot show and why, once per folder until its reason changes.
+
+    The reasons last named are kept in the state folder, because the hub is rebuilt at the end of every turn."""
+    if not STATE:
+        return
+    path = os.path.join(STATE, "hub-unshown.json")
+    before = read_json(path)
+    now = {folder: state for folder, state in unshown.values()}
+    for folder, state in sorted(now.items()):
+        if before.get(folder) != state:
+            log_error("Kit hub: the listed project %s is not shown in full: %s." % (folder, UNSHOWN_WHY[state]))
+    if now != before:
+        try:
+            write_json(path, now)
+        except OSError:
+            log_error()
+
+
+REFUSED_WAIT_S = 4  # longest wait at the hub's start for a folder the system refuses, while macOS may still be asking
+REFUSED_STEP_S = 0.5
+
+
+def wait_for_refused(limit=REFUSED_WAIT_S, step=REFUSED_STEP_S, sleep=time.sleep, clock=time.monotonic):
+    """Wait up to limit seconds while a listed folder is refused, so the first page does not miss a project while
+    macOS still asks the person; return the folders still refused, as listed. sleep and clock are what time is passed
+    and read through."""
+    end = clock() + limit
+
+    def refused():
+        return [f for f, state in unshown_listed().values() if state == "refused"]
+    left = refused()
+    while left and clock() < end:
+        sleep(min(step, max(0.0, end - clock())))
+        left = refused()
+    return left
+
+
 def adopt_listed_projects():
     """Store a view of each project in the projects list that the hub has none of yet, and return how many it stored.
 
     A project set up before the kit hub, or by an assistant that never rendered it, is in the list but has no stored
-    view, and the hub shows only stored views. A folder that is hidden, gone, or not a registered project at its
-    recorded root is skipped; a project that cannot be rendered is named in the error log and tried again next time."""
+    view, and the hub shows only stored views. A folder that is hidden, refused, gone, or not a registered project at
+    its recorded root is skipped (build_hub says why); a project that cannot be rendered is named in the error log and
+    tried again next time."""
     hidden = {_nk(f) for f in hub_module().hidden_folders(read_text(projects_list_path()))}
     have = {_nk(s["root"]) for s in load_hub_entries()}
     n = 0
     for folder in registered_folders():
         k = _nk(os.path.expanduser(folder))
-        if k in have or k in hidden or not os.path.isdir(k) or not is_project_dir(k):
+        if k in have or k in hidden or listed_state(k) != "ok":
             continue
         have.add(k)
         try:
@@ -8025,7 +8163,8 @@ def adopt_listed_projects():
 def load_hub_entries():
     """Return the summaries of every stored project that still exists, one per project folder, the newest render
     winning, each under a key no other project uses. Each carries its stored view as _section, _title, _root_label,
-    its header parts as _about and _figs (see write_hub_entry) and its search rows as _search."""
+    its header parts as _about and _figs (see write_hub_entry) and its search rows as _search. A project whose folder
+    the system refuses (see folder_access) keeps its stored view, which may be out of date, with _state "refused"."""
     d = hub_store()
     best = {}
     try:
@@ -8040,17 +8179,21 @@ def load_hub_entries():
         s = en.get("summary") if isinstance(en, dict) else None
         if not isinstance(s, dict) or not isinstance(en.get("section"), str) or not HUB_KEY.fullmatch(str(s.get("key") or "")):
             continue
-        if not isinstance(s.get("root"), str) or not os.path.isdir(s["root"]):
+        if not isinstance(s.get("root"), str):
             continue
         k = _nk(s["root"])
-        if not is_project_dir(k) or k in hidden:
+        if k in hidden:
+            continue
+        access = folder_access(s["root"])
+        if access == "gone" or (access == "ok" and not is_project_dir(k)):
             continue
         if k not in best or (s.get("built") or "") > (best[k].get("built") or ""):
             rows = en.get("search")
             hd = en.get("head") if isinstance(en.get("head"), dict) else {}
             best[k] = dict(s, _section=en["section"], _title=str(en.get("title") or s.get("name") or ""),
                            _about=str(hd.get("about") or ""), _figs=str(hd.get("figs") or ""),
-                           _root_label=str(en.get("root_label") or s["root"]), _search=rows if isinstance(rows, list) else [])
+                           _root_label=str(en.get("root_label") or s["root"]), _search=rows if isinstance(rows, list) else [],
+                           _state="refused" if access == "refused" else "")
     out, keys = sorted(best.values(), key=lambda s: (s.get("built") or "", s["root"])), set()
     for s in out:
         if s["key"] in keys:
@@ -8239,6 +8382,12 @@ def build_hub():
     win = hs.window_days(dash["Time window"]) or 30
     adopt_listed_projects()
     sums = load_hub_entries()
+    unshown = unshown_listed()
+    note_unshown(unshown)
+    shown = {_nk(s["root"]) for s in sums}
+    for k, (folder, state) in unshown.items():
+        if state in FOLDER_NOTES and k not in shown:
+            sums.append(unshown_summary(folder, state))
     INFO_N[0] = 0
     INFO_PREFIX[0] = "ih"
     now = time.time()
@@ -8247,6 +8396,7 @@ def build_hub():
         s["_la"] = parse_ts(s.get("last_active") or "") or 0
     sums.sort(key=lambda s: (-s["_la"], (s.get("name") or "").lower()))
     active = [s for s in sums if s["_la"] and now - s["_la"] <= OV_INACTIVE_DAYS * 86400]
+    states = sorted({s["_state"] for s in sums if s.get("_state")})
 
     def days_of(d):
         return {str(k)[:10]: int(v or 0) for k, v in (d if isinstance(d, dict) else {}).items() if int(v or 0)}
@@ -8275,7 +8425,9 @@ def build_hub():
         rows.append({"s": s, "wait": int((s.get("decisions") or {}).get("open") or 0), "done": int(ts.get("done") or 0),
                      "doing": int(ts.get("doing") or 0), "review": int(ts.get("review") or 0), "blocked": int(ts.get("blocked") or 0),
                      "todo": int(ts.get("todo") or 0), "unrev": int(s.get("unreviewed") or 0),
-                     "maps": maps, "dec": wsum(maps["d"]), "les": wsum(maps["l"]), "tok": wsum(maps["t"]), "active": s in active, "used": used})
+                     "maps": maps, "dec": wsum(maps["d"]), "les": wsum(maps["l"]), "tok": wsum(maps["t"]), "active": s in active, "used": used,
+                     # A project the hub cannot read is listed even among the active ones, so its note is seen.
+                     "shown": s in active or bool(s.get("_state"))})
     names = dict(LOG_ASSISTANTS)
     series = []
     for a, lab in LOG_ASSISTANTS:
@@ -8364,8 +8516,10 @@ def build_hub():
       "<div class=\"seg\" role=\"group\" aria-label=\"%s\"><button type=\"button\" data-show=\"active\" aria-pressed=\"%s\">%s</button>"
       "<button type=\"button\" data-show=\"all\" aria-pressed=\"%s\">%s</button></div></div>" % (
           T("projects"), TA("which projects"), "false" if show_all else "true", T("projects active only"), "true" if show_all else "false", T("all")))
+    for state in states:
+        A("<p class=\"kh-note\" role=\"status\">%s</p>" % folder_note(state))
     if not rows:
-        A("<p class=\"empty\">%s</p>" % T("no projects yet", command="<code translate=\"no\">trail.py</code>"))
+        A("<p class=\"empty\">%s</p>" % T("no projects yet"))
     else:
         heads = [("project", T("project"), "", ""), ("now", T("now"), "", ""), ("waiting", T("waiting"), "n", ""),
                  ("tasks", T("open tasks"), "n", TA("tasks bar help")),
@@ -8402,10 +8556,14 @@ def build_hub():
             def td(key, inner, cls="", extra=""):
                 return "<td class=\"c-%s%s\"%s%s>%s</td>" % (key.replace(" ", "-"), (" " + cls) if cls else "", "" if key == "project" or key in cols else " hidden", extra, inner)
             A("<tr data-key=\"%s\" data-active=\"%d\" data-v-project=\"%s\" data-v-waiting=\"%d\" data-v-tasks=\"%d\" data-v-last-active=\"%d\"%s>" % (
-                e(s["key"], True), 1 if r["active"] else 0, e((s.get("name") or "").lower(), True), r["wait"], nopen, int(la),
-                "" if r["active"] or show_all else " hidden"))
+                e(s["key"], True), 1 if r["shown"] else 0, e((s.get("name") or "").lower(), True), r["wait"], nopen, int(la),
+                "" if r["shown"] or show_all else " hidden"))
             A(td("project", "<a class=\"plink\" href=\"#project/%s\"%s>%s</a>" % (e(s["key"], True), ra, e(s.get("name") or ""))))
-            A(td("now", "<span class=\"clip\"%s title=\"%s\">%s</span>" % (ra, now_tip, e(focus)) if focus else "<span class=\"none\">%s</span>" % T("no focus recorded")))
+            if s.get("_state"):
+                long_key, short_key = FOLDER_NOTES[s["_state"]]
+                A(td("now", "<span class=\"warn\" title=\"%s\">%s</span>" % (TA(long_key, app=MAC_APP_NAME), T(short_key))))
+            else:
+                A(td("now", "<span class=\"clip\"%s title=\"%s\">%s</span>" % (ra, now_tip, e(focus)) if focus else "<span class=\"none\">%s</span>" % T("no focus recorded")))
             A(td("waiting", "<span class=\"%s\" data-after=\"%s\">%d</span>" % ("hot" if r["wait"] else "zero", TA("waiting"), r["wait"]), "n"))
             A(td("tasks", ("<span class=\"tbar\" role=\"img\" aria-label=\"%s\" title=\"%s\">%s</span><span class=\"topen\">%d</span>" % (title, title, bar, nopen))
                  if ntask else "<span class=\"none\">%s</span>" % T("no tasks"), "n"))
@@ -8417,7 +8575,7 @@ def build_hub():
             A(td("assistants", "<span class=\"adots\" role=\"img\" aria-label=\"%s\">%s</span>" % (alabel, dots)))
             A("</tr>")
         A("</tbody></table></div>")
-        A("<p class=\"empty\" id=\"ptable-none\"%s>%s</p>" % ("" if not active and not show_all else " hidden", T("none active")))
+        A("<p class=\"empty\" id=\"ptable-none\"%s>%s</p>" % ("" if not any(r["shown"] for r in rows) and not show_all else " hidden", T("none active")))
         A("<button type=\"button\" class=\"quiet\" data-pmore aria-expanded=\"false\" hidden>%s</button>" % T("show all projects"))
     A("</section>")
     home_data = {"today": today, "window": win, "series": series, "p": {r["s"]["key"]: r["maps"] for r in rows},
@@ -8433,6 +8591,16 @@ def build_hub():
     listed = {_nk(f) for f in registered_folders()}
 
     def project_view(s, r):
+        if s.get("_state"):
+            note = "<p class=\"kh-note\" role=\"status\">%s%s</p>" % (
+                folder_note(s["_state"]), " " + T("saved view old") if s.get("_section") else "")
+            if not s.get("built"):
+                return ("<template data-project=\"%s\" data-name=\"%s\"><a class=\"backlink\" href=\"#home\">%s</a>"
+                        "<header class=\"phead\"><div class=\"pmain\"><div class=\"ptitle\"><h1>%s</h1><bdi class=\"pfolder\" "
+                        "translate=\"no\" dir=\"ltr\" title=\"%s\">%s</bdi></div></div></header>%s</template>") % (
+                    e(s["key"], True), e(s["_title"], True), T("all projects"), e(s["_title"]), e(s["root"], True),
+                    e(s["_root_label"]), note)
+            s = dict(s, _section=note + s["_section"])
         built = parse_ts(s.get("built") or "")
         ra = rattr(s)
         have = s.get("lang") or "en"
@@ -8653,6 +8821,45 @@ def mac_icon(app, png):
             pass
 
 
+# macOS shows the purpose sentence when it asks whether the app may read one of these protected places, and keys the
+# person's answer to the bundle identifier, which stays the same each time the shortcut is made again.
+MAC_PURPOSE = "The Kit hub reads the kit's records in your project folders to show them."
+MAC_PURPOSE_KEYS = ("NSDocumentsFolderUsageDescription", "NSDesktopFolderUsageDescription", "NSDownloadsFolderUsageDescription",
+                    "NSRemovableVolumesUsageDescription", "NSNetworkVolumesUsageDescription")
+MAC_BUNDLE_ID = "local.builder-kit.kit-hub"
+
+
+def mac_bundle_info(app):
+    """Give the shortcut app's Info.plist the purpose sentences, the name Kit hub, which the privacy settings list
+    instead of osacompile's "applet", and MAC_BUNDLE_ID. Returns True when written; on any failure the plist stays as
+    osacompile wrote it and nothing is said, since the shortcut works either way."""
+    import plistlib
+    path = os.path.join(app, "Contents", "Info.plist")
+    try:
+        with open(path, "rb") as f:
+            info = plistlib.load(f)
+        if not isinstance(info, dict):
+            return False
+        info.update({k: MAC_PURPOSE for k in MAC_PURPOSE_KEYS})
+        info.update(CFBundleName=MAC_APP_NAME, CFBundleDisplayName=MAC_APP_NAME, CFBundleIdentifier=MAC_BUNDLE_ID)
+        data = plistlib.dumps(info)
+        with open(path, "wb") as f:
+            f.write(data)
+        return True
+    except Exception:
+        return False
+
+
+def mac_sign(app):
+    """Sign the shortcut app again ad hoc, since changing its plist, icon or resources breaks the signature osacompile
+    gave it and macOS may then refuse to open it. Returns True when signed; a failure is not reported."""
+    try:
+        return subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", app], capture_output=True, text=True,
+                              timeout=60).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 LAUNCH_FILE = "kit-hub-launch.py"
 
 
@@ -8720,6 +8927,8 @@ def _write_shortcut(p, kind):
         atomic_write(os.path.join(p, "Contents", "Resources", "builder-tracker.txt"), SHORTCUT_MARK + "\n")
         if png:
             mac_icon(p, png)
+        mac_bundle_info(p)
+        mac_sign(p)
     else:
         def q(x):
             # The quoting a .desktop Exec line asks for: double quotes, with a backslash before \ " $ and `.
@@ -8875,33 +9084,67 @@ def project_stamp(root):
     return "\n".join(out)
 
 
-def hub_watch():
+def store_stamp():
+    """Return the names, times and sizes of the stored project views, which a session start or a render in another
+    process writes."""
+    hs = hub_module()
+    try:
+        names = sorted(os.listdir(hub_store()))
+    except OSError:
+        return ""
+    return "\n".join("%s=%s" % (n, hs.file_stamp(os.path.join(hub_store(), n))) for n in names if n.startswith("project-"))
+
+
+REFUSED_RETRY_EVERY = 3  # every this many checks the watch looks again at the folders the hub could not show
+
+
+def hub_watch(front=False):
     """Bring the hub page up to date with the files it shows, for the page of a running service; return the paths whose
     changes the page's version also covers (the page itself).
 
     The first call only notes what each project's files look like. A later call renders again each project whose
     records or deliverables changed, and rebuilds the page when one did, when a project joined or left the list, or
-    when the hub settings or the projects list changed. A project that cannot be rendered is named in the error log."""
+    when the hub settings, the projects list or the stored views changed. Listed folders the hub could not show (see
+    FOLDER_NOTES) are looked at again every REFUSED_RETRY_EVERY calls and when front is set, as the page sets it on
+    coming back to the front, so a project appears once the person allows the hub in. A project that cannot be
+    rendered is named in the error log."""
     hs = hub_module()
-    roots = {_nk(s["root"]): s["root"] for s in load_hub_entries()}
+    last = getattr(hub_watch, "last", None)
+    hub_watch.calls = getattr(hub_watch, "calls", 0) + 1
+    entries = load_hub_entries()
+    if last is None or front or hub_watch.calls % REFUSED_RETRY_EVERY == 0:
+        waiting = {k for k, (_f, state) in unshown_listed().items() if state in FOLDER_NOTES}
+        waiting |= {_nk(s["root"]) for s in entries if s.get("_state")}
+    else:
+        waiting = last["waiting"]
+    roots = {_nk(s["root"]): s["root"] for s in entries}
     for folder in registered_folders():
         k = _nk(os.path.expanduser(folder))
-        if k not in roots and os.path.isdir(k) and is_project_dir(k):
+        if k not in roots and k not in waiting and os.path.isdir(k) and is_project_dir(k):
             roots[k] = k
     stamps = {k: project_stamp(r) for k, r in roots.items()}
-    shared = (hs.file_stamp(projects_list_path()), hs.file_stamp(os.path.join(hub_dir(), "hub-settings.md")))
-    last = getattr(hub_watch, "last", None)
-    if last is not None and (stamps != last["p"] or shared != last["shared"]):
-        for k, root in roots.items():
-            if k in last["p"] and stamps[k] != last["p"][k] and is_project_dir(root):
-                try:
-                    with Locked(root):
-                        build_html(root, collect=False, hub=False)
-                except Exception:
-                    log_error("Kit hub: %s could not be rendered again\n%s" % (root, traceback.format_exc()))
+
+    def shared_stamps():
+        return (hs.file_stamp(projects_list_path()), hs.file_stamp(os.path.join(hub_dir(), "hub-settings.md")), store_stamp())
+    shared = shared_stamps()
+    if last is not None and (stamps != last["p"] or shared != last["shared"] or waiting != last["waiting"]):
+        changed = {k for k, root in roots.items() if k in last["p"] and stamps[k] != last["p"][k]}
+        # A folder the hub can read again may hold records newer than its stored view; one without a view is stored
+        # by build_hub, which adopts every listed project it can read.
+        changed |= {_nk(s["root"]) for s in entries if _nk(s["root"]) in last["waiting"] - waiting}
+        for k in sorted(changed):
+            root = roots[k]
+            if not is_project_dir(root):
+                continue
+            try:
+                with Locked(root):
+                    build_html(root, collect=False, hub=False)
+            except Exception:
+                log_error("Kit hub: %s could not be rendered again\n%s" % (root, traceback.format_exc()))
         build_hub()
         stamps = {k: project_stamp(r) for k, r in roots.items()}
-    hub_watch.last = {"p": stamps, "shared": shared}
+        shared = shared_stamps()
+    hub_watch.last = {"p": stamps, "shared": shared, "waiting": waiting}
     return [hub_path()]
 
 
@@ -9001,7 +9244,9 @@ def mode_serve(idle_minutes=30, open_browser=True):
             raise ValueError("Render a project first: %s is missing or was not made by the Builder tracker." % hub_path())
         return text
     if not os.path.lexists(hub_path()) or PAGE_MARK in read_text(hub_path()):
-        # Opening the hub shows what is on disk now, a project listed since the last render included.
+        # Opening the hub shows what is on disk now, a project listed since the last render included. macOS may be
+        # asking the person about a project's folder at this moment, so the first page waits a little for the answer.
+        wait_for_refused()
         build_hub()
     page()
     hub_watch()
@@ -11452,6 +11697,11 @@ def hook_reply(host, event, data, block, st):
         # The assistant is told to list a project it sets up, and the hub shows only listed or rendered projects.
         try:
             list_project(root)
+        except Exception:
+            log_error()
+    if root and (event or "").lower() in ("sessionstart", "stop"):
+        try:
+            store_view(root)
         except Exception:
             log_error()
     if host == "grok-desktop":

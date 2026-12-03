@@ -30,7 +30,12 @@
 - which projects = Listelenecek projeler
 - active = Etkin
 - all = Tümü
-- no projects yet = Henüz proje yok. Buraya eklemek için bir projeyi {command} ile işle.
+- no projects yet = Henüz proje yok. Asistanından bir proje klasöründe Builder Kit'i kurmasını iste ya da onu içeren bir projede sohbet başlat: proje kendiliğinden burada görünür.
+- folder refused = Kit merkezi bu klasörü henüz okuyamıyor. Mac'te: Mac bu klasörü sorduğunda İzin Ver'e tıkla ya da Sistem Ayarları, Gizlilik ve Güvenlik, Dosyalar ve Klasörler altında {app} seçeneğini aç. Merkez kendiliğinden yeniden dener.
+- folder refused short = Klasör henüz okunamıyor
+- records older = Bu klasördeki kit kayıtları eski bir biçimde. Bu projede bir sohbet başlat: asistanı kayıtları günceller ve proje kendiliğinden burada görünür.
+- records older short = Kayıtların güncellenmesi gerekiyor
+- saved view old = Bu görünüm daha önce kaydedildi ve güncel olmayabilir.
 - now = Şimdi
 - waiting = Bekleyen
 - last active = Son etkinlik

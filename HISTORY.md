@@ -24,6 +24,7 @@ What changed in each release, and why. Newest first.
 - The session-start model check repeats the Orchestrator setting only when it names a model, since the setting comes from a project's instruction file.
 - The desktop shortcut shows the kit's logo on Windows, macOS and Linux, instead of the system's default icon.
 - The shortcut opens the hub in its own window, without address bar or tabs, with Microsoft Edge or Google Chrome when one is installed, and otherwise in the default browser. A browser without the hub's sign-in gets a page in the hub's language saying why, instead of a line of code.
+- The hub lists a project whose folder the system does not let it read, as macOS does with Documents until you allow the Kit hub, with a note saying what to do and the view it saved last, and shows the project by itself once allowed. It had left such a project out without a word. A project with records in an older form is listed with a note too, each chat that starts or ends in a project saves its view for the hub, the macOS shortcut says why it asks for these folders and shows as Kit hub in the privacy settings, and an empty hub says in plain words how to add a project. [Projects the hub cannot read](tracker/README.md#projects-the-hub-cannot-read)
 
 ## 3.0.0 (2026-11-25)
 

@@ -136,8 +136,10 @@ return(settingsOn()?settings():page()).then(function(){busy=false;return true},f
 /* A part left alone for an edit takes the change once the edit ends, from what was fetched already. */
 function retry(){if(busy)return;if(settingsOn()){if(pendSettings){var m=window.kitSettings.refresh(pendSettings,st,{held:held()});if(m&&!m.defer.length&&!m.keep.length)pendSettings=null}}
 else if(stalePage)refresh();else if(pendPage&&latest)apply(latest)}
-function check(){clearTimeout(timer);timer=0;if(!live||document.visibilityState==="hidden")return Promise.resolve();
-return api("GET","/api/changes").then(function(r){var v=r.ok&&r.body&&r.body.version;
+/* front says the page has just come back to the front: the service then looks again at once at project folders it
+   could not read, as after the person allows the hub in macOS's privacy settings. */
+function check(front){clearTimeout(timer);timer=0;if(!live||document.visibilityState==="hidden")return Promise.resolve();
+return api("GET","/api/changes"+(front===true?"?front=1":"")).then(function(r){var v=r.ok&&r.body&&r.body.version;
 if(v&&ver===null)ver=v;else if(v&&v!==ver)return refresh().then(function(ok){if(ok)ver=v});else retry()})
 .then(function(){if(document.visibilityState!=="hidden")timer=setTimeout(check,EVERY)})}
 if(live){
@@ -145,7 +147,9 @@ document.addEventListener("focusin",function(ev){var t=ev.target;if(t&&t.tagName
 var soon=function(){if(pendPage||pendSettings||stalePage)setTimeout(retry,300)};
 document.addEventListener("focusout",soon,true);document.addEventListener("click",soon,true);
 window.addEventListener("hashchange",function(){if(stalePage)setTimeout(retry,0)});
-document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check();else{clearTimeout(timer);timer=0}});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check(true);else{clearTimeout(timer);timer=0}});
+/* A window only partly covered by System Settings stays visible, so taking the focus back counts as coming to the front. */
+window.addEventListener("focus",function(){check(true)});
 check()}
 window.kitService={live:live,api:api,load:load,change:change,project:project,err:err,check:check,held:held,state:function(){return st},fresh:function(){return fresh}};
 var note=document.getElementById("kit-fileonly");if(note)note.hidden=live})();

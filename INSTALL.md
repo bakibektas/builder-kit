@@ -376,6 +376,19 @@ The hub opens in its own window with Microsoft Edge or Google Chrome when one is
 else as a tab in the default browser; any current browser works (Safari, Chrome, Edge,
 Firefox). [The shortcut command](tracker/README.md#desktop-shortcut)
 
+On a Mac, the Documents, Desktop and Downloads folders, iCloud Drive and network or
+removable drives are private to the apps the user allowed, and the hub is its own app,
+Kit hub, separate from the assistant. The first time the hub reads a project in such a
+place, macOS asks whether Kit hub may use that folder. Before the user first opens the hub,
+tell them in their language: when the Mac asks whether Kit hub may access a folder, click
+Allow; if they clicked Don't Allow, they can turn on Kit hub later under System Settings,
+Privacy & Security, Files and Folders. Until then the hub lists such a project with a note
+and the view it saved last, if any, and shows the project in full by itself once allowed,
+without being opened again. Each chat that starts or ends in a project also saves its view
+for the hub, since the assistant can read its own project folder. A listed project whose
+records are in an older form is listed with a note too: the next chat in it brings the
+records up to date. [Projects and the current format](#4-projects-identity-and-the-current-format)
+
 ### Full audit and Design guide
 
 Add `full-audit` to the `Optional skills` answer only when the user selects it. When the

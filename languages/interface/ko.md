@@ -30,7 +30,12 @@
 - which projects = 표시할 프로젝트
 - active = 활성
 - all = 전체
-- no projects yet = 아직 프로젝트가 없습니다. {command}로 프로젝트를 렌더링하면 여기에 추가됩니다.
+- no projects yet = 아직 프로젝트가 없습니다. 어시스턴트에게 프로젝트 폴더에 Builder Kit를 설정해 달라고 하거나, 이미 설정된 프로젝트에서 채팅을 시작하세요. 프로젝트가 저절로 여기에 나타납니다.
+- folder refused = 키트 허브가 아직 이 폴더를 읽을 수 없습니다. Mac에서는 이 폴더에 대해 Mac이 물으면 '허용'을 클릭하거나, 시스템 설정의 개인정보 보호 및 보안, 파일 및 폴더에서 {app}을(를) 켜세요. 허브가 저절로 다시 시도합니다.
+- folder refused short = 아직 폴더를 읽을 수 없음
+- records older = 이 폴더의 키트 기록이 이전 형식입니다. 이 프로젝트에서 채팅을 시작하세요. 어시스턴트가 기록을 최신으로 바꾸고, 프로젝트가 저절로 여기에 나타납니다.
+- records older short = 기록 업데이트 필요
+- saved view old = 이 보기는 이전에 저장된 것이라 최신이 아닐 수 있습니다.
 - now = 지금
 - waiting = 대기
 - last active = 마지막 활동

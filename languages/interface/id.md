@@ -30,7 +30,12 @@
 - which projects = Proyek yang ditampilkan
 - active = Aktif
 - all = Semua
-- no projects yet = Belum ada proyek. Render proyek dengan {command} untuk menambahkannya di sini.
+- no projects yet = Belum ada proyek. Minta asistenmu menyiapkan Builder Kit di sebuah folder proyek, atau mulai obrolan di proyek yang sudah memilikinya: proyek itu akan muncul di sini dengan sendirinya.
+- folder refused = Pusat kit belum boleh membaca folder ini. Di Mac: klik Izinkan saat Mac menanyakan folder ini, atau nyalakan {app} di Pengaturan Sistem, Privasi & Keamanan, File dan Folder. Pusat kit akan mencoba lagi dengan sendirinya.
+- folder refused short = Folder belum bisa dibaca
+- records older = Catatan kit di folder ini masih dalam bentuk lama. Mulai obrolan di proyek ini: asistennya akan memperbaruinya, lalu proyek akan muncul di sini dengan sendirinya.
+- records older short = Catatan perlu diperbarui
+- saved view old = Tampilan ini disimpan sebelumnya dan mungkin sudah tidak terbaru.
 - now = Sekarang
 - waiting = Menunggu
 - last active = Aktivitas terakhir

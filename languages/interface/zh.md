@@ -30,7 +30,12 @@
 - which projects = 显示哪些项目
 - active = 活跃
 - all = 全部
-- no projects yet = 还没有项目。用 {command} 渲染一个项目，即可加到这里。
+- no projects yet = 还没有项目。请让你的助手在某个项目文件夹中设置 Builder Kit，或在已设置它的项目中开始聊天：项目会自动出现在这里。
+- folder refused = 工具包中心暂时无法读取此文件夹。在 Mac 上：当 Mac 询问此文件夹时点按“允许”，或在系统设置的“隐私与安全性”、“文件和文件夹”中打开 {app}。中心会自动重试。
+- folder refused short = 暂时无法读取此文件夹
+- records older = 此文件夹中的工具包记录是旧格式。请在这个项目中开始聊天：它的助手会更新这些记录，之后项目会自动出现在这里。
+- records older short = 记录需要更新
+- saved view old = 此视图是之前保存的，可能已过时。
 - now = 当前
 - waiting = 待处理
 - last active = 最近活动

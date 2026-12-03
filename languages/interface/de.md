@@ -30,7 +30,12 @@
 - which projects = Welche Projekte gezeigt werden
 - active = Aktiv
 - all = Alle
-- no projects yet = Noch keine Projekte. Rendere ein Projekt mit {command}, um es hier hinzuzufügen.
+- no projects yet = Noch keine Projekte. Bitte deinen Assistenten, das Builder Kit in einem Projektordner einzurichten, oder starte einen Chat in einem Projekt, das es schon hat: Es erscheint dann von selbst hier.
+- folder refused = Die Kit-Zentrale darf diesen Ordner noch nicht lesen. Auf einem Mac: Klicke auf „Erlauben“, wenn der Mac nach diesem Ordner fragt, oder schalte {app} unter Systemeinstellungen, Datenschutz & Sicherheit, Dateien und Ordner ein. Die Zentrale versucht es von selbst erneut.
+- folder refused short = Ordner noch nicht lesbar
+- records older = Die Aufzeichnungen des Kits in diesem Ordner haben eine ältere Form. Starte einen Chat in diesem Projekt: Sein Assistent bringt sie auf den neuesten Stand, und das Projekt erscheint dann von selbst hier.
+- records older short = Aufzeichnungen brauchen eine Aktualisierung
+- saved view old = Diese Ansicht wurde früher gespeichert und ist vielleicht nicht mehr aktuell.
 - now = Jetzt
 - waiting = Wartet
 - last active = Zuletzt aktiv
