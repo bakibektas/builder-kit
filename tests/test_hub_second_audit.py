@@ -352,7 +352,11 @@ class TestShortcutIcon(unittest.TestCase):
         lines = p.read_text(encoding="utf-8").splitlines()
         icon = [l for l in lines if l.startswith("Icon=")]
         self.assertEqual(len(icon), 1)
-        self.assertEqual(Path(icon[0][len("Icon="):]), self.png.resolve())
+        # A copy in the kit's own folder, so the entry never names a tracker folder that an update leaves behind.
+        named = Path(icon[0][len("Icon="):])
+        self.assertEqual(named, (self.home / ".builder" / "kit-hub.png").resolve())
+        self.assertEqual(named.read_bytes(), self.png.read_bytes())
+        self.assertNotIn("tracker-", p.read_text(encoding="utf-8"))
 
     def test_windows_sets_an_ico_made_from_the_icon(self):
         calls = []

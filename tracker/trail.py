@@ -8808,6 +8808,28 @@ def windows_icon(png):
             os.unlink(tmp)
 
 
+def linux_icon(png):
+    """Copy the PNG to ~/.builder/kit-hub.png and return that path, or None when it cannot be copied. The desktop entry
+    names the copy, so it never points into a tracker folder that a later update leaves behind."""
+    path = os.path.join(hub_dir(), "kit-hub.png")
+    tmp = None
+    try:
+        with open(png, "rb") as f:
+            data = f.read()
+        os.makedirs(hub_dir(), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".builder-", suffix=".tmp", dir=hub_dir())
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+        os.chmod(path, 0o644)
+        return path
+    except OSError:
+        return None
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 MAC_ICON_SIZES = (("icon_16x16", 16), ("icon_16x16@2x", 32), ("icon_32x32", 32), ("icon_32x32@2x", 64),
                   ("icon_128x128", 128), ("icon_128x128@2x", 256), ("icon_256x256", 256))
 
@@ -8958,6 +8980,7 @@ def _write_shortcut(p, kind):
             # The quoting a .desktop Exec line asks for: double quotes, with a backslash before \ " $ and `.
             return '"%s"' % re.sub(r'([\\"$`])', r"\\\1", x)
         # Icon takes an absolute path as it is, without quoting; a line break would end the entry.
+        png = linux_icon(png) if png else None
         icon = "Icon=%s\n" % png if png and "\n" not in png and "\r" not in png else ""
         atomic_write(p, "[Desktop Entry]\n# %s\nType=Application\nName=Kit hub\nComment=Opens the kit hub so it can save\n"
                         "Exec=%s %s\n%sTerminal=false\n" % (SHORTCUT_MARK, q(exe), q(script), icon))
