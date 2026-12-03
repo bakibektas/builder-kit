@@ -17,7 +17,8 @@ DISCUSSIONS = "https://github.com/bakibektas/builder-kit/discussions"
 CATEGORIES = [DISCUSSIONS + "/categories/" + c for c in ("q-a", "ideas", "show-and-tell", "general")]
 # Split so that this file does not itself hold what it searches for.
 EMAIL_LINK = "mail" + "to:"
-OLD_ADDRESS = "feedback-address-removed" + "@example"
+# Any address at the maintainer's domain: the kit no longer names one.
+DOMAIN_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@" + "baki" + r"\.io")
 NEW_KEYS = ("fb lede", "fb open", "fb where", "fb public", "fb categories", "fb cat qa", "fb cat ideas", "fb cat show",
             "fb cat general", "fb privacy", "fb privacy text", "fb details", "fb details help")
 GONE_KEYS = ("fb address", "fb type", "fb type bug", "fb type feature", "fb type feedback", "fb type question", "fb title",
@@ -129,7 +130,8 @@ class TestNoEmailAnywhere(unittest.TestCase):
                 text = path.read_bytes().decode("utf-8").lower()
             except (OSError, UnicodeDecodeError):
                 continue
-            found += ["%s: %s" % (path.relative_to(ROOT).as_posix(), w) for w in (EMAIL_LINK, OLD_ADDRESS) if w in text]
+            found += ["%s: %s" % (path.relative_to(ROOT).as_posix(), EMAIL_LINK)] if EMAIL_LINK in text else []
+            found += ["%s: %s" % (path.relative_to(ROOT).as_posix(), m) for m in DOMAIN_ADDRESS.findall(text)]
         self.assertEqual(found, [])
 
 
