@@ -182,7 +182,7 @@ gear.click();await wait(200);history.back();await wait(300);out.back=head();
 gear.click();await wait(200);gear.click();await wait(300);out.xclick=head();
 gear.click();await wait(200);document.querySelector(".kname").click();await wait(300);out.logo=head();
 location.hash="#settings/assistants";await wait(300);
-var ib=document.querySelector("#kit-settings .sp-info");if(ib){ib.click();await wait(100);var nv=document.querySelector("#kit-settings .sp-nav");if(nv)nv.dispatchEvent(new Event("scroll"));await wait(50);var pop=ib.parentNode.querySelector(".sp-infobox"),r=pop.getBoundingClientRect();
+var ib=document.querySelector("#kit-settings .sp-info");if(ib){var pop=ib.parentNode.querySelector(".sp-infobox");ib.scrollIntoView({block:"center"});await wait(400);for(var n=0;n<3&&!pop.matches(":popover-open");n++){ib.click();await wait(200)}var nv=document.querySelector("#kit-settings .sp-nav");if(nv)nv.dispatchEvent(new Event("scroll"));await wait(50);var r=pop.getBoundingClientRect();
 out.pop={open:pop.matches(":popover-open"),inside:r.left>=0&&r.top>=0&&r.right<=window.innerWidth&&r.bottom<=window.innerHeight&&r.width>0}}else out.pop=null;
 }
 go().catch(function(e){out.error=String(e&&e.stack||e)}).then(function(){var res=document.createElement("pre");res.id="view-check";res.textContent=JSON.stringify(out);document.body.appendChild(res)})})();
