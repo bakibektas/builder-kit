@@ -225,6 +225,12 @@ font-family:var(--kh-kbd-family),var(--kh-font-script);font-size:var(--kh-kbd-si
 line-height:var(--kh-kbd-leading);letter-spacing:var(--kh-kbd-tracking);text-transform:var(--kh-kbd-case)}
 .ksearch input:focus+kbd{display:none}
 .gear{display:none}.js .gear{display:inline-flex}
+/* While Settings shows, the header names it after the product, and the gear becomes the button that closes it. */
+.kcrumb{display:inline-flex;align-items:center;gap:var(--kh-space-4);min-width:0;white-space:nowrap;margin-inline-start:calc(var(--kh-space-4) - var(--kh-space-6))}
+.kcrumb-sep{color:var(--kh-meta-text)}
+.kcrumb-here{overflow:hidden;text-overflow:ellipsis;color:var(--kh-product-name-text);font-family:var(--kh-product-name-family),var(--kh-font-script);
+font-size:var(--kh-product-name-size);font-weight:var(--kh-label-weight);line-height:var(--kh-product-name-leading)}
+.gear>.gear-x{display:none}.gear.is-close>.gear-x{display:block}.gear.is-close>.gear-ico,.gear.is-close>.gear-badge{display:none}
 /* Search results open under the header like a menu, and stay there while the page behind them scrolls, so a search
    typed halfway down a long page still shows its results. */
 #kit-results{position:sticky;top:calc(var(--kh-header-height) + var(--kh-space-6) + var(--kh-space-4));z-index:25;background:var(--kh-menu-bg);color:var(--kh-menu-text);border:var(--kh-border-width) solid var(--kh-menu-border);border-radius:var(--kh-menu-radius);
@@ -647,7 +653,8 @@ line-height:var(--kh-tooltip-leading);letter-spacing:var(--kh-tooltip-tracking);
 .ib::before{content:"";position:absolute;inset:-6px}.ib svg{width:16px;height:16px}
 .ib:hover,.ib:focus,.ib:active{color:var(--kh-info-text-hover);background:none;box-shadow:none}.ib[aria-expanded=true]{color:var(--kh-info-text-selected);background:none}
 .ib.warn,.ib.warn:hover{color:var(--kh-info-warning)}
-.infop{display:none;position:fixed;z-index:60;width:max-content;max-width:min(380px,calc(100vw - 16px));padding:var(--kh-space-4) var(--kh-space-5);white-space:normal}
+/* The info popover opens in the top layer where the browser has one, placed by the script beside its button. */
+.infop{display:none;position:fixed;inset:auto;margin:0;overflow:visible;z-index:60;width:max-content;max-width:min(380px,calc(100vw - 16px));padding:var(--kh-space-4) var(--kh-space-5);white-space:normal}
 .infop.on{display:block}
 
 /* == Decision map == */
@@ -761,10 +768,6 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .cdmsg:empty{display:none}
 .spage{padding:0 0 var(--kh-space-8)}
 .spage-head{display:flex;flex-direction:column;align-items:flex-start;gap:var(--kh-space-3);margin:0 0 var(--kh-space-6)}
-.spage-head .backlink{margin:0}
-.spage-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-5)}
-.spage-title h1{margin:0;color:var(--kh-page-title-text);font-family:var(--kh-page-title-family),var(--kh-font-script);font-size:var(--kh-page-title-size);
-font-weight:var(--kh-page-title-weight);line-height:var(--kh-page-title-leading);letter-spacing:var(--kh-page-title-tracking);text-transform:var(--kh-page-title-case)}
 .sp-conn{margin:0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
 /* clip, unlike hidden, keeps the rounded corners without making a scroll box, so the section list and the
    instructions table header can stay in view as the page scrolls; hidden is the fallback for older browsers. */
@@ -826,7 +829,9 @@ line-height:var(--kh-settings-row-leading);letter-spacing:var(--kh-settings-row-
 /* A path in a help line wraps as a whole onto its own line before it breaks inside. */
 .sp-help code{display:inline-block;max-width:100%}
 .sp-ctl .sp-files{margin:0;padding-top:var(--kh-space-1)}
-.sp-st{display:inline-block;font-size:var(--kh-meta-size);color:var(--kh-meta-text);font-weight:var(--kh-meta-weight);margin-inline-start:var(--kh-space-5)}
+.sp-st{display:inline-block;font-size:var(--kh-meta-size);color:var(--kh-meta-text);font-weight:var(--kh-meta-weight);margin-inline-start:var(--kh-space-5);
+transition:opacity calc(var(--kh-motion-open) * 2) var(--kh-motion-easing)}
+.sp-st.sp-fade{opacity:0}
 .sp-st.ok{color:var(--kh-settings-row-status-ok)}.sp-st.err{color:var(--kh-settings-row-status-error)}
 .sp-row>label .sp-st,.sp-row>.sp-lab .sp-st{display:block;margin:var(--kh-space-1) 0 0}
 .sp-checks{display:flex;flex-wrap:wrap;gap:var(--kh-space-3) var(--kh-space-6)}.sp-checks label{white-space:nowrap}
@@ -1100,9 +1105,12 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .sp-info{display:inline-flex;align-items:center;justify-content:center;width:1.5rem;height:1.5rem;padding:0;border:var(--kh-border-width) solid var(--kh-button-secondary-border);border-radius:var(--kh-button-radius);background:var(--kh-button-secondary-bg);color:var(--kh-button-secondary-text);font:inherit;line-height:1;cursor:pointer}
 .sp-info[aria-expanded=true]{border-color:var(--kh-accent)}
 .sp-info-wrap{position:relative;display:inline-flex;flex:none}
-.sp-infobox{position:absolute;z-index:30;top:calc(100% + var(--kh-space-2));inset-inline-start:0;width:max-content;max-width:min(22rem,calc(100vw - 32px));padding:var(--kh-space-3) var(--kh-space-4);background:var(--kh-menu-bg);color:var(--kh-body-text);border:var(--kh-border-width) solid var(--kh-menu-border);border-radius:var(--kh-button-radius);box-shadow:var(--kh-menu-shadow)}
+/* An info box opens in the top layer, placed by the script beside its button, so a panel that clips cannot cut it. */
+.sp-infobox{position:fixed;inset:auto;margin:0;z-index:60;overflow:visible;width:max-content;max-width:min(22rem,calc(100vw - 32px));padding:var(--kh-space-3) var(--kh-space-4);background:var(--kh-menu-bg);color:var(--kh-body-text);border:var(--kh-border-width) solid var(--kh-menu-border);border-radius:var(--kh-button-radius);box-shadow:var(--kh-menu-shadow)}
 .sp-infobox[hidden]{display:none}
 .sp-infobox p{margin:var(--kh-space-2) 0 0}
+/* A path reads left to right inside a right-to-left page. */
+.sp-files code{direction:ltr;unicode-bidi:isolate}
 @media (max-width:480px){
 .sp-infobox{position:fixed;inset-inline:16px;bottom:16px;top:auto;width:auto;max-width:none}
 }

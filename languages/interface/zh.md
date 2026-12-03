@@ -1167,3 +1167,7 @@
 - launch used title = 此启动链接已用过
 - launch used text = 启动链接只能打开中心一次。要打开中心，请再次使用工具包中心快捷方式。
 - new version reload = 有新版本，重新加载
+- close settings = 关闭设置
+- search settings = 搜索设置
+- search settings label = 按名称、帮助文字或值搜索设置
+- no setting matches = 没有匹配的设置。

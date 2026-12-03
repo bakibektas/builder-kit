@@ -1167,3 +1167,7 @@
 - launch used title = Bu açılış bağlantısı zaten kullanıldı
 - launch used text = Bir açılış bağlantısı merkezi yalnızca bir kez açar. Merkezi açmak için Kit merkezi kısayolunu yeniden kullan.
 - new version reload = Yeni sürüm hazır, yeniden yükle
+- close settings = Ayarları kapat
+- search settings = Ayarlarda ara
+- search settings label = Ayarlarda ada, yardım metnine veya değere göre ara
+- no setting matches = Eşleşen ayar yok.

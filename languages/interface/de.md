@@ -1167,3 +1167,7 @@
 - launch used title = Dieser Startlink wurde schon benutzt
 - launch used text = Ein Startlink öffnet die Zentrale nur einmal. Um die Zentrale zu öffnen, nutze die Verknüpfung der Kit-Zentrale noch einmal.
 - new version reload = Neue Version verfügbar, neu laden
+- close settings = Einstellungen schließen
+- search settings = Einstellungen durchsuchen
+- search settings label = Einstellungen nach Name, Hilfetext oder Wert durchsuchen
+- no setting matches = Keine Einstellung passt.

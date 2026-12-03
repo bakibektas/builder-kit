@@ -163,9 +163,13 @@ S.template = () => {
 
 /* A stand-in hub page: the parts the live refresh treats specially, with the same ids and data attributes. */
 function hub(o) {
-  o = Object.assign({ code: "/*code*/", home: "Fire the tiles", extra: "", task: "Weigh the glaze", task2: "Mix the slip", gen: "3.0.1" }, o);
+  o = Object.assign({ code: "/*code*/", home: "Fire the tiles", extra: "", task: "Weigh the glaze", task2: "Mix the slip", gen: "3.0.1", product: "Kit hub" }, o);
   return '<!doctype html><html lang="en" data-mode="auto"><head><meta name="kit-service" content="cookie"><meta name="generator" content="Builder tracker ' + o.gen + '">' +
-    '<title>Kit hub</title><style id="kit-style">body{}</style></head><body><header><input type="search" id="kit-q"></header><main>' +
+    '<title>Kit hub</title><style id="kit-style">body{}</style></head><body><header class="khead"><div class="kbar">' +
+    '<a class="kname" href="#home" aria-label="' + o.product + '"><span class="kproduct" id="kit-product">' + o.product + "</span></a>" +
+    '<span class="kcrumb" id="kit-crumb" hidden><span class="kcrumb-sep" aria-hidden="true">|</span><span class="kcrumb-here" aria-current="page">Settings</span></span>' +
+    '<div class="ksearch" role="search"><input type="search" id="kit-q" placeholder="Search all projects" aria-label="Search records"></div>' +
+    '<button type="button" class="gear" id="kit-gear" aria-label="Settings"></button></div></header><main>' +
     '<script type="application/json" id="kit-ui">{"s":{}}</script><script type="application/json" id="kit-home">{"n":"' + o.home + '"}</script>' +
     '<div id="home"><table id="ptable"><tbody><tr data-key="glaze"><td class="now">' + o.home + "</td></tr>" + o.extra + "</tbody></table>" +
     '<details class="more"><summary>More</summary><p>Notes</p></details></div><div id="pview" hidden></div><div id="kit-settings" class="spage" hidden></div>' +
@@ -270,6 +274,48 @@ S.settings = async () => {
   for (const fn of h.ctx.listeners && h.ctx.listeners.hashchange || []) fn({});
   await h.run();
   return { during, pages_after: h.calls.fetches.filter((u) => u === "/").length, reloads: h.calls.reloads };
+};
+
+/* The header as Settings leaves it: breadcrumb shown, the gear as a close button, the settings search typed. */
+function settingsHeader(doc) {
+  doc.getElementById("kit-crumb").hidden = false;
+  const gear = doc.getElementById("kit-gear");
+  gear.setAttribute("class", "gear is-close");
+  gear.setAttribute("aria-label", "Close settings");
+  const q = doc.getElementById("kit-q");
+  q.setAttribute("placeholder", "Search settings");
+  q.value = "language";
+}
+function headerState(doc) {
+  const gear = doc.getElementById("kit-gear"), q = doc.getElementById("kit-q");
+  return { crumb: !doc.getElementById("kit-crumb").hidden, gear: [gear.getAttribute("class"), gear.getAttribute("aria-label")],
+    search: [q.getAttribute("placeholder"), q.value], product: text(doc.getElementById("kit-product")) };
+}
+
+/* While Settings shows, news fetches the settings state only: the header stays as Settings left it. */
+S.header_settings = async () => {
+  const h = load(hub());
+  let refreshed = 0;
+  h.ctx.kitSettings = { refresh() { refreshed++; return null; } };
+  h.doc.getElementById("kit-settings").hidden = false;
+  settingsHeader(h.doc);
+  await h.svc.check();
+  h.net.version = "v2";
+  h.net.state = { n: 2 };
+  h.net.page = hub({ product: "Pottery hub", home: "Fire the tiles again" });
+  await h.svc.check();
+  return { refreshed, pages: h.calls.fetches.filter((u) => u === "/").length, header: headerState(h.doc) };
+};
+
+/* A page update that renames the product changes the name only: the script's header state and typed search stay. */
+S.header_page = async () => {
+  const h = load(hub());
+  settingsHeader(h.doc);
+  await h.svc.check();
+  h.net.version = "v2";
+  h.net.page = hub({ product: "Pottery hub", home: "Fire the tiles again" });
+  await h.svc.check();
+  return { home: text(h.doc.querySelector("#home td.now")), header: headerState(h.doc) };
 };
 
 (async () => {

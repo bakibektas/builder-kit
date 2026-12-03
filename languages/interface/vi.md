@@ -1167,3 +1167,7 @@
 - launch used title = Liên kết mở này đã được dùng rồi
 - launch used text = Một liên kết mở chỉ mở trung tâm một lần. Để mở trung tâm, hãy dùng lại lối tắt Trung tâm bộ công cụ.
 - new version reload = Đã có phiên bản mới, tải lại
+- close settings = Đóng cài đặt
+- search settings = Tìm trong cài đặt
+- search settings label = Tìm cài đặt theo tên, nội dung trợ giúp hoặc giá trị
+- no setting matches = Không có cài đặt nào phù hợp.

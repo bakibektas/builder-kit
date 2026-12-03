@@ -33,13 +33,18 @@ function place(ev){var t=ev.target.closest?ev.target.closest(".tl"):null;if(!t)r
 var r=t.getBoundingClientRect();p.style.display="block";var w=p.offsetWidth,h=p.offsetHeight;var l=Math.max(8,Math.min(r.left,window.innerWidth-w-8));
 var tp=r.bottom+4;if(tp+h>window.innerHeight-8)tp=Math.max(8,r.top-h-4);p.style.left=l+"px";p.style.top=tp+"px";p.style.display=""}
 document.addEventListener("mouseover",place);document.addEventListener("focusin",place);
+/* A popover opens in the browser's top layer, above every panel, table or row that clips its overflow, and is placed
+   under its button (above it when there is no room), aligned to the button's start edge and kept inside the window. */
+window.kitPopOpen=function(p,b,gap){if(p.showPopover){if(!p.hasAttribute("popover"))p.setAttribute("popover","manual");try{if(!p.matches(":popover-open"))p.showPopover()}catch(x){}}
+var r=b.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight,vw=document.documentElement.clientWidth||window.innerWidth,vh=window.innerHeight,
+rtl=getComputedStyle(b).direction==="rtl",l=Math.max(8,Math.min((rtl?r.right-w+4:r.left-4),vw-w-8)),t=r.bottom+gap;
+if(t+h>vh-8)t=Math.max(8,r.top-h-gap);p.style.left=l+"px";p.style.top=t+"px"};
+window.kitPopClose=function(p){if(p.hidePopover&&p.hasAttribute("popover")){try{if(p.matches(":popover-open"))p.hidePopover()}catch(x){}}};
 (function(){var cur=null,mode="";
 function ibOf(n){return n&&n.closest?n.closest(".ib"):null}
 function pop(b){return document.getElementById(b.getAttribute("aria-describedby"))}
-function hide(){if(!cur)return;var p=pop(cur);if(p)p.classList.remove("on");cur.setAttribute("aria-expanded","false");cur=null;mode=""}
-function show(b,m){if(cur&&cur!==b)hide();var p=pop(b);if(!p)return;cur=b;mode=m;p.classList.add("on");b.setAttribute("aria-expanded","true");
-var r=b.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight,l=Math.max(8,Math.min(r.left-4,window.innerWidth-w-8)),t=r.bottom+2;
-if(t+h>window.innerHeight-8)t=Math.max(8,r.top-h-2);p.style.left=l+"px";p.style.top=t+"px"}
+function hide(){if(!cur)return;var p=pop(cur);if(p){p.classList.remove("on");kitPopClose(p)}cur.setAttribute("aria-expanded","false");cur=null;mode=""}
+function show(b,m){if(cur&&cur!==b)hide();var p=pop(b);if(!p)return;cur=b;mode=m;p.classList.add("on");b.setAttribute("aria-expanded","true");kitPopOpen(p,b,2)}
 window.infoHide=hide;
 document.addEventListener("mouseover",function(ev){var b=ibOf(ev.target);
 if(b){if(cur!==b)show(b,"hover");return}
@@ -47,7 +52,8 @@ if(cur&&mode==="hover"&&!(ev.target.closest&&ev.target.closest(".infop")))hide()
 document.addEventListener("click",function(ev){var b=ibOf(ev.target);
 if(b){ev.preventDefault();if(cur===b&&mode==="pin")hide();else show(b,"pin");return}
 if(cur&&!(ev.target.closest&&ev.target.closest(".infop")))hide()});
-document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){if(cur){var b=cur;hide();if(b.focus)b.focus()}return}
+/* Escape that closes a popover is used up, so it does not also close the view behind it. */
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){if(cur){var b=cur;hide();ev.preventDefault();if(b.focus)b.focus()}return}
 var b=ibOf(ev.target);if(b&&(ev.key==="Enter"||ev.key===" ")){ev.preventDefault();if(cur===b&&mode==="pin")hide();else show(b,"pin")}});
 document.addEventListener("focusin",function(ev){var b=ibOf(ev.target);if(b){if(!cur||cur!==b)show(b,"focus")}});
 document.addEventListener("focusout",function(ev){var b=ibOf(ev.target);if(b&&cur===b&&mode==="focus")hide()});

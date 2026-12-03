@@ -164,7 +164,9 @@ When you answer in the hub, it saves the answer to the project's decisions recor
 
 ### Settings
 
-Open the gear at the top right. Under **Language** you can set the language for replies and the hub, and choose a default records language for new projects. To change one existing project, open **Project settings** in that project. The assistant translates and renames its current records at the next session and keeps the archives word for word.
+Open the gear at the top right. The header then reads **Kit hub | Settings**, and the gear becomes an X: select it, or press Escape, to go back to the page you opened Settings from. The browser's Back button works too, and the logo or product name always goes to home. While Settings is open, the search box searches the settings by name, help text or value. When a setting is saved, a green **Saved** note shows beside it for about four seconds.
+
+Under **Language** you can set the language for replies and the hub, and choose a default records language for new projects. To change one existing project, open **Project settings** in that project. The assistant translates and renames its current records at the next session and keeps the archives word for word.
 
 | Page | What you can do |
 |---|---|

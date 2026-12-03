@@ -1167,3 +1167,7 @@
 - launch used title = এই খোলার লিংকটি আগেই ব্যবহার করা হয়েছে
 - launch used text = খোলার লিংক হাবটি শুধু একবার খোলে। হাব খুলতে কিট হাব শর্টকাটটি আবার ব্যবহার করুন।
 - new version reload = নতুন সংস্করণ এসেছে, আবার লোড করুন
+- close settings = সেটিংস বন্ধ করুন
+- search settings = সেটিংসে খুঁজুন
+- search settings label = নাম, সহায়তার লেখা বা মান দিয়ে সেটিংসে খুঁজুন
+- no setting matches = কোনো সেটিং মেলেনি।

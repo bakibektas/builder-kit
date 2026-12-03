@@ -1167,3 +1167,7 @@
 - launch used title = Ce lien de lancement a déjà servi
 - launch used text = Un lien de lancement n'ouvre le centre qu'une seule fois. Pour ouvrir le centre, utilisez de nouveau le raccourci du centre du kit.
 - new version reload = Nouvelle version disponible, recharger
+- close settings = Fermer les réglages
+- search settings = Rechercher dans les réglages
+- search settings label = Rechercher un réglage par son nom, son texte d'aide ou sa valeur
+- no setting matches = Aucun réglage ne correspond.

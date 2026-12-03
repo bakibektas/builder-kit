@@ -1167,3 +1167,7 @@
 - launch used title = この起動リンクはすでに使われました
 - launch used text = 起動リンクでハブを開けるのは一度だけです。ハブを開くには、キットハブのショートカットをもう一度使ってください。
 - new version reload = 新しいバージョンがあります。再読み込み
+- close settings = 設定を閉じる
+- search settings = 設定を検索
+- search settings label = 名前、説明文、値で設定を検索
+- no setting matches = 一致する設定はありません。

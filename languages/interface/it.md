@@ -1167,3 +1167,7 @@
 - launch used title = Questo link di avvio è già stato usato
 - launch used text = Un link di avvio apre il centro una sola volta. Per aprire il centro, usa di nuovo il collegamento del centro del kit.
 - new version reload = Nuova versione disponibile, ricarica
+- close settings = Chiudi impostazioni
+- search settings = Cerca nelle impostazioni
+- search settings label = Cerca le impostazioni per nome, testo di aiuto o valore
+- no setting matches = Nessuna impostazione corrisponde.

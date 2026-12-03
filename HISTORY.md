@@ -24,6 +24,7 @@ What changed in each release, and why. Newest first.
 - The session-start model check repeats the Orchestrator setting only when it names a model, since the setting comes from a project's instruction file.
 - The desktop shortcut shows the kit's logo on Windows, macOS and Linux, instead of the system's default icon.
 - The shortcut opens the hub in its own window, without address bar or tabs, with Microsoft Edge or Google Chrome when one is installed, and otherwise in the default browser. A browser without the hub's sign-in gets a page in the hub's language saying why, instead of a line of code.
+- Settings is a view of the hub: the header reads "Kit hub | Settings" in place of the page's heading and back link, the gear becomes an X that (like Escape) returns to the page and scroll position Settings was opened from, the logo always goes home, and the search box searches the settings while they are open. A green "Saved" note fades after about four seconds, and info popups open on top so the Settings panel no longer cuts them.
 
 ## 3.0.0 (2026-11-25)
 

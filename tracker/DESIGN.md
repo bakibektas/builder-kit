@@ -23,8 +23,16 @@ change the hub or make a theme, so you know which choices are deliberate. How th
 
 ## Pages, not pop-ups
 
-- **Settings is a page** of the hub with its own address (`#settings/appearance`), a back button and the section list
-  at its side.
+- **Settings is a page** of the hub with its own address (`#settings/appearance`) and the section list at its side.
+  It has no heading or back link of its own: the header names it, "Kit hub | Settings", next to the logo.
+- **The gear closes what it opened.** While Settings shows, the gear is an X named "Close settings". It returns to the
+  view Settings was opened from (home, or a project with its tab and scroll position), and so does Escape when no
+  field, popup or question has the focus. The browser's Back button works as on any page, and the logo or product
+  name always goes home.
+- **The search box follows the page.** In Settings it searches the settings (row names, help lines and values across
+  every section) and keeps its own text; leaving Settings brings back the project search with its text.
+- **Popups open on top.** An info popup opens in the browser's top layer beside its button and stays inside the
+  window, so no panel, table or row that clips its content can cut it.
 - **Rows open in place.** A change to review, a step of the install plan, a task and a decision each open under their
   own row instead of in a dialog, so the list stays in view.
 - **Change notices live in Settings > Kit setup**, not on the home page. The settings button carries a yellow circle
@@ -39,7 +47,8 @@ change the hub or make a theme, so you know which choices are deliberate. How th
 - A choice button says what happens: "Keep the text as it is now", "Go back to your saved version", "Go back to the
   kit's original".
 - No line that only repeats how saving works ("Each setting is saved when you change it."): a control shows "Saved" or
-  what went wrong beside itself.
+  what went wrong beside itself. "Saved" fades about four seconds later and is then removed, so a screen reader does
+  not read it again; with reduced motion it goes without the fade. What went wrong and a question stay.
 
 ## Settings rows
 

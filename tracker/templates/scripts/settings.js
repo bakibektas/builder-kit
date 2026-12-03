@@ -52,6 +52,25 @@ var KIT_KEEP_SAFE=30;
 function kitKeepDays(raw,saved){raw=String(raw==null?"":raw).trim();if(raw===String(saved==null?"":saved))return{act:"same"};
 if(!/^[0-9]{1,5}$/.test(raw)||+raw<1||+raw>36500)return{act:"bad"};var n=+raw;return{act:n<KIT_KEEP_SAFE?"ask":"save",days:n}}
 /*/prefs-core*/
+/*note-core*/
+/* A "saved" note fades about four seconds after it shows and is then emptied, so a screen reader does not read it
+   again; errors and questions stay. With reduced motion the stylesheet drops the fade, so the note simply goes. */
+var KIT_NOTE_MS=4000,KIT_NOTE_FADE_MS=400;
+function kitNote(m,t,cls,base){clearTimeout(m.kitFade);clearTimeout(m.kitGone);m.textContent=t;m.className=base+(cls?" "+cls:"");
+if(cls!=="ok"||!t)return;m.kitFade=setTimeout(function(){m.classList.add("sp-fade");
+m.kitGone=setTimeout(function(){m.textContent="";m.classList.remove("sp-fade")},KIT_NOTE_FADE_MS)},KIT_NOTE_MS)}
+/*/note-core*/
+/*find-core*/
+/* The settings search: entries are {cat, where, label, help, value}, one per row a Settings page draws, and k is an
+   entry's place in that list. Every word of the query must appear, folded as the project search folds; rows whose
+   label holds every word come first, then the page order. */
+function kitSettingsFind(entries,q,limit){var words=kitWords(q),hits=[],i,k;if(!words.length)return{n:0,items:[]};
+for(i=0;i<entries.length;i++){var e=entries[i],lab=kitFold(e.label),all=kitFold(e.where+"\n"+e.label+"\n"+(e.help||"")+"\n"+(e.value||"")),inLab=true;
+for(k=0;k<words.length;k++){if(all.indexOf(words[k])<0)break;if(lab.indexOf(words[k])<0)inLab=false}
+if(k===words.length)hits.push([inLab?0:1,i])}
+hits.sort(function(a,b){return a[0]-b[0]||a[1]-b[1]});
+return{n:hits.length,items:hits.slice(0,limit).map(function(h){var e=entries[h[1]];return{cat:e.cat,where:e.where,label:e.label,help:e.help||"",k:h[1]}})}}
+/*/find-core*/
 /*instr-core*/
 /* The rows of the shared settings table are {id, roles, start, title, tokens, mark, order}: roles names the groups of
    KIT_GROUPS that load the text, start is true when a role reads it as it starts (not only when a task needs it),
@@ -108,7 +127,7 @@ var live=svc.live,el=kitEl,curRow=null,cat="appearance",root=document.documentEl
 var CATS=[["appearance","cat appearance"],["language","cat language"],["dashboard","cat dashboard"],["assistants","cat assistants"],["instructions","cat instructions"],["skills","cat skills"],["hooks","cat hooks"],["decisions","cat decisions"],["projects","cat projects"],["data","cat data"],["setup","cat setup"],["feedback","cat feedback"],["about","cat about"]];
 var COLS=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
 function S(){return st.settings||{"Appearance":{},"Dashboard":{},"Data and privacy":{},themes:{}}}
-function sync(){st=svc.state();badge()}
+function sync(){st=svc.state();found=null;badge()}
 /* A path under the home folder shows as ~/...; the installer writes forward slashes and Windows back ones, so both
    sides are compared with forward slashes and without letter case. */
 function tilde(p){p=String(p||"").replace(/\\/g,"/");var h=String(st.home||"").replace(/\\/g,"/").replace(/\/$/,"");return h&&p.toLowerCase().indexOf(h.toLowerCase()+"/")===0?"~"+p.slice(h.length):p}
@@ -121,18 +140,25 @@ function files(list){var d=el("div","sp-files");list.forEach(function(f){d.appen
    The popup has nothing to focus, so focus stays on the button. */
 var infoOpen=null;
 document.addEventListener("click",function(){if(infoOpen)infoOpen.close(false)});
-document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&infoOpen)infoOpen.close(true)});
+/* Escape that closes the popup is used up, so it does not also close Settings. */
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&infoOpen){infoOpen.close(true);ev.preventDefault()}});
+/* The popup is placed against the window, so it closes when anything under it scrolls or the window changes size. */
+document.addEventListener("scroll",function(ev){if(infoOpen&&!(ev.target.nodeType===1&&infoOpen.pop.contains(ev.target)))infoOpen.close(false)},true);
+window.addEventListener("resize",function(){if(infoOpen)infoOpen.close(false)});
 function infoButton(label,body){
 var b=el("button","sp-info");b.type="button";b.textContent="?";
 b.setAttribute("aria-label",label);b.setAttribute("aria-expanded","false");
 var pop=el("div","sp-infobox");pop.hidden=true;pop.setAttribute("role","dialog");pop.setAttribute("aria-label",label);
 if(typeof body==="string")pop.textContent=body;else pop.appendChild(body);
 pop.addEventListener("click",function(ev){ev.stopPropagation()});
-var api={close:function(back){pop.hidden=true;b.setAttribute("aria-expanded","false");if(infoOpen===api)infoOpen=null;if(back)b.focus()}};
+var api={pop:pop,close:function(back){kitPopClose(pop);pop.hidden=true;b.setAttribute("aria-expanded","false");if(infoOpen===api)infoOpen=null;if(back)b.focus()}};
 b.addEventListener("click",function(ev){ev.stopPropagation();
 if(!pop.hidden){api.close(false);return}
 if(infoOpen)infoOpen.close(false);
-pop.hidden=false;b.setAttribute("aria-expanded","true");infoOpen=api});
+pop.hidden=false;b.setAttribute("aria-expanded","true");infoOpen=api;
+/* On a narrow window the stylesheet docks the popup at the bottom, so it takes no place from the script. */
+if(window.matchMedia&&matchMedia("(max-width:480px)").matches){if(pop.showPopover){pop.setAttribute("popover","manual");try{pop.showPopover()}catch(x){}}pop.style.left="";pop.style.top=""}
+else kitPopOpen(pop,b,4)});
 var w=el("span","sp-info-wrap");w.appendChild(b);w.appendChild(pop);return w}
 function hostFiles(){return(st.hosts||[]).map(function(h){return h.file})}
 function hostLabel(k){var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;var rs=st.assistants||[];for(i=0;i<rs.length;i++)if(rs[i].key===k)return rs[i].label;
@@ -145,37 +171,62 @@ function keepView(sec,lab,val){var o=overlay();o[sec]=o[sec]||{};o[sec][lab]=val
 function isView(sec,lab){return KIT_VIEW.indexOf(sec+"|"+lab)>=0}
 
 var page,nav,msgEl,built=false;
-function build(){built=true;box.textContent="";var head=el("div","spage-head");
-var back=el("a","backlink",kitT("all projects"));back.href="#home";head.appendChild(back);
-var tl=el("div","spage-title"),h=el("h1",null,kitT("settings"));h.id="sp-title";tl.appendChild(h);
-head.appendChild(tl);
-if(!live)head.appendChild(copyNotice("copy cannot save","copy view works"));box.appendChild(head);
+/* The header names Settings and holds its close button, so the page itself starts with the section list; its heading
+   stays for screen readers only. */
+function build(){built=true;box.textContent="";var h=el("h1","vh",kitT("settings"));h.id="sp-title";box.appendChild(h);
+if(!live){var head=el("div","spage-head");head.appendChild(copyNotice("copy cannot save","copy view works"));box.appendChild(head)}
 var body=el("div","spage-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label",kitT("settings categories"));
 CATS.forEach(function(c){var a=el("a",null,kitT(c[1]));a.href="#settings/"+c[0];a.setAttribute("data-cat",c[0]);a.appendChild(el("span","nbadge"));nav.appendChild(a)});
 page=el("section","sp-page");page.tabIndex=-1;page.setAttribute("aria-labelledby","sp-title");
 function mark(ev){curRow=ev.target.closest?ev.target.closest(".sp-row,.sp-inst,.krow,.sp-group"):null}page.addEventListener("click",mark,true);page.addEventListener("change",mark,true);
 body.appendChild(nav);body.appendChild(page);box.appendChild(body);badge()}
-function show(c,focus){if(!built)build();if(c==="you")c="instructions";if(!PAGES[c])c="appearance";cat=c;box.hidden=false;
+function show(c,focus){if(!built)build();if(c==="you")c="instructions";if(!PAGES[c])c="appearance";cat=c;box.hidden=false;headMode();
 var as=nav.querySelectorAll("a");for(var i=0;i<as.length;i++){if(as[i].getAttribute("data-cat")===c)as[i].setAttribute("aria-current","page");else as[i].removeAttribute("aria-current")}
 draw();if(focus)page.focus({preventScroll:true});
 if(live&&!svc.fresh())svc.load().then(function(r){if(r.ok){sync();if(!box.hidden)draw()}})}
-function draw(){infoOpen=null;logoHold=null;var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep)}
-function hide(){box.hidden=true}
+function draw(){infoOpen=null;logoHold=null;var keep=window.scrollY;page.textContent="";PAGES[cat](page);msgEl=el("p","sp-msg");msgEl.setAttribute("aria-live","polite");page.appendChild(msgEl);window.scrollTo(0,keep);
+if(hitWant&&hitWant.cat===cat)showHit()}
+function hide(){box.hidden=true;headMode()}
+/* While Settings shows, the header carries its breadcrumb and the gear closes it. */
+function headMode(){var on=!box.hidden,c=document.getElementById("kit-crumb");if(c)c.hidden=!on;gear.classList.toggle("is-close",on);badge()}
+/* What the settings search looks through: every row each page draws, drawn apart from the screen as refresh does,
+   kept until the state changes. */
+var ROWS=".sp-row,.sp-sub,.sp-inst,.krow",found=null,hitWant=null;
+function words(n,skip){var c=n.cloneNode(true),x=c.querySelectorAll(skip);for(var i=0;i<x.length;i++)x[i].remove();return c.textContent.replace(/\s+/g," ").trim()}
+function rowLabel(n){var l=n.matches(".sp-row")?n.firstElementChild:n.matches(".sp-inst")?n.querySelector(".sp-ititle"):n.matches(".krow")?n.querySelector(".krow-title"):n;
+return l?words(l,".sp-st,.sp-info-wrap,.ibw"):""}
+function rowValue(n){if(!n.matches(".sp-row"))return"";var v=[],i,s=n.querySelectorAll("select"),f=n.querySelectorAll("input[type=text],input[type=number],.seg [aria-pressed=true],.sp-value");
+for(i=0;i<s.length;i++)if(s[i].selectedIndex>=0)v.push(s[i].options[s[i].selectedIndex].textContent);
+for(i=0;i<f.length;i++)v.push(f[i].tagName==="INPUT"?f[i].value:f[i].textContent);return v.join(" ")}
+function rowHelp(n){var h=n.matches(".sp-row")?n.querySelectorAll(".sp-help"):n.matches(".sp-sub")&&n.nextElementSibling&&n.nextElementSibling.matches(".sp-lede")?[n.nextElementSibling]:n.querySelectorAll(".sp-idesc,.sp-hint"),out=[];
+/* Help lines read as one text in a result, so a line without its own stop gets one. */
+for(var i=0;i<h.length;i++)if(!h[i].hidden){var t=words(h[i],".sp-st");if(t)out.push(/[.!?:。！？।۔]$/.test(t)?t:t+".")}return out.join(" ")}
+function index(){if(found)return found;var u=uid,row=curRow,list=[];found=list;
+CATS.forEach(function(c){var sec=el("section"),where=kitT(c[1]);try{PAGES[c[0]](sec)}catch(x){return}
+var rs=sec.querySelectorAll(ROWS);for(var i=0;i<rs.length;i++){var lab=rowLabel(rs[i]);if(lab)list.push({cat:c[0],where:where,label:lab,help:rowHelp(rs[i]),value:rowValue(rs[i])})}});
+uid=u;curRow=row;return list}
+function find(q,limit){return kitSettingsFind(index(),q,limit||50)}
+/* A search result opens its page and marks its row; the row is found again by its label, so a row opened since the
+   search was drawn does not shift the mark. */
+function mark(c,k){var e=index()[k];if(!e)return;hitWant={cat:c,label:e.label};if(!box.hidden&&cat===c)showHit()}
+function showHit(){var want=hitWant;hitWant=null;var old=page.querySelectorAll(".hit");for(var i=0;i<old.length;i++)old[i].classList.remove("hit");
+var rs=page.querySelectorAll(ROWS),n=null;for(i=0;i<rs.length;i++)if(rowLabel(rs[i])===want.label){n=rs[i];break}if(!n)return;
+n.classList.add("hit");if(n.scrollIntoView)n.scrollIntoView({block:"center"});var f=n.querySelector("select,input,textarea,button,summary");if(f&&f.focus)f.focus({preventScroll:true})}
 /* A change on disk while the settings show: the page is drawn once from the state before and once from the state now,
    and only what differs reaches the screen, a changed row as a fresh row with its own controls. Both drawings number
    their fields alike, so ids play no part in the comparison. Returns kitMerge's result, or null when nothing shows. */
 function refresh(old,now,o){if(box.hidden||!built)return null;var u=uid,a=el("section"),b=el("section"),row=curRow,r;
 st=old;try{PAGES[cat](a)}finally{st=now}uid=u;PAGES[cat](b);curRow=row;
-r=kitMerge(a,b,page,{ids:false,take:true,held:o&&o.held,atomic:function(x){return x.nodeType===1&&/(^|\s)(sp-row|sp-inst|krow)(\s|$)/.test(x.getAttribute("class")||"")}});
+found=null;r=kitMerge(a,b,page,{ids:false,take:true,held:o&&o.held,atomic:function(x){return x.nodeType===1&&/(^|\s)(sp-row|sp-inst|krow)(\s|$)/.test(x.getAttribute("class")||"")}});
 badge();return r}
-window.kitSettings={show:show,hide:hide,refresh:refresh,section:function(){return cat}};
-gear.addEventListener("click",function(){location.hash="#settings/"+(openNotices()?"setup":cat)});
+window.kitSettings={show:show,hide:hide,refresh:refresh,section:function(){return cat},find:find,mark:mark};
+gear.addEventListener("click",function(){if(!box.hidden&&window.kitCloseSettings){window.kitCloseSettings();return}location.hash="#settings/"+(openNotices()?"setup":cat)});
 function openNotices(){return((st.integrity||{}).items||[]).length}
 function changeIcon(n){var w=el("span","chg-ico");w.setAttribute("aria-hidden","true");var NS="http://www.w3.org/2000/svg",sv=document.createElementNS(NS,"svg");sv.setAttribute("viewBox","0 0 12 12");
 var p=document.createElementNS(NS,"path");p.setAttribute("d","M2.5 5a3.5 3.5 0 0 1 6.3-1.6M9.5 7a3.5 3.5 0 0 1-6.3 1.6M8.8 1.6v1.9H6.9M3.2 10.4V8.5h1.9");p.setAttribute("fill","none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","1.3");
 sv.appendChild(p);w.appendChild(sv);if(n!=null)w.appendChild(document.createTextNode(kitNum(n)));return w}
 function badge(){var n=openNotices(),b=document.getElementById("kit-gear-badge");
-if(b){b.hidden=!n;b.textContent="";if(n)b.appendChild(changeIcon(n))}gear.setAttribute("aria-label",n?kitT("settings with changes",{n:kitNum(n)}):kitT("settings"));
+if(b){b.hidden=!n;b.textContent="";if(n)b.appendChild(changeIcon(n))}gear.setAttribute("aria-label",!box.hidden?kitT("close settings"):n?kitT("settings with changes",{n:kitNum(n)}):kitT("settings"));
 var per=kitNoticeCounts((st.integrity||{}).items),bs=nav?nav.querySelectorAll(".nbadge"):[];
 for(var i=0;i<bs.length;i++){var k=per[bs[i].parentNode.getAttribute("data-cat")]||0;bs[i].hidden=!k;bs[i].textContent="";
 if(k){bs[i].appendChild(changeIcon(k));bs[i].setAttribute("aria-label",kitT("changes to review count",{n:kitNum(k)}))}else bs[i].removeAttribute("aria-label")}}
@@ -187,7 +238,7 @@ a.addEventListener("click",function(){ids.forEach(function(x){noticeOpen[x]=true
 if(window.matchMedia){var mq=matchMedia("(prefers-color-scheme: dark)");if(mq.addEventListener)mq.addEventListener("change",function(){if(!box.hidden&&cat==="appearance")draw()})}
 function say(t,cls){if(msgEl){msgEl.textContent=t;msgEl.className="sp-msg"+(cls?" "+cls:"")}}
 function rowSay(where,t,cls){if(!where)return;var m=where.querySelector(".sp-st");if(!m){m=el("span","sp-st");m.setAttribute("aria-live","polite");var l=where.querySelector(".sp-row>label,.sp-row>.sp-lab,.sp-ititle,.krow-title,label,h4");if(l)l.appendChild(m);else where.insertBefore(m,where.firstChild)}
-m.textContent=t;m.className="sp-st"+(cls?" "+cls:"")}
+kitNote(m,t,cls,"sp-st")}
 /* One change, saved through the service at once. where is the row that reports the result. */
 function send(change,done,where){where=where||curRow;if(!live){rowSay(where,kitT("copy cannot save short"),"err");if(done)done(false);return}
 rowSay(where,kitT("saving"));svc.change(change).then(function(r){sync();
