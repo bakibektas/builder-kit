@@ -179,7 +179,9 @@ document.addEventListener("click",function(){if(infoOpen)infoOpen.close(false)})
 /* Escape that closes the popup is used up, so it does not also close Settings. */
 document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&infoOpen){infoOpen.close(true);ev.preventDefault()}});
 /* The popup is placed against the window, so it closes when anything under it scrolls or the window changes size. */
-document.addEventListener("scroll",function(ev){if(infoOpen&&!(ev.target.nodeType===1&&infoOpen.pop.contains(ev.target)))infoOpen.close(false)},true);
+/* Only a scroll that moves the popup's button closes it: the page, or a box the button sits in. The category bar
+   scrolling itself into view, or a list beside the button, leaves it open. */
+document.addEventListener("scroll",function(ev){var t=ev.target;if(!infoOpen)return;if(t.nodeType!==1||t===document.documentElement||t===document.body||t.contains(infoOpen.btn))infoOpen.close(false)},true);
 window.addEventListener("resize",function(){if(infoOpen)infoOpen.close(false)});
 /* The circled i of the project view's info buttons, drawn the same way, so every info button in the hub looks alike. */
 function infoIcon(){var NS="http://www.w3.org/2000/svg",sv=document.createElementNS(NS,"svg");sv.setAttribute("viewBox","0 0 20 20");sv.setAttribute("aria-hidden","true");sv.setAttribute("focusable","false");
@@ -191,7 +193,7 @@ b.setAttribute("aria-label",label);b.setAttribute("aria-expanded","false");
 var pop=el("div","sp-infobox");pop.hidden=true;pop.setAttribute("role","dialog");pop.setAttribute("aria-label",label);
 if(typeof body==="string")pop.textContent=body;else pop.appendChild(body);
 pop.addEventListener("click",function(ev){ev.stopPropagation()});
-var api={pop:pop,close:function(back){kitPopClose(pop);pop.hidden=true;b.setAttribute("aria-expanded","false");if(infoOpen===api)infoOpen=null;if(back)b.focus()}};
+var api={pop:pop,btn:b,close:function(back){kitPopClose(pop);pop.hidden=true;b.setAttribute("aria-expanded","false");if(infoOpen===api)infoOpen=null;if(back)b.focus()}};
 b.addEventListener("click",function(ev){ev.stopPropagation();
 if(!pop.hidden){api.close(false);return}
 if(infoOpen)infoOpen.close(false);
