@@ -296,12 +296,12 @@ Code. Use the kit's [role and task hooks](../INSTALL.md#roles-and-hooks) for tas
 ```json
 {
   "hooks": {
-    "Stop": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" stop", "timeout": 30}]}],
-    "SubagentStop": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" subagent", "timeout": 30}]}],
-    "PostToolUse": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" notify", "timeout": 10}]}],
-    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" notify", "timeout": 10}]}]
+    "Stop": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.1/trail.py\" stop", "timeout": 30}]}],
+    "SubagentStop": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.1/trail.py\" subagent", "timeout": 30}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.1/trail.py\" notify", "timeout": 10}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.1/trail.py\" notify", "timeout": 10}]}]
   },
-  "statusLine": {"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.0/trail.py\" statusline"}
+  "statusLine": {"type": "command", "command": "python3 \"$HOME/.claude/builder-kit/tracker-3.0.1/trail.py\" statusline"}
 }
 ```
 

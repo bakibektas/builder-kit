@@ -1,6 +1,6 @@
 # <Project name>
 
-Kit version 3.0.0. Project memory lives in the five files under `docs/`.
+Kit version 3.0.1. Project memory lives in the five files under `docs/`.
 
 @./AGENTS.md
 

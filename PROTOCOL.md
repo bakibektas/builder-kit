@@ -1,6 +1,6 @@
 # Builder Working Protocol
 
-Kit version 3.0.0 (2026-11-25).
+Kit version 3.0.1 (2026-12-03).
 
 Shared behavior for Claude Code, Codex, Antigravity and Grok Build. Use the controls
 available in the current app or terminal session. Personal preferences belong in

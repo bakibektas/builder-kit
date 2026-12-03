@@ -2,7 +2,7 @@
 
 What changed in each release, and why. Newest first.
 
-## 3.0.1
+## 3.0.1 (2026-12-03)
 
 - Feedback goes to the kit's [GitHub Discussions](https://github.com/bakibektas/builder-kit/discussions). The hub's Feedback button opens it, and the send-feedback skill helps you write a post that you post yourself. The email form, its screenshot folder and the feedback address are gone: a mailbox of private emails and screenshots was the maintainer's to protect, and the address could be imitated.
 - The Kit hub shortcut is now an install answer that `apply` carries out and `verify` checks. When the desktop refuses it, the shortcut goes where the system lists your apps, with the reason. Before, the assistant had only been told to offer it, so a shortcut the user asked for could be missing. [Desktop shortcut](tracker/README.md#desktop-shortcut)

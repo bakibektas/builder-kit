@@ -1,6 +1,6 @@
 # Roadmap
 
-Version 3.0.0 ships instructions for Claude Code, Codex, Antigravity CLI and Grok Build,
+Version 3.0.1 ships instructions for Claude Code, Codex, Antigravity CLI and Grok Build,
 sixteen default skills, project memory in five files, an installer that works from a plan,
 21 language packs and the optional kit hub. This page lists what is not built or not yet checked.
 

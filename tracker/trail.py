@@ -60,7 +60,7 @@ def program_path(name):
     return None
 
 
-VERSION = "3.0.0"
+VERSION = "3.0.1"
 version = VERSION
 HOME = os.path.expanduser("~")
 SOURCE_DIR = Path(__file__).resolve().parent

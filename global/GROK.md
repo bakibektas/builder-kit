@@ -1,6 +1,6 @@
 # Builder Kit instructions
 
-Kit version 3.0.0 (2026-11-25).
+Kit version 3.0.1 (2026-12-03).
 
 <!-- PERSONALIZE: example preferences. Updates preserve this block verbatim unless the user approves a change. -->
 - Preferred name or nickname: Alex. Call me Alex.
