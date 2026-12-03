@@ -122,7 +122,8 @@ class TestMixedLanguages(HubRun):
             with self.subTest(code=code):
                 view = views(html)[keys[code]]
                 self.assertEqual(re.findall(r'<bdi class="did"(?! translate="no")', view), [])
-                self.assertIn('<bdi class="pfolder" translate="no"', view)
+                # The project's folder is not shown under its title: Settings, Projects names it.
+                self.assertNotIn('class="pfolder"', view)
                 self.assertRegex(view, r'<bdi class="an" data-qid translate="no">[^<]+-4</bdi>')
                 # The info texts name the record files as they are on disk, marked so a page translator leaves them.
                 self.assertRegex(view, r'<code translate="no">[^<]+/[^<]+\.md</code>')

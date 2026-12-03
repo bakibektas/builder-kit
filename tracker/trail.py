@@ -4722,6 +4722,13 @@ def dmy_t(t):
     return datetime.fromtimestamp(t).strftime("%d.%m.%y")
 
 
+def map_day(t):
+    """Return the day of timestamp t for a box of the trail map: an SVG tspan that the page script names the way every
+    other date in the hub is named ('3 days ago', '20 Nov')."""
+    d = datetime.fromtimestamp(t).date()
+    return "<tspan data-ts=\"%sT12:00:00\" data-day=\"%s\">%s</tspan>" % (d.isoformat(), d.isoformat(), when_mark(d, True))
+
+
 MONTH_ABBR = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 RECENT_DAYS = 7  # up to this many days back a date reads as "N days ago", after it as "19 Nov"
 
@@ -5120,7 +5127,7 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
             meta = T("map project")
         elif k == "dec":
             lines = wrap_lines("◆ " + n["text"], 30, 2)
-            meta = T("map replaced on", date=dmy_t(n["replaced_at"])) if n.get("replaced_by") else dmy_t(n["when"])
+            meta = T("map replaced on", date=map_day(n["replaced_at"])) if n.get("replaced_by") else map_day(n["when"])
         elif k == "mark":
             lines = [trunc(n["text"], 34)]
         elif k == "ask":
@@ -5132,16 +5139,16 @@ def build_trail_tree(rootname, decs, dseen, st, usage, tevents, fx):
             pre = "✕ " if n["ab"] else ""
             lines = wrap_lines("%s%s) %s" % (pre, n["letter"], n["text"]), 30, 2)
             if n["ab"]:
-                meta = T("map abandoned on", date=dmy_t(n["rev_at"]))
+                meta = T("map abandoned on", date=map_day(n["rev_at"]))
             elif n["state"] in ("cur", "grey") and n["when"] and not n["ask"]:
-                meta = T("map chosen on", date=dmy_t(n["when"]))
+                meta = T("map chosen on", date=map_day(n["when"]))
         n["lines"], n["meta"] = lines, meta
         n["h"] = MM_MARK_H if k == "mark" else 14 + 15 * len(lines) + (14 if meta else 0)
         n["th"] = n["h"] + (24 if n["sr"] else 0) + (36 if n["fail"] else 0)
         body = ["<h4>%s</h4><p%s>%s</p>" % (label_ui(n), ra, e(n["full"] if k != "opt" else "%s) %s" % (n["letter"], n["text"])))]
         d = n["dec"]
         if k == "dec" and d:
-            body.append("<p class=\"k\">%s &middot; %s</p>" % (e(d["date"]), e(d["who"]) if d["who"] else T("unknown")))
+            body.append("<p class=\"k\">%s &middot; %s</p>" % (day_tag(d["date"]), e(d["who"]) if d["who"] else T("unknown")))
             if d["why"]:
                 body.append("<p><span class=\"k\">%s:</span> <span%s>%s</span></p>" % (T("w:WHY"), ra, e(d["why"])))
             if d["options"]:
@@ -6699,7 +6706,7 @@ def ctx_fig(ctx, measured, snaps):
                                                  T("context estimate note")))
     return ("<div class=\"fig tl%s\" data-fig=\"context\" tabindex=\"0\" aria-label=\"%s\"><span class=\"fl\">%s</span><span class=\"fv\">"
             "<span class=\"fnum\">&asymp; %s</span><span class=\"fsub\">%s</span></span><span class=\"ctxbar\" aria-hidden=\"true\">%s</span>%s</div>") % (
-        " fwarn" if warn else "", TA("context aria", n=e(fmt(total), True)), T("session start context"), e(ktok(total)), T("tokens unit"), bar, pop)
+        " fwarn" if warn else "", TA("context aria", n=e(fmt(total), True)), T("session start context"), e(ktok(total)), T("context tokens plain"), bar, pop)
 
 
 def read_raw(path):
@@ -7474,10 +7481,11 @@ def tag_label(key, pack=None):
 
 
 def sentence(word):
-    """Return a field name in sentence case ('WHY' as 'Why', 'SCHLAGWÖRTER' as 'Schlagwörter') for showing it; the
-    records keep their own spelling."""
+    """Return a field name in sentence case for showing it: a name written all in capitals is lowered after its first
+    letter ('WHY' as 'Why', 'SCHLAGWÖRTER' as 'Schlagwörter'); any other keeps its capitals, so German nouns and names
+    inside a label stay ('Nächster Schritt'). The records keep their own spelling."""
     word = (word or "").strip()
-    return word[:1].upper() + word[1:].lower()
+    return word[:1].upper() + (word[1:].lower() if word.isupper() else word[1:])
 
 
 def entry_id(text):
@@ -7565,8 +7573,11 @@ def search_rows(recs, pack):
             add("lesson", en.get("date"), "", en.get("title", ""), _joined("%s: %s" % (mit_w, mit) if mit else "", shown, *other, body),
                 kw + (" archive" if archived else ""), "find/" + en["_a"])
     for t in recs.get("tasks") or []:
-        add("task", t.get("_d", ""), "", t.get("title", ""), _joined(t.get("why"), t.get("status"), t.get("prio"), t.get("epic")), "",
-            "find/" + t["_a"])
+        state = task_state(t) if "closed" in t else ""
+        add("task", t.get("_d", ""), "", t.get("title", ""), _joined(t.get("why")), state, "find/" + t["_a"])
+        # The page writes the task's state, priority and plan as a sentence in the reader's language (search.js
+        # kitRowText), so they travel as fields after the text, each behind a unit separator.
+        rows[-1][4] += "".join("\x1f" + _cap(x, SEARCH_TITLE_MAX) for x in (state, blocked_reason(t), t.get("prio") or "", t.get("epic") or ""))
     for a in recs.get("asks") or []:
         ident, rest = ask_id(a), entry_id(a.get("lead") or a.get("text", ""))[1]
         opts ="; ".join("%s) %s" % (o["letter"], o["text"]) for o in a.get("options") or [])
@@ -7927,6 +7938,22 @@ def blocked_reason(t):
     """Return what a blocked task waits for, the text after 'blocked', or ''."""
     m = BLOCKED.match(t.get("status") or "")
     return t["status"][m.end():].strip() if m else ""
+
+
+WORKED_LINE = re.compile(r"^(\d{4}-\d{2}-\d{2})\s+(.+?)(?:\s+\(([^()]+)\))?\s*$")
+
+
+def worked_html(text, role_words):
+    """Return a task's Worked line ('2026-12-02 Amber Finch (orchestrator)') as HTML in the hub's own forms: the date
+    as every other date, the codename as written and the role by role_words ({role: interface marker}). A line in
+    another form is shown escaped as it is."""
+    from html import escape as e
+    m = WORKED_LINE.match(text or "")
+    if not m:
+        return e(text or "")
+    role = (m.group(3) or "").strip()
+    shown = role_words.get(role.lower()) or e(role)
+    return "%s <span translate=\"no\">%s</span>%s" % (day_tag(m.group(1)), e(m.group(2)), " (%s)" % shown if role else "")
 
 
 def home_figures(entries, alog, decisions, lessons, tasks):
@@ -8456,10 +8483,10 @@ def build_hub():
     A("<div class=\"wbar\">%s</div>" % window_control("home"))
     A("<section class=\"strip\" aria-label=\"%s\">" % TA("totals"))
     A(fig("waiting", T("waiting for you"), "<span class=\"fnum%s\">%d</span>" % (" hot" if tot_wait else "", tot_wait)))
-    A(fig("tasks", T("open tasks"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s%s%s%s</span>" % (
-        tot_open, T("n in progress", n=tot_doing), ", %s" % T("n in review", n=tot_review) if tot_review else "",
-        ", <span class=\"warn\">%s</span>" % T("n blocked", n=tot_blocked) if tot_blocked else "",
-        ", <span class=\"warn\">%s</span>" % T("n done without review", n=tot_unrev) if tot_unrev else "")))
+    A(fig("tasks", T("open tasks"), "<span class=\"fnum\">%d</span><span class=\"fsub\">%s</span>" % (tot_open, list_join(
+        [T("n in progress", n=tot_doing)] + ([T("n in review", n=tot_review)] if tot_review else [])
+        + (["<span class=\"warn\">%s</span>" % T("n blocked", n=tot_blocked)] if tot_blocked else [])
+        + (["<span class=\"warn\">%s</span>" % T("n done without review", n=tot_unrev)] if tot_unrev else [])))))
     A(fig("decisions", T("decisions window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"d\">%d</span>" % tot["dec"]))
     A(fig("lessons", T("lessons window", window=wlabel()), "<span class=\"fnum\" data-wsum=\"l\">%d</span>" % tot["les"]))
     A(fig("tokens", T("tokens window", window=wlabel()),
@@ -8473,9 +8500,9 @@ def build_hub():
     A(quota_fig(quota))
     A("<div class=\"schart\" role=\"group\" aria-labelledby=\"chart-h\"><div class=\"shead\"><h2 id=\"chart-h\">%s</h2>"
       "<button type=\"button\" class=\"quiet\" data-chart-table aria-pressed=\"false\">%s</button></div>"
-      "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div>"
-      "<p class=\"empty\">%s</p></div>" % (
-          T("tokens per day", window=wlabel()), T("show as table"), T("turn on javascript chart"), T("app usage not counted")))
+      "<div id=\"kit-chart\" class=\"chart\"><noscript><p class=\"empty\">%s</p></noscript></div>%s</div>" % (
+          T("tokens per day", window=wlabel()), T("show as table"), T("turn on javascript chart"),
+          "<p class=\"empty\">%s</p>" % T("app usage not counted") if "antigravity" in kit_hosts_on() else ""))
     A("</section>")
 
     def rattr(s):
@@ -8584,7 +8611,8 @@ def build_hub():
     index = {"p": [], "r": []}
     for s in sums:
         pi = len(index["p"])
-        index["p"].append([s["key"], s.get("name") or "", s.get("lang") or "en"])
+        # The folder lets Settings, Projects name each entry of the projects list by its project's name.
+        index["p"].append([s["key"], s.get("name") or "", s.get("lang") or "en", s.get("root") or ""])
         index["r"].extend([pi] + [str(x) for x in row] for row in s.get("_search") or [] if isinstance(row, list) and len(row) == 7)
 
     asked = settings.get("Project languages") or {}
@@ -8596,17 +8624,12 @@ def build_hub():
                 folder_note(s["_state"]), " " + T("saved view old") if s.get("_section") else "")
             if not s.get("built"):
                 return ("<template data-project=\"%s\" data-name=\"%s\"><a class=\"backlink\" href=\"#home\">%s</a>"
-                        "<header class=\"phead\"><div class=\"pmain\"><div class=\"ptitle\"><h1>%s</h1><bdi class=\"pfolder\" "
-                        "translate=\"no\" dir=\"ltr\" title=\"%s\">%s</bdi></div></div></header>%s</template>") % (
-                    e(s["key"], True), e(s["_title"], True), T("all projects"), e(s["_title"]), e(s["root"], True),
-                    e(s["_root_label"]), note)
+                        "<header class=\"phead\"><div class=\"pmain\"><div class=\"ptitle\"><h1>%s</h1></div></div></header>%s</template>") % (
+                    e(s["key"], True), e(s["_title"], True), T("all projects"), e(s["_title"]), note)
             s = dict(s, _section=note + s["_section"])
         built = parse_ts(s.get("built") or "")
         ra = rattr(s)
         have = s.get("lang") or "en"
-        label = s["_root_label"]
-        if label == os.path.basename(s["root"].rstrip("/\\")):  # Fall back to the folder path when a saved project view lacks a display label.
-            label = folder_label(s["root"])
         pid = s.get("pid") or s.get("id") or ""
         want = asked.get(pid) if asked.get(pid) in all_packs() else have
         # What Project settings shows and changes; the page builds the panel from these attributes.
@@ -8626,10 +8649,10 @@ def build_hub():
                 "<span class=\"fsub fline\">%s</span>" % T("n written all time", n=tile_n(written)) if written else ""), r["tok"]),
             s.get("_figs") or "")
         return ("<template data-project=\"%s\" data-name=\"%s\"><a class=\"backlink\" href=\"#home\">%s</a>"
-                "<header class=\"phead\"><div class=\"pmain\"><div class=\"ptitle\"><h1%s>%s</h1><bdi class=\"pfolder\" translate=\"no\" dir=\"ltr\" title=\"%s\">%s</bdi>"
+                "<header class=\"phead\"><div class=\"pmain\"><div class=\"ptitle\"><h1%s>%s</h1>"
                 "<span class=\"pupd\">%s</span></div>%s</div><button type=\"button\" class=\"psetbtn\" data-psettings aria-haspopup=\"dialog\">%s</button></header>"
                 "%s<div class=\"wbar\">%s</div>%s%s</template>") % (
-            e(s["key"], True), e(s["_title"], True), T("all projects"), ra, e(s["_title"]), e(s["root"], True), e(label),
+            e(s["key"], True), e(s["_title"], True), T("all projects"), ra, e(s["_title"]),
             T("rendered", when=dtag(built)) if built else T("rendered unknown"), s.get("_about") or "", T("project settings"),
             pset, window_control("project"), strip, s["_section"])
 
@@ -8924,7 +8947,8 @@ def _write_shortcut(p, kind):
         res = subprocess.run(["osacompile", "-o", p, "-e", apple], capture_output=True, text=True, timeout=60)
         if res.returncode:
             raise ValueError("The shortcut could not be written: %s" % res.stderr.strip())
-        atomic_write(os.path.join(p, "Contents", "Resources", "builder-tracker.txt"), SHORTCUT_MARK + "\n")
+        # The second line tells an update that this shortcut starts the launcher, so it may be left as it is.
+        atomic_write(os.path.join(p, "Contents", "Resources", "builder-tracker.txt"), "%s\nStarts %s\n" % (SHORTCUT_MARK, script))
         if png:
             mac_icon(p, png)
         mac_bundle_info(p)
@@ -9222,6 +9246,25 @@ def refusal_texts(code):
     return lang, direction, {k: ui_text(code, k) for k in hub_module().REFUSAL_EN}
 
 
+def list_join(parts):
+    """Return parts as one list in the interface language, joined with its separator ('a, b' in English, 'a، b' in
+    Arabic, 'a、b' in Chinese)."""
+    out = ""
+    for p in parts:
+        out = T("list pair", a=out, b=p) if out else p
+    return out
+
+
+def kit_hosts_on():
+    """Return the keys of the assistants the kit is on for (their global file carries the kit), or [] when that cannot
+    be read."""
+    try:
+        return [k for k, _lab, _f in hub_paths().enabled_hosts()]
+    except Exception:
+        log_error()
+        return []
+
+
 def mode_serve(idle_minutes=30, open_browser=True):
     """Serve the kit hub from 127.0.0.1 so it can save changes. Run on request and by the desktop shortcut.
 
@@ -9323,6 +9366,11 @@ def build_html(root, maintain=False, collect=True, hook=False, hub=True):
 
     def rec_name(name):
         return "<code translate=\"no\">%s</code>" % e(rec_rel(name))
+
+    def kept_in(*names):
+        """The second line of an info popup: where its records are kept, after the plain sentence."""
+        return "<br><span class=\"ikept\">%s</span>" % T("kept in", files=T("list and", list=", ".join(rec_name(n) for n in names[:-1]),
+                                                                          last=rec_name(names[-1])) if len(names) > 1 else rec_name(names[0]))
     try:
         if migrate_keys(all_entries, decs) and collect:
             rewrite_log(root, all_entries)
@@ -9898,12 +9946,13 @@ def build_html(root, maintain=False, collect=True, hook=False, hub=True):
     dline = day_tag
 
     def field_html(en, labels, skip_none=False, pack=None):
+        # A field may hold Markdown links, such as the Files/assets line of a journal entry, so each is shown as Markdown.
         out_ = []
         for lab in labels:
             v = (en["fields"].get(lab) or "").strip()
             if not v or (skip_none and v.lower().strip(" .") in ("none", "n/a")):
                 continue
-            out_.append("<div><b>%s:</b> %s</div>" % (T("s:" + lab.capitalize()), e(v)))
+            out_.append("<div><b>%s:</b> %s</div>" % (T("s:" + lab.capitalize()), md_inline(v, mdctx)))
         return "".join(out_)
 
     def split_group(rows, tags, what, nrows, heads):
@@ -10323,7 +10372,7 @@ def build_html(root, maintain=False, collect=True, hook=False, hub=True):
             "<div class=\"tacc\"><b>%s</b><ul%s>%s</ul></div>" % (T("acceptance"), ra, "".join("<li>%s</li>" % e(a) for a in acc)) if acc else "",
             "<p><b>%s:</b> %s</p>" % (T("s:Review"), review_long(rv)) if rv else "",
             "".join(review_html(r_) for r_ in revs),
-            "<div class=\"tacc tworked\"><b>%s</b><ul%s>%s</ul></div>" % (T("worked on by"), ra, "".join("<li>%s</li>" % e(w_) for w_ in t["worked"])) if t.get("worked") else "",
+            "<div class=\"tacc tworked\"><b>%s</b><ul%s>%s</ul></div>" % (T("worked on by"), ra, "".join("<li>%s</li>" % worked_html(w_, role_words) for w_ in t["worked"])) if t.get("worked") else "",
             "<dl class=\"tfacts\">%s</dl>" % "".join("<div><dt>%s</dt><dd>%s</dd></div>" % f for f in facts if f) if any(facts) else "",
             task_log(lm) if lm else "") if x)
         cells = ["<td class=\"ts\" data-v=\"%d\"><span class=\"st st-%s\">%s</span></td>" % (state_rank[k_], k_, state_words[k_]),
@@ -10641,7 +10690,7 @@ def build_html(root, maintain=False, collect=True, hook=False, hub=True):
     decisions_body = (tab_group("dec", [("list", list_label, len(dinfo), 3, list_body), ("area", T("by area"), len(active["decisions"]), 3, area_body("decisions")),
                                         ("ledger", T("ledger"), len(ledger.get("own") or {}) or None, 3, ledger_body()), ("trail", T("trail map"), None, 3, trail_body)],
                                   "list", "decisions-tab", TA("decision views"), False, None,
-                                  {"area": T("info area"), "ledger": T("info ledger", file=rec_name("DECISIONS.md")), "trail": T("info trail")},
+                                  {"area": T("info area"), "ledger": T("info ledger") + kept_in("DECISIONS.md"), "trail": T("info trail")},
                                   extra=compact_bar("compact-decisions", "DECISIONS.md", "compact decisions")))
     # The sessions sit beside the journal: both tell what happened, entry by entry and session by session.
     journal_tabs = tab_group("jrn", [("entries", T("entries"), len(jents), 3, journal_body), ("sessions", T("sessions"), len(by), 3, sess_body)],
@@ -10742,14 +10791,14 @@ def build_html(root, maintain=False, collect=True, hook=False, hub=True):
                          ("journal", T("journal"), len(jents), 2, journal_tabs),
                          ("ledger", T("work ledger"), None, 2, ledger_html),
                          ("files", T("files"), len(art_files), 2, art_body)], "plans", "", TA("project sections"), True, {"questions": n_asks}, {
-        "plans": T("info plans", file=rec_name("STATUS.md")),
-        "questions": T("info open questions", file=rec_name("DECISIONS.md"), status=rec_name("STATUS.md")),
-        "decisions": T("info decisions", file=rec_name("DECISIONS.md")),
-        "lessons": T("info lessons", file=rec_name("LESSONS.md")),
-        "research": T("info research", file=rec_name("RESEARCH.md")),
-        "journal": T("info journal", file=rec_name("JOURNAL.md")),
+        "plans": T("info plans") + kept_in("STATUS.md"),
+        "questions": T("info open questions") + kept_in("DECISIONS.md", "STATUS.md"),
+        "decisions": T("info decisions") + kept_in("DECISIONS.md"),
+        "lessons": T("info lessons") + kept_in("LESSONS.md"),
+        "research": T("info research") + kept_in("RESEARCH.md"),
+        "journal": T("info journal") + kept_in("JOURNAL.md"),
         "ledger": T("info work ledger"),
-        "files": T("info files", folder="<code translate=\"no\">%s</code>" % e(art_rel))}))
+        "files": T("info files") + "<br><span class=\"ikept\">%s</span>" % T("kept in", files="<code translate=\"no\">%s</code>" % e(art_rel))}))
     section = "".join(o)
     build_html.last_events = new_ev
     build_html.last_nodes = mm["lines"]

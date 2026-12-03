@@ -288,14 +288,16 @@ class TestRenderedRows(unittest.TestCase):
                                                           "Decision and lesson audit model"])
 
     def test_every_supported_assistant_has_a_tab_with_its_on_or_off_mark(self):
-        self.assertEqual(self.out["assistants"]["tabs"], ["Claude Code On", "Codex Off", "Antigravity (App and CLI) Off", "Grok Build Off"])
+        self.assertEqual(self.out["assistants"]["tabs"], ["Claude Code On", "Codex Off", "Antigravity (app and terminal) Off", "Grok Build Off"])
         self.assertEqual(self.out["assistants"]["panel"], 1)
 
     def test_plan_is_a_dropdown_and_models_are_families_with_recommendations(self):
         plan, orch, helper, reviewer, audit = self.out["assistants"]["selects"]
-        self.assertEqual(plan["options"], ["Not set", "Free", "Pro ($20 a month)", "Max ($100 a month, 5x Pro)",
-                                           "Ultra ($200 a month, 10x Pro a week, no 5-hour limit)", "Team Standard ($25 a seat a month)",
-                                           "Team Premium ($125 a seat a month)", "Enterprise ($20 a seat a month plus usage at API rates)"])
+        # The maker's plan list says prices and allowances in short English; the page says them in words of the pack.
+        self.assertEqual(plan["options"], ["Not set", "Free", "Pro ($20 a month)", "Max ($100 a month, 5 times the Pro allowance)",
+                                           "Ultra ($200 a month, 10 times the Pro allowance a week, no 5-hour limit)",
+                                           "Team Standard ($25 per person a month)", "Team Premium ($125 per person a month)",
+                                           "Enterprise ($20 per person a month, plus usage paid as you go)"])
         # The fixture's file says Max 20x, the plan's earlier name: the list selects Ultra.
         self.assertEqual(plan["value"], "Ultra")
         own = ["Use the assistant's own setting", "Let the assistant choose"]
@@ -311,7 +313,7 @@ class TestRenderedRows(unittest.TestCase):
 
     def test_a_changed_kit_text_has_custom_origin_and_a_customized_mark(self):
         ins = self.out["instructions"]
-        self.assertEqual(ins["pills"], ["Customized"])
+        self.assertEqual(ins["pills"], ["Customised"])
         self.assertEqual(ins["origin"], "Custom")
         self.assertEqual(ins["tags"], ["Claude Code"])
         self.assertEqual(ins["hosttabs"], 0)
@@ -332,7 +334,7 @@ class TestRenderedRows(unittest.TestCase):
     def test_the_review_counts_and_personalization_sit_in_the_one_layout(self):
         self.assertEqual(self.out["decisions"], ["Decisions before a review", "Reviewer", "Lessons before a compaction"])
         you = self.out["you"]
-        self.assertTrue(you["title"].startswith("User personalization"))
+        self.assertTrue(you["title"].startswith("User personalisation"))
         self.assertTrue(you["info"])
         self.assertEqual(you["rows"], ["Name", "Role", "Tone"])
 

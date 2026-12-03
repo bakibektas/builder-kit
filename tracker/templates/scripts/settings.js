@@ -52,6 +52,35 @@ var KIT_KEEP_SAFE=30;
 function kitKeepDays(raw,saved){raw=String(raw==null?"":raw).trim();if(raw===String(saved==null?"":saved))return{act:"same"};
 if(!/^[0-9]{1,5}$/.test(raw)||+raw<1||+raw>36500)return{act:"bad"};var n=+raw;return{act:n<KIT_KEEP_SAFE?"ask":"save",days:n}}
 /*/prefs-core*/
+/*text-core*/
+/* Words the settings write for the reader. t(key, args) is the page's translator, kitT, passed in so these run alone. */
+/* A list in the reader's language: "list pair" joins two parts with that language's separator. */
+function kitJoin(items,t){var s="";(items||[]).forEach(function(x){s=s?t("list pair",{a:s,b:x}):x});return s}
+/* A plan as the maker's list writes it ("Max ($100 a month, 5x Pro)") in the reader's language: the plan's own name
+   stays, the price and allowance are said in words. A part these patterns do not know stays as written. */
+function kitPlanLabel(label,t){var m=/^(.*?)\s*\((.*)\)\s*$/.exec(String(label||"")),name=m?m[1]:String(label||""),out=[];
+name=name==="Free"?t("plan free"):name.replace(/^(.+) trial$/,function(_a,n){return t("plan trial",{name:n})});if(!m)return name;
+m[2].split(/,\s*/).forEach(function(p){var x;
+if((x=/^\$(\d+) a seat a month plus usage at API rates$/.exec(p))){out.push(t("plan per seat",{price:"$"+x[1]}));out.push(t("plan plus api"))}
+else if((x=/^\$(\d+) a seat a month$/.exec(p)))out.push(t("plan per seat",{price:"$"+x[1]}));
+else if((x=/^\$(\d+) a month$/.exec(p)))out.push(t("plan per month",{price:"$"+x[1]}));
+else if((x=/^(\d+)x (.+) a week$/.exec(p)))out.push(t("plan times week",{n:x[1],plan:x[2]}));
+else if((x=/^(\d+)x (.+)$/.exec(p)))out.push(t("plan times",{n:x[1],plan:x[2]}));
+else if(p==="no 5-hour limit")out.push(t("plan no five hour"));else if(p==="price on request")out.push(t("plan on request"));
+else if(p==="paid")out.push(t("plan paid"));else out.push(p)});return name+" ("+kitJoin(out,t)+")"}
+/* The assistants whose token counts Data and privacy lists: those the kit is on for, by the name of their setting in
+   hub-settings.md (Grok Build Desktop shares Grok Build's logs). Without any, all four, so the page is never empty. */
+var KIT_TOKEN_SETTING={claude:"Claude Code",codex:"Codex",antigravity:"Antigravity CLI",grok:"Grok Build","grok-desktop":"Grok Build"};
+function kitTokenHosts(hosts){var out=[],seen={};(hosts||[]).forEach(function(h){var n=KIT_TOKEN_SETTING[h.key];if(n&&!seen[n]){seen[n]=1;out.push([h.key==="grok-desktop"?"grok":h.key,n])}});
+return out.length?out:[["claude","Claude Code"],["codex","Codex"],["antigravity","Antigravity CLI"],["grok","Grok Build"]]}
+/* The installer writes "not given" for a question the person skipped; the field then shows empty, with its hint. */
+function kitBlankAnswer(v){return/^\s*not given\s*\.?\s*$/i.test(String(v==null?"":v))}
+/* An entry of the projects list ({id, folder}) by its project's name, from the hub's index ([key, name, lang, folder]):
+   the folder decides, else the id. Returns {name, id, folder}; id is "" when no name was found, as the name is the id. */
+function kitProjectLabel(entry,plist){function f(p){return String(p||"").replace(/\\/g,"/").replace(/\/+$/,"").toLowerCase()}
+var hit=(plist||[]).filter(function(p){return p[3]&&entry.folder&&f(p[3])===f(entry.folder)})[0]||(plist||[]).filter(function(p){return p[0]===entry.id})[0];
+var name=hit&&hit[1]?hit[1]:"";return{name:name||entry.id,id:name?entry.id:"",folder:entry.folder||""}}
+/*/text-core*/
 /*note-core*/
 /* A "saved" note fades about four seconds after it shows and is then emptied, so a screen reader does not read it
    again; errors and questions stay. With reduced motion the stylesheet drops the fade, so the note simply goes. */
@@ -132,7 +161,9 @@ function sync(){st=svc.state();found=null;badge()}
    sides are compared with forward slashes and without letter case. */
 function tilde(p){p=String(p||"").replace(/\\/g,"/");var h=String(st.home||"").replace(/\\/g,"/").replace(/\/$/,"");return h&&p.toLowerCase().indexOf(h.toLowerCase()+"/")===0?"~"+p.slice(h.length):p}
 function hubFile(){return tilde((st.paths||{}).hub||"~/.builder/hub-settings.md")}
-function colName(c){return kitT("col "+c)}
+/* A column of the projects table by the heading the table itself shows, with the default time window. */
+function colName(c){var w=String(S()["Dashboard"]["Time window"]||"30"),win=w==="all"?kitT("all time"):w==="1"?kitT("one day window"):kitT("days window",{n:kitNum(+w||30)});
+return c==="tasks"?kitT("open tasks"):c==="decisions"?kitT("decisions window",{window:win}):c==="lessons"?kitT("lessons window",{window:win}):c==="tokens"?kitT("tokens window",{window:win}):kitT(c)}
 /* A file name, path or command shows as written: a browser's page translation must not change it. */
 function lit(tag,cls,text){var n=el(tag,cls,text);n.setAttribute("translate","no");return n}
 function files(list){var d=el("div","sp-files");list.forEach(function(f){d.appendChild(lit("code",null,tilde(f)))});return d}
@@ -161,9 +192,10 @@ if(window.matchMedia&&matchMedia("(max-width:480px)").matches){if(pop.showPopove
 else kitPopOpen(pop,b,4)});
 var w=el("span","sp-info-wrap");w.appendChild(b);w.appendChild(pop);return w}
 function hostFiles(){return(st.hosts||[]).map(function(h){return h.file})}
-function hostLabel(k){var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;var rs=st.assistants||[];for(i=0;i<rs.length;i++)if(rs[i].key===k)return rs[i].label;
-return{claude:"Claude Code",codex:"Codex",antigravity:"Antigravity (App and CLI)",grok:"Grok Build"}[k]||k}
-function names(keys){var l=keys.map(hostLabel);return l.length<2?l.join(""):kitT("list and",{list:l.slice(0,-1).join(", "),last:l[l.length-1]})}
+/* Antigravity's name says in words that it covers the app and the terminal tool, so the reader's language says it. */
+function hostLabel(k){if(k==="antigravity")return kitT("antigravity label");var hs=st.hosts||[];for(var i=0;i<hs.length;i++)if(hs[i].key===k)return hs[i].label;var rs=st.assistants||[];for(i=0;i<rs.length;i++)if(rs[i].key===k)return rs[i].label;
+return{claude:"Claude Code",codex:"Codex",grok:"Grok Build"}[k]||k}
+function names(keys){var l=keys.map(hostLabel);return l.length<2?l.join(""):kitT("list and",{list:kitJoin(l.slice(0,-1),kitT),last:l[l.length-1]})}
 
 /* View preferences kept in this browser, laid over the settings the page was built with when there is no service. */
 function overlay(){try{return JSON.parse(kitLs("kit-view")||"{}")||{}}catch(x){return{}}}
@@ -253,8 +285,10 @@ if(route==="browser"){rowSay(where,kitT("saved in browser"),"ok");return}
 /* A view preference sets one value, so a file another program changed meanwhile is read again and the value set on it. */
 rowSay(where,kitT("saving"));svc.project({kind:"hub",values:[[sec,lab,val]]}).then(function(r){sync();rowSay(where,r.ok?kitT("saved"):svc.err(r.body),r.ok?"ok":"err")})}
 function needs(ctl){if(!live){var all=ctl.querySelectorAll?ctl.querySelectorAll("input,select,textarea,button"):[];ctl.disabled=true;for(var i=0;i<all.length;i++)all[i].disabled=true}return ctl}
-/* A file copy of the hub cannot save: one notice at the top of a page says so, in place of a line under each control. */
-function copyNotice(main,second){var n=el("div","sp-copy");n.setAttribute("role","note");n.appendChild(el("p",null,kitT(main)));
+/* A file copy of the hub cannot save: one notice at the top of a page says so, in place of a line under each control.
+   It points to the Kit hub shortcut only when the installer made one ("copy cannot save" and "copy cannot save no
+   shortcut", "copy cannot save project" and "copy cannot save project no shortcut"). */
+function copyNotice(main,second){var n=el("div","sp-copy");n.setAttribute("role","note");n.appendChild(el("p",null,kitT(main+(st.shortcut?"":" no shortcut"))));
 if(second)n.appendChild(el("p",null,kitT(second)));return n}
 /* Keep labels and help in the same place across settings by building rows only through row() and pair().
    Help accepts a string, a node, a styled line {t, cls}, or a list of these. */
@@ -693,8 +727,16 @@ var c=getComputedStyle(s).color;s.parentNode.removeChild(s);return c}
 function contrastWarn(t,rowEl){if(!rowEl)return;if(t[3]!=="colour"||!t[5]||!(+t[6])){rowEl.help("",null,1);return}
 var ratio=colourRatio(usedColour(t[0]),usedColour(t[5]));
 if(ratio!=null&&ratio<+t[6])rowEl.help(kitT("theme contrast",{ratio:(Math.round(ratio*10)/10).toFixed(1),need:String(t[6])}),"warn",1);else rowEl.help("",null,1)}
-function paintVal(btn,t){var cur=getComputedStyle(root).getPropertyValue(t[0]).trim();btn.textContent="";
-if(t[3]==="colour"){var sw=el("i","sp-swatch");sw.style.background=toHex(cur)||"transparent";btn.appendChild(sw)}btn.appendChild(lit("code",null,cur))}
+/* A part's value as a reader sees it: a colour code, a size in pixels, the first font of a list. The value as the
+   theme writes it (a token name, calc(), the whole font list) is the row's second line. */
+function plainVal(t,cur){if(t[3]==="colour")return toHex(cur)||cur;
+if(t[3]==="font"){var first=String(cur).split(",")[0].replace(/^\s*["']?|["']?\s*$/g,"");return first||cur}
+if(t[3]==="length"&&!/^-?[0-9.]+(px|rem|em|%)?$/.test(cur)){var pr=document.createElement("span");pr.style.cssText="position:absolute;visibility:hidden;display:block;width:var("+t[0]+")";
+document.body.appendChild(pr);var w=getComputedStyle(pr).width;pr.parentNode.removeChild(pr);var n=parseFloat(w);if(!isNaN(n)&&/px$/.test(w))return(Math.round(n*10)/10)+" px"}
+return cur}
+function paintVal(btn,t){var cur=getComputedStyle(root).getPropertyValue(t[0]).trim(),shown=plainVal(t,cur);btn.textContent="";btn.title=cur;
+if(t[3]==="colour"){var sw=el("i","sp-swatch");sw.style.background=toHex(cur)||"transparent";btn.appendChild(sw)}btn.appendChild(lit("span",null,shown));
+if(btn._code)btn._code.textContent=shown===cur?t[0]:t[0]+": "+cur}
 function closeToken(save){var ed=tokenEdit;if(!ed)return;tokenEdit=null;if(save&&ed.flush)ed.flush();else if(ed.drop)ed.drop();
 if(ed.node&&ed.node.parentNode)ed.node.parentNode.removeChild(ed.node);if(ed.row)ed.row.help("",null,2)}
 document.addEventListener("pointerdown",function(ev){if(!tokenEdit)return;var n=tokenEdit.node,a=tokenEdit.anchor;
@@ -727,20 +769,23 @@ if(a&&m.toLowerCase().indexOf(a.toLowerCase())===0){m=m.slice(a.length).replace(
 function bucketOf(t){var name=t[0],area=t[1]||"";if(/^--kh-(chart|diagram|legend)/.test(name)||/^(Chart|Chart legend|Chart tooltip|Diagram)\b/.test(area))return "charts";
 if(t[3]==="colour")return "colour";if(t[3]==="font"||/-(family|size|weight|leading|tracking|case)$/.test(name))return "type";return "spacing"}
 function adjustBlock(p){var g=group(p,kitT("adjust theme"),kitT("adjust theme help"),true);g.addEventListener("toggle",function(){adjustOpen=!!g.open});if(adjustOpen)g.open=true;
-g.appendChild(el("p","sp-hint",kitT("theme token mode",{mode:viewMode()})));
+g.appendChild(el("p","sp-hint",kitT("theme token mode",{mode:kitT(viewMode()).toLocaleLowerCase(KIT_UI.lang||undefined)})));
+/* The parts carry the names theme makers write in tracker/THEMING.md, which are English. */
+if(KIT_UI.lang&&KIT_UI.lang.slice(0,2)!=="en")g.appendChild(el("p","sp-hint",kitT("theme parts english")));
 var q=input("","search");q.placeholder=kitT("token search");q.setAttribute("aria-label",kitT("token search"));q.addEventListener("input",filterTokens);
 g.appendChild(row(kitT("token search"),needs(q)));
 var resetAll=needs(button(kitT("theme reset all"),function(){var change=userTheme()?{kind:"theme-reset",name:themeName()}:{kind:"tokens-clear"};
 send(change,function(ok,body){if(!ok)return;takeTheme(body);preview=null;adjustOpen=true;applyLook();draw()},g)},"quiet"));
 var countRow=row(countText(),resetAll);countLab=countRow.querySelector(".sp-lab");g.appendChild(countRow);
-var kinds={},order=["colour","type","spacing","charts"];
+var kinds={},order=["colour","type","spacing","charts"],english=!!(KIT_UI.lang&&KIT_UI.lang.slice(0,2)!=="en");
 (st.tokens||[]).forEach(function(t){var b=bucketOf(t),area=t[1]||kitT("tgroup "+b);if(!kinds[b])kinds[b]={order:[],areas:{}};if(!kinds[b].areas[area]){kinds[b].areas[area]=[];kinds[b].order.push(area)}kinds[b].areas[area].push(t)});
 var tree=[];
 order.forEach(function(b){var pack=kinds[b];if(!pack)return;var kd=el("details","sp-kind");kd.open=true;var total=0;pack.order.forEach(function(a){total+=pack.areas[a].length});
 kd.appendChild(el("summary",null,kitT("theme area count",{name:kitT("tgroup "+b),n:kitNum(total)})));var areas=[];
 pack.order.forEach(function(a){var ad=el("details","sp-parea"),items=pack.areas[a];ad.appendChild(el("summary",null,kitT("theme area count",{name:a,n:kitNum(items.length)})));
-var rows=[];items.forEach(function(t){var btn=el("button","sp-tokval");btn.type="button";paintVal(btn,t);
-var rw=row(shortName(a,t[2]),btn,lit("code","sp-tcode",t[0]));var rb=needs(button(kitT("theme reset"),function(){if(tokenEdit&&tokenEdit.anchor===btn){if(tokenEdit.drop)tokenEdit.drop();closeToken(false)}
+if(english)ad.querySelector("summary").setAttribute("lang","en");
+var rows=[];items.forEach(function(t){var btn=el("button","sp-tokval"),code=lit("code","sp-tcode",t[0]);btn.type="button";btn._code=code;paintVal(btn,t);
+var rw=row(shortName(a,t[2]),btn,code);if(english){var lb=rw.querySelector(".sp-lab");if(lb)lb.setAttribute("lang","en")}var rb=needs(button(kitT("theme reset"),function(){if(tokenEdit&&tokenEdit.anchor===btn){if(tokenEdit.drop)tokenEdit.drop();closeToken(false)}
 preview=null;commitToken(t,t[4]==="all"?"all":viewMode(),"",rw,btn)},"quiet"));var ctl=rw.querySelector(".sp-ctl"),help0=ctl.querySelector(".sp-help");ctl.insertBefore(rb,help0);
 btn.addEventListener("click",function(){openToken(t,rw,btn)});var hay=(window.kitFold?kitFold(shortName(a,t[2])+" "+t[0]+" "+a+" "+(t[2]||"")):(shortName(a,t[2])+" "+t[0]+" "+a+" "+(t[2]||"")).toLowerCase());
 rw._tok=t;rows.push({el:rw,hay:hay});ad.appendChild(rw)});ad.addEventListener("toggle",function(){if(!ad.open||ad._seen)return;ad._seen=1;rows.forEach(function(r){if(r.el._tok)contrastWarn(r.el._tok,r.el)})});kd.appendChild(ad);areas.push({el:ad,rows:rows})});g.appendChild(kd);tree.push({el:kd,areas:areas})});
@@ -844,19 +889,20 @@ M.families.forEach(function(f){fams.push([f,opt(f.id+" latest",f.name)])});
 if(c.type==="file"){var fo=opt(c.name,kitT("from your file",{name:c.name}));fo.setAttribute("translate","no")}
 s.value=c.type==="host"?"host default":c.type==="auto"?"auto":c.type==="family"?c.id+" latest":c.name;
 function explain(){if(!r)return;var ch=kitModelChoice(s.value,M);
-r.help(ch.type==="host"?kitT("model host help"):ch.type==="auto"?kitT("model auto help"):ch.type==="family"?kitT("model family help",{name:ch.name}):kitT("model from file help"))}
+r.help(ch.type==="host"?kitT("model host help"):ch.type==="auto"?kitT(role==="Reviewer"?"model auto help reviewer":role==="Decision audit"?"model auto help audit":"model auto help"):ch.type==="family"?kitT("model family help",{name:ch.name}):kitT("model from file help"))}
 s.addEventListener("change",function(){explain();fn(s.value)});
 s.recommend=function(pl){var rec=kitRecommended(M,role,pl);fams.forEach(function(x){x[1].textContent=rec.indexOf(x[0].id)>=0?kitT("model recommended",{name:x[0].name}):x[0].name})};
 s.recommend(plan);s.attach=function(rw){r=rw;explain();return rw};return s}
 /* The subscription plan: Not set, the maker's plans, or a value from the file that the list does not hold. */
 function planPick(host,cur,fn){var M=(st.models||{})[host]||{plans:[]},c=kitPlanChoice(cur,M),
-vals=[["",kitT("not set")]].concat((M.plans||[]).map(function(p){return[p.name,p.label||p.name]}));
+vals=[["",kitT("not set")]].concat((M.plans||[]).map(function(p){return[p.name,kitPlanLabel(p.label||p.name,kitT)]}));
 if(c.type==="file")vals.push([c.name,kitT("from your file",{name:c.name})]);
 return select(vals,c.type==="none"?"":c.name,fn)}
 var asHost=null,asPanel=null;
 
 /* Older state has only the enabled assistants, so use that list if the full catalogue is missing. */
-function asRows(){var rs=st.assistants||[];return rs.length?rs:(st.hosts||[]).map(function(h){return{key:h.key,label:h.label,state:"on",first_time:false,detect:null}})}
+function asRows(){var rs=st.assistants||[];rs=rs.length?rs:(st.hosts||[]).map(function(h){return{key:h.key,label:h.label,state:"on",first_time:false,detect:null}});
+return rs.map(function(r){return r.key==="antigravity"?Object.assign({},r,{label:hostLabel(r.key)}):r})}
 function asOf(k){return asRows().filter(function(r){return r.key===k})[0]||null}
 function asShow(k,mode,more){asPanel=Object.assign({host:k,mode:mode},more||{});draw()}
 function asInfo(res){return((res.body||{}).info||{}).assistant||{}}
@@ -923,8 +969,9 @@ if(differ){var w=el("p");w.textContent=kitT("files differ",{file:tilde(hs[0].fil
 h.appendChild(infoButton(kitT("where saved"),body))}
 g.appendChild(h);g.appendChild(el("p","sp-lede",kitT("you lede")));p.appendChild(g);
 if(!hs.length)return g;var y=hs[0].you;
-[["name","you name",["you name help"]],["role","you role",["you role help"]],["tone","you tone",["you tone help","language elsewhere"]]].forEach(function(x){var i=needs(input(y[x[0]]));
-i.addEventListener("change",function(){var k=x[0];if(i.value===y[k])return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});g.appendChild(row(kitT(x[1]),i,x[2].map(function(k){return kitT(k)})))});return g}
+[["name","you name",["you name help"]],["role","you role",["you role help"]],["tone","you tone",["you tone help","language elsewhere"]]].forEach(function(x){var blank=kitBlankAnswer(y[x[0]]),i=needs(input(blank?"":y[x[0]]));
+if(blank)i.placeholder=kitT(x[2][0]);
+i.addEventListener("change",function(){var k=x[0];if(i.value===y[k]||(!i.value.trim()&&kitBlankAnswer(y[k])))return;y[k]=i.value;send({kind:"you",field:k,value:i.value})});g.appendChild(row(kitT(x[1]),i,x[2].map(function(k){return kitT(k)})))});return g}
 var HOOK_TITLE={SessionStart:"hook session start",UserPromptSubmit:"hook prompt",SubagentStart:"hook helper start",PreToolUse:"hook before tool",PreInvocation:"hook before run",PostToolUse:"hook after tool",SubagentStop:"hook helper stop",Stop:"hook stop"};
 function hookEvents(text){var data;try{data=JSON.parse(text||"{}")}catch(x){return{}}
 if(!data||typeof data!=="object"||Array.isArray(data))return{};
@@ -993,12 +1040,14 @@ brand.appendChild(row(kitT("product name"),nm,kitT("product name help")));
 brand.appendChild(logoBlock(ap));
 var theme=group(p,kitT("theme heading"),kitT("theme group help"));
 var nms=Object.keys(TH.themes);if(!nms.length)nms=["default"];
-var opts=nms.map(function(n){var t=TH.themes[n]||{};return[n,(t.title||n)+(t.source==="user"?" ("+kitT("your theme")+")":t.source==="settings"?" ("+kitT("settings theme")+")":"")]});
+/* The kit's own themes are named in the reader's language; a theme someone made keeps the name they gave it. */
+function themeTitle(n,t){return t.source==="kit"&&(n==="default"||n==="contrast")?kitT("theme name "+n):(t.title||n)}
+var opts=nms.map(function(n){var t=TH.themes[n]||{};return[n,themeTitle(n,t)+(t.source==="user"?" ("+kitT("your theme")+")":t.source==="settings"?" ("+kitT("settings theme")+")":"")]});
 var acc;
 var sel=select(opts,themeName(),function(v){ap["Theme"]=v;applyLook();if(ap["Accent"]==="theme"&&acc)acc.set(themeAccent());hub("Appearance","Theme",v);draw()});
 var add=needs(button("+",function(){themeAdding=!themeAdding;themeConfirm=false;draw()}));add.setAttribute("aria-label",kitT("theme add"));
 var inline=el("div","sp-inline");inline.appendChild(sel);inline.appendChild(add);
-theme.appendChild(row(kitT("theme"),inline,kitT("theme help",{folder:tilde((st.brand||{}).themes_folder||"~/.builder/themes")})));
+theme.appendChild(row(kitT("theme"),inline,kitT("theme help")));
 if(themeAdding){var name=input("");name.maxLength=40;name.setAttribute("aria-label",kitT("theme name"));
 var make=function(){var v=name.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{0,39}$/.test(v)){name.setCustomValidity(kitT("theme name rule"));if(name.reportValidity)name.reportValidity();return}
 name.setCustomValidity("");send({kind:"theme-create",name:v},function(ok,body){if(!ok)return;takeTheme(body);themeAdding=false;adjustOpen=true;draw()},name.closest(".sp-row"))};
@@ -1092,24 +1141,29 @@ p.appendChild(row(kitT("lessons before compaction"),countField(hs[0].lesson_coun
 projects:function(p){var ps=st.projects||[];sectionHead(p,kitT("cat projects"),kitT("projects lede"));
 p.appendChild(row(kitT("saved in"),files([(st.paths||{}).projects||"~/.builder/projects/projects.md"]),kitT("projects saved help")));
 if(!ps.length){p.appendChild(el("p","empty",kitT("no project entries")));return}
+var known=(kitJSON("kit-index")||{}).p||[];
 ps.forEach(function(x){var r,sw=needs(toggle(!x.hidden,function(on){x.hidden=!on;send({kind:"project",folder:x.folder,hidden:x.hidden},null,r)}));if(!x.folder)sw.disabled=true;
-var lines=[lit("code",null,tilde(x.folder))];if(x.about){var ab=el("span",null,x.about);ab.dir="auto";lines.push(ab)}
-r=row(lit("span",null,x.id),sw,lines);p.appendChild(r)})},
+var L=kitProjectLabel(x,known),where=lit("span","sp-pwhere",L.id?L.id+" · "+tilde(L.folder):tilde(L.folder)),lines=[where];
+if(x.about){var ab=el("span",null,x.about);ab.dir="auto";lines.push(ab)}
+var nm=el("span",null,L.name);nm.dir="auto";if(!L.id)nm.setAttribute("translate","no");
+r=row(nm,sw,lines);p.appendChild(r)})},
 data:function(p){var dp=S()["Data and privacy"];sectionHead(p,kitT("cat data"),kitT("data lede"));
 /* Claude Code deletes chats older than the number the next time it starts, so the number is saved on Enter or on
    leaving the field, never while it is typed, and one below its own 30 days only after the person confirms it here. */
 var days=needs(input(st.retention||"","number"));days.min=1;days.placeholder="30";
 var keepBox=el("div","sp-days"),ask=el("div","sp-confirm"),keepRow,asked=null;ask.hidden=true;ask.setAttribute("data-kit-ask","");keepBox.appendChild(days);keepBox.appendChild(ask);
-function keepDays(){var d=kitKeepDays(days.value,st.retention);if(d.act!=="ask"){ask.hidden=true;asked=null}
+/* "Not set" describes the saved state, so it steps aside while a question about a new number is open. */
+function notSet(show){if(keepRow&&!st.retention)keepRow.help(show?kitT("retention not set"):"",null,1)}
+function keepDays(){var d=kitKeepDays(days.value,st.retention);if(d.act!=="ask"){ask.hidden=true;asked=null;notSet(true)}
 if(d.act==="bad"){rowSay(keepRow,kitT("enter days"),"err");return}if(d.act==="save"){send({kind:"retention",days:d.days},null,keepRow);return}
 if(d.act!=="ask"||(asked===d.days&&!ask.hidden))return;var n=d.days;asked=n;ask.textContent="";ask.appendChild(el("span",null,kitT("retention confirm",{n:kitNum(n)})+" "));
 ask.appendChild(button(kitT("retention keep",{n:kitNum(n)}),function(){ask.hidden=true;asked=null;send({kind:"retention",days:n,confirmed:true},null,keepRow)},"primary"));
-ask.appendChild(document.createTextNode(" "));ask.appendChild(button(kitT("cancel"),function(){ask.hidden=true;asked=null;days.value=st.retention==null?"":st.retention;rowSay(keepRow,"")}));ask.hidden=false}
+ask.appendChild(document.createTextNode(" "));ask.appendChild(button(kitT("cancel"),function(){ask.hidden=true;asked=null;days.value=st.retention==null?"":st.retention;rowSay(keepRow,"");notSet(true)}));ask.hidden=false;notSet(false)}
 days.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();keepDays()}});
 days.addEventListener("blur",keepDays);
 keepRow=row(kitT("keep chats days"),keepBox,[kitT("keep chats help"),st.retention?"":kitT("retention not set")]);p.appendChild(keepRow);
 var g=group(p,kitT("token counts"),kitT("token counts help"));
-["Claude Code","Codex","Antigravity CLI","Grok Build"].forEach(function(a){var k="Read tokens from "+a;g.appendChild(row(a,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},a))))});
+kitTokenHosts(st.hosts).forEach(function(a){var k="Read tokens from "+a[1],nm=hostLabel(a[0]);g.appendChild(row(nm,needs(seg([["on",kitT("read")],["off",kitT("do not read")]],dp[k]||"on",function(v){dp[k]=v;hub("Data and privacy",k,v)},nm))))});
 g.appendChild(row(kitT("token cache"),needs(button(kitT("clear token cache"),function(){send({kind:"cache"})})),kitT("token cache help")))},
 setup:function(p){var S_=st.setup||{},hs=st.hosts||[],P=S_.plan;
 sectionHead(p,kitT("cat setup"),kitT("setup help"));
@@ -1124,7 +1178,7 @@ else if(P)planView(ps,P,S_);
 var rb=el("div","krun");rb.id="kit-run";rb.setAttribute("aria-live","polite");ps.appendChild(rb);drawRun();
 var det=group(p,kitT("installed heading"),kitT("installed lede"),true);det.classList.add("sp-installed");
 if(!hs.length)det.appendChild(el("p","empty",kitT("no global file")));
-hs.forEach(function(h_){var kit=h_.kit||[],dl=el("dl","sp-facts");det.appendChild(el("h5",null,h_.label));
+hs.forEach(function(h_){var kit=h_.kit||[],dl=el("dl","sp-facts");det.appendChild(el("h5",null,hostLabel(h_.key)));
 function fact(k,val,literal,help){var d=el("div"),dd=literal?lit("dd",null,val):el("dd",null,val);d.appendChild(el("dt",null,k));if(help)dd.appendChild(el("span","sp-hint sp-facthelp",help));d.appendChild(dd);dl.appendChild(d)}
 fact(kitT("kit version"),h_.version||kitT("unknown"));fact(kitT("setup global file"),tilde(h_.file),true);
 var sk=kit.filter(function(it){return it.skill}),have=sk.filter(function(it){return it.status!=="removed"}).length;
@@ -1136,9 +1190,10 @@ feedback:feedbackPage,
 about:function(p){sectionHead(p,kitT("cat about"),kitT("about lede"));
 p.appendChild(row(kitT("kit version"),shown(st.version||kitT("unknown"))));
 p.appendChild(row(kitT("language packs"),shown(kitT("packs installed",{n:kitNum(packList().length)}))));
-(st.hosts||[]).forEach(function(h){p.appendChild(row(h.label,shown(tilde(h.file),true),h.version?kitT("file kit version",{v:h.version}):null))});
+(st.hosts||[]).forEach(function(h){p.appendChild(row(hostLabel(h.key),shown(tilde(h.file),true),h.version?kitT("file kit version",{v:h.version}):null))});
 var g=group(p,kitT("saving heading"),kitT(live?"saving live help":"saving shortcut help"));
-if(live)g.appendChild(row(kitT("service"),button(kitT("stop service"),function(){svc.api("POST","/api/stop",{}).then(function(){live=false;svc.live=false;say(kitT("service stopped"),"ok")})}),kitT("service help")));
+/* The way back after stopping is the shortcut only when the installer made one; else the assistant opens the hub. */
+if(live)g.appendChild(row(kitT("service"),button(kitT("stop service"),function(){svc.api("POST","/api/stop",{}).then(function(){live=false;svc.live=false;say(kitT("service stopped"),"ok")})}),kitT(st.shortcut?"service help":"service help no shortcut")));
 else g.appendChild(row(kitT("command"),lit("code","sp-cmd","python3 <tracker folder>/trail.py serve"),kitT("command help")))}};
 
 /* Without the service, the view preferences kept in this browser apply over the ones the page was built with. */

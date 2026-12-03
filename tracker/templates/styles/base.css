@@ -38,7 +38,7 @@ line-height:var(--kh-section-title-leading);letter-spacing:var(--kh-section-titl
 h3,h4,.ph,.sp-sub{color:var(--kh-subsection-title-text);font-family:var(--kh-subsection-title-family),var(--kh-font-script);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight);
 line-height:var(--kh-subsection-title-leading);letter-spacing:var(--kh-subsection-title-tracking);text-transform:var(--kh-subsection-title-case)}
 h3{margin:0 0 var(--kh-space-3)}h4{margin:var(--kh-space-5) 0 var(--kh-space-2)}
-.muted,.sub,.fsub,.pfolder,.pupd,.kfile{color:var(--kh-meta-text);font-family:var(--kh-meta-family),var(--kh-font-script);font-size:var(--kh-meta-size);font-weight:var(--kh-meta-weight);
+.muted,.sub,.fsub,.pupd,.kfile{color:var(--kh-meta-text);font-family:var(--kh-meta-family),var(--kh-font-script);font-size:var(--kh-meta-size);font-weight:var(--kh-meta-weight);
 line-height:var(--kh-meta-leading);letter-spacing:var(--kh-meta-tracking);text-transform:var(--kh-meta-case)}
 .sub{font-size:var(--kh-label-size)}
 
@@ -732,7 +732,7 @@ background:var(--kh-button-primary-bg);color:var(--kh-button-primary-text);box-s
 .waiting>button.quiet,.projects>button.quiet{margin-top:var(--kh-space-3)}
 .phead{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--kh-space-4) var(--kh-space-6);margin:0 0 var(--kh-space-5)}
 .ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-6);min-width:0}
-.pfolder,.pupd{overflow-wrap:anywhere}
+.pupd{overflow-wrap:anywhere}
 .psetbtn{flex:none}
 
 /* == Files == */

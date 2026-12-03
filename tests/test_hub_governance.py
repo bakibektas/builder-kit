@@ -159,7 +159,8 @@ class TestGovernanceInTheHub(HubWrites):
     def test_the_worked_lines_list_who_worked_on_the_task(self):
         cart = self.row("Build the cart")
         self.assertIn("Worked on by", cart)
-        self.assertIn("Quick Fox (helper)", cart)
+        # The date and the role read as everywhere else in the hub: a date element and the role's interface name.
+        self.assertRegex(cart, r'<li><time data-ts="[0-9-]+T12:00:00"[^>]*>[^<]*</time> <span translate="no">Quick Fox</span> \(Helper\)</li>')
 
     def test_home_counts_tasks_in_review_and_done_tasks_without_a_review(self):
         home = self.html.split("<template", 1)[0]
