@@ -106,5 +106,6 @@ If you kept the hub on and accepted the offer to make a desktop shortcut, open i
 - If the plan will not apply, the assistant reports a missing answer, an unsettled choice or a file that changed. Ask it to show the revised plan before applying.
 - If the first reply does not have the expected opening, ask which instruction files the fresh chat actually read.
 - To undo the install, ask to see the matching backup list and the files the plan created before you decide what to restore or remove. [Undo steps](../INSTALL.md)
+- To ask a question or report a problem, post in the kit's [GitHub Discussions](https://github.com/bakibektas/builder-kit/discussions). Posts there are public, so leave out private details; your assistant can help you write the post.
 
 After a successful install, the assistant offers a short version for a [browser or phone](../README.md#browser-and-phone). To start work on your computer, open your project and give your assistant its first request. [Using the Builder Kit](USING.md)

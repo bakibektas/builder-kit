@@ -174,6 +174,7 @@ Open the gear at the top right. Under **Language** you can set the language for 
 | Instructions, Skills and Hooks | Edit instructions and routines or manage automatic checks. |
 | Decisions | Change the decision review and lesson compaction counts. |
 | Kit setup | See what is installed, check changes and review the installer plan. |
+| Send feedback | Find the links to the kit's [GitHub Discussions](https://github.com/bakibektas/builder-kit/discussions), where you post questions, problems and ideas yourself. Posts there are public. |
 
 ## Updating the kit
 

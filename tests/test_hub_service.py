@@ -2,7 +2,6 @@
 # ABOUTME: Every test works in a temporary home folder; nothing reads or writes the real user profile.
 """Settings file round trip, instruction items against the kit defaults, and the write service's limits."""
 
-import base64
 import http.client
 import json
 import os
@@ -413,29 +412,23 @@ class TestService(Home):
                 self.assertEqual(status, 400, body)
                 self.assertTrue(json.loads(body)["error"])
 
-    def test_feedback_http_limit_accepts_full_size_images_without_overwrites(self):
+    def test_the_service_has_no_feedback_route(self):
         cookie = self.connect()
-        self.svc.writer.opener = lambda _folder: None
-        prefix = b"\x89PNG\r\n\x1a\n"
-        first = prefix + b"a" * (5 * 1024 * 1024 - len(prefix))
-        second = prefix + b"b"
-        images = [{"name": "image.png", "data": base64.b64encode(data).decode()} for data in (first, second)]
-        change = {"kind": "feedback-images", "title": "Same title", "files": images}
-        status, body = self.call("/api/feedback", {"change": change}, cookie=cookie)
-        self.assertEqual(status, 200, body)
-        feedback = json.loads(body)["info"]["feedback"]
-        folder = Path(feedback["folder"])
-        self.assertEqual([(folder / name).read_bytes() for name in feedback["files"]], [first, second])
-        status, body = self.call("/api/feedback", {"change": change}, cookie=cookie)
-        self.assertEqual(status, 200, body)
-        self.assertNotEqual(json.loads(body)["info"]["feedback"]["folder"], str(folder))
-        client = http.client.HTTPConnection("127.0.0.1", self.svc.port, timeout=10)
-        try:
-            client.request("POST", "/api/change", headers={"Content-Length": str(hs.MAX_BODY + 1)})
-            with client.getresponse() as response:
-                self.assertEqual(response.status, 413, response.read())
-        finally:
-            client.close()
+        change = {"change": {"kind": "feedback-images", "title": "Map is blank", "files": []}, "base": {}}
+        unknown = self.call("/api/no-such-route", change, cookie=cookie)
+        self.assertEqual(unknown[0], 404, unknown[1])
+        self.assertEqual(self.call("/api/feedback", change, cookie=cookie), unknown)
+        status, body = self.call("/api/change", change, cookie=cookie)
+        self.assertEqual(status, 400, body)
+        self.assertFalse((self.home / ".builder" / "feedback").exists())
+        for path in ("/api/change", "/api/feedback"):
+            client = http.client.HTTPConnection("127.0.0.1", self.svc.port, timeout=10)
+            try:
+                client.request("POST", path, headers={"Content-Length": str(hs.MAX_BODY + 1)})
+                with client.getresponse() as response:
+                    self.assertEqual(response.status, 413, response.read())
+            finally:
+                client.close()
 
     def test_reads_and_writes_are_refused_without_the_right_cookie_and_origin(self):
         cookie = self.connect()
@@ -513,7 +506,7 @@ class TestServeCommand(Home):
 
 
 class TestOperatingSystem(unittest.TestCase):
-    """The feedback email's os line names the operating system and its version, as the send-feedback skill does."""
+    """The Feedback section shows the operating system and its version, for the person to copy into a post."""
 
     def test_os_names_the_system_and_its_version(self):
         import contextlib

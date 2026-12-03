@@ -57,14 +57,6 @@ PERSONALIZE_START = re.compile(r"<!--\s*PERSONALIZE\b")
 PERSONALIZE_END = re.compile(r"<!--\s*/PERSONALIZE\s*-->")
 ABSENT = "absent"
 MAX_BODY = 1 << 20
-MAX_FEEDBACK_IMAGE = 5 * 1024 * 1024
-MAX_FEEDBACK_IMAGES = 10
-# Base64 expands each image separately. The allowance also covers the
-# JSON wrapper, file names and the whole email if the mail link is too long.
-MAX_FEEDBACK_BODY = MAX_FEEDBACK_IMAGES * (4 * ((MAX_FEEDBACK_IMAGE + 2) // 3)) + 3 * MAX_BODY
-# Bound the text kept alongside the screenshots when it outgrows a mail link.
-MAX_FEEDBACK_TEXT = 200 * 1000
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SETTINGS_NAME = "hub-settings.md"
 ANSWERS_NAME = "hub-answers.md"
 # The two records of a project the service may change: an answer is added to the first, a task to the second.
@@ -1213,22 +1205,11 @@ def skill_text(name, when, steps):
     return "---\nname: %s\ndescription: %s\n---\n\n# %s\n\n%s\n" % (name, when.replace("\n", " "), name, steps)
 
 
-def open_folder(path):
-    """Open a folder in the system's file manager, beside the email draft the page opened."""
-    try:
-        if os.name == "nt":
-            os.startfile(path)  # noqa: S606  a folder the service just made inside ~/.builder
-        else:
-            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError:
-        pass
-
-
 MODELS_DIR = Path(__file__).resolve().parent / "models"
 
 
 def os_name():
-    """Return the operating system and its version as the feedback email names it.
+    """Return the operating system and its version, which Settings shows for the person to copy into a post.
 
     Windows 11, macOS 15 or Linux with its distribution when known (Linux (Ubuntu 24.04)); "unknown" when Python
     cannot tell."""
@@ -1869,8 +1850,6 @@ class Writer:
         self.stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         self.backed = set()
         self.lock = threading.Lock()
-        # Keep the folder opener replaceable so tests can record feedback actions without opening a window.
-        self.opener = None
 
     def backup(self, path):
         """Copy path into this session's backup folder before its first change in the session.
@@ -1904,8 +1883,6 @@ class Writer:
                 return self.theme(change, base, {} if info is None else info)
             if change.get("kind") == "own-skill":
                 return self.own_skill(change, {} if info is None else info)
-            if change.get("kind") == "feedback-images":
-                return self.feedback_images(change, {} if info is None else info)
             if change.get("kind") in hub_kit.ASSISTANT_CHANGES:
                 return self.assistant(change, {} if info is None else info)
             plan = plan_change(self.paths, change, info)
@@ -2020,61 +1997,6 @@ class Writer:
             info["assistant"] = hub_kit.assistant_change(self.paths, change)
         except hub_kit.Refusal as exc:
             raise Refused(str(exc), exc.status, key=exc.key, args=exc.args, **exc.extra)
-        return {}
-
-    def feedback_images(self, change, info):
-        """Save feedback attachments in a separate folder for each email.
-
-        A mailto: draft cannot carry attachments, so the owner attaches these from the folder. Only PNG, JPEG, GIF and
-        WebP images are kept, each at most MAX_FEEDBACK_IMAGE bytes, known by their content. change["text"], given when the
-        email was too long for an email link, is the whole email body, kept as message.txt (at most MAX_FEEDBACK_TEXT
-        characters) to attach as well."""
-        title = re.sub(r"[^a-z0-9]+", "-", str(change.get("title") or "feedback").lower()).strip("-")[:50] or "feedback"
-        attachments = {}
-        files = change.get("files") or []
-        if not isinstance(files, list) or len(files) > MAX_FEEDBACK_IMAGES:
-            raise Refused("Choose at most %d screenshots." % MAX_FEEDBACK_IMAGES)
-        for f in files:
-            try:
-                data = base64.b64decode(str(f.get("data") or ""), validate=True)
-            except (ValueError, binascii.Error, AttributeError):
-                continue
-            ext = image_ext(data)
-            if len(data) > MAX_FEEDBACK_IMAGE:
-                raise Refused("Each screenshot can be at most 5 MB.")
-            if not ext:
-                continue
-            base_ = re.sub(r"[^A-Za-z0-9]+", "-", os.path.splitext(str(f.get("name") or "image"))[0]).strip("-")[:40] or "image"
-            stem = base_.lower()
-            name, number = "%s.%s" % (stem, ext), 2
-            while name in attachments:
-                name = "%s-%d.%s" % (stem, number, ext)
-                number += 1
-            attachments[name] = data
-        text = change.get("text")
-        if isinstance(text, str) and text.strip():
-            attachments["message.txt"] = text[:MAX_FEEDBACK_TEXT].encode("utf-8")
-        folder = ""
-        if attachments:
-            parent = os.path.join(self.paths.builder, "feedback")
-            os.makedirs(parent, exist_ok=True)
-            prefix = os.path.join(parent, "%s-%s" % (datetime.now().strftime("%Y-%m-%d"), title))
-            folder, number = prefix, 2
-            while True:
-                try:
-                    os.mkdir(folder)
-                    break
-                except FileExistsError:
-                    folder = "%s-%d" % (prefix, number)
-                    number += 1
-            try:
-                for name, data in attachments.items():
-                    atomic_write_text(os.path.join(folder, name), data)
-            except OSError:
-                shutil.rmtree(folder, ignore_errors=True)
-                raise
-            (self.opener or open_folder)(folder)
-        info["feedback"] = {"folder": folder, "files": list(attachments)}
         return {}
 
     def _hub_fresh(self, base):
@@ -2516,14 +2438,11 @@ class HubService:
             def do_POST(self):
                 svc.last = time.time()
                 path = urlsplit(self.path).path
-                limit = MAX_BODY
-                if path == "/api/feedback" and self._host_ok() and self._origin_ok(True) and self._session_ok():
-                    limit = MAX_FEEDBACK_BODY
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     n = -1
-                if n < 0 or n > limit:
+                if n < 0 or n > MAX_BODY:
                     self.close_connection = True
                     return self._send(413, {"error": "Too large."})
                 # The body is read before any refusal: a reply sent over an unread body resets the connection on Windows.
@@ -2547,14 +2466,11 @@ class HubService:
                 if path == "/api/stop":
                     svc.stopping = True
                     return self._send(200, {"ok": True})
-                if path in ("/api/change", "/api/feedback"):
+                if path == "/api/change":
                     if not isinstance(body, dict) or not isinstance(body.get("change"), dict) or not isinstance(body.get("base", {}), dict):
                         return self._send(400, {"error": "Expected a change and the file versions the page read."})
-                    change = body["change"]
-                    if path == "/api/feedback" and change.get("kind") != "feedback-images":
-                        return self._send(400, {"error": "Expected feedback attachments."})
                     with svc.lock:
-                        status, answer = self._change(change, body.get("base", {}))
+                        status, answer = self._change(body["change"], body.get("base", {}))
                     return self._send(status, answer)
                 return self._send(404, {"error": "Not found."})
 
@@ -2664,19 +2580,6 @@ class HubService:
 # The largest project file the service hands to a preview.
 MAX_PREVIEW = 50 << 20
 PREVIEW_CSP = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src data:; media-src 'self'"
-
-
-def image_ext(data):
-    """Return the file extension of a PNG, JPEG, GIF or WebP image read from its content, or None."""
-    if data.startswith(PNG_SIGNATURE):
-        return "png"
-    if data[:3] == b"\xff\xd8\xff":
-        return "jpg"
-    if data[:6] in (b"GIF87a", b"GIF89a"):
-        return "gif"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return None
 
 
 def project_file(paths, rest):
@@ -2893,24 +2796,6 @@ UI_PENDING = frozenset((
     'diff one changed',
     'diff one removed',
     'diff removed',
-    'fb address',
-    'fb expected',
-    'fb images',
-    'fb images choose',
-    'fb images paste',
-    'fb images rule',
-    'fb open mail',
-    'fb preview',
-    'fb steps',
-    'fb tech',
-    'fb tech help',
-    'fb text',
-    'fb title',
-    'fb type',
-    'fb type bug',
-    'fb type feature',
-    'fb type feedback',
-    'fb type question',
     'feedback link',
     'find a part',
     'font now',
@@ -3034,12 +2919,6 @@ UI_PENDING = frozenset((
     'service help',
     'command',
     'command help',
-    'fb type help',
-    'fb message',
-    'fb kind missing',
-    'fb send',
-    'fb send needs',
-    'fb send ready',
     'role decision audit',
     'model recommended',
     'from your file',
@@ -3055,9 +2934,6 @@ UI_PENDING = frozenset((
     'on needs choices',
     'on choices help',
     'changes to review in setup',
-    'fb attach files',
-    'fb cut saved',
-    'fb cut copy',
     'logo help',
     'logo edit',
     'logo upload',

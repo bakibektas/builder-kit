@@ -50,13 +50,14 @@ Settings and project settings use the same row layout, so people can look in the
 - **A row** has its label on the left, on one line, in a label column of fixed width, and the control on the right.
   What the setting does is a help line directly under the control, in the control column, always in the same style.
   A help line is never beside a control, under the label or above the control.
-- **The control fills its column.** Text fields, text areas, drop areas, the email preview and similar blocks take the
-  whole width of the control column. Every select shares one width.
+- **The control fills its column.** Text fields, text areas and similar blocks take the whole width of the control
+  column. Every select shares one width.
 - **A switch stands alone** in the control column, and its help line says what it does, like every other row. Two
   related switches in one row (show the logo, show the name) are a labelled pair, in the one pair style.
 - **A choice without a sensible default starts with nothing chosen.** The fields that depend on it follow the pick.
-  In Send feedback no kind is chosen until the person picks one, and "Open in my email app" stays off until there is
-  a kind and a title, with a help line that says so.
+- **A link that leaves the hub** goes only to an http or https address and opens in a new window with
+  `rel="noopener noreferrer"`. The Feedback button and Send feedback open the kit's GitHub Discussions this way; the
+  hub sends no feedback itself.
 - **A group of rows inside a section** (such as "Name and logo") has one sub-heading style and its own intro line.
 - **A "?" button** is the only popup of its kind on a settings page. It is a real button, with an accessible name,
   placed in a heading. It opens on click and on Enter or Space, and closes on Escape, a click outside, or a second

@@ -119,8 +119,9 @@ write stays, and a kit text the user changed moves with the change kept.
 The sixteen default skill folders, each containing SKILL.md: checkpoint, create-theme,
 log-lesson, next-task, premortem, research-method, review-task, role-helper,
 role-orchestrator, role-reviewer, send-feedback, session-end, session-start, start-helper,
-switch-language and tidy-records. For the feedback skill, the kit's address is
-feedback-address-removed@example.invalid. [How feedback is sent](README.md#feedback)
+switch-language and tidy-records. The feedback skill helps the user write a post for the
+kit's [GitHub Discussions](https://github.com/bakibektas/builder-kit/discussions), which
+the user then posts. [Feedback](README.md#feedback)
 
 A project you set up gets the template's `AGENTS.md`, five `docs/` records and an
 `artifacts/` starter, plus `CLAUDE.md` when Claude Code is chosen.
@@ -183,7 +184,8 @@ rollback report for any path it could not restore.
 
 **Undo.** Use the matching `backups.txt` under `~/.builder/backups/` to restore files the
 installer replaced or removed. Review `install-plan.md` before removing any files the
-plan created, especially if you have edited them since.
+plan created, especially if you have edited them since. The folder `~/.builder/feedback/`
+may hold screenshots that kit 3.0.0 saved for feedback emails; it can be deleted.
 
 ### What the plan does with the user's existing setup
 

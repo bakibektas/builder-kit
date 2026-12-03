@@ -1,133 +1,59 @@
 ---
 name: send-feedback
-description: Write and send feedback about the Builder Kit to feedback-address-removed@example.invalid, the kit's address for feedback, a bug report, a feature request or a question. Use when the user asks to send any of these. Writes the email in the kit's fixed format, shows the user the whole email and its attachments, and sends it only after the user says yes, through the user's own email connection or a mailto link.
+description: Help the user write a post about the Builder Kit for its GitHub Discussions, for feedback, a bug report, an idea or a question. Use when the user wants to send any of these. Picks the category with the user, drafts the title and body in the user's own words, reminds them the post is public, and gives them the category link to post it themselves.
 roles: any
 ---
 
 # send-feedback
 
-The user can send the kit's makers four kinds of message: a bug report, a feature
-request, feedback, or a question. Every message goes to one address, feedback-address-removed@example.invalid. A
-program sorts that mailbox by reading each email's subject and its last block of lines,
-so the email must follow the format below exactly. You write the email, the user reads
-all of it, and nothing is sent until the user says yes.
+The kit takes feedback, bug reports, ideas and questions on its GitHub Discussions page,
+`https://github.com/bakibektas/builder-kit/discussions`. Posts there are public: anyone
+can read them, and writing one needs a free GitHub account. You help the user write the
+post. The user posts it themselves.
 
-## The format
+## 1. Pick the category
 
-This is the whole email. Words in angle brackets are filled in; everything else stays as
-it is, letter for letter.
+Ask which category fits, unless the user's words already make it clear. Suggest one.
 
-```text
-To: feedback-address-removed@example.invalid
-Subject: [Builder Kit] <Bug report | Feature request | Feedback | Question>: <short title>
+| Category | For |
+|---|---|
+| [Q&A](https://github.com/bakibektas/builder-kit/discussions/categories/q-a) | questions, and things that went wrong, such as a bug |
+| [Ideas](https://github.com/bakibektas/builder-kit/discussions/categories/ideas) | what the user would like the kit to do |
+| [Show and tell](https://github.com/bakibektas/builder-kit/discussions/categories/show-and-tell) | what the user built with the kit, or how they changed it for themselves |
+| [General](https://github.com/bakibektas/builder-kit/discussions/categories/general) | anything else |
 
-<the user's text>
+## 2. Draft the title and the body
 
-Steps to reproduce: <bug reports only>
-What I expected: <bug reports only>
-Screenshots: <n> attached
+Write in the person's own words. Do not add claims, guesses or details of your own; fix
+spelling only if they ask. Ask only for what the user has not told you yet.
 
---- builder-kit-feedback v1 ---
-type: bug | feature | feedback | question
-title: <short title>
-kit: <kit version>
-assistant: <Claude Code | Codex | Antigravity CLI | Grok Build> <version if known>
-os: <Windows 11 | macOS 15 | Linux (Ubuntu 24.04)>
-hub-theme: <theme name>
-language: <interface language code>
-records-language: <code>
-sent-by: assistant
---- end ---
-```
+- **Title:** a few words. Suggest one from the user's words and let them change it.
+- **Body:** what happened or what they would like.
+- **For a problem,** add the steps that lead to it and what the user expected to happen
+  instead. Ask for both if they are missing.
+- **Setup lines,** only if they agree: the kit version (the number in the `Kit version`
+  line of your global instructions file, `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, or the
+  `builder-kit-entry.md` beside it), the assistant you run in (Claude Code, Codex,
+  Antigravity CLI or Grok Build) and the operating system with its version. Ask first,
+  and leave out any line the user does not want.
 
-- The subject names one kind, and `type:` gives the same kind in one word: Bug report is
-  `bug`, Feature request is `feature`, Feedback is `feedback`, Question is `question`.
-- The two lines `Steps to reproduce:` and `What I expected:` are for bug reports only.
-  Leave both out of any other kind of message.
-- `Screenshots:` gives the number of files attached. Leave the line out when nothing is
-  attached.
-- The block from `--- builder-kit-feedback v1 ---` to `--- end ---` is the technical
-  block. It always ends the email.
+## 3. Remind them the post is public
 
-## 1. Ask what to send
+Before you show the draft, tell the user that the post and any screenshot they add are
+public. Ask them to leave out, from the text and from screenshots: names, email
+addresses, folder paths that show their user name, keys and tokens, and other people's
+details. If the draft holds any of these, point it out and offer a version without it.
 
-Ask only for what the user has not told you yet.
+## 4. Show the draft and the link
 
-1. **The kind.** If it is not clear which of the four kinds the user means, ask.
-2. **A short title**, a few words. Suggest one from the user's own words and let them
-   change it.
-3. **The text.** Use the user's own words. Do not add claims, guesses or details of your
-   own; fix spelling only if they ask.
-4. **For a bug report,** the steps that lead to the problem and what the user expected to
-   happen instead. Ask for both if they are missing.
-5. **Attachments.** Ask whether the user wants to add screenshots or other files. Attach
-   only files the user names or gives you.
-
-## 2. Fill in the technical block
-
-Take each value from what you can see. When you cannot find one, write `unknown`; never
-guess.
-
-- `kit:` the number in the `Kit version` line of your global instructions file
-  (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, or the `builder-kit-entry.md` beside it).
-- `assistant:` the name of the assistant you run in: Claude Code, Codex, Antigravity CLI
-  or Grok Build. Add its version only if you already know it.
-- `os:` the operating system you run on, with its version when you know it: `Windows 11`,
-  `macOS` with its major version such as `macOS 15`, or `Linux` with its distribution and
-  version in brackets such as `Linux (Ubuntu 24.04)`.
-- `hub-theme:` the `Theme:` line under `## Appearance` in `~/.builder/hub-settings.md`.
-  When the file or the line is missing, write `default`.
-- `language:` the `Interface language:` line in the same section of that file. When it is
-  missing or reads `auto`, use the code in the `Language` line of the preferences block in
-  your global instructions file.
-- `records-language:` the code in the `Records language` line of that preferences block.
-- `sent-by:` always `assistant`.
-
-The email never adds personal data the user did not write: no name, email address,
-project name, folder path or file content, unless the user put it in their own text. If
-the user asks you to leave the technical lines out, keep `type:`, `title:` and `sent-by:`
-between the two marker lines and leave the others out.
-
-## 3. Show the whole email and ask
-
-Show the user the complete email exactly as it will be sent: the `To:` line, the subject,
-the body and the technical block. Below it, list each attachment by its file name. Then
-ask one question: "Shall I send this to feedback-address-removed@example.invalid?"
-
-- Only a clear yes sends it. If the user asks for a change, make it, show the whole email
-  again and ask again.
-- The user's yes covers only the email they saw. If anything changes after it, ask again.
-- A request made earlier, such as "just send it", does not replace this step. The skill
-  never sends anything the user has not seen.
-
-## 4. Send it
-
-**When you have the user's own email connection,** for example a Gmail or Outlook
-connector that sends mail from the user's account, send the email through it: to
-feedback-address-removed@example.invalid only, with the subject and body exactly as shown and the listed files
-attached. If the connection can only make a draft, make the draft and tell the user to
-open it and press send. Afterwards say in one line what was sent, or that the draft waits.
-
-**Otherwise,** give the user a mailto: link that opens a new email in their own email app
-with the address, the subject and the body filled in:
-
-```text
-mailto:feedback-address-removed@example.invalid?subject=<the subject>&body=<the body>
-```
-
-- Percent-encode the subject and the body, so the link survives: a space becomes `%20`, a
-  line end `%0D%0A`, and `&`, `?`, `#`, `%` and `+` become `%26`, `%3F`, `%23`, `%25` and
-  `%2B`.
-- A mailto: link cannot carry files. Tell the user which files to attach, with the folder
-  each one is in.
-- Some email apps cut a long link. Show the plain text of the email as well, and tell the
-  user to paste it in if the body arrives shortened.
+Show the title and the body exactly as they would post them, then the link of the
+category you chose together. Tell the user to open the link, choose New discussion, and
+paste the title and the body there. They can attach screenshots there themselves, after
+checking them for private details.
 
 ## Rules that never bend
 
-1. feedback-address-removed@example.invalid is the only recipient: no other address, no copy and no blind copy.
-2. The skill never sends anything the user has not seen, and sends nothing without their
-   yes.
-3. The skill never adds personal data the user did not write.
-4. It sends each email once. If sending fails, say so and offer the mailto: link instead;
-   do not retry on your own.
+1. The assistant never posts on the person's behalf. The user posts it themselves.
+2. The assistant never uses their GitHub or email connections for this, even when such a
+   connection is available.
+3. The draft never adds personal data the user did not write.

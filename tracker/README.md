@@ -180,7 +180,7 @@ View controls can still change how the page looks in your browser.
 | Dashboard | Set the default date window, visible columns, sort order and which projects to show. The hub remembers its last view. |
 | Projects | Review the optional projects list and choose which projects to show. |
 | Data and privacy | Choose which logs to read, clear the token cache and set Claude Code's chat retention. |
-| Send feedback | Prepare a draft in your email app. Review and send it there. |
+| Send feedback | Open the kit's GitHub Discussions and its categories. [Send feedback](#send-feedback) |
 | About | See the kit version and settings files, or stop the local service. |
 
 ### Kit texts, change notices and Kit setup
@@ -222,10 +222,11 @@ fonts, spacing and other details. Settings that save to a custom theme stay in
 
 ### Send feedback
 
-The form can save up to ten images of 5 MiB each for you to attach to the draft.
-An email link cannot attach the files. If the draft is too long for the link,
-the service saves the full text in `message.txt` beside the images under
-`~/.builder/feedback/`.
+The header's **Feedback** button and this page open the kit's
+[GitHub Discussions](https://github.com/bakibektas/builder-kit/discussions) in a new
+window, where you post questions, problems and ideas yourself. Posts there are public;
+the page lists what to leave out and shows the kit version and operating system for you
+to copy. The hub sends nothing.
 
 ### Open the hub with the settings service
 

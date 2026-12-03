@@ -492,8 +492,8 @@ class TestModelLists(Home):
         self.assertEqual(hs.assistant_values("claude", {"Plans": "Claude Code=unknown"})["plan"], "")
 
 
-class TestOwnTextsAndFeedback(TestSharedTexts):
-    """The owner's own skills and paragraphs are written for every assistant; feedback images land in their folder."""
+class TestOwnTexts(TestSharedTexts):
+    """The owner's own skills and paragraphs are written for every assistant."""
 
     def test_an_own_skill_is_written_for_every_assistant_and_can_be_deleted(self):
         self.apply({"kind": "own-skill", "name": "release-notes", "when": "When a release is cut.", "steps": "1. List the changes.\n2. Sort them."})
@@ -532,18 +532,6 @@ class TestOwnTextsAndFeedback(TestSharedTexts):
         self.assertEqual(sorted(c for c in calls if c[1] is None and not c[2]), [("release-notes", None, False)] * 2)
         self.assertEqual(sorted(c[0] for c in calls if c[1]), ["AGENTS.md", "CLAUDE.md"])
         self.assertEqual(len([c for c in calls if c[2]]), 2)
-
-    def test_feedback_images_are_saved_in_their_own_folder(self):
-        opened, info = [], {}
-        w = hs.Writer(self.paths)
-        w.opener = opened.append
-        w.apply({"kind": "feedback-images", "title": "Map is blank!", "files": [{"name": "shot 1.png", "data": b64(PNG)}, {"name": "x.exe", "data": b64(b"MZ")}]},
-                hs.state(self.paths)["hashes"], info)
-        folder = Path(info["feedback"]["folder"])
-        self.assertEqual(folder.parent, self.home / ".builder" / "feedback")
-        self.assertRegex(folder.name, r"^\d{4}-\d{2}-\d{2}-map-is-blank$")
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["shot-1.png"])
-        self.assertEqual(opened, [str(folder)])
 
 
 class TestPackFallback(unittest.TestCase):

@@ -4,6 +4,7 @@ What changed in each release, and why. Newest first.
 
 ## 3.0.1
 
+- Feedback goes to the kit's [GitHub Discussions](https://github.com/bakibektas/builder-kit/discussions). The hub's Feedback button opens it, and the send-feedback skill helps you write a post that you post yourself. The email form, its screenshot folder and the feedback address are gone: a mailbox of private emails and screenshots was the maintainer's to protect, and the address could be imitated.
 - The Kit hub shortcut is now an install answer that `apply` carries out and `verify` checks. When the desktop refuses it, the shortcut goes where the system lists your apps, with the reason. Before, the assistant had only been told to offer it, so a shortcut the user asked for could be missing. [Desktop shortcut](tracker/README.md#desktop-shortcut)
 - The hub shows every project in the projects list, and install, update, `migrate`, `init` and the session-start hook add registered projects missing from the list. A project set up before the hub had not shown. Setting the kit up again in such a project lists it with its own id and description; the installer reads no assistant conversations to find projects.
 - Upgrading or setting up a project refuses when its folder, its `docs` folder or a record, archive or template target is a link, and names the link. Following it could read a file from outside the project or write outside it.

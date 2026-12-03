@@ -177,7 +177,7 @@ def find_browser():
 # Runs inside the rendered hub: opens the project's settings dialog and every Settings section, checks each row
 # and writes what it found into the page, where the dumped page carries it back.
 CHECKER = r"""
-(function(){var out={sections:{},count:{},dialog:[],copy:{},kind:null,mail:null},cats=[];
+(function(){var out={sections:{},count:{},dialog:[],copy:{},feedback:null,header:null},cats=[];
 function txt(n){return(n&&n.textContent||"").replace(/\s+/g," ").trim().slice(0,50)}
 function rows(scope,where){var bad=[];
 [].forEach.call(scope.querySelectorAll(".sp-row"),function(r,i){var k=[].slice.call(r.children),name=where+" row "+(i+1)+" "+txt(k[0]);
@@ -215,7 +215,9 @@ if(ed&&!ed.hidden){ins.order=[].map.call(ed.children,function(k){return k.hidden
 var dk=ed.querySelector(".sp-idiff .kdiff");ins.diff=dk?{del:dk.querySelectorAll(".kd-del.kd").length,add:dk.querySelectorAll(".kd-add.kd").length,sum:txt(dk.querySelector(".kdiff-sum")),toggle:!!ed.querySelector(".sp-idiff .kx-btn")}:null;
 ins.tools=[].map.call(ed.querySelectorAll(".sp-itools button"),txt);ins.cols=[].map.call(ed.querySelectorAll(".sp-col"),function(c){var h=c.querySelector(".sp-colhead .htag"),q=c.querySelector(".sp-colhead .sp-colpath"),r=c.querySelector(":scope>button");return[txt(h),!!q,r?txt(r):""]});var ac=ed.querySelector(".sp-iacts");ins.acts=ac?[].map.call(ac.querySelectorAll("button"),function(b){return[txt(b),b.disabled]}):[];
 var tb=ed.querySelector(".sp-itools button");if(tb){tb.disabled=false;tb.click();ins.opened=[txt(tb),!ed.querySelector(".sp-itext").hidden]}}}out.instructions=ins}
-if(c==="feedback"){out.kind=page.querySelectorAll('.seg button[aria-pressed="true"]').length;var m=page.querySelector("button.primary");out.mail=m?m.disabled:null}});
+if(c==="feedback"){out.feedback={links:[].map.call(page.querySelectorAll("a"),function(a){return[a.getAttribute("href"),a.target,a.rel]}),
+fields:page.querySelectorAll("input,textarea,select,button").length,details:(page.querySelector(".fb-details")||{}).textContent||""}}});
+var hf=document.querySelector(".kfeed");out.header=hf?[hf.getAttribute("href"),hf.target,hf.rel]:null;
 var res=document.createElement("pre");res.id="rows-check";res.textContent=JSON.stringify(out);document.body.appendChild(res)})();
 """
 
@@ -334,20 +336,15 @@ class TestRenderedRows(unittest.TestCase):
         self.assertTrue(you["info"])
         self.assertEqual(you["rows"], ["Name", "Role", "Tone"])
 
-    def test_feedback_kind_starts_unchosen_and_the_email_waits_for_it(self):
-        self.assertEqual(self.out["kind"], 0)
-        self.assertIs(self.out["mail"], True)
-
-
-
-
-class TestFeedbackAssistantLine(unittest.TestCase):
-    """The global file's version is the kit's; the feedback email must not present it as the assistant's version."""
-
-    def test_the_assistant_line_names_the_assistant_only(self):
-        src = (Path(__file__).resolve().parents[1] / "tracker" / "templates" / "scripts" / "settings.js").read_text(encoding="utf-8")
-        line = src[src.index('"assistant: "'):src.index('"os: "')]
-        self.assertNotIn("version", line)
+    def test_feedback_links_the_discussions_and_holds_no_form(self):
+        site = "https://github.com/bakibektas/builder-kit/discussions"
+        cats = [site + "/categories/" + c for c in ("q-a", "ideas", "show-and-tell", "general")]
+        fb = self.out["feedback"]
+        self.assertEqual([link[0] for link in fb["links"]], [site] + cats)
+        self.assertEqual({tuple(link[1:]) for link in fb["links"]}, {("_blank", "noopener noreferrer")})
+        self.assertEqual(fb["fields"], 0)
+        self.assertRegex(fb["details"], r"^Builder Kit \S+\n\S")
+        self.assertEqual(self.out["header"], [site, "_blank", "noopener noreferrer"])
 
 
 class TestOpenInstruction(unittest.TestCase):

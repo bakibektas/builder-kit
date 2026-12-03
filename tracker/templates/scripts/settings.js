@@ -46,19 +46,6 @@ function words(t){return String(t||"").replace(/\s+/g," ").trim()}
 (items||[]).forEach(function(it){if(kitNoticePages(it)[0]!==page)return;var file=path(it.key||it.file),ok=it.approved==null?null:words(it.approved);
 (copies||[]).forEach(function(e){var c=(e.copies||{})[it.host];if(!c||path(c.path)!==file)return;var w=words(text(c));
 if(e.key&&ok!==null&&w&&ok.indexOf(w)>=0)return;(out[e.id]=out[e.id]||[]).push(it.id)})});return out}
-/* Windows hands an email link to the email app only up to about 2,000 characters, and some email apps cut a longer
-   one, so no link the page opens is longer. */
-var KIT_MAILTO_MAX=2000;
-/* Returns {url, cut}: the email m ({to, subject, body, keep}) as a mailto: link (RFC 6068), each value encoded as
-   UTF-8 with CRLF line breaks. A link longer than limit loses the end of the free text, never keep (the end of the
-   body, which the automation that reads the email needs), and note stands where the cut text was. The text is cut
-   between whole characters, as half of one cannot be encoded. */
-function kitMailto(m,limit,note){function enc(s){return encodeURIComponent(String(s).replace(/\r?\n/g,"\r\n"))}
-var head="mailto:"+m.to+"?subject="+enc(m.subject)+"&body=",url=head+enc(m.body);if(url.length<=limit)return{url:url,cut:false};
-var keep=m.keep||"",main=Array.from(m.body.slice(0,m.body.length-keep.length)),lo=0,hi=main.length;
-function at(n){return head+enc(main.slice(0,n).join("").replace(/\s+$/,"")+"\n\n"+note+"\n\n"+keep)}
-while(lo<hi){var mid=Math.ceil((lo+hi)/2);if(at(mid).length<=limit)lo=mid;else hi=mid-1}
-return{url:at(lo),cut:true}}
 /* What the Keep chats field does with what was typed, against the number saved: "same" leaves it, "bad" asks for a
    number, "ask" asks before saving a number below Claude Code's own 30 days, "save" saves it. */
 var KIT_KEEP_SAFE=30;
@@ -539,59 +526,27 @@ noticeRows=kitNoticeRows((st.integrity||{}).items,copies,copyText,page);
 rows.forEach(function(r){if(r.noticeIds&&r.noticeIds.length)noticeRows[r.id]=r.noticeIds});
 weightBlock(p,rows,sel,page);instTable(p,rows,sel,sort,opt)}
 
-/* No kind is chosen until the person picks one: a guess would send a question as a bug report. */
-var FB={type:null,title:"",text:"",steps:"",expected:"",tech:true,images:[],reading:0,saving:false};
-var FB_IMAGE_MAX=5*1024*1024,FB_IMAGES_MAX=10;
-var FB_TYPES=[["bug","Bug report","fb type bug"],["feature","Feature request","fb type feature"],["feedback","Feedback","fb type feedback"],["question","Question","fb type question"]];
+/* Questions, problems and ideas go to the kit's GitHub Discussions, where posts are public and GitHub keeps them; the
+   hub sends nothing itself. The category addresses are those of CONTRIBUTING.md. */
+var FB_SITE="https://github.com/bakibektas/builder-kit/discussions";
+var FB_CATS=[["Q&A","https://github.com/bakibektas/builder-kit/discussions/categories/q-a","fb cat qa"],
+["Ideas","https://github.com/bakibektas/builder-kit/discussions/categories/ideas","fb cat ideas"],
+["Show and tell","https://github.com/bakibektas/builder-kit/discussions/categories/show-and-tell","fb cat show"],
+["General","https://github.com/bakibektas/builder-kit/discussions/categories/general","fb cat general"]];
 /* The operating system and its version: the service reads it from the computer; without the service the browser's
    own name for it is the best guess, without a version. */
 function osName(){if(st.os)return st.os;var u=navigator.userAgent||"";return/Windows/.test(u)?"Windows":/Mac OS X|Macintosh/.test(u)?"macOS":/Linux/.test(u)?"Linux":"unknown"}
-/* The email in the format both helpers send (skills/send-feedback/SKILL.md); the automation that reads it relies on
-   every line of the technical block, so its keys and order never change here alone. */
-function feedbackMail(){var t=FB_TYPES.filter(function(x){return x[0]===FB.type})[0],h=(st.hosts||[])[0],L=st.languages||{},lines=[FB.text.trim(),""];
-if(FB.type==="bug"){lines.push("Steps to reproduce: "+FB.steps.trim());lines.push("What I expected: "+FB.expected.trim())}
-var keep=["Screenshots: "+FB.images.length+" attached"];
-if(FB.tech)keep.push("","--- builder-kit-feedback v1 ---","type: "+(FB.type||""),"title: "+FB.title.trim(),"kit: "+(st.version||"unknown"),
-"assistant: "+(h?h.label:"unknown"),"os: "+osName(),"hub-theme: "+themeName(),"language: "+(L.interface||"en"),
-"records-language: "+(L.records||"en"),"sent-by: hub","--- end ---");
-return{to:"feedback-address-removed@example.invalid",subject:"[Builder Kit] "+(t?t[1]:kitT("fb kind missing"))+": "+FB.title.trim(),body:lines.join("\n")+"\n"+keep.join("\n"),keep:keep.join("\n")}}
-/* The note that stands in the email where a text too long for an email link was cut, in the email's own English.
-   keep, the end of the body from the Screenshots line on, is never cut. */
-var FB_CUT={saved:"(The rest of this message was too long for an email link. The full text is attached as message.txt.)",
-copy:"(The rest of this message was too long for an email link. Paste the full text from the kit hub's preview below this note.)"};
-function feedbackPage(p){sectionHead(p,kitT("cat feedback"),kitT("fb address"));
-var pre=lit("pre","fb-preview sp-full",""),go,sendRow;
-function upd(){var m=feedbackMail(),ok=!!FB.type&&!!FB.title.trim();pre.textContent="To: "+m.to+"\nSubject: "+m.subject+"\n\n"+m.body;
-if(go){go.disabled=!ok||FB.reading>0||FB.saving;sendRow.help(kitT(ok?"fb send ready":"fb send needs"))}}
-p.appendChild(row(kitT("fb type"),seg(FB_TYPES.map(function(x){return[x[0],kitT(x[2])]}),FB.type,function(v){FB.type=v;draw()},kitT("fb type")),kitT("fb type help")));
-var ti=input(FB.title);ti.maxLength=120;ti.addEventListener("input",function(){FB.title=ti.value;upd()});p.appendChild(row(kitT("fb title"),ti));
-var tx=area(FB.text,6);tx.addEventListener("input",function(){FB.text=tx.value;upd()});p.appendChild(row(kitT("fb message"),tx,kitT("fb text")));
-if(FB.type==="bug"){var s1=area(FB.steps,3),s2=area(FB.expected,2);s1.addEventListener("input",function(){FB.steps=s1.value;upd()});s2.addEventListener("input",function(){FB.expected=s2.value;upd()});
-p.appendChild(row(kitT("fb steps"),s1));p.appendChild(row(kitT("fb expected"),s2))}
-var up=el("div","sp-upload"),drop=el("label","sp-drop"),fi=el("input"),list=el("ul","fb-images");fi.type="file";fi.multiple=true;fi.accept="image/png,image/jpeg,image/gif,image/webp";fi.id=nid();drop.htmlFor=fi.id;
-drop.appendChild(el("span",null,kitT("fb images choose")));
-function listImgs(){list.textContent="";FB.images.forEach(function(im,i){var li=el("li");li.appendChild(lit("span",null,im.name));li.appendChild(button(kitT("remove"),function(){FB.images.splice(i,1);listImgs();upd()},"quiet"));list.appendChild(li)})}
-function add(files){[].slice.call(files||[]).forEach(function(f){
-if(!/^image\/(png|jpeg|gif|webp)$/.test(f.type)||f.size>FB_IMAGE_MAX||FB.images.length+FB.reading>=FB_IMAGES_MAX)return;
-var rd=new FileReader();FB.reading++;rd.onload=function(){FB.images.push({name:(f.name||"screenshot.png").slice(0,120),data:String(rd.result).split(",")[1]||""})};
-rd.onloadend=function(){FB.reading--;listImgs();upd()};rd.readAsDataURL(f)});upd()}
-fi.addEventListener("change",function(){add(fi.files)});drop.addEventListener("dragover",function(ev){ev.preventDefault()});drop.addEventListener("drop",function(ev){ev.preventDefault();if(live)add(ev.dataTransfer.files)});
-if(live)p.addEventListener("paste",function(ev){var fs=[].slice.call((ev.clipboardData||{}).files||[]);if(fs.length){ev.preventDefault();add(fs)}});
-up.appendChild(drop);up.appendChild(fi);up.appendChild(list);if(!live)needs(up);
-p.appendChild(row(kitT("fb images"),up,live?[kitT("fb images rule"),kitT("fb images paste")]:kitT("fb images rule")));listImgs();
-p.appendChild(row(kitT("fb tech"),toggle(FB.tech,function(on){FB.tech=on;upd()}),kitT("fb tech help")));
-p.appendChild(row(kitT("fb preview"),pre));
-go=button(kitT("fb open mail"),function(){var m=feedbackMail();if(!FB.type||!FB.title.trim())return;
-var mt=kitMailto(m,KIT_MAILTO_MAX,live?FB_CUT.saved:FB_CUT.copy);
-/* Keep the uncut text with the attachments. A saved copy cannot write it, so it leaves the text to copy. */
-var cutNote=mt.cut?kitT(live?"fb cut saved":"fb cut copy")+" ":"";if(mt.cut&&!live)sendRow.help(cutNote,"warn",1);
-if((FB.images.length||mt.cut)&&live){FB.saving=true;go.disabled=true;
-svc.change({kind:"feedback-images",title:FB.title,files:FB.images,text:mt.cut?m.body:null}).then(function(r){var f=((r.body||{}).info||{}).feedback||{};
-FB.saving=false;upd();if(r.ok&&f.files&&f.files.length===FB.images.length+(mt.cut?1:0)){
-sendRow.help(cutNote+kitT("fb attach files",{n:kitNum(f.files.length)})+" "+tilde(f.folder),mt.cut?"warn":null,1);location.href=mt.url
-}else sendRow.help(svc.err(r.body),"warn",1)})
-}else location.href=mt.url},"primary");
-sendRow=row(kitT("fb send"),go);p.appendChild(sendRow);upd()}
+/* A link that leaves the hub opens in a new tab, or in the browser when the hub has its own app window, and tells
+   the site neither the page it came from nor a way back into it. */
+function outLink(url,text,cls){var a=el("a",cls||null,text);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
+function feedbackPage(p){sectionHead(p,kitT("cat feedback"),kitT("fb lede"));
+p.appendChild(row(kitT("fb where"),outLink(FB_SITE,kitT("fb open"),"btn"),kitT("fb public")));
+var ul=el("ul","fb-cats");FB_CATS.forEach(function(c){var li=el("li"),a=outLink(c[1],c[0]);a.setAttribute("translate","no");
+li.appendChild(a);li.appendChild(document.createTextNode(": "+kitT(c[2])));ul.appendChild(li)});
+p.appendChild(row(kitT("fb categories"),ul));
+p.appendChild(row(kitT("fb privacy"),el("p","fb-privacy",kitT("fb privacy text"))));
+/* Shown for the person to copy into a post; nothing is sent. */
+p.appendChild(row(kitT("fb details"),lit("pre","fb-details","Builder Kit "+(st.version||kitT("unknown"))+"\n"+osName()),kitT("fb details help")))}
 
 var SAVED_BY={install:"saved installer","update":"saved installer",upgrade:"saved installer",migrate:"saved installer","hub edit":"saved hub",
 "assistant edit":"saved assistant",accepted:"saved accepted",restored:"saved restored","kit restored":"saved kit restored"};

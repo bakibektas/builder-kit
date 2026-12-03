@@ -100,7 +100,7 @@ You can add a full project audit for a review before a handoff or release, or jo
 
 ## Feedback
 
-Ask the assistant to prepare a bug report, request or question for feedback-address-removed@example.invalid. It shows you the whole email and asks before sending. The hub's **Send feedback** page also opens a draft for you to review and send.
+Questions, problems and ideas go to the kit's [GitHub Discussions](https://github.com/bakibektas/builder-kit/discussions), where posts are public and need a free GitHub account. The assistant can draft a post with you for you to post yourself, and the hub's **Feedback** button opens the page.
 
 ## Cost
 

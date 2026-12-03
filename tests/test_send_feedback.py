@@ -1,5 +1,5 @@
-# ABOUTME: Tests the send-feedback skill: the fixed email format, the one address, and sending only after a yes.
-# ABOUTME: The email format is a contract with the automation that reads the mail, so it is checked line by line.
+# ABOUTME: Tests the send-feedback skill: the assistant drafts a GitHub Discussions post that the person posts.
+# ABOUTME: Checks the category links, the privacy reminder, that it never posts itself, and that every assistant gets it.
 
 import io
 import json
@@ -16,53 +16,39 @@ sys.dont_write_bytecode = True
 import install  # noqa: E402
 
 SKILL = ROOT / "skills" / "send-feedback" / "SKILL.md"
-FORMAT = """To: feedback-address-removed@example.invalid
-Subject: [Builder Kit] <Bug report | Feature request | Feedback | Question>: <short title>
-
-<the user's text>
-
-Steps to reproduce: <bug reports only>
-What I expected: <bug reports only>
-Screenshots: <n> attached
-
---- builder-kit-feedback v1 ---
-type: bug | feature | feedback | question
-title: <short title>
-kit: <kit version>
-assistant: <Claude Code | Codex | Antigravity CLI | Grok Build> <version if known>
-os: <Windows 11 | macOS 15 | Linux (Ubuntu 24.04)>
-hub-theme: <theme name>
-language: <interface language code>
-records-language: <code>
-sent-by: assistant
---- end ---"""
+DISCUSSIONS = "https://github.com/bakibektas/builder-kit/discussions"
+CATEGORIES = {"Q&A": "q-a", "Ideas": "ideas", "Show and tell": "show-and-tell", "General": "general"}
 
 
 class TestSendFeedback(unittest.TestCase):
     def setUp(self):
         self.text = SKILL.read_text(encoding="utf-8")
+        self.flat = " ".join(self.text.split())
 
     def test_front_matter_names_the_skill_and_when_to_use_it(self):
         head = re.match(r"(?s)^---\n(.+?)\n---\n", self.text)
         self.assertIsNotNone(head)
         self.assertRegex(head[1], r"(?m)^name: send-feedback$")
         desc = re.search(r"(?m)^description: (.+)$", head[1])[1]
-        for word in ("feedback", "bug report", "feature request", "question"):
+        for word in ("feedback", "bug report", "idea", "question", "GitHub Discussions"):
             self.assertIn(word, desc)
 
-    def test_the_email_format_is_word_for_word_the_contract(self):
-        block = re.search(r"(?s)```text\n(To: feedback-address-removed@example\.invalid\n.*?--- end ---)\n```", self.text)
-        self.assertIsNotNone(block, "the format block")
-        self.assertEqual(block[1], FORMAT)
+    def test_it_gives_the_link_of_each_category(self):
+        for name, slug in CATEGORIES.items():
+            self.assertIn("[%s](%s/categories/%s)" % (name, DISCUSSIONS, slug), self.text)
 
-    def test_hello_at_baki_io_is_the_only_address(self):
-        self.assertEqual(set(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", self.text)), {"feedback-address-removed@example.invalid"})
+    def test_it_writes_to_no_address_and_builds_no_email(self):
+        self.assertEqual(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", self.text), [])
+        self.assertNotIn("mail" + "to:", self.text.lower())
 
-    def test_it_shows_everything_and_sends_only_after_a_yes(self):
-        flat = " ".join(self.text.split())
-        for phrase in ("mailto:", "yes", "attach", "hub-settings.md", "Kit version", "never adds personal data",
-                       "never sends anything the user has not seen"):
-            self.assertIn(phrase, flat)
+    def test_the_person_posts_it_and_the_assistant_never_does(self):
+        for phrase in ("never posts", "posts it themselves", "never uses their GitHub or email connections",
+                       "public", "screenshots", "only if they agree", "Kit version", "the person's own words"):
+            self.assertIn(phrase, self.flat)
+
+    def test_it_names_what_to_leave_out(self):
+        for word in ("names", "email addresses", "folder paths", "keys", "tokens", "other people"):
+            self.assertIn(word, self.flat)
 
     def test_the_installer_ships_it_to_every_assistant(self):
         self.assertNotIn("send-feedback", install.OPTIONAL_SKILLS)
@@ -81,9 +67,9 @@ class TestSendFeedback(unittest.TestCase):
             for host in install.HOSTS:
                 self.assertIn(install.fwd(profile.skills_dir(host) / "send-feedback" / "SKILL.md"), targets, host)
 
-    def test_readme_and_install_name_it_once(self):
-        for name in ("README.md", "INSTALL.md"):
-            self.assertEqual((ROOT / name).read_text(encoding="utf-8").count("feedback-address-removed@example.invalid"), 1, name)
+    def test_the_guides_point_at_the_discussions(self):
+        for name in ("README.md", "INSTALL.md", "docs/USING.md", "docs/INSTALL-GUIDE.md", "tracker/README.md"):
+            self.assertIn(DISCUSSIONS, (ROOT / name).read_text(encoding="utf-8"), name)
 
 
 if __name__ == "__main__":
