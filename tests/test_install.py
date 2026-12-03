@@ -1,6 +1,7 @@
 # ABOUTME: Tests install.py: answers, plan, choose, apply, verify and migrate, on scratch profiles only.
 # ABOUTME: Earlier kits and projects are rebuilt from the kit's Git history; those tests skip without it.
 
+import importlib.util
 import io
 import json
 import os
@@ -740,6 +741,17 @@ class TestCommandLine(unittest.TestCase):
             self.skipTest("needs the kit's Git history and tags")
         res = subprocess.run([sys.executable, "-B", str(ROOT / "release" / "earlier_releases.py"), "--check"], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_the_record_keeps_shipped_texts_listed_beside_the_history(self):
+        spec = importlib.util.spec_from_file_location("earlier_releases_t", ROOT / "release" / "earlier_releases.py")
+        er = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(er)
+        data = {"files": {"aaa": "3.0.0", "bbb": "2.3.1"}, "paras": "p1 p2", "texts": ""}
+        extra = {"files": {"bbb": "2.3.0", "ccc": "3.0.0"}, "paras": "p2 p3"}
+        merged = er.with_shipped(data, extra)
+        self.assertEqual(merged["files"], {"aaa": "3.0.0", "bbb": "2.3.0", "ccc": "3.0.0"})
+        self.assertEqual(merged["paras"], "p1 p2 p3")
+        self.assertEqual(er.with_shipped(data, {}), data)
 
     def test_the_installer_uses_only_the_standard_library(self):
         text = (ROOT / "install.py").read_text(encoding="utf-8")

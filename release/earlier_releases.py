@@ -30,6 +30,9 @@ PARA_FILES = re.compile(r"^(global/[^/]+\.md|PROTOCOL\.md)$")
 # Keep these texts whole so updates can merge edits from installs that recorded only fingerprints.
 # Keeping every earlier installer text would add more than a megabyte.
 WHOLE = ("roles/", "project-template/")
+# Fingerprints of texts a release shipped whose commits were later rewritten (to remove personal data), so installs
+# of that release are still recognised. Only hashes and versions, never the texts.
+SHIPPED = ROOT / "release" / "shipped-texts.json"
 BEGIN = "# BEGIN EARLIER RELEASES"
 END = "# END EARLIER RELEASES"
 
@@ -104,6 +107,26 @@ def collect(inst):
             "texts": base64.b64encode(zlib.compress(packed.encode("utf-8"), 9)).decode("ascii")}
 
 
+def with_shipped(data, extra):
+    """Return the record with the shipped fingerprints of extra added; the earlier version wins for a text in both."""
+    if not extra:
+        return data
+    inst_version = lambda v: tuple(int(x) for x in re.findall(r"\d+", v))
+    files = dict(data["files"])
+    for key, ver in (extra.get("files") or {}).items():
+        if key not in files or inst_version(ver) < inst_version(files[key]):
+            files[key] = ver
+    paras = sorted(set(data["paras"].split()) | set((extra.get("paras") or "").split()))
+    return dict(data, files=dict(sorted(files.items())), paras=" ".join(paras))
+
+
+def read_shipped():
+    try:
+        return json.loads(SHIPPED.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def unpacked(data):
     """Return the record with its kept texts unpacked, for comparing two records."""
     out = dict(data)
@@ -123,7 +146,7 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args(argv)
     inst = load_installer()
-    data = collect(inst)
+    data = with_shipped(collect(inst), read_shipped())
     new_block = block(data)
     path = ROOT / "install.py"
     text = path.read_text(encoding="utf-8")
