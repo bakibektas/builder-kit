@@ -1178,3 +1178,4 @@
 - billed apart = {plan} ve üzerinde bu modeller abonelikten ayrı faturalandırılır: {models}.
 - app import duplicate = Uygulamanın içe aktarması kit metinlerini {plugin} eklentisine kopyaladı: {files}. Kiti iki kez yüklememek için bu kopyaları kaldırın. Bu eklentideki diğer dosyalar olduğu gibi kalır.
 - app usage not counted = Antigravity uygulamasının konuşmaları henüz sayılmıyor. Bu grafik agy günlüklerini kullanır.
+- new version reload = Yeni sürüm hazır, yeniden yükle

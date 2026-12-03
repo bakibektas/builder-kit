@@ -562,61 +562,6 @@ class TestLiveHub(Sandbox):
 
 
 NODE = shutil.which("node")
-# The page's change check run in Node against a stand-in page: the service, the clock and the focus are the test's.
-CHECK_HARNESS = r"""
-const fs = require("fs");
-const src = fs.readFileSync(process.argv[1], "utf8");
-let version = "v1", reloads = 0, timers = [], handlers = {}, active = null, asked = null;
-const doc = {
-  visibilityState: "visible",
-  get activeElement() { return active; },
-  querySelector(sel) { return sel === 'meta[name="kit-service"]' ? {} : sel.startsWith("[data-kit-ask]") ? asked : null; },
-  querySelectorAll() { return []; },
-  getElementById() { return null; },
-  addEventListener(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
-};
-global.document = doc;
-global.window = { scrollY: 0 };
-global.location = { hash: "#project/glaze/plans", reload() { reloads++; } };
-global.kitJSON = () => ({});
-global.kitLs = () => null;
-global.kitT = (k) => k;
-global.setTimeout = (fn) => { timers.push(fn); return timers.length; };
-global.clearTimeout = () => {};
-global.fetch = (path, opts) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(
-  path === "/api/changes" ? { version } : { state: {}, version: "v-saved" }) });
-require("vm").runInThisContext(src);
-const svc = window.kitService;
-const tick = () => new Promise((r) => setImmediate(r));
-(async () => {
-  const out = {};
-  await tick(); await tick();
-  out.baseline = reloads;
-  await svc.check(); out.same = reloads;
-  version = "v2"; active = { tagName: "INPUT", type: "number" };
-  await svc.check(); out.typing = reloads;
-  active = null; asked = { hidden: false };
-  await svc.check(); out.asking = reloads;
-  asked = null;
-  await svc.check(); out.after = reloads;
-  version = "v-saved"; reloads = 0;
-  await svc.change({ kind: "retention", days: 90 });
-  await svc.check(); out.own_save = reloads;
-  doc.visibilityState = "hidden"; version = "v3";
-  await svc.check(); out.hidden = reloads;
-  console.log(JSON.stringify(out));
-})();
-"""
-
-
-@unittest.skipUnless(NODE, "Node is needed to run the page's change check")
-class TestPageChangeCheck(unittest.TestCase):
-    def test_the_page_reloads_on_news_but_not_while_typing_asking_hidden_or_for_its_own_save(self):
-        script = TRACKER / "templates" / "scripts" / "service.js"
-        res = subprocess.run([NODE, "-e", CHECK_HARNESS, str(script)], capture_output=True, text=True, timeout=60)
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(json.loads(res.stdout), {"baseline": 0, "same": 0, "typing": 0, "asking": 0, "after": 1,
-                                                  "own_save": 0, "hidden": 0})
 
 
 class TestRetentionService(unittest.TestCase):

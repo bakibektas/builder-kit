@@ -3,7 +3,7 @@
 (function(){
 var H=kitJSON("kit-home")||{series:[],p:{},window:30,sort:"last active",columns:[],show:"active"};
 var table=document.getElementById("ptable"),body=table?table.tBodies[0]:null,chart=document.getElementById("kit-chart"),asTable=false,win=kitWinParse(H.window)||30;
-var sortKey=kitLs("kit-sort")||H.sort,sortDir=kitLs("kit-sort-dir")||"",markCtl=null;
+var sortKey=kitLs("kit-sort")||H.sort,sortDir=kitLs("kit-sort-dir")||"",markCtl=null,cols=null,showing=H.show;
 var DESC={"waiting":1,"tasks":1,"decisions":1,"lessons":1,"tokens":1,"last active":1},MAP={decisions:"d",lessons:"l",tokens:"t"};
 function today(){return kitDayStr(new Date())}
 function pmap(key,m){var p=(H.p||{})[key];return p&&p[m]||{}}
@@ -25,9 +25,9 @@ if(!els[i].classList.contains("fnum"))els[i].classList.toggle("zero",!v);var wf=
 var ls=scope.querySelectorAll("[data-wlabel]");for(var k=0;k<ls.length;k++)ls[k].textContent=kitWinLabel(win)}
 function setWindow(n){n=kitWinParse(n);if(!n)return;win=n;fill(document.getElementById("home"),Object.keys(H.p||{}));
 drawChart();if(MAP[sortKey])sortRows(sortKey,sortDir,false);if(markCtl)markCtl()}
-function setColumns(list){if(!table)return;var all=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
+function setColumns(list){if(!table)return;cols=list;var all=["now","waiting","tasks","decisions","lessons","tokens","last active","assistants"];
 for(var i=0;i<all.length;i++){var on=list.indexOf(all[i])>=0,cs=table.querySelectorAll(".c-"+all[i].replace(" ","-"));for(var j=0;j<cs.length;j++)cs[j].hidden=!on}}
-function setShow(v){if(!body)return;var bs=document.querySelectorAll("[data-show]"),n=0;
+function setShow(v){if(!body)return;showing=v;var bs=document.querySelectorAll("[data-show]"),n=0;
 for(var i=0;i<bs.length;i++)bs[i].setAttribute("aria-pressed",bs[i].getAttribute("data-show")===v?"true":"false");
 for(var j=0;j<body.rows.length;j++){var on=v==="all"||body.rows[j].getAttribute("data-active")==="1";body.rows[j].setAttribute("data-in",on?"1":"0");if(on)n++}
 var none=document.getElementById("ptable-none");if(none)none.hidden=n>0;cap()}
@@ -86,6 +86,10 @@ window.kitHome={setWindow:setWindow,setColumns:setColumns,setShow:setShow,sort:f
 /* A project's view has its own window, starting at the default; its figures are that project's own. */
 project:function(scope,key){var pw=kitWinParse(H.window)||30;
 function apply(){var keep=win;win=pw;fill(scope,[key]);win=keep}
-kitWinCtl(scope.querySelector('[data-wctl="project"]'),function(){return pw},function(n){if(n){pw=n;apply()}});apply()},
+scope.kitFill=apply;kitWinCtl(scope.querySelector('[data-wctl="project"]'),function(){return pw},function(n){if(n){pw=n;apply()}});apply()},
 setDefault:function(n){n=kitWinParse(n);if(n)H.window=n}};
+/* Fresh data from the live refresh: the figures, the sort, the rows shown and the chart follow it, while the window,
+   sort, columns and choice of projects on screen stay. */
+document.addEventListener("kit-live",function(){H=kitJSON("kit-home")||H;if(cols)setColumns(cols);setShow(showing);
+fill(document.getElementById("home"),Object.keys(H.p||{}));sortRows(sortKey,sortDir,false);drawChart()});
 setTimeout(drawChart,0)})();

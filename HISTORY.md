@@ -6,7 +6,7 @@ What changed in each release, and why. Newest first.
 
 - The Kit hub shortcut is now an install answer that `apply` carries out and `verify` checks. When the desktop refuses it, the shortcut goes where the system lists your apps, with the reason. Before, the assistant had only been told to offer it, so a shortcut the user asked for could be missing. [Desktop shortcut](tracker/README.md#desktop-shortcut)
 - The hub shows every project in the projects list, and install, update, `migrate`, `init` and the session-start hook add registered projects missing from the list. A project set up before the hub had not shown.
-- The hub opened from its shortcut updates itself when records, settings or kit texts change on disk, keeping the view and anything being typed, so no reload by hand is needed.
+- The hub opened from its shortcut updates itself in place when records, settings or kit texts change on disk, without reloading the page, so open sections, tabs, sort, scroll position, typed text and open confirmations stay. A reload had closed them, and a part being edited now waits until the edit ends. After a kit update the hub offers a reload instead of taking one.
 - A Keep chats number below 30 days is saved only after the user confirms it, on Enter or on leaving the field. Claude Code deletes older chats the next time it starts, so a slip of the keyboard could delete chat history.
 
 ## 3.0.0 (2026-11-25)

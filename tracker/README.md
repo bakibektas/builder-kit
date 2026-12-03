@@ -239,9 +239,10 @@ The service requires that session to serve the hub and checks the origin on writ
 It refuses a conflicting write when a record changed since the page read it.
 While the page is open and visible, it asks the service every few seconds, and when you
 come back to its tab, whether a file it shows changed: the projects list, a project's
-records, the settings or the kit's texts. On a change it renders what changed and reloads
-on the same view and scroll position. It waits while you type in a field, have unsaved
-text or a question open.
+records, the settings or the kit's texts. On a change it fetches the fresh content once and
+updates only what changed, in place, without reloading: open sections, tabs, sort, scroll
+and typed text stay, and a part you are editing updates when you finish. After a kit update
+it offers a reload instead.
 Use **Stop the service** in **About** or press Ctrl+C in the terminal to stop it.
 Use `--no-open` to print the launcher path if you want to open it yourself.
 

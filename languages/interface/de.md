@@ -1178,3 +1178,4 @@
 - billed apart = Bei {plan} und darüber werden diese Modelle getrennt vom Abonnement abgerechnet: {models}.
 - app import duplicate = Der Import der App hat Kit-Texte in das Plugin {plugin} kopiert: {files}. Entfernen Sie diese Kopien, damit das Kit nicht zweimal geladen wird. Andere Dateien in diesem Plugin bleiben unverändert.
 - app usage not counted = Gespräche der Antigravity-App werden noch nicht gezählt. Dieses Diagramm nutzt die agy-Protokolle.
+- new version reload = Neue Version verfügbar, neu laden

@@ -1178,3 +1178,4 @@
 - billed apart = {plan} 以上では、これらのモデルはサブスクリプションとは別に請求されます: {models}。
 - app import duplicate = アプリの取り込みがキットの文章を {plugin} プラグインへ複製しました: {files}。キットが二重に読み込まれないよう、その複製を削除してください。そのプラグインの他のファイルはそのままです。
 - app usage not counted = Antigravity アプリの会話はまだ集計されません。この図は agy のログを使います。
+- new version reload = 新しいバージョンがあります。再読み込み
