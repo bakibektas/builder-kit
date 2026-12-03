@@ -1172,3 +1172,7 @@
 - launch used title = Tautan pembuka ini sudah dipakai
 - launch used text = Tautan pembuka hanya membuka pusat sekali. Untuk membuka pusat, pakai lagi pintasan Pusat kit.
 - new version reload = Versi baru tersedia, muat ulang
+- close settings = Tutup pengaturan
+- search settings = Cari pengaturan
+- search settings label = Cari pengaturan menurut nama, teks bantuan, atau nilai
+- no setting matches = Tidak ada pengaturan yang cocok.

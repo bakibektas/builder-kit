@@ -25,6 +25,7 @@ What changed in each release, and why. Newest first.
 - The desktop shortcut shows the kit's logo on Windows, macOS and Linux, instead of the system's default icon.
 - The shortcut opens the hub in its own window, without address bar or tabs, with Microsoft Edge or Google Chrome when one is installed, and otherwise in the default browser. A browser without the hub's sign-in gets a page in the hub's language saying why, instead of a line of code.
 - The hub lists a project whose folder the system does not let it read, as macOS does with Documents until you allow the Kit hub, with a note saying what to do and the view it saved last, and shows the project by itself once allowed. It had left such a project out without a word. A project with records in an older form is listed with a note too, each chat that starts or ends in a project saves its view for the hub, the macOS shortcut says why it asks for these folders and shows as Kit hub in the privacy settings, and an empty hub says in plain words how to add a project. [Projects the hub cannot read](tracker/README.md#projects-the-hub-cannot-read)
+- Settings is a view of the hub: the header reads "Kit hub | Settings" in place of the page's heading and back link, the gear becomes an X that (like Escape) returns to the page and scroll position Settings was opened from, the logo always goes home, and the search box searches the settings while they are open. A green "Saved" note fades after about four seconds, and info popups open on top so the Settings panel no longer cuts them.
 
 ## 3.0.0 (2026-11-25)
 

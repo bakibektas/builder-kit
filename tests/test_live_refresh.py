@@ -123,6 +123,18 @@ class TestPageRefresh(unittest.TestCase):
         self.assertEqual(r["pages_after"], 1)
         self.assertEqual(r["reloads"], 0)
 
+    def test_open_settings_keep_the_breadcrumb_close_button_and_search_text(self):
+        r = run("header_settings")
+        self.assertEqual((r["refreshed"], r["pages"]), (1, 0))
+        self.assertEqual(r["header"], {"crumb": True, "gear": ["gear is-close", "Close settings"],
+                                       "search": ["Search settings", "language"], "product": "Kit hub"})
+
+    def test_a_page_update_changes_the_header_only_where_the_page_changed(self):
+        r = run("header_page")
+        self.assertEqual(r["home"], "Fire the tiles again")
+        self.assertEqual(r["header"], {"crumb": True, "gear": ["gear is-close", "Close settings"],
+                                       "search": ["Search settings", "language"], "product": "Pottery hub"})
+
 
 if __name__ == "__main__":
     unittest.main()

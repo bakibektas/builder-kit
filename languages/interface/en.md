@@ -1172,3 +1172,7 @@
 - launch used title = This launch link was used already
 - launch used text = A launch link opens the hub only once. To open the hub, use the Kit hub shortcut again.
 - new version reload = New version available, reload
+- close settings = Close settings
+- search settings = Search settings
+- search settings label = Search the settings by name, help text or value
+- no setting matches = No setting matches.

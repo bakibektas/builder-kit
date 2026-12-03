@@ -50,7 +50,8 @@ have not changed since the view it saved last.
 
 ### Search
 
-Select the search box or press `/`. The home search covers every rendered project.
+Select the search box or press `/`. The home search covers every rendered project; in
+Settings the box searches the settings instead, by name, help text or value.
 In a project it searches that project's decisions, lessons, tasks, questions, research
 and journal. Searches can use words, tags and IDs. Each render indexes an excerpt of
 each entry, so a word deep in a long entry may be missing from the results.
@@ -187,7 +188,9 @@ could not tie to a task. Filter the ledger by plan, task, assistant or role.
 
 ## Settings
 
-Open settings with the gear at the top right. Use the shortcut or `serve` to save
+Open settings with the gear at the top right. While they are open, the header reads
+**Kit hub | Settings** and the gear becomes an X; the X or Escape returns to the page
+you came from, and the logo goes home. Use the shortcut or `serve` to save
 changes to files. In the file view, controls that require writing are disabled.
 View controls can still change how the page looks in your browser.
 

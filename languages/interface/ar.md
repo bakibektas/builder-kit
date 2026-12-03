@@ -1172,3 +1172,7 @@
 - launch used title = رابط الفتح هذا استُخدم من قبل
 - launch used text = يفتح رابط الفتح المركز مرة واحدة فقط. لفتح المركز، استخدم اختصار مركز الحزمة مرة أخرى.
 - new version reload = يتوفر إصدار جديد، أعد التحميل
+- close settings = إغلاق الإعدادات
+- search settings = ابحث في الإعدادات
+- search settings label = ابحث في الإعدادات بالاسم أو نص المساعدة أو القيمة
+- no setting matches = لا يوجد إعداد مطابق.

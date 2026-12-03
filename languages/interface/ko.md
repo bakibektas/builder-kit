@@ -1172,3 +1172,7 @@
 - launch used title = 이 실행 링크는 이미 사용되었습니다
 - launch used text = 실행 링크는 허브를 한 번만 엽니다. 허브를 열려면 키트 허브 바로 가기를 다시 사용하세요.
 - new version reload = 새 버전이 있습니다. 새로 고침
+- close settings = 설정 닫기
+- search settings = 설정 검색
+- search settings label = 이름, 도움말, 값으로 설정 검색
+- no setting matches = 일치하는 설정이 없습니다.
