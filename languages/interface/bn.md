@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = কিট হাব
-- updated = হালনাগাদ
 - search all projects = সব প্রকল্পে খুঁজুন
 - search this project = এই প্রকল্পে খুঁজুন
 - search label = সিদ্ধান্ত, শিক্ষা, কাজ, খোলা প্রশ্ন, গবেষণা ও দিনলিপির এন্ট্রিতে খুঁজুন
@@ -366,7 +365,6 @@
 - codex unread one = {n}টি পুরোনো Codex সেশন সংকুচিত, তাই পড়া যায়নি। Python 3.14 বা পরের সংস্করণ এটি পড়ে।
 - back = ফিরে যান
 - settings categories = সেটিংসের বিভাগ
-- saving to files = আপনার ফাইলে সংরক্ষণ হচ্ছে
 - added below long = নিচের লেখায় যোগ হয়েছে। আপনার সহকারী পরিবর্তনটি না করা পর্যন্ত কিছুই সংরক্ষিত হয় না।
 - saving = সংরক্ষণ হচ্ছে…
 - saved = সংরক্ষিত
@@ -476,12 +474,12 @@
 - self review = নিজের পর্যালোচনা
 - no project entries = প্রকল্প তালিকায় কোনো এন্ট্রি নেই।
 - show in hub = হাবে দেখান
-- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
+- keep chats help = Claude Code প্রতিবার চালু হওয়ার সময় এত দিনের চেয়ে পুরোনো চ্যাট মুছে ফেলে, আর হাব শুধু থেকে যাওয়া চ্যাটগুলোর টোকেন গোনে।
 - keep chats days = চ্যাট রাখুন (দিন)
 - retention not set = ঠিক করা নেই, তাই Claude Code 30 দিন রাখে।
 - enter days = দিনের সংখ্যা লিখুন
-- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
-- retention keep = Keep {n} days
+- retention confirm = {n} দিনের চেয়ে পুরোনো চ্যাট পরের বার Claude Code চালু হলে মুছে যাবে। {n} দিন রাখবেন?
+- retention keep = {n} দিন রাখুন
 - token counts = টোকেন গণনা
 - token counts help = প্রতিটি রেন্ডার এই কম্পিউটারে সহকারীদের নিজস্ব লগ থেকে টোকেন গণনা পড়ে। কোনো সহকারীর লগে হাত না দিতে চাইলে তার জন্য পড়া বন্ধ করুন; তার গণনা হাব থেকে বাদ পড়বে।
 - read = পড়ুন
@@ -951,7 +949,6 @@
 - own skill name rule = স্কিলের নামে ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন থাকে, আর সেটি কিটের কোনো স্কিল নয়।
 - own skill empty = আগে স্কিলের ধাপ লিখুন।
 - cat feedback = মতামত পাঠান
-- feedback link = মতামত
 - fb lede = কিট নিয়ে প্রশ্ন, সমস্যা আর ভাবনা যায় কিটের GitHub Discussions-এ।
 - fb where = কোথায় লিখবেন
 - fb open = GitHub Discussions খুলুন

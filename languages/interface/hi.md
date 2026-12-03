@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = किट हब
-- updated = अपडेट
 - search all projects = सभी प्रोजेक्ट में खोजें
 - search this project = इस प्रोजेक्ट में खोजें
 - search label = निर्णय, सीख, काम, खुले प्रश्न, शोध और जर्नल प्रविष्टियाँ खोजें
@@ -366,7 +365,6 @@
 - codex unread one = {n} पुराना Codex सत्र संपीड़ित है और पढ़ा नहीं जा सका। Python 3.14 या नया उसे पढ़ता है।
 - back = वापस
 - settings categories = सेटिंग्स की श्रेणियाँ
-- saving to files = आपकी फ़ाइलों में सहेजा जा रहा है
 - added below long = नीचे के पाठ में जोड़ा गया। जब तक सहायक बदलाव न करे, कुछ सहेजा नहीं जाता।
 - saving = सहेजा जा रहा है…
 - saved = सहेजा गया
@@ -951,7 +949,6 @@
 - own skill name rule = स्किल का नाम छोटे अक्षरों, अंकों और हाइफ़न से बनता है और किट की स्किल में से एक नहीं।
 - own skill empty = पहले स्किल के कदम लिखें।
 - cat feedback = प्रतिक्रिया भेजें
-- feedback link = प्रतिक्रिया
 - fb lede = किट के बारे में सवाल, समस्याएँ और सुझाव उसके GitHub Discussions में जाते हैं।
 - fb where = कहाँ लिखें
 - fb open = GitHub Discussions खोलें

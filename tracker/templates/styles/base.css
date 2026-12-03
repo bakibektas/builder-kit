@@ -14,7 +14,7 @@ main{max-width:var(--kh-layout-max-width);margin:0 auto;padding:var(--kh-space-6
    their axes; their own text still reads in its direction. */
 .chart svg,.svgwrap{direction:ltr}
 /* In right-to-left layouts, preserve the order and punctuation of English fallback phrases. */
-:root[dir=rtl] :is(time,.kupd,.fsub,.empty,.note,.muted,.kcount,.fcount,.cnt,.pupd,.ameta3,.asnote,.cmpnote,.sp-help,.sp-lede,.sp-hint,.sp-msg,.sp-st,.ptable th button,.ptable td.c-waiting span){unicode-bidi:plaintext}
+:root[dir=rtl] :is(time,.fsub,.empty,.note,.muted,.kcount,.fcount,.cnt,.pupd,.ameta3,.asnote,.cmpnote,.sp-help,.sp-lede,.sp-hint,.sp-msg,.sp-st,.ptable th button,.ptable td.c-waiting span){unicode-bidi:plaintext}
 /* plaintext would align an English sentence by its own direction; it stays on the page's start edge instead. */
 :root[dir=rtl] :is(.empty,.note,.muted,.kcount,.ameta3,.sp-help,.sp-lede,.sp-hint,.sp-msg){text-align:right}
 /* Numbers keep to the right in right-to-left pages too: digits are written left to right in every pack language, and
@@ -38,7 +38,7 @@ line-height:var(--kh-section-title-leading);letter-spacing:var(--kh-section-titl
 h3,h4,.ph,.sp-sub{color:var(--kh-subsection-title-text);font-family:var(--kh-subsection-title-family),var(--kh-font-script);font-size:var(--kh-subsection-title-size);font-weight:var(--kh-subsection-title-weight);
 line-height:var(--kh-subsection-title-leading);letter-spacing:var(--kh-subsection-title-tracking);text-transform:var(--kh-subsection-title-case)}
 h3{margin:0 0 var(--kh-space-3)}h4{margin:var(--kh-space-5) 0 var(--kh-space-2)}
-.muted,.sub,.kupd,.fsub,.pfolder,.pupd,.kfile{color:var(--kh-meta-text);font-family:var(--kh-meta-family),var(--kh-font-script);font-size:var(--kh-meta-size);font-weight:var(--kh-meta-weight);
+.muted,.sub,.fsub,.pfolder,.pupd,.kfile{color:var(--kh-meta-text);font-family:var(--kh-meta-family),var(--kh-font-script);font-size:var(--kh-meta-size);font-weight:var(--kh-meta-weight);
 line-height:var(--kh-meta-leading);letter-spacing:var(--kh-meta-tracking);text-transform:var(--kh-meta-case)}
 .sub{font-size:var(--kh-label-size)}
 
@@ -212,7 +212,6 @@ line-height:var(--kh-product-name-leading);letter-spacing:var(--kh-product-name-
 .kh-logo svg,.kh-logo img{display:block;height:var(--kh-logo-size);width:auto;max-width:calc(var(--kh-logo-size) * 4)}
 .kh-logo [data-kh=dot]{fill:var(--kh-logo-dot);transform-box:fill-box;transform-origin:center;animation:var(--kh-logo-motion)}
 @keyframes kh-logo-pulse{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
-.kupd{white-space:nowrap}
 .ksearch{display:none;margin-inline-start:auto;position:relative;align-items:center;width:min(var(--kh-search-width),42vw)}.js .ksearch{display:flex}
 .ksearch input{width:100%;padding-inline-end:calc(var(--kh-input-padding-x) * 3.5);background:var(--kh-search-bg);color:var(--kh-search-text);border-color:var(--kh-search-border);
 font-family:var(--kh-search-family),var(--kh-font-script);font-size:var(--kh-search-size);font-weight:var(--kh-search-weight);
@@ -766,7 +765,7 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 .spage-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--kh-space-2) var(--kh-space-5)}
 .spage-title h1{margin:0;color:var(--kh-page-title-text);font-family:var(--kh-page-title-family),var(--kh-font-script);font-size:var(--kh-page-title-size);
 font-weight:var(--kh-page-title-weight);line-height:var(--kh-page-title-leading);letter-spacing:var(--kh-page-title-tracking);text-transform:var(--kh-page-title-case)}
-.sp-conn{margin:0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}.sp-conn.on{color:var(--kh-state-good)}
+.sp-conn{margin:0;font-size:var(--kh-meta-size);color:var(--kh-meta-text)}
 /* clip, unlike hidden, keeps the rounded corners without making a scroll box, so the section list and the
    instructions table header can stay in view as the page scrolls; hidden is the fallback for older browsers. */
 .spage-body{display:grid;grid-template-columns:var(--kh-settings-nav-width) minmax(0,1fr);gap:0;align-items:start;background:var(--kh-panel-bg);
@@ -1043,7 +1042,7 @@ font-weight:var(--kh-dialog-title-weight);line-height:var(--kh-dialog-title-lead
 @media (max-width:1000px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.fig:nth-child(4){border-inline-start:0}
 .strip .fig:nth-child(n+4){border-top:var(--kh-border-width) solid var(--kh-totals-divider)}}
 @media (max-width:640px){
-.kupw{display:none}.kfile{display:none}.ksearch{width:auto;flex:1}
+.kfile{display:none}.ksearch{width:auto;flex:1}
 /* With a logo the name leaves the narrow header, but stays the link's name for screen readers. */
 .kname.has-logo .kproduct{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .wbar{justify-content:flex-start}
@@ -1173,8 +1172,6 @@ table.xtable td.x{overflow-wrap:anywhere}
 border-radius:var(--kh-code-radius);font-family:var(--kh-code-family),var(--kh-font-script);font-size:var(--kh-code-size);color:var(--kh-code-text)}
 .fb-cats{list-style:none;margin:0;padding:var(--kh-space-2) 0 0;display:flex;flex-direction:column;gap:var(--kh-space-2)}
 .fb-privacy{margin:0;padding-top:var(--kh-space-2);max-width:76ch}
-.kfeed{margin-inline-start:var(--kh-space-4);font-size:var(--kh-label-size);color:var(--kh-header-text)}
-@media (max-width:640px){.kfeed{display:none}}
 .sp-tcode,.sp-pcur{background:none;border:0;padding:0;align-self:flex-start}
 .tablist .cmpbar{order:90;margin-inline-start:auto}.tablist:has(.cmpbar) .tabinfo{order:91;margin-inline-start:var(--kh-space-3)}
 .sp-htags{display:inline-flex;flex-wrap:wrap;gap:var(--kh-space-1) var(--kh-space-4)}

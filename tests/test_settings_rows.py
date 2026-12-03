@@ -344,7 +344,7 @@ class TestRenderedRows(unittest.TestCase):
         self.assertEqual({tuple(link[1:]) for link in fb["links"]}, {("_blank", "noopener noreferrer")})
         self.assertEqual(fb["fields"], 0)
         self.assertRegex(fb["details"], r"^Builder Kit \S+\n\S")
-        self.assertEqual(self.out["header"], [site, "_blank", "noopener noreferrer"])
+        self.assertIsNone(self.out["header"])
 
 
 class TestOpenInstruction(unittest.TestCase):

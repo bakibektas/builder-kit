@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = キットハブ
-- updated = 更新
 - search all projects = すべてのプロジェクトを検索
 - search this project = このプロジェクトを検索
 - search label = 決定、教訓、タスク、未回答の質問、調査、日誌の記録を検索
@@ -366,7 +365,6 @@
 - codex unread one = 古い Codex セッション {n} 件は圧縮されていて読めませんでした。Python 3.14 以降なら読めます。
 - back = 戻る
 - settings categories = 設定の区分
-- saving to files = ファイルに保存しています
 - added below long = 下のテキストに追加しました。アシスタントが変更するまで何も保存されません。
 - saving = 保存中…
 - saved = 保存しました
@@ -951,7 +949,6 @@
 - own skill name rule = スキル名は英小文字、数字、ハイフンだけを使い、キットのスキルとは別にします。
 - own skill empty = 先にスキルの手順を書いてください。
 - cat feedback = 意見を送る
-- feedback link = 意見
 - fb lede = キットについての質問、問題、アイデアは、キットの GitHub Discussions に投稿します。
 - fb where = 書く場所
 - fb open = GitHub Discussions を開く

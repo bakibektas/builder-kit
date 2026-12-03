@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = کٹ مرکز
-- updated = تازہ کیا گیا
 - search all projects = تمام منصوبوں میں تلاش کریں
 - search this project = اس منصوبے میں تلاش کریں
 - search label = فیصلوں، اسباق، کاموں، کھلے سوالوں، تحقیق اور روزنامچے کے اندراجات میں تلاش کریں
@@ -366,7 +365,6 @@
 - codex unread one = {n} پرانی Codex نشست سکیڑی ہوئی ہے اور پڑھی نہ جا سکی۔ Python 3.14 یا بعد کا ورژن اسے پڑھتا ہے۔
 - back = واپس
 - settings categories = ترتیبات کے زمرے
-- saving to files = آپ کی فائلوں میں محفوظ ہو رہا ہے
 - added below long = نیچے کے متن میں شامل کر دیا گیا۔ جب تک آپ کا معاون تبدیلی نہ کرے، کچھ محفوظ نہیں ہوتا۔
 - saving = محفوظ ہو رہا ہے…
 - saved = محفوظ ہو گیا
@@ -476,12 +474,12 @@
 - self review = خود جائزہ
 - no project entries = منصوبہ فہرست میں کوئی اندراج نہیں۔
 - show in hub = مرکز میں دکھائیں
-- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
+- keep chats help = Claude Code ہر بار شروع ہوتے وقت اتنے دنوں سے پرانی گفتگوئیں حذف کر دیتا ہے، اور مرکز صرف باقی رہ جانے والی گفتگوؤں کے ٹوکن گنتا ہے۔
 - keep chats days = گفتگوئیں رکھیں (دن)
 - retention not set = مقرر نہیں، اس لیے Claude Code 30 دن رکھتا ہے۔
 - enter days = دنوں کی تعداد درج کریں
-- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
-- retention keep = Keep {n} days
+- retention confirm = {n} دن سے پرانی گفتگوئیں اگلی بار Claude Code شروع ہونے پر حذف ہو جائیں گی۔ {n} دن رکھیں؟
+- retention keep = {n} دن رکھیں
 - token counts = ٹوکن کی گنتی
 - token counts help = ہر تیاری اس کمپیوٹر پر معاونوں کے اپنے لاگ سے ٹوکن کی گنتی پڑھتی ہے۔ کسی معاون کے لاگ کو نہ چھیڑنے کے لیے اس کے لیے پڑھنا بند کریں؛ اس کی گنتی مرکز سے نکل جائے گی۔
 - read = پڑھیں
@@ -951,7 +949,6 @@
 - own skill name rule = مہارت کا نام چھوٹے حروف، ہندسوں اور ہائفن سے بنتا ہے اور کٹ کی مہارتوں میں سے ایک نہیں۔
 - own skill empty = پہلے مہارت کے قدم لکھیں۔
 - cat feedback = رائے بھیجیں
-- feedback link = رائے
 - fb lede = کٹ کے بارے میں سوال، مسائل اور خیالات اس کے GitHub Discussions میں جاتے ہیں۔
 - fb where = کہاں لکھیں
 - fb open = GitHub Discussions کھولیں

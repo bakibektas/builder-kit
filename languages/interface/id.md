@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Pusat kit
-- updated = diperbarui
 - search all projects = Cari di semua proyek
 - search this project = Cari di proyek ini
 - search label = Cari keputusan, pelajaran, tugas, pertanyaan terbuka, riset, dan entri jurnal
@@ -366,7 +365,6 @@
 - codex unread one = {n} sesi Codex lama dikompresi dan tidak bisa dibaca. Python 3.14 atau lebih baru bisa membacanya.
 - back = Kembali
 - settings categories = Kategori pengaturan
-- saving to files = Menyimpan ke berkasmu
 - added below long = Ditambahkan ke teks di bawah. Tidak ada yang tersimpan sampai asistenmu membuat perubahan.
 - saving = Menyimpan…
 - saved = Tersimpan
@@ -694,7 +692,7 @@
 - hooks other changed = Menyimpan akan mengubah pengaturan yang bukan milik kit, jadi berkas tidak diubah.
 - integrity title = {n} teks kit diubah di luar hub dan rutinitas kit
 - integrity title one = {n} teks kit diubah di luar hub dan rutinitas kit
-- integrity help = Tidak ada yang diperbaiki sebelum Anda memilih. Tinjau setiap perubahan untuk menyimpannya atau memasang lagi versi yang tersimpan.
+- integrity help = Tidak ada yang diperbaiki sebelum kamu memilih. Tinjau setiap perubahan untuk menyimpannya atau memasang lagi versi yang tersimpan.
 - change edited = Diedit
 - change missing = Hilang
 - change added = Ditambahkan
@@ -705,7 +703,7 @@
 - compare with = Bandingkan dengan
 - text missing = Berkas hilang, jadi tidak ada teks untuk dibandingkan.
 - repair not ready = Perbaikan bisa disimpan setelah pelacakan perubahan terpasang.
-- integrity clean = Setiap teks kit cocok dengan yang Anda setujui. Diperiksa {when}.
+- integrity clean = Setiap teks kit cocok dengan yang kamu setujui. Diperiksa {when}.
 - integrity error = Teks kit tidak dapat diperiksa: {reason}
 - repair gone = Tidak ada lagi perubahan bernama {id} yang menunggu pilihan. Muat ulang pengaturan.
 - installer not ready = Merencanakan dan menerapkan pemasangan, pembaruan atau peningkatan proyek datang bersama penginstal.
@@ -727,10 +725,10 @@
 - plan kind upgrade = Peningkatan dari versi lama
 - plan kind migrate = Peningkatan proyek
 - plan heading = Rencana
-- no plan = Tidak ada rencana yang menunggu. Minta asisten Anda merencanakan pembaruan, dan rencananya tampil di sini sebelum apa pun ditulis.
+- no plan = Tidak ada rencana yang menunggu. Minta asistenmu merencanakan pembaruan, dan rencananya tampil di sini sebelum apa pun ditulis.
 - plan project = Untuk proyek di
 - plan conflicts = Pilihan yang harus dibuat ({n})
-- conflict help = Berkas Anda berbeda dari milik kit. Pilih apa yang dilakukan penginstal pada masing-masing.
+- conflict help = Berkasmu berbeda dari milik kit. Pilih apa yang dilakukan penginstal pada masing-masing.
 - choice mine = Pertahankan milik saya
 - choice kit = Pakai milik kit
 - choice merge = Gabungkan
@@ -739,7 +737,7 @@
 - act create = Buat
 - act update = Perbarui
 - act merge = Gabungkan
-- act keep = Pertahankan milik Anda
+- act keep = Pertahankan milikmu
 - act skip = Lewati
 - act remove = Hapus
 - work ledger = Buku besar
@@ -951,7 +949,6 @@
 - own skill name rule = Nama skill memakai huruf kecil, angka, dan tanda hubung, dan bukan salah satu skill kit.
 - own skill empty = Tulis dulu langkah skillnya.
 - cat feedback = Kirim masukan
-- feedback link = Masukan
 - fb lede = Pertanyaan, masalah, dan ide tentang kit dibahas di GitHub Discussions milik kit.
 - fb where = Tempat menulis
 - fb open = Buka GitHub Discussions

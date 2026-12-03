@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Centre du kit
-- updated = mis à jour
 - search all projects = Rechercher dans tous les projets
 - search this project = Rechercher dans ce projet
 - search label = Rechercher dans les décisions, leçons, tâches, questions ouvertes, recherches et entrées du journal
@@ -366,7 +365,6 @@
 - codex unread one = {n} ancienne session Codex est compressée et n'a pas pu être lue. Python 3.14 ou plus récent la lit.
 - back = Retour
 - settings categories = Catégories de réglages
-- saving to files = Enregistrement dans vos fichiers
 - added below long = Ajouté au texte ci-dessous. Rien n'est enregistré tant que votre assistant n'a pas fait le changement.
 - saving = Enregistrement…
 - saved = Enregistré
@@ -951,7 +949,6 @@
 - own skill name rule = Un nom de compétence utilise des minuscules, des chiffres et des traits d'union, et n'est pas une compétence du kit.
 - own skill empty = Écrivez d'abord les étapes de la compétence.
 - cat feedback = Envoyer un avis
-- feedback link = Avis
 - fb lede = Les questions, les problèmes et les idées sur le kit vont dans ses GitHub Discussions.
 - fb where = Où écrire
 - fb open = Ouvrir GitHub Discussions

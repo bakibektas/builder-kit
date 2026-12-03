@@ -357,14 +357,14 @@ class TestWording(unittest.TestCase):
         self.assertEqual(en["optional off help"], "Optional; turned off in your install answers. Turn them on in Kit setup or answer "
                                                   "yes at the next update.")
 
-    def test_every_pack_has_every_key_and_the_keys_wait_for_translation(self):
+    def test_every_pack_has_every_key_and_the_keys_are_translated(self):
         for pack in sorted((ROOT / "languages").glob("*.md")):
             if pack.name == "README.md":
                 continue
             words = interface(pack.stem)
             with self.subTest(pack=pack.name):
                 self.assertFalse(set(self.KEYS).difference(words))
-        self.assertEqual([k for k in self.KEYS if k not in hs.UI_PENDING], [])
+        self.assertEqual([k for k in self.KEYS if k in hs.UI_PENDING], [])
 
     def test_removed_instructions_keys_are_gone_from_all_packs(self):
         removed = {"sort prio help", "weight help", "all match kit", "some match kit", "rail explained",

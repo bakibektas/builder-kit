@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = مركز الحزمة
-- updated = حُدِّث
 - search all projects = ابحث في كل المشاريع
 - search this project = ابحث في هذا المشروع
 - search label = ابحث في القرارات والدروس والمهام والأسئلة المفتوحة والبحوث وإدخالات اليوميات
@@ -366,7 +365,6 @@
 - codex unread one = {n} جلسة Codex قديمة مضغوطة ولم تُقرأ. يقرؤها Python 3.14 أو أحدث.
 - back = رجوع
 - settings categories = فئات الإعدادات
-- saving to files = يُحفظ في ملفاتك
 - added below long = أُضيف إلى النص أدناه. لا يُحفظ شيء حتى يجري مساعدك التغيير.
 - saving = جارٍ الحفظ…
 - saved = حُفظ
@@ -951,7 +949,6 @@
 - own skill name rule = يستخدم اسم المهارة أحرفًا صغيرة وأرقامًا وواصلات، وليس من مهارات الطقم.
 - own skill empty = اكتب خطوات المهارة أولًا.
 - cat feedback = أرسل ملاحظات
-- feedback link = ملاحظات
 - fb lede = الأسئلة والمشكلات والأفكار عن الحزمة مكانها GitHub Discussions الخاصة بها.
 - fb where = أين تكتب
 - fb open = افتح GitHub Discussions

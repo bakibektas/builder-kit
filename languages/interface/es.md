@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Centro del kit
-- updated = actualizado
 - search all projects = Buscar en todos los proyectos
 - search this project = Buscar en este proyecto
 - search label = Buscar en decisiones, lecciones, tareas, preguntas abiertas, investigación y entradas del diario
@@ -366,7 +365,6 @@
 - codex unread one = {n} sesión antigua de Codex está comprimida y no se pudo leer. Python 3.14 o posterior la lee.
 - back = Atrás
 - settings categories = Categorías de ajustes
-- saving to files = Guardando en tus archivos
 - added below long = Añadido al texto de abajo. No se guarda nada hasta que tu asistente haga el cambio.
 - saving = Guardando…
 - saved = Guardado
@@ -707,7 +705,7 @@
 - repair not ready = Las reparaciones se podrán guardar cuando el seguimiento de cambios esté instalado.
 - integrity clean = Todos los textos del kit coinciden con lo que aprobó. Comprobado {when}.
 - integrity error = No se pudieron comprobar los textos del kit: {reason}
-- repair gone = Ya no hay ningún cambio llamado {id} que espere una elección. Vuelva a cargar los ajustes.
+- repair gone = Ya no hay ningún cambio llamado {id} que espere una elección. Vuelve a cargar los ajustes.
 - installer not ready = Planificar y aplicar una instalación, una actualización o una mejora de proyecto llegan con el instalador.
 - cat setup = Instalación del kit
 - setup help = Qué instaló el kit para cada asistente, la última instalación o actualización, y el plan de la siguiente.
@@ -951,7 +949,6 @@
 - own skill name rule = El nombre de una habilidad usa letras minúsculas, dígitos y guiones, y no es una de las habilidades del kit.
 - own skill empty = Escribe primero los pasos de la habilidad.
 - cat feedback = Enviar comentarios
-- feedback link = Comentarios
 - fb lede = Las preguntas, los problemas y las ideas sobre el kit van a sus GitHub Discussions.
 - fb where = Dónde escribir
 - fb open = Abrir GitHub Discussions
@@ -1162,7 +1159,7 @@
 - grok terminal = Terminal
 - imports off = Cuando el kit también está activo para Claude Code o Codex, desactiva Third-Party Imports en Settings y luego en Agents, para que la aplicación de escritorio no cargue el kit una segunda vez.
 - billed apart = En {plan} y superior, estos modelos se facturan aparte de la suscripción: {models}.
-- app import duplicate = La importación de la aplicación copió textos del kit en el complemento {plugin}: {files}. Quite esas copias para que el kit no se cargue dos veces. Los demás archivos de ese complemento se dejan como están.
+- app import duplicate = La importación de la aplicación copió textos del kit en el complemento {plugin}: {files}. Quita esas copias para que el kit no se cargue dos veces. Los demás archivos de ese complemento se dejan como están.
 - app usage not counted = Las conversaciones de la aplicación Antigravity todavía no se cuentan. Este gráfico usa los registros de agy.
 - hub elsewhere title = Este centro está abierto en otro navegador
 - hub elsewhere text = Para abrirlo aquí, usa de nuevo el acceso directo del Centro del kit.

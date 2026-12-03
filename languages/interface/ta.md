@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = கிட் மையம்
-- updated = புதுப்பிக்கப்பட்டது
 - search all projects = எல்லா திட்டங்களிலும் தேடுங்கள்
 - search this project = இந்தத் திட்டத்தில் தேடுங்கள்
 - search label = முடிவுகள், பாடங்கள், பணிகள், திறந்த கேள்விகள், ஆய்வு மற்றும் குறிப்பேட்டுப் பதிவுகளில் தேடுங்கள்
@@ -366,7 +365,6 @@
 - codex unread one = {n} பழைய Codex அமர்வு சுருக்கப்பட்டுள்ளது, படிக்க முடியவில்லை. Python 3.14 அல்லது அதற்குப் பிந்தையது அதைப் படிக்கும்.
 - back = பின்செல்
 - settings categories = அமைப்பு வகைகள்
-- saving to files = உங்கள் கோப்புகளில் சேமிக்கப்படுகிறது
 - added below long = கீழே உள்ள உரையில் சேர்க்கப்பட்டது. உங்கள் உதவியாளர் மாற்றத்தைச் செய்யும் வரை எதுவும் சேமிக்கப்படாது.
 - saving = சேமிக்கப்படுகிறது…
 - saved = சேமிக்கப்பட்டது
@@ -476,12 +474,12 @@
 - self review = சுய மதிப்பாய்வு
 - no project entries = திட்டப் பட்டியலில் பதிவுகள் இல்லை.
 - show in hub = மையத்தில் காட்டு
-- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
+- keep chats help = Claude Code ஒவ்வொரு முறை தொடங்கும்போதும் இத்தனை நாட்களை விடப் பழைய உரையாடல்களை நீக்குகிறது, மீதமுள்ள உரையாடல்களில் உள்ள டோக்கன்களை மட்டுமே மையம் எண்ணுகிறது.
 - keep chats days = உரையாடல்களை வைத்திரு (நாட்கள்)
 - retention not set = அமைக்கப்படவில்லை, எனவே Claude Code 30 நாட்கள் வைத்திருக்கும்.
 - enter days = நாட்களின் எண்ணிக்கையை உள்ளிடுங்கள்
-- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
-- retention keep = Keep {n} days
+- retention confirm = {n} நாட்களை விடப் பழைய உரையாடல்கள் அடுத்த முறை Claude Code தொடங்கும்போது நீக்கப்படும். {n} நாட்கள் வைத்திருக்கவா?
+- retention keep = {n} நாட்கள் வைத்திரு
 - token counts = டோக்கன் எண்ணிக்கைகள்
 - token counts help = ஒவ்வொரு உருவாக்கமும் இந்தக் கணினியில் உள்ள உதவியாளர்களின் சொந்தப் பதிவுக்கோப்புகளிலிருந்து டோக்கன் எண்ணிக்கைகளைப் படிக்கிறது. ஓர் உதவியாளரின் பதிவுக்கோப்புகளைத் தொடாமல் இருக்க, அதற்கு வாசிப்பை அணையுங்கள்; அதன் எண்ணிக்கைகள் மையத்திலிருந்து விலகும்.
 - read = படி
@@ -951,7 +949,6 @@
 - own skill name rule = திறன் பெயர் சிறிய எழுத்துகள், இலக்கங்கள் மற்றும் இடைக்கோடுகளைப் பயன்படுத்தும், கிட் திறன்களில் ஒன்று அல்ல.
 - own skill empty = முதலில் திறனின் படிகளை எழுதுங்கள்.
 - cat feedback = பின்னூட்டம் அனுப்பு
-- feedback link = பின்னூட்டம்
 - fb lede = கிட் பற்றிய கேள்விகள், சிக்கல்கள், யோசனைகள் அதன் GitHub Discussions-க்குச் செல்லும்.
 - fb where = எங்கே எழுதுவது
 - fb open = GitHub Discussions-ஐத் திற

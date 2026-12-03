@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = مرکز کیت
-- updated = به‌روز شد
 - search all projects = جست‌وجو در همه پروژه‌ها
 - search this project = جست‌وجو در این پروژه
 - search label = جست‌وجو در تصمیمات، تجربیات، کارها، پرسش‌های باز، پژوهش و یادداشت‌های روزنوشت
@@ -366,7 +365,6 @@
 - codex unread one = {n} جلسه قدیمی‌تر Codex فشرده است و خوانده نشد. Python 3.14 یا بالاتر آن را می‌خواند.
 - back = بازگشت
 - settings categories = دسته‌های تنظیمات
-- saving to files = در حال ذخیره در پرونده‌های شما
 - added below long = به متن زیر افزوده شد. تا دستیار شما تغییر را انجام ندهد، چیزی ذخیره نمی‌شود.
 - saving = در حال ذخیره…
 - saved = ذخیره شد
@@ -459,7 +457,7 @@
 - rail reply opening = آغاز پاسخ
 - instruction text = متن دستورالعمل
 - rail confirm = این بند، ریل ایمنی {rail} است. تغییر آن ممکن است باعث شود دستیار از بررسی‌ای که از کار شما محافظت می‌کند بگذرد.
-- save anyway = با این حال ذخیره کن
+- save anyway = به هر حال ذخیره شود
 - cancel = لغو
 - save = ذخیره
 - put back = بازگرداندن
@@ -951,7 +949,6 @@
 - own skill name rule = نام مهارت از حرف کوچک، رقم و خط تیره است و یکی از مهارت‌های کیت نیست.
 - own skill empty = نخست گام‌های مهارت را بنویسید.
 - cat feedback = فرستادن بازخورد
-- feedback link = بازخورد
 - fb lede = پرسش‌ها، مشکل‌ها و ایده‌ها درباره کیت به GitHub Discussions آن می‌روند.
 - fb where = کجا بنویسید
 - fb open = باز کردن GitHub Discussions

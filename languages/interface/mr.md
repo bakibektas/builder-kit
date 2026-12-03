@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = किट हब
-- updated = अद्ययावत
 - search all projects = सर्व प्रकल्पांत शोधा
 - search this project = या प्रकल्पात शोधा
 - search label = निर्णय, धडे, कामे, खुले प्रश्न, संशोधन आणि रोजनिशीतील नोंदी शोधा
@@ -366,7 +365,6 @@
 - codex unread one = {n} जुने Codex सत्र संकुचित आहे आणि वाचता आले नाही. Python 3.14 किंवा नवीन ते वाचते.
 - back = मागे
 - settings categories = सेटिंग्जचे विभाग
-- saving to files = तुमच्या फायलींमध्ये जतन होत आहे
 - added below long = खालच्या मजकुरात जोडले. सहाय्यक बदल करेपर्यंत काहीही जतन होत नाही.
 - saving = जतन होत आहे…
 - saved = जतन झाले
@@ -476,12 +474,12 @@
 - self review = स्वतःची तपासणी
 - no project entries = प्रकल्प यादीत नोंदी नाहीत.
 - show in hub = हबमध्ये दाखवा
-- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
+- keep chats help = Claude Code प्रत्येक वेळी सुरू होताना इतक्या दिवसांपेक्षा जुने चॅट हटवतो, आणि हब फक्त उरलेल्या चॅटमधील टोकन मोजतो.
 - keep chats days = चॅट ठेवा (दिवस)
 - retention not set = ठरवलेले नाही, त्यामुळे Claude Code 30 दिवस ठेवतो.
 - enter days = दिवसांची संख्या लिहा
-- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
-- retention keep = Keep {n} days
+- retention confirm = {n} दिवसांपेक्षा जुने चॅट पुढच्या वेळी Claude Code सुरू झाल्यावर हटवले जातील. {n} दिवस ठेवायचे?
+- retention keep = {n} दिवस ठेवा
 - token counts = टोकनची गणना
 - token counts help = प्रत्येक रेंडर या संगणकावरील सहाय्यकांच्या स्वतःच्या लॉगमधून टोकनची गणना वाचते. एखाद्या सहाय्यकाचे लॉग न शिवण्यासाठी त्याचे वाचन बंद करा; त्याचे आकडे हबमधून जातील.
 - read = वाचा
@@ -951,7 +949,6 @@
 - own skill name rule = स्किल नावात लहान अक्षरे, अंक आणि जोडरेषा असतात, आणि ते किटच्या स्किलपैकी एक नसते।
 - own skill empty = आधी स्किलचे टप्पे लिहा।
 - cat feedback = अभिप्राय पाठवा
-- feedback link = अभिप्राय
 - fb lede = किटबद्दलचे प्रश्न, अडचणी आणि कल्पना त्याच्या GitHub Discussions मध्ये जातात।
 - fb where = कुठे लिहायचे
 - fb open = GitHub Discussions उघडा

@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Kit hub
-- updated = updated
 - search all projects = Search all projects
 - search this project = Search this project
 - search label = Search decisions, lessons, tasks, open questions, research and journal entries
@@ -366,7 +365,6 @@
 - codex unread one = {n} older Codex session is compressed and could not be read. Python 3.14 or later reads it.
 - back = Back
 - settings categories = Settings categories
-- saving to files = Saving to your files
 - added below long = Added to the text below. Nothing is saved until your assistant makes the change.
 - saving = Saving…
 - saved = Saved
@@ -951,7 +949,6 @@
 - own skill name rule = A skill name uses small letters, digits and hyphens and is not one of the kit's skills.
 - own skill empty = Write the steps of the skill first.
 - cat feedback = Send feedback
-- feedback link = Feedback
 - fb lede = Questions, problems and ideas about the kit go to its GitHub Discussions.
 - fb where = Where to write
 - fb open = Open GitHub Discussions

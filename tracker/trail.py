@@ -8471,14 +8471,11 @@ def build_hub():
         log_error()
         panel = {}
     code = interface_language(settings)
-    upd = datetime.fromtimestamp(now)
-    upd_text = upd.strftime("%H:%M") if upd.date() == datetime.now().date() else upd.strftime("%Y-%m-%d %H:%M")
     ap = settings["Appearance"]
     lang, direction = page_language(all_packs().get(code))
     html = render_template("hub", LANG=lang, DIR=direction, HOME="".join(o), PROJECTS="".join(project_view(r["s"], r) for r in rows), INDEX=script_json(index),
                            HOMEDATA=script_json(home_data), SETTINGS=script_json(panel), UI=script_json(ui_script(code)),
-                           DENSITY=ap["Density"], MOTION=ap["Reduced motion"], MODE=ap["Mode"], **hub_look(settings),
-                           UPDATED="<time data-abs datetime=\"%s\">%s</time>" % (datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), upd_text))
+                           DENSITY=ap["Density"], MOTION=ap["Reduced motion"], MODE=ap["Mode"], **hub_look(settings))
     write_dashboard(hub_path(), localize(html, code))
     build_hub.last = {"active": [s["name"] for s in active], "inactive": [s["name"] for s in sums if s not in active], "quota": quota,
                       "open_decisions": tot_wait, "tokens": tot["tok"], "links": ["#project/" + s["key"] for s in sums]}

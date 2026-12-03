@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = కిట్ హబ్
-- updated = నవీకరించబడింది
 - search all projects = అన్ని ప్రాజెక్టుల్లో వెతకండి
 - search this project = ఈ ప్రాజెక్ట్‌లో వెతకండి
 - search label = నిర్ణయాలు, పాఠాలు, పనులు, తెరిచి ఉన్న ప్రశ్నలు, పరిశోధన మరియు జర్నల్ ఎంట్రీలలో వెతకండి
@@ -366,7 +365,6 @@
 - codex unread one = {n} పాత Codex సెషన్ కుదించబడింది, చదవలేకపోయాము. Python 3.14 లేదా తర్వాతిది దాన్ని చదువుతుంది.
 - back = వెనక్కి
 - settings categories = సెట్టింగ్‌ల వర్గాలు
-- saving to files = మీ ఫైళ్లలో సేవ్ అవుతోంది
 - added below long = కింది పాఠానికి జోడించబడింది. మీ సహాయకుడు మార్పు చేసే వరకు ఏదీ సేవ్ కాదు.
 - saving = సేవ్ అవుతోంది…
 - saved = సేవ్ అయింది
@@ -476,12 +474,12 @@
 - self review = స్వీయ సమీక్ష
 - no project entries = ప్రాజెక్టుల జాబితాలో ఎంట్రీలు లేవు.
 - show in hub = హబ్‌లో చూపండి
-- keep chats help = Claude Code deletes chats older than this many days each time it starts, and the hub counts tokens only in the chats that remain.
+- keep chats help = Claude Code ప్రారంభమైన ప్రతిసారీ ఇన్ని రోజుల కంటే పాత చాట్‌లను తొలగిస్తుంది, హబ్ మిగిలిన చాట్‌లలోని టోకెన్‌లను మాత్రమే లెక్కిస్తుంది.
 - keep chats days = చాట్‌లను ఉంచండి (రోజులు)
 - retention not set = సెట్ చేయలేదు, కాబట్టి Claude Code 30 రోజులు ఉంచుతుంది.
 - enter days = రోజుల సంఖ్యను నమోదు చేయండి
-- retention confirm = Chats older than {n} days are deleted the next time Claude Code starts. Keep {n} days?
-- retention keep = Keep {n} days
+- retention confirm = {n} రోజుల కంటే పాత చాట్‌లు తదుపరిసారి Claude Code ప్రారంభమైనప్పుడు తొలగించబడతాయి. {n} రోజులు ఉంచాలా?
+- retention keep = {n} రోజులు ఉంచండి
 - token counts = టోకెన్ లెక్కలు
 - token counts help = ప్రతి రెండర్ ఈ కంప్యూటర్‌లోని సహాయకుల సొంత లాగ్‌ల నుండి టోకెన్ లెక్కలను చదువుతుంది. ఒక సహాయకుడి లాగ్‌లను తాకకుండా ఉండాలంటే దానికి చదవడం ఆఫ్ చేయండి; దాని లెక్కలు హబ్ నుండి తొలగిపోతాయి.
 - read = చదవండి
@@ -951,7 +949,6 @@
 - own skill name rule = స్కిల్ పేరు చిన్న అక్షరాలు, అంకెలు మరియు హైఫన్లు వాడుతుంది మరియు కిట్ స్కిల్స్‌లో ఒకటి కాదు.
 - own skill empty = ముందు స్కిల్ దశలు రాయండి.
 - cat feedback = అభిప్రాయం పంపండి
-- feedback link = అభిప్రాయం
 - fb lede = కిట్ గురించి ప్రశ్నలు, సమస్యలు, ఆలోచనలు దాని GitHub Discussionsకి వెళ్తాయి.
 - fb where = ఎక్కడ రాయాలి
 - fb open = GitHub Discussions తెరవండి

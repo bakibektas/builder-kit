@@ -32,12 +32,21 @@ def pack_keys(path):
 
 
 class TestHeaderButton(unittest.TestCase):
-    def test_the_feedback_button_opens_the_discussions_in_a_new_window(self):
+    def test_the_header_has_no_feedback_link(self):
+        # Feedback is reached from Settings only, so the header keeps search and the gear.
         html = (TEMPLATES / "components" / "header.html").read_text(encoding="utf-8")
-        tag = re.search(r'<a class="kfeed"[^>]*>', html).group(0)
-        self.assertIn('href="%s"' % DISCUSSIONS, tag)
-        self.assertIn('target="_blank"', tag)
-        self.assertIn('rel="noopener noreferrer"', tag)
+        self.assertNotIn("kfeed", html)
+        self.assertNotIn(DISCUSSIONS, html)
+
+    def test_the_header_shows_no_render_time(self):
+        # The page updates itself while it is open, so a time of the last render says nothing useful.
+        html = (TEMPLATES / "components" / "header.html").read_text(encoding="utf-8")
+        self.assertNotIn("{{UPDATED}}", html)
+        self.assertNotIn("kupd", html)
+
+    def test_the_settings_heading_has_no_saving_label(self):
+        js = (TEMPLATES / "scripts" / "settings.js").read_text(encoding="utf-8")
+        self.assertNotIn('kitT("saving to files")', js)
 
 
 class TestSettingsSection(unittest.TestCase):
@@ -64,7 +73,7 @@ class TestServiceHasNoFeedbackCode(unittest.TestCase):
             self.assertFalse(hasattr(hs, name), name)
         self.assertFalse(hasattr(hs.Writer, "feedback_images"))
         self.assertNotIn("feedback", (TRACKER / "hub_service.py").read_text(encoding="utf-8").replace('"cat feedback"', "")
-                         .replace("'cat feedback'", "").replace("'feedback link'", "").lower())
+                         .replace("'cat feedback'", "").lower())
 
 
 class TestPacks(unittest.TestCase):

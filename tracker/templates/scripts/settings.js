@@ -144,11 +144,11 @@ function overlay(){try{return JSON.parse(kitLs("kit-view")||"{}")||{}}catch(x){r
 function keepView(sec,lab,val){var o=overlay();o[sec]=o[sec]||{};o[sec][lab]=val;kitLs("kit-view",JSON.stringify(o))}
 function isView(sec,lab){return KIT_VIEW.indexOf(sec+"|"+lab)>=0}
 
-var page,nav,conn,msgEl,built=false;
+var page,nav,msgEl,built=false;
 function build(){built=true;box.textContent="";var head=el("div","spage-head");
 var back=el("a","backlink",kitT("all projects"));back.href="#home";head.appendChild(back);
 var tl=el("div","spage-title"),h=el("h1",null,kitT("settings"));h.id="sp-title";tl.appendChild(h);
-conn=el("p","sp-conn on",kitT("saving to files"));conn.hidden=!live;tl.appendChild(conn);head.appendChild(tl);
+head.appendChild(tl);
 if(!live)head.appendChild(copyNotice("copy cannot save","copy view works"));box.appendChild(head);
 var body=el("div","spage-body");nav=el("nav","sp-nav");nav.setAttribute("aria-label",kitT("settings categories"));
 CATS.forEach(function(c){var a=el("a",null,kitT(c[1]));a.href="#settings/"+c[0];a.setAttribute("data-cat",c[0]);a.appendChild(el("span","nbadge"));nav.appendChild(a)});
@@ -1087,7 +1087,7 @@ p.appendChild(row(kitT("kit version"),shown(st.version||kitT("unknown"))));
 p.appendChild(row(kitT("language packs"),shown(kitT("packs installed",{n:kitNum(packList().length)}))));
 (st.hosts||[]).forEach(function(h){p.appendChild(row(h.label,shown(tilde(h.file),true),h.version?kitT("file kit version",{v:h.version}):null))});
 var g=group(p,kitT("saving heading"),kitT(live?"saving live help":"saving shortcut help"));
-if(live)g.appendChild(row(kitT("service"),button(kitT("stop service"),function(){svc.api("POST","/api/stop",{}).then(function(){live=false;svc.live=false;conn.textContent=kitT("service stopped");conn.className="sp-conn";say(kitT("service stopped"),"ok")})}),kitT("service help")));
+if(live)g.appendChild(row(kitT("service"),button(kitT("stop service"),function(){svc.api("POST","/api/stop",{}).then(function(){live=false;svc.live=false;say(kitT("service stopped"),"ok")})}),kitT("service help")));
 else g.appendChild(row(kitT("command"),lit("code","sp-cmd","python3 <tracker folder>/trail.py serve"),kitT("command help")))}};
 
 /* Without the service, the view preferences kept in this browser apply over the ones the page was built with. */

@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Kit-Zentrale
-- updated = aktualisiert
 - search all projects = In allen Projekten suchen
 - search this project = In diesem Projekt suchen
 - search label = Entscheidungen, Erkenntnisse, Aufgaben, offene Fragen, Recherche und Protokolleinträge durchsuchen
@@ -366,7 +365,6 @@
 - codex unread one = {n} ältere Codex-Sitzung ist komprimiert und konnte nicht gelesen werden. Python 3.14 oder neuer liest sie.
 - back = Zurück
 - settings categories = Einstellungsbereiche
-- saving to files = Speichert in deine Dateien
 - added below long = Zum Text unten hinzugefügt. Nichts wird gespeichert, bis dein Assistent die Änderung vornimmt.
 - saving = Speichert…
 - saved = Gespeichert
@@ -705,9 +703,9 @@
 - compare with = Vergleichen mit
 - text missing = Die Datei fehlt, daher gibt es keinen Text zum Vergleichen.
 - repair not ready = Reparaturen lassen sich speichern, sobald die Änderungsverfolgung installiert ist.
-- integrity clean = Jeder Kit-Text entspricht dem, was Sie freigegeben haben. Geprüft {when}.
+- integrity clean = Jeder Kit-Text entspricht dem, was du freigegeben hast. Geprüft {when}.
 - integrity error = Die Kit-Texte konnten nicht geprüft werden: {reason}
-- repair gone = Keine Änderung namens {id} wartet mehr auf eine Wahl. Laden Sie die Einstellungen neu.
+- repair gone = Keine Änderung namens {id} wartet mehr auf eine Wahl. Lade die Einstellungen neu.
 - installer not ready = Planen und Anwenden einer Installation, eines Updates oder eines Projekt-Upgrades kommen mit dem Installer.
 - cat setup = Kit-Einrichtung
 - setup help = Was das Kit für jeden Assistenten installiert hat, die letzte Installation oder Aktualisierung und der Plan für die nächste.
@@ -951,7 +949,6 @@
 - own skill name rule = Ein Skill-Name nutzt kleine Buchstaben, Ziffern und Bindestriche und ist keiner der Skills des Kits.
 - own skill empty = Schreibe zuerst die Schritte des Skills.
 - cat feedback = Rückmeldung senden
-- feedback link = Rückmeldung
 - fb lede = Fragen, Probleme und Ideen zum Kit gehören in seine GitHub Discussions.
 - fb where = Wo du schreibst
 - fb open = GitHub Discussions öffnen
@@ -1160,9 +1157,9 @@
 - token search = Teile des Themes suchen
 - grok desktop = Desktop
 - grok terminal = Terminal
-- imports off = Wenn das Kit auch für Claude Code oder Codex an ist, schalten Sie Third-Party Imports unter Settings und dann Agents aus, damit die Desktop-App das Kit nicht ein zweites Mal lädt.
+- imports off = Wenn das Kit auch für Claude Code oder Codex an ist, schalte Third-Party Imports unter Settings und dann Agents aus, damit die Desktop-App das Kit nicht ein zweites Mal lädt.
 - billed apart = Bei {plan} und darüber werden diese Modelle getrennt vom Abonnement abgerechnet: {models}.
-- app import duplicate = Der Import der App hat Kit-Texte in das Plugin {plugin} kopiert: {files}. Entfernen Sie diese Kopien, damit das Kit nicht zweimal geladen wird. Andere Dateien in diesem Plugin bleiben unverändert.
+- app import duplicate = Der Import der App hat Kit-Texte in das Plugin {plugin} kopiert: {files}. Entferne diese Kopien, damit das Kit nicht zweimal geladen wird. Andere Dateien in diesem Plugin bleiben unverändert.
 - app usage not counted = Gespräche der Antigravity-App werden noch nicht gezählt. Dieses Diagramm nutzt die agy-Protokolle.
 - hub elsewhere title = Diese Zentrale ist in einem anderen Browser geöffnet
 - hub elsewhere text = Um sie hier zu öffnen, nutze die Verknüpfung der Kit-Zentrale noch einmal.

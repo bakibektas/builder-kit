@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Kit merkezi
-- updated = güncellendi
 - search all projects = Tüm projelerde ara
 - search this project = Bu projede ara
 - search label = Kararlar, dersler, görevler, açık sorular, araştırma ve günlük kayıtlarında ara
@@ -366,7 +365,6 @@
 - codex unread one = {n} eski Codex oturumu sıkıştırılmış ve okunamadı. Python 3.14 ve sonrası onu okur.
 - back = Geri
 - settings categories = Ayar kategorileri
-- saving to files = Dosyalarına kaydediliyor
 - added below long = Aşağıdaki metne eklendi. Asistanın değişikliği yapana kadar hiçbir şey kaydedilmez.
 - saving = Kaydediliyor…
 - saved = Kaydedildi
@@ -603,7 +601,7 @@
 - question answered = {id} yanıtlandı: {choice}
 - answered text = Yanıtlandı: {text}
 - plans = Planlar
-- info plans = Her görev {file} içindeki bir plana aittir. Görevlerini görmek için bir plan açın: tablonun üstünden bir durum seçin, istediğiniz sütuna göre sıralayın ve ayrıntılar için bir göreve dokunun. Plan belirtmeyen görevler Plan gerekiyor altında bekler.
+- info plans = Her görev {file} içindeki bir plana aittir. Görevlerini görmek için bir plan aç: tablonun üstünden bir durum seç, istediğin sütuna göre sırala ve ayrıntılar için bir göreve dokun. Plan belirtmeyen görevler Plan gerekiyor altında bekler.
 - no plans yet = Henüz plan ya da görev yok. {file} bunları listelediğinde burada görünürler.
 - n of m done = {m} görevden {n} bitti
 - n decisions = {n} karar
@@ -647,10 +645,10 @@
 - plan done = Bitti
 - no tasks yet = Henüz görev yok
 - no tasks in plan = Bu planda henüz görev yok.
-- plan not listed = Bu plan {file} içindeki plan listesinde yok. Asistandan onu oraya eklemesini isteyin.
+- plan not listed = Bu plan {file} içindeki plan listesinde yok. Asistandan onu oraya eklemesini iste.
 - needs a plan = Plan gerekiyor
 - needs a plan goal = Plan belirtmeyen görevler
-- needs a plan help = Bu görevler {file} içinde bir plan belirtmiyor. Asistandan her birini bir plana koymasını isteyin, böylece burada o planda görünür.
+- needs a plan help = Bu görevler {file} içinde bir plan belirtmiyor. Asistandan her birini bir plana koymasını iste, böylece burada o planda görünür.
 - n open tasks = {n} açık görev
 - n open tasks one = {n} açık görev
 - entries = Kayıtlar
@@ -681,20 +679,20 @@
 - kit hooks summary = Başlangıçta rol kurallarını yükler, her yardımcının görev tanımını denetler ve bir görev kuralı çiğnendiğinde uyarır.
 - kit language pack = Dil paketi: {name}
 - kit language pack summary = Asistanın ve hub'ın bu dilde kullandığı sözcükler, dosya adlarından düğmelere kadar.
-- kit text too long = Bu metin burada düzenlemek için çok uzun. Bunun yerine {file} dosyasını bir düzenleyicide açın.
+- kit text too long = Bu metin burada düzenlemek için çok uzun. Bunun yerine {file} dosyasını bir düzenleyicide aç.
 - show difference = Farkı göster
 - diff same = Fark yok: iki metin aynı.
 - diff now = Dosyanın şimdiki hâli
 - diff after = Plandan sonraki dosya
 - no kit text = Kitin bu bölüm için metni yok.
-- kit text empty = Bir kit dosyası boş kaydedilemez. Bunun yerine Kitin metnine sıfırla'yı kullanın.
+- kit text empty = Bir kit dosyası boş kaydedilemez. Bunun yerine Kitin metnine sıfırla'yı kullan.
 - hooks not json = Kanca girişleri JSON olmalı: her biri bir giriş listesi taşıyan olaylardan oluşan bir nesne.
 - hooks not kit = Her giriş trail.py hook çalıştırmalı; bu yüzden burada yalnızca kitin kendi girişleri değişebilir.
 - hooks file not json = Kanca ayarları dosyası geçerli JSON değil, bu yüzden değiştirilmedi.
 - hooks other changed = Kaydetmek kite ait olmayan ayarları değiştirirdi, bu yüzden dosya değiştirilmedi.
 - integrity title = {n} kit metni hub ve kitin rutinleri dışında değiştirildi
 - integrity title one = {n} kit metni hub ve kitin rutinleri dışında değiştirildi
-- integrity help = Siz seçene kadar hiçbir şey onarılmaz. Her değişikliği inceleyip ya tutun ya da kayıtlı bir sürümü geri koyun.
+- integrity help = Sen seçene kadar hiçbir şey onarılmaz. Her değişikliği inceleyip ya tut ya da kayıtlı bir sürümü geri koy.
 - change edited = Düzenlendi
 - change missing = Eksik
 - change added = Eklendi
@@ -705,9 +703,9 @@
 - compare with = Şununla karşılaştır
 - text missing = Dosya eksik, bu yüzden karşılaştırılacak metin yok.
 - repair not ready = Değişiklik takibi kurulunca onarımlar kaydedilebilir.
-- integrity clean = Her kit metni onayladığınız haliyle aynı. Denetlendi: {when}.
+- integrity clean = Her kit metni onayladığın haliyle aynı. Denetlendi: {when}.
 - integrity error = Kit metinleri denetlenemedi: {reason}
-- repair gone = {id} adlı bir değişiklik artık seçim beklemiyor. Ayarları yeniden yükleyin.
+- repair gone = {id} adlı bir değişiklik artık seçim beklemiyor. Ayarları yeniden yükle.
 - installer not ready = Bir kurulumu, güncellemeyi ya da proje yükseltmesini planlamak ve uygulamak kurucuyla gelir.
 - cat setup = Kit kurulumu
 - setup help = Kitin her asistan için kurdukları, son kurulum ya da güncelleme ve bir sonrakinin planı.
@@ -727,10 +725,10 @@
 - plan kind upgrade = Eski bir sürümden yükseltme
 - plan kind migrate = Proje yükseltmesi
 - plan heading = Plan
-- no plan = Bekleyen plan yok. Asistanınızdan bir güncelleme planlamasını isteyin; plan, hiçbir şey yazılmadan önce burada görünür.
+- no plan = Bekleyen plan yok. Asistanından bir güncelleme planlamasını iste; plan, hiçbir şey yazılmadan önce burada görünür.
 - plan project = Şu klasördeki proje için:
 - plan conflicts = Verilecek kararlar ({n})
-- conflict help = Dosyanız kitinkinden farklı. Kurucunun her biriyle ne yapacağını seçin.
+- conflict help = Dosyan kitinkinden farklı. Kurucunun her biriyle ne yapacağını seç.
 - choice mine = Benimkini tut
 - choice kit = Kitinkini kullan
 - choice merge = Birleştir
@@ -739,7 +737,7 @@
 - act create = Oluştur
 - act update = Güncelle
 - act merge = Birleştir
-- act keep = Sizinkini tut
+- act keep = Seninkini tut
 - act skip = Atla
 - act remove = Kaldır
 - work ledger = Defter
@@ -951,7 +949,6 @@
 - own skill name rule = Bir beceri adı küçük harf, rakam ve kısa çizgi kullanır ve kitin becerilerinden biri değildir.
 - own skill empty = Önce becerinin adımlarını yaz.
 - cat feedback = Geri bildirim gönder
-- feedback link = Geri bildirim
 - fb lede = Kitle ilgili sorular, sorunlar ve fikirler kitin GitHub Discussions sayfasına gider.
 - fb where = Nereye yazılır
 - fb open = GitHub Discussions'ı aç
@@ -1160,9 +1157,9 @@
 - token search = Temanın parçalarında ara
 - grok desktop = Masaüstü
 - grok terminal = Uçbirim
-- imports off = Kit Claude Code veya Codex için de açıksa, Settings ardından Agents altında Third-Party Imports seçeneğini kapatın, böylece masaüstü uygulama kiti ikinci kez yüklemez.
+- imports off = Kit Claude Code veya Codex için de açıksa, Settings ardından Agents altında Third-Party Imports seçeneğini kapat, böylece masaüstü uygulama kiti ikinci kez yüklemez.
 - billed apart = {plan} ve üzerinde bu modeller abonelikten ayrı faturalandırılır: {models}.
-- app import duplicate = Uygulamanın içe aktarması kit metinlerini {plugin} eklentisine kopyaladı: {files}. Kiti iki kez yüklememek için bu kopyaları kaldırın. Bu eklentideki diğer dosyalar olduğu gibi kalır.
+- app import duplicate = Uygulamanın içe aktarması kit metinlerini {plugin} eklentisine kopyaladı: {files}. Kiti iki kez yüklememek için bu kopyaları kaldır. Bu eklentideki diğer dosyalar olduğu gibi kalır.
 - app usage not counted = Antigravity uygulamasının konuşmaları henüz sayılmıyor. Bu grafik agy günlüklerini kullanır.
 - hub elsewhere title = Bu merkez başka bir tarayıcıda açık
 - hub elsewhere text = Burada açmak için Kit merkezi kısayolunu yeniden kullan.

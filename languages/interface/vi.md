@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Trung tâm bộ công cụ
-- updated = cập nhật
 - search all projects = Tìm trong mọi dự án
 - search this project = Tìm trong dự án này
 - search label = Tìm trong quyết định, bài học, công việc, câu hỏi mở, nghiên cứu và mục nhật ký
@@ -366,7 +365,6 @@
 - codex unread one = {n} phiên Codex cũ đã nén nên không đọc được. Python 3.14 trở lên đọc được nó.
 - back = Quay lại
 - settings categories = Nhóm cài đặt
-- saving to files = Đang lưu vào tệp của bạn
 - added below long = Đã thêm vào văn bản bên dưới. Chưa có gì được lưu cho đến khi trợ lý thực hiện thay đổi.
 - saving = Đang lưu…
 - saved = Đã lưu
@@ -951,7 +949,6 @@
 - own skill name rule = Tên kỹ năng dùng chữ thường, chữ số và dấu gạch nối, và không trùng một kỹ năng của bộ công cụ.
 - own skill empty = Hãy viết các bước của kỹ năng trước.
 - cat feedback = Gửi phản hồi
-- feedback link = Phản hồi
 - fb lede = Câu hỏi, sự cố và ý tưởng về bộ công cụ được gửi lên GitHub Discussions của nó.
 - fb where = Nơi viết
 - fb open = Mở GitHub Discussions

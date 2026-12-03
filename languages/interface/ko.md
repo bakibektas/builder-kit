@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = 키트 허브
-- updated = 업데이트
 - search all projects = 모든 프로젝트 검색
 - search this project = 이 프로젝트 검색
 - search label = 결정, 교훈, 작업, 열린 질문, 조사, 작업일지 항목 검색
@@ -366,7 +365,6 @@
 - codex unread one = 오래된 Codex 세션 {n}개가 압축되어 있어 읽지 못했습니다. Python 3.14 이상에서 읽을 수 있습니다.
 - back = 뒤로
 - settings categories = 설정 분류
-- saving to files = 파일에 저장 중
 - added below long = 아래 텍스트에 추가했습니다. 어시스턴트가 변경할 때까지 아무것도 저장되지 않습니다.
 - saving = 저장 중…
 - saved = 저장됨
@@ -951,7 +949,6 @@
 - own skill name rule = 스킬 이름은 소문자, 숫자, 하이픈만 쓰며, 키트의 스킬과 같으면 안 됩니다.
 - own skill empty = 먼저 스킬의 단계를 쓰세요.
 - cat feedback = 의견 보내기
-- feedback link = 의견
 - fb lede = 키트에 관한 질문, 문제, 아이디어는 키트의 GitHub Discussions에 올립니다.
 - fb where = 쓰는 곳
 - fb open = GitHub Discussions 열기

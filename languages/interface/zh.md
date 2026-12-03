@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = 工具包中心
-- updated = 更新于
 - search all projects = 搜索所有项目
 - search this project = 搜索此项目
 - search label = 搜索决策、经验、任务、待答问题、调研和日志条目
@@ -366,7 +365,6 @@
 - codex unread one = {n} 个较早的 Codex 会话已压缩，无法读取。Python 3.14 或更高版本可以读取。
 - back = 返回
 - settings categories = 设置类别
-- saving to files = 正在保存到你的文件
 - added below long = 已加到下方文字中。在助手完成修改之前，什么都不会保存。
 - saving = 正在保存…
 - saved = 已保存
@@ -951,7 +949,6 @@
 - own skill name rule = 技能名称使用小写字母、数字和连字符，并且不能与工具包已有的技能重名。
 - own skill empty = 请先写下技能的步骤。
 - cat feedback = 发送反馈
-- feedback link = 反馈
 - fb lede = 关于工具包的问题、故障和想法，请发到它的 GitHub Discussions。
 - fb where = 在哪里写
 - fb open = 打开 GitHub Discussions

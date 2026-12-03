@@ -1,7 +1,6 @@
 ## Interface
 
 - kit hub = Центр набора
-- updated = обновлено
 - search all projects = Поиск по всем проектам
 - search this project = Поиск по этому проекту
 - search label = Поиск по решениям, урокам, задачам, открытым вопросам, исследованиям и записям журнала
@@ -366,7 +365,6 @@
 - codex unread one = Старая сессия Codex ({n}) сжата и не прочитана. Её читает Python 3.14 или новее.
 - back = Назад
 - settings categories = Разделы настроек
-- saving to files = Сохраняется в ваши файлы
 - added below long = Добавлено в текст ниже. Ничего не сохраняется, пока ассистент не внесёт изменение.
 - saving = Сохранение…
 - saved = Сохранено
@@ -951,7 +949,6 @@
 - own skill name rule = В названии навыка только строчные буквы, цифры и дефисы, и оно не совпадает с навыком набора.
 - own skill empty = Сначала напишите шаги навыка.
 - cat feedback = Отправить отзыв
-- feedback link = Отзыв
 - fb lede = Вопросы, проблемы и идеи о наборе принимаются в его GitHub Discussions.
 - fb where = Где писать
 - fb open = Открыть GitHub Discussions
