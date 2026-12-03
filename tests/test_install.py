@@ -218,7 +218,7 @@ class TestFreshInstall(Scratch):
         self.assertEqual((self.builder / "projects" / "projects.md").read_text(encoding="utf-8"), "# Builder projects\n")
         manifest = json.loads((self.builder / install.MANIFEST).read_text(encoding="utf-8"))
         self.assertEqual(manifest["last"]["action"], "install")
-        self.assertEqual(manifest["last"]["version"], "3.0.0")
+        self.assertEqual(manifest["last"]["version"], KIT_VERSION)
         self.assertIn(install.fwd(self.claude / "CLAUDE.md"), manifest["files"])
         self.assertFalse((self.builder / install.PLAN_JSON).exists())
         code, out = self.run_cmd("verify")
