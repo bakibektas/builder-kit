@@ -1145,6 +1145,7 @@ def state(paths, version=""):
         "tokens": token_choices(),
         "projects": project_entries(proj_text),
         "retention": retention_days(read_text(paths.claude_settings)),
+        "shortcut": shortcut_recorded(paths),
         "claude_settings_exists": os.path.isfile(paths.claude_settings),
         "languages": {"interface": interface_code(paths, settings), "records": personal_language(paths, "Records language") or "en"},
         "live": project_live(paths),
@@ -2218,9 +2219,15 @@ REFUSAL_EN = {
                          "settings, so no other program or web page on this computer can.",
     "launch used title": "This launch link was used already",
     "launch used text": "A launch link opens the hub only once. To open the hub, use the Kit hub shortcut again.",
+    "hub elsewhere text no shortcut": "To open it here, ask your assistant to open the Kit hub.",
+    "launch used text no shortcut": "A launch link opens the hub only once. To open the hub, ask your assistant to open the Kit hub.",
 }
 # The page has no script and loads nothing: its style is inline and the logo is inline markup.
 REFUSAL_CSP = "default-src 'none'; style-src 'unsafe-inline'; "
+# The two font families of the hub's default theme, used when the theme cannot be read.
+REFUSAL_FONTS = ('"Segoe UI Variable Text", "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif',
+                 '"Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, "Helvetica Neue", '
+                 'Arial, sans-serif')
 REFUSAL_STYLE = """
 :root { color-scheme: light dark; --page: #eef0f3; --panel: #ffffff; --ink: #181b1f; --quiet: #59606a;
   --line: #dcdfe4; --mark: #1b5fcc; }
@@ -2229,14 +2236,43 @@ REFUSAL_STYLE = """
 }
 html, body { height: 100%; margin: 0; }
 body { display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: var(--page);
-  color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  color: var(--ink); font: 16px/1.55 %(text)s; }
 main { max-width: 34rem; width: 100%; box-sizing: border-box; padding: 2rem; text-align: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-svg { width: 56px; height: 56px; color: var(--mark); margin-bottom: 1rem; }
-h1 { font-size: 1.35rem; line-height: 1.3; margin: 0 0 .75rem; }
+svg { width: 56px; height: 56px; color: var(--ink); margin-bottom: 1rem; }
+svg [data-kh=dot] { fill: var(--mark); }
+h1 { font-family: %(display)s; font-size: 1.35rem; line-height: 1.3; margin: 0 0 .75rem; }
 p { margin: 0 0 .75rem; }
 .why { color: var(--quiet); font-size: .93rem; margin: 0; }
 """
+
+
+def refusal_style():
+    """Return the refusal page's stylesheet with the hub's own text and title fonts, from the kit's default theme."""
+    text, display = REFUSAL_FONTS
+    try:
+        values = hub_theme.resolve(hub_theme.tokens_of(hub_theme.kit_default()[0]), "light")
+        text, display = values.get("--kh-font-text") or text, values.get("--kh-font-display") or display
+    except Exception:
+        pass
+    return REFUSAL_STYLE.replace("%(text)s", text).replace("%(display)s", display)
+
+
+def shortcut_recorded(paths):
+    """True when the installer recorded a Kit hub shortcut that is still there, or that sits in a folder this program
+    may not look into (such as the macOS Desktop), so the texts may point the person to it."""
+    try:
+        with open(os.path.join(paths.builder, hub_kit.MANIFEST_NAME), encoding="utf-8") as f:
+            sc = (json.load(f) or {}).get("shortcut") or {}
+    except (OSError, ValueError, AttributeError):
+        return False
+    path = sc.get("path") if isinstance(sc, dict) else None
+    if not path:
+        return False
+    try:
+        return os.path.lexists(path) or not os.access(os.path.dirname(path), os.R_OK)
+    except (OSError, ValueError):
+        return False
 
 
 def kit_logo():
@@ -2249,13 +2285,14 @@ def kit_logo():
     return svg.replace("<svg ", '<svg aria-hidden="true" focusable="false" ', 1) if svg.startswith("<svg ") else ""
 
 
-def refusal_page(kind, texts=None):
+def refusal_page(kind, texts=None, shortcut=True):
     """Return the HTML page for kind "hub elsewhere" (no cookie) or "launch used" (a spent launch link).
 
     texts is (lang, dir, {key: string}) as HubService's refusal callable returns it; without it, or when it lacks one
-    of the page's strings, the page is the English one."""
+    of the page's strings, the page is the English one. shortcut says whether the person has a Kit hub shortcut to
+    open the hub with; without one the page asks them to have their assistant open it."""
     from html import escape
-    keys = (kind + " title", kind + " text", "hub elsewhere why")
+    keys = (kind + " title", kind + " text" + ("" if shortcut else " no shortcut"), "hub elsewhere why")
     lang, direction, words = "en", "ltr", REFUSAL_EN
     if texts and all((texts[2] or {}).get(k) for k in keys):
         lang, direction, words = texts
@@ -2263,7 +2300,7 @@ def refusal_page(kind, texts=None):
     return ("<!doctype html>\n<html lang=\"%s\" dir=\"%s\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\">"
             "<title>%s</title><style>%s</style></head>\n<body><main>%s<h1>%s</h1><p>%s</p><p class=\"why\">%s</p></main></body></html>\n"
-            % (escape(lang, True), "rtl" if direction == "rtl" else "ltr", title, REFUSAL_STYLE, kit_logo(), title, text, why))
+            % (escape(lang, True), "rtl" if direction == "rtl" else "ltr", title, refusal_style(), kit_logo(), title, text, why))
 
 
 class HubService:
@@ -2332,7 +2369,7 @@ class HubService:
                 except Exception:
                     # The page explains a refusal; a broken language pack must not turn it into an error.
                     texts = None
-                self._send(403, refusal_page(kind, texts), "text/html; charset=utf-8", REFUSAL_CSP)
+                self._send(403, refusal_page(kind, texts, shortcut_recorded(svc.paths)), "text/html; charset=utf-8", REFUSAL_CSP)
 
             def _send_file(self, path):
                 ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"

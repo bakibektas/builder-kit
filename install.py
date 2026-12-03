@@ -1370,6 +1370,18 @@ def found_kit_shortcuts(home):
     return out
 
 
+def starts_launcher(path):
+    """True when the Kit hub shortcut at path starts the launcher, ~/.builder/kit-hub-launch.py, rather than a tracker
+    of one kit version. A Windows shortcut keeps its arguments as UTF-16 text, a macOS one names the launcher in its
+    builder-tracker.txt, a Linux one on its Exec line; a shortcut that cannot be read counts as not starting it."""
+    p = Path(path)
+    try:
+        data = (p / "Contents" / "Resources" / "builder-tracker.txt").read_bytes() if p.is_dir() else p.read_bytes()
+    except OSError:
+        return False
+    return any(LAUNCH_FILE.encode(enc) in data for enc in ("utf-8", "utf-16-le"))
+
+
 def earlier_shortcut(profile, manifest):
     """True when an earlier install made a Kit hub shortcut: the manifest records one, or one with the mark is found."""
     return bool((manifest.get("shortcut") or {}).get("path")) or bool(found_kit_shortcuts(profile.home))
@@ -2280,8 +2292,8 @@ class Planner:
                                       "shortcut that names its folder still opens that earlier hub." % key)
                 else:
                     self.add(Action("update", key, h, "", "A Kit hub shortcut made by an earlier version may start the "
-                                    "program in this folder. kit puts a small hand-over here that starts the current kit "
-                                    "hub instead; the earlier program goes to the backup.",
+                                    "program in this folder. The kit puts a small hand-over here that starts the current "
+                                    "kit hub instead; the earlier program goes to the backup.",
                                     "Hands %s over to %s." % (key, fwd(current)), {"kit": {Path(key): data}}))
 
     def tracker_sources(self):
@@ -2634,7 +2646,8 @@ class Planner:
         if self.shortcut_tracker() and self.shortcut_wanted():
             self.notes.append("After apply, the installer puts the Kit hub shortcut on the desktop, or where your system "
                               "lists your apps when the desktop cannot take it, and says which. A shortcut the kit made "
-                              "before is replaced where it is.")
+                              "that already opens the hub through the launcher stays as it is, so any permission you "
+                              "gave it stays too; an older one is replaced where it is.")
         if self.shortcut_tracker() and (self.shortcut_wanted() or self.p.builder.joinpath(LAUNCH_FILE).exists()):
             self.notes.append("After apply, the installer points %s, the file the Kit hub shortcut runs, at this "
                               "version's kit hub." % fwd(self.p.builder / LAUNCH_FILE))
@@ -5548,14 +5561,27 @@ def shortcut_outcome(m, code, path, host, tracker, home, out, retry):
 
 def finish_hub_launcher(rec, planner, out):
     """After apply, point the launcher at the tracker just installed, and make or replace the Kit hub shortcut when the
-    answers ask for it, keeping it on the desktop when the system refuses it there so the user can allow it first."""
+    answers ask for it, keeping it on the desktop when the system refuses it there so the user can allow it first.
+
+    A Kit hub shortcut that already starts the launcher is left as it is, since rewriting the launcher is enough: on
+    macOS a permission the person gave the shortcut belongs to that very app, and a new one would lose it. Only a
+    shortcut of an earlier kind, which starts one kit version's tracker, is replaced; `install.py shortcut` makes the
+    shortcut again when the person asks."""
     target = planner.shortcut_tracker()
     if not target:
         return
     host, tracker = target
     wanted = planner.shortcut_wanted()
     m = load_manifest(rec.builder)
-    if wanted:
+    found = found_kit_shortcuts(rec.home) if wanted else []
+    if found and all(starts_launcher(p) for p in found):
+        make_launcher(tracker, host, rec.home, out)
+        recorded = (m.get("shortcut") or {}).get("path")
+        keep = next((p for p in found if fwd(p) == recorded), found[0])
+        m["shortcut"] = {"path": fwd(keep), "host": host, "tracker": fwd(tracker)}
+        out("Kept the Kit hub shortcut %s as it is: it starts the hub through the launcher, which now opens this "
+            "version." % keep)
+    elif wanted:
         code, path = make_shortcut(tracker, host, rec.home, out, keep_desktop=True)
         shortcut_outcome(m, code, path, host, tracker, rec.home, out, retry=False)
     elif (rec.builder / LAUNCH_FILE).exists() or m.get("launcher"):

@@ -89,7 +89,7 @@ rows. The builder draws the token bar, the sticky sortable header and the rows, 
 
 Settings > Assistants turns the kit on or off for each assistant.
 
-- **A tab for every assistant the kit supports** (Claude Code, Codex, Antigravity (App and CLI), Grok Build), each with On or Off
+- **A tab for every assistant the kit supports** (Claude Code, Codex, Antigravity (app and terminal), Grok Build), each with On or Off
   beside its name, so a person sees at once which assistants have the kit.
 - **The switch comes first.** At the top of each tab, the row "Builder Kit for <name>" holds a switch, with a help line
   that says what On or Off means for that assistant. An assistant that is off shows only this row and its state; the
@@ -111,7 +111,7 @@ texts in Settings > Instructions) is edited in one view.
 
 - **Each instruction once.** Each instruction is listed once. The Assistants column holds one coloured dot, in
   that assistant's chart colour, for every assistant where it is active. The dot's name is its label and its tooltip.
-- **Marks.** A text with an active copy that differs from the kit's original is marked Customized, and a text
+- **Marks.** A text with an active copy that differs from the kit's original is marked Customised, and a text
   the person added is marked Yours.
 - **One column per assistant.** Under the text's name and description, the edit view shows one column for each
   enabled assistant that has the text, side by side where they fit and stacked on a phone. Each column holds the
@@ -143,7 +143,7 @@ Settings lists instructions, skills and hooks on three pages, in that order, and
 the one builder `listTable()`.
 
 - **Instructions** keeps the texts that are instructions: the global file's paragraphs, the protocol sections, the
-  role files, the language pack and the owner's own paragraphs. User personalization stays at the top. The add
+  role files, the language pack and the owner's own paragraphs. User personalisation stays at the top. The add
   button is + Instruction.
 - **Skills** lists every skill, the kit's and the owner's. A skill's role groups come from its `roles:` line. The
   add button is + Skill.

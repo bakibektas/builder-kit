@@ -38,9 +38,17 @@ for(i=0;i<r.length;i++){if(scope>=0&&r[i][0]!==scope)continue;var s=low[i];for(k
 function exact(row){var ids=kitFold(row[3]+" "+row[6]).split(/[\s,，、]+/);for(var w=0;w<words.length;w++)if(ids.indexOf(words[w])>=0&&/\d/.test(words[w]))return 0;return 1}
 var ex={};for(i=0;i<hits.length;i++)ex[hits[i]]=exact(r[hits[i]]);
 hits.sort(function(x,y){var a=r[x],b=r[y];return ex[x]-ex[y]||(a[2]<b[2]?1:a[2]>b[2]?-1:0)||(KIT_ORDER[a[1]]-KIT_ORDER[b[1]])||x-y});
-var items=[];for(i=0;i<hits.length&&i<limit;i++){var row=r[hits[i]];
-items.push({p:row[0],t:row[1],d:row[2],i:row[3],h:row[7],s:kitSnippet(row[4]+(row[5]?(/[.?!:]$/.test(row[4])?" ":". ")+row[5]:""),words,180)})}
+var items=[];for(i=0;i<hits.length&&i<limit;i++){var row=r[hits[i]],text=kitRowText(row);
+items.push({p:row[0],t:row[1],d:row[2],i:row[3],h:row[7],s:kitSnippet(row[4]+(text?(/[.?!:]$/.test(row[4])?" ":". ")+text:""),words,180)})}
 return{n:hits.length,items:items}}
+/* The text a result shows. A task row carries its state, what it waits for, its priority and its plan after its text,
+   each behind a unit separator (trail.search_rows); they become sentences in the reader's language. */
+function kitRowText(row){var parts=String(row[5]||"").split("\x1f");if(row[1]!=="task"||parts.length<5)return parts[0];
+function t(k,a){return typeof kitT==="function"?kitT(k,a):k}
+/* The task's own text follows its title as a new sentence, so it starts with a capital letter. */
+var out=[],state=parts[1],why=parts[2],prio=parts[3],plan=parts[4],own=parts[0].replace(/[\s.]+$/,"");if(own)out.push(own.charAt(0).toUpperCase()+own.slice(1));
+if(state==="blocked"&&why)out.push(t("blocked reason",{reason:why}).replace(/[\s.]+$/,""));else if(state)out.push(t("state "+state));
+if(prio)out.push(t("search priority",{p:prio}));if(plan)out.push(t("search in plan",{plan:plan}));return out.length?out.join(". ")+".":""}
 /*/search-core*/
 function kitJSON(id){var el=document.getElementById(id);try{return JSON.parse(el?el.textContent:"")}catch(x){return null}}
 function kitLs(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(x){return null}}

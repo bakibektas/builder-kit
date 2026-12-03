@@ -196,7 +196,7 @@ View controls can still change how the page looks in your browser.
 
 | Page | What you can do |
 |---|---|
-| Instructions | Set your name, role and tone under **User personalization**. Inspect and edit the installed instructions or add a paragraph of your own. |
+| Instructions | Set your name, role and tone under **User personalisation**. Inspect and edit the installed instructions or add a paragraph of your own. |
 | Skills | Inspect, edit and add skills. |
 | Hooks | Review the kit's automatic checks, turn one off or restore the original. The editor accepts the installed kit commands for those events. |
 | Decisions | Set the [review and compaction counts](#decision-ledger). |
@@ -205,7 +205,7 @@ View controls can still change how the page looks in your browser.
 | Kit setup | See what is installed, review changes to installed texts, and check or apply an installer plan. |
 | Language | Set the language of your assistant's replies and the hub, and the initial records language for new projects. |
 | Dashboard | Set the default date window, visible columns, sort order and which projects to show. The hub remembers its last view. |
-| Projects | Review the optional projects list and choose which projects to show. |
+| Projects | Review the optional projects list, each project by its name with its id and folder below, and choose which projects to show. |
 | Data and privacy | Choose which logs to read, clear the token cache and set Claude Code's chat retention. |
 | Send feedback | Open the kit's GitHub Discussions and its categories. [Send feedback](#send-feedback) |
 | About | See the kit version and settings files, or stop the local service. |
@@ -268,7 +268,8 @@ Chrome, Edge or Firefox.
 A local launcher starts the authenticated browser session. Its key works once.
 The service requires that session to serve the hub and checks the origin on writes.
 Another browser, or the same one after the service restarted, gets a page in the hub's
-language that asks you to use the shortcut again.
+language that asks you to use the shortcut again, or, when there is no shortcut, to ask your
+assistant to open the Kit hub.
 It refuses a conflicting write when a record changed since the page read it.
 While the page is open and visible, it asks the service every few seconds, and when you
 come back to its tab, whether a file it shows changed: the projects list, a project's
@@ -313,10 +314,12 @@ on Windows and macOS, a notice on Linux when the system has a tool for one) that
 have your assistant update the kit or make the shortcut again.
 
 A shortcut the command made before is replaced where it is, on the desktop or among your
-apps. A shortcut made by kit 3.0.0 starts the 3.0.0 tracker directly. An update replaces
-it like any other, and also puts the launcher in place of the 3.0.0 tracker's `trail.py`,
-passing on what the shortcut asks for. So a 3.0.0 shortcut the update cannot reach opens the
-current hub too.
+apps. An update leaves a shortcut that already starts the launcher as it is and only points
+the launcher at the new tracker, so a permission you gave the shortcut, such as a macOS
+privacy setting, stays. A shortcut made by kit 3.0.0 starts the 3.0.0 tracker directly. An
+update replaces it where it is, and also puts the launcher in place of the 3.0.0 tracker's
+`trail.py`, passing on what the shortcut asks for. So a 3.0.0 shortcut the update cannot
+reach opens the current hub too.
 
 When the desktop cannot take the shortcut, the command puts it where the system lists
 your apps and says why:

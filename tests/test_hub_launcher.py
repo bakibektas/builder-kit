@@ -74,6 +74,50 @@ def old_style_shortcut(path, tracker, kind):
                         % (MARK, sys.executable, tracker), encoding="utf-8")
 
 
+def launcher_shortcut(path, launcher, kind):
+    """Make a shortcut as kit 3.0.1 makes it: marked as the kit's, starting the launcher rather than one tracker."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "windows":
+        script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KIT_LNK); $s.TargetPath = $env:KIT_EXE; "
+                  "$s.Arguments = $env:KIT_ARGS; $s.Description = $env:KIT_NOTE; $s.Save()")
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True, timeout=60,
+                       env=dict(os.environ, KIT_LNK=str(path), KIT_EXE=sys.executable, KIT_NOTE="Opens the kit hub so it can save. " + MARK,
+                                KIT_ARGS=subprocess.list2cmdline([str(launcher)])))
+    elif kind == "mac":
+        (path / "Contents" / "Resources").mkdir(parents=True)
+        (path / "Contents" / "Info.plist").write_text("plist", encoding="utf-8")
+        (path / "Contents" / "Resources" / "builder-tracker.txt").write_text("%s\nStarts %s\n" % (MARK, launcher), encoding="utf-8")
+    else:
+        path.write_text("[Desktop Entry]\n# %s\nType=Application\nName=Kit hub\nExec=\"%s\" \"%s\"\n"
+                        % (MARK, sys.executable, launcher), encoding="utf-8")
+
+
+class TestStartsLauncher(unittest.TestCase):
+    """install.starts_launcher tells a shortcut that starts the launcher from one that starts a versioned tracker."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="builder-starts-launcher-")
+        self.addCleanup(tmp.cleanup)
+        self.box = Path(tmp.name).resolve()
+
+    def test_each_form_of_shortcut_is_read(self):
+        launcher = self.box / ".builder" / install.LAUNCH_FILE
+        tracker = self.box / "tracker-3.0.0" / "trail.py"
+        mac_new, mac_old = self.box / "new" / "Kit hub.app", self.box / "old" / "Kit hub.app"
+        launcher_shortcut(mac_new, launcher, "mac")
+        old_style_shortcut(mac_old, tracker, "mac")
+        linux_new, linux_old = self.box / "new" / "kit-hub.desktop", self.box / "old" / "kit-hub.desktop"
+        launcher_shortcut(linux_new, launcher, "linux")
+        old_style_shortcut(linux_old, tracker, "linux")
+        # A Windows shortcut file keeps its arguments as UTF-16 text.
+        lnk = self.box / "new" / "Kit hub.lnk"
+        lnk.write_bytes(b"L\x00\x00\x00" + ("%s %s" % (MARK, launcher)).encode("utf-16-le"))
+        self.assertEqual([install.starts_launcher(p) for p in (mac_new, mac_old, linux_new, linux_old, lnk)],
+                         [True, False, True, False, True])
+        self.assertFalse(install.starts_launcher(self.box / "missing.lnk"))
+
+
 class TestLauncherTemplate(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="builder-launcher-")
@@ -176,6 +220,9 @@ class TestTrackerLauncher(Sandbox):
             self.trail._write_shortcut(str(self.box / "Kit hub.app"), "mac")
         self.assertEqual(len(scripts), 1)
         self.assert_names_only_the_launcher(scripts[0])
+        # The mark file names the launcher too, so an update can tell this shortcut from a 3.0.0 one.
+        mark = (self.box / "Kit hub.app" / "Contents" / "Resources" / "builder-tracker.txt").read_text(encoding="utf-8")
+        self.assertEqual(mark.splitlines(), [MARK, "Starts %s" % self.launcher])
 
     def test_linux_shortcut_runs_the_launcher(self):
         p = self.box / "kit-hub.desktop"
@@ -315,6 +362,30 @@ class TestInstallerLauncher(InstallScratch):
         self.assertEqual(m["shortcut"]["path"], install.fwd(shortcut))
         code, out = self.run_cmd("verify")
         self.assertEqual(code, 0, out)
+
+    def test_an_update_leaves_a_shortcut_that_starts_the_launcher_as_it_is(self):
+        kind = system_kind()
+        self.install()
+        self.as_earlier_version()
+        launcher = self.builder / install.LAUNCH_FILE
+        shortcut = self.home / "Desktop" / NAMES[kind]
+        launcher_shortcut(shortcut, launcher, kind)
+        files = sorted(shortcut.rglob("*")) if shortcut.is_dir() else [shortcut]
+        before = {str(f): f.read_bytes() for f in files if f.is_file()}
+        self.drop_answer("Desktop shortcut")
+        with mock.patch.object(install, "make_shortcut") as made:
+            plan_text, out = self.plan_and_apply()
+        made.assert_not_called()
+        # The shortcut is the same file, so a permission given to it (a macOS privacy setting) stays; the launcher
+        # it starts now opens this version.
+        self.assertEqual({str(f): f.read_bytes() for f in files if f.is_file()}, before)
+        self.assertEqual(load_launcher().target(launcher.read_text(encoding="utf-8"))[0], str(self.tracker_dir() / "trail.py"))
+        self.assertIn("Kept the Kit hub shortcut %s as it is" % shortcut, out)
+        self.assertEqual(self.manifest()["shortcut"]["path"], install.fwd(shortcut))
+        self.assertIn("already opens the hub through the launcher stays as it is", plan_text)
+        # The hand-over of the earlier tracker's folder is said in whole sentences.
+        self.assertIn("The kit puts a small hand-over here", plan_text)
+        self.assertNotIn(". kit puts", plan_text)
 
     def test_without_a_shortcut_an_update_still_points_an_existing_launcher_at_the_new_tracker(self):
         self.install()

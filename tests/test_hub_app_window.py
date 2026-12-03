@@ -19,6 +19,7 @@ from test_hub_service import OPENER, Home
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tracker"))
 import hub_service as hs  # noqa: E402
+import hub_theme  # noqa: E402
 import trail  # noqa: E402
 
 URL = "file:///C:/Users/someone/.builder/kit-hub-launch-5000.html"
@@ -26,7 +27,8 @@ FLAGS = ["--app=" + URL, "--window-size=1280,860"]
 # Flags that would change which profile or settings the person's browser uses.
 PROFILE_FLAGS = ("--user-data-dir", "--profile-directory", "--profile", "--incognito", "--inprivate", "--guest",
                  "--no-first-run", "--disable", "--enable", "--kiosk")
-PAGE_KEYS = ("hub elsewhere title", "hub elsewhere text", "hub elsewhere why", "launch used title", "launch used text")
+PAGE_KEYS = ("hub elsewhere title", "hub elsewhere text", "hub elsewhere why", "launch used title", "launch used text",
+             "hub elsewhere text no shortcut", "launch used text no shortcut")
 
 
 def stand_in(*present):
@@ -160,11 +162,16 @@ class TestOpenWindow(unittest.TestCase):
 
 
 class ServicePage(Home):
-    """A running service whose refusal texts come from refusal(); a test sets self.texts before calling."""
+    """A running service whose refusal texts come from refusal(); a test sets self.texts before calling. The installer
+    recorded a Kit hub shortcut unless a test calls forget_shortcut()."""
 
     def setUp(self):
         super().setUp()
         self.texts = None
+        shortcut = Path(self.paths.builder).parent / "Kit hub.lnk"
+        shortcut.write_text("shortcut", encoding="utf-8")
+        self.manifest = Path(self.paths.builder) / hs.hub_kit.MANIFEST_NAME
+        self.manifest.write_text(json.dumps({"shortcut": {"path": str(shortcut), "host": "claude"}}), encoding="utf-8")
         self.svc = hs.HubService(self.paths, lambda: "<!doctype html><html><body>hub</body></html>", idle=60,
                                  refusal=lambda: self.texts() if callable(self.texts) else self.texts)
         self.thread = self.svc.start_thread()
@@ -254,6 +261,37 @@ class TestRefusalPage(ServicePage):
         self.assertIn(ui_text("ar", "launch used title"), page)
         self.assertIn(ui_text("ar", "launch used text"), page)
         self.assertIsNone(headers.get("Set-Cookie"))
+
+    def forget_shortcut(self):
+        self.manifest.write_text(json.dumps({"launcher": {"host": "claude"}}), encoding="utf-8")
+
+    def test_without_a_shortcut_the_page_asks_for_the_assistant(self):
+        self.forget_shortcut()
+        self.texts = trail.refusal_texts("tr")
+        status, headers, page = self.get("/")
+        self.assert_page(status, headers, page, "tr", "ltr")
+        self.assertIn(ui_text("tr", "hub elsewhere text no shortcut"), page)
+        self.assertNotIn(ui_text("tr", "hub elsewhere text"), page)
+        status, headers, page = self.get("/launch", b"n=wrong", {"Content-Type": "application/x-www-form-urlencoded",
+                                                                  "Origin": "null"})
+        self.assertIn(ui_text("tr", "launch used text no shortcut"), page)
+
+    def test_a_shortcut_that_was_removed_counts_as_none(self):
+        os.remove(json.loads(self.manifest.read_text(encoding="utf-8"))["shortcut"]["path"])
+        self.assertFalse(hs.shortcut_recorded(self.paths))
+        self.texts = trail.refusal_texts("en")
+        _status, _headers, page = self.get("/")
+        self.assertIn("ask your assistant to open the Kit hub", page)
+
+    def test_the_page_uses_the_hub_logo_and_fonts(self):
+        page = hs.refusal_page("hub elsewhere")
+        # The logo's b follows the text colour and its dot the accent, as in the hub's header.
+        self.assertIn('svg [data-kh=dot] { fill: var(--mark); }', page)
+        self.assertIn('data-kh="dot"', page)
+        theme = hub_theme.resolve(hub_theme.tokens_of(hub_theme.kit_default()[0]), "light")
+        self.assertIn(theme["--kh-font-text"], page)
+        self.assertIn(theme["--kh-font-display"], page)
+        self.assertNotIn("system-ui", page)
 
 
 class TestRefusalTexts(unittest.TestCase):

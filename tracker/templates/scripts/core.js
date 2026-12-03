@@ -289,7 +289,7 @@ for(var i=0;i<bs.length;i++)(function(b){b.addEventListener("scroll",function(){
 if(ro){ro.observe(b);if(b.firstElementChild)ro.observe(b.firstElementChild)}mark(b)})(bs[i]);
 if(ro&&sig)sig.addEventListener("abort",function(){ro.disconnect()})}
 window.kitScrollCues=scrollCues;
-function times(scope){var els=scope.querySelectorAll("time[data-ts]");
+function times(scope){var els=scope.querySelectorAll("time[data-ts],tspan[data-ts]");
 for(var i=0;i<els.length;i++){var r=rel(els[i].getAttribute("data-ts"),els[i].getAttribute("data-day"));if(r&&els[i].textContent!==r)els[i].textContent=r;var dd=els[i].getAttribute("data-day"),tt=dd?new Date(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10)):new Date(Date.parse(els[i].getAttribute("data-ts")));if(!isNaN(tt))els[i].title=kitLongDate(tt)}}
 function fileLinks(scope){if(!svcLive())return;var fl=scope.querySelectorAll('img[src^="file:"],a[href^="file:"]');for(var i=0;i<fl.length;i++){var at=fl[i].tagName==="IMG"?"src":"href";fl[i].setAttribute(at,fileLink(fl[i].getAttribute(at)))}}
 window.kitInit=function(scope,sig,hk){
