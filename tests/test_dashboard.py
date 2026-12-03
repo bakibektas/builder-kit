@@ -188,7 +188,7 @@ class TestDashboard(unittest.TestCase):
     def install(self, host):
         config = ".gemini" if host == "antigravity" else f".{host}"
         base = self.profile / config / "builder-kit"
-        installed = base / "tracker-3.0.0"
+        installed = base / "tracker-3.0.1"
         shutil.copytree(TRACKER_SOURCE, installed, ignore=shutil.ignore_patterns("__pycache__"))
         # The tracker reads its interface strings from the language packs copied beside it, as the install does.
         shutil.copytree(TRACKER_SOURCE.parent / "languages", installed / "languages")
@@ -489,7 +489,7 @@ class TestDashboard(unittest.TestCase):
 
     def test_installed_manual_render_with_public_records(self):
         base, script = self.install("codex")
-        self.assertEqual(self.run_tracker(script, "version").strip(), "3.0.0")
+        self.assertEqual(self.run_tracker(script, "version").strip(), re.search(r"(?m)^VERSION = \"([^\"]+)\"", (TRACKER_SOURCE / "trail.py").read_text(encoding="utf-8")).group(1))
         log = self.artifacts / "usage-log.jsonl"
         usage = {
             "kind": "turn",

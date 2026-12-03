@@ -243,7 +243,7 @@ class TestRenderedRows(unittest.TestCase):
         own = own.replace("Reviewer=auto", "Reviewer=claude-opus-5-5")
         own = own.replace("skip the rest of this file,", "skip the rest of this file at once,")
         (profile / ".claude" / "CLAUDE.md").write_text(own, encoding="utf-8")
-        installed = profile / ".claude" / "builder-kit" / "tracker-3.0.0"
+        installed = profile / ".claude" / "builder-kit" / "tracker-3.0.1"
         install_tracker(installed)
         # The kit's original texts beside the tracker, as the install puts them, so a changed paragraph shows as changed.
         shutil.copytree(KIT_GLOBAL, installed / "global")

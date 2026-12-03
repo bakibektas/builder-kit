@@ -487,7 +487,7 @@ class TestRenderedPage(unittest.TestCase):
         (builder / "hub-settings.md").write_text("# Kit hub settings\n\n## Appearance\n- Theme: atelier\n- Product name: Atelier & Nord\n- Logo: brand\n",
                                                  encoding="utf-8")
         codex = cls.profile / ".codex"
-        installed = codex / "builder-kit" / "tracker-3.0.0"
+        installed = codex / "builder-kit" / "tracker-3.0.1"
         install_tracker(installed)
         root = sandbox / "kiln"
         write_project(root, {})

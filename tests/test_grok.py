@@ -72,7 +72,7 @@ class TestGrokInstall(Scratch):
         self.assertEqual(set(hooks["hooks"]), {"SessionStart", "PreToolUse", "Stop"})
         for event, groups in hooks["hooks"].items():
             self.assertIn("hook grok %s" % event, groups[0]["hooks"][0]["command"])
-        self.assertTrue((self.grok / "builder-kit" / "tracker-3.0.0" / "trail.py").is_file())
+        self.assertTrue((self.grok / "builder-kit" / "tracker-3.0.1" / "trail.py").is_file())
         # Without Claude Code's skills or a projects list there is nothing to set in Grok Build's own settings.
         self.assertFalse((self.grok / "config.toml").exists())
         self.assertEqual(self.run_cmd("verify")[0], 0)

@@ -147,7 +147,7 @@ class TestHubSearch(unittest.TestCase):
         self.local = self.sandbox / "kiln translated"
         write_project(self.english, {})
         write_project(self.local, WORDS)
-        installed = self.profile / ".codex" / "builder-kit" / "tracker-3.0.0"
+        installed = self.profile / ".codex" / "builder-kit" / "tracker-3.0.1"
         install_tracker(installed)
         install_test_pack(self.profile / ".codex", PACK)
         self.script = installed / "trail.py"

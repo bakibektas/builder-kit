@@ -74,7 +74,7 @@ class Sandbox(unittest.TestCase):
         self.env = sandbox_env(self.home)
 
     def tracker(self, host="codex"):
-        installed = self.home / ("." + host) / "builder-kit" / "tracker-3.0.0"
+        installed = self.home / ("." + host) / "builder-kit" / "tracker-3.0.1"
         if not installed.is_dir():
             install_tracker(installed)
         return installed / "trail.py"

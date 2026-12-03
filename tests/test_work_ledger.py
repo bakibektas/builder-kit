@@ -353,7 +353,7 @@ class TestLedgerRender(unittest.TestCase):
         self.env.update(HOME=str(self.profile), USERPROFILE=str(self.profile), CODEX_HOME=str(self.profile / ".codex"),
                         CLAUDE_CONFIG_DIR=str(self.profile / ".claude"), BUILDER_PROJECTS_LIST=str(self.profile / ".builder" / "projects.md"),
                         BUILDER_TEMPLATE=str(self.sandbox / "unused template"), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", TRAIL_STATS="1")
-        installed = self.profile / ".codex" / "builder-kit" / "tracker-3.0.0"
+        installed = self.profile / ".codex" / "builder-kit" / "tracker-3.0.1"
         shutil.copytree(TRACKER, installed, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(KIT / "languages", installed / "languages")
         self.script = installed / "trail.py"

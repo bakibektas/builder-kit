@@ -295,7 +295,7 @@ class TestPackHubs(unittest.TestCase):
     def render(self, code):
         profile = self.sandbox / ("profile-" + code)
         (profile / ".builder").mkdir(parents=True)
-        installed = profile / ".codex" / "builder-kit" / "tracker-3.0.0"
+        installed = profile / ".codex" / "builder-kit" / "tracker-3.0.1"
         install_tracker(installed)
         # The interface follows the project's language here, so labels, tags and IDs all read in one script.
         set_interface(profile, code)

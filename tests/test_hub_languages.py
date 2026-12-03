@@ -56,7 +56,7 @@ class HubRun(unittest.TestCase):
         self.sandbox = Path(temporary.name).resolve()
         self.profile = self.sandbox / "profile"
         (self.profile / ".builder").mkdir(parents=True)
-        self.installed = self.profile / ".codex" / "builder-kit" / "tracker-3.0.0"
+        self.installed = self.profile / ".codex" / "builder-kit" / "tracker-3.0.1"
         install_tracker(self.installed)
         self.env = os.environ.copy()
         for name in ("BUILDER_NO_STATUS_WRITE", "TRAIL_DISPLAY_ROOT", "XDG_CONFIG_HOME", "XDG_DESKTOP_DIR"):

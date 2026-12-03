@@ -44,7 +44,7 @@ class HubWrites(unittest.TestCase):
         self.profile = self.sandbox / "profile"
         (self.profile / ".builder").mkdir(parents=True)
         self.codex = self.profile / ".codex"
-        self.installed = self.codex / "builder-kit" / "tracker-3.0.0"
+        self.installed = self.codex / "builder-kit" / "tracker-3.0.1"
         install_tracker(self.installed)
         if self.words:
             install_test_pack(self.codex)

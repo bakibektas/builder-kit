@@ -146,8 +146,11 @@ class TestUpdateFrom300Layout(DesktopLayout):
         self.assertIn("Robin", rule)
         manifest = json.loads((self.builder / install.MANIFEST).read_text(encoding="utf-8"))
         self.assertFalse([k for k in manifest["files"] if "/rules/" in k and not k.endswith("/rules/builder-kit.mdc")])
+        # The paragraph was written by hand outside the hub, so the check still asks for one review of it.
         code, out = self.run_cmd("verify")
-        self.assertEqual(code, 0, out)
+        problems = [line for line in out.splitlines() if "Review it in the kit hub" in line]
+        self.assertEqual(len(problems), 1, out)
+        self.assertIn("builder/builder-protocol.md", problems[0])
         self.assertEqual(self.plan()["actions"], [])
 
     def test_an_unchanged_3_0_0_layout_moves_without_a_question(self):

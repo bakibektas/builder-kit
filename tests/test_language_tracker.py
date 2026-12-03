@@ -360,7 +360,7 @@ class TestLanguageRender(unittest.TestCase):
 
     def install(self, host, pack=True):
         config = self.profile / ("." + host)
-        installed = config / "builder-kit" / "tracker-3.0.0"
+        installed = config / "builder-kit" / "tracker-3.0.1"
         install_tracker(installed)
         if pack:
             install_test_pack(config)

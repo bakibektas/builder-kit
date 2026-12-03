@@ -21,6 +21,8 @@ import install  # noqa: E402
 
 TODAY = "2026-11-29"
 # Release references used to install historical fixtures.
+# The version this checkout installs, read from its entry file.
+KIT_VERSION = install.VERSION_RE.search((ROOT / "global" / "CLAUDE.md").read_text(encoding="utf-8")).group(1)
 RELEASES = [("1.4", "v1.4"), ("1.5", "v1.5"), ("2.0.1", "643f9a4"), ("2.1.0", "9786222"), ("2.1.1", "cd2b235"),
             ("2.2.0", "ba956e8"), ("2.3.0", "v2.3.0"), ("2.3.1", "v2.3.1"), ("3.0.0", "5f0e010")]
 
@@ -196,7 +198,7 @@ class TestFreshInstall(Scratch):
         out = self.apply()
         self.assertIn("Created", out)
         entry = (self.claude / "CLAUDE.md").read_text(encoding="utf-8")
-        self.assertIn("Kit version 3.0.0", entry)
+        self.assertIn("Kit version %s" % KIT_VERSION, entry)
         self.assertIn("- Projects list: %s" % install.fwd(self.builder / "projects" / "projects.md"), entry)
         self.assertIn("Helper=Sonnet latest", entry)
         helper = (self.claude / "agents" / "builder-helper.md").read_text(encoding="utf-8")
@@ -208,9 +210,9 @@ class TestFreshInstall(Scratch):
         self.assertEqual(settings["permissions"]["allow"], ["Edit(~/.builder/projects/**)"])
         stop = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
         self.assertIn("hook claude Stop --block", stop)
-        self.assertIn("tracker-3.0.0/trail.py", stop)
-        self.assertTrue((self.claude / "builder-kit" / "tracker-3.0.0" / "trail.py").is_file())
-        self.assertTrue((self.claude / "builder-kit" / "tracker-3.0.0" / "install.py").is_file())
+        self.assertIn("tracker-%s/trail.py" % KIT_VERSION, stop)
+        self.assertTrue((self.claude / "builder-kit" / "tracker-3.0.1" / "trail.py").is_file())
+        self.assertTrue((self.claude / "builder-kit" / "tracker-3.0.1" / "install.py").is_file())
         self.assertTrue((self.claude / "builder-kit" / "install.py").is_file())
         self.assertTrue((self.claude / "skills" / "full-audit" / "SKILL.md").is_file())
         self.assertEqual((self.builder / "projects" / "projects.md").read_text(encoding="utf-8"), "# Builder projects\n")
@@ -351,7 +353,7 @@ class TestThreeAssistants(Scratch):
         self.assertIn("hook antigravity Stop", agy_hooks["builder-kit"]["Stop"][0]["command"])
         self.assertFalse((self.claude / "settings.json").exists())
         for host in ("codex", "antigravity"):
-            self.assertTrue((self.home / (".codex" if host == "codex" else ".gemini") / "builder-kit" / "tracker-3.0.0" / "trail.py").is_file())
+            self.assertTrue((self.home / (".codex" if host == "codex" else ".gemini") / "builder-kit" / "tracker-3.0.1" / "trail.py").is_file())
         self.assertEqual(self.run_cmd("verify")[0], 0)
         self.assertEqual(self.plan()["actions"], [])
 
@@ -483,7 +485,7 @@ class TestEarlierKits(Scratch):
                 self.answers(**{k.replace(" ", "_"): v for k, v in self.prefilled().items()})
                 data = self.plan()
                 self.assertEqual(data["from_version"], found)
-                self.assertEqual(data["kind"], "upgrade" if install.version_tuple(found) < (3,) else "update")
+                self.assertEqual(data["kind"], "upgrade" if install.version_tuple(found) < install.version_tuple(KIT_VERSION) else "update")
                 entry_act = next(a for a in data["actions"] if a["target"] == install.fwd(self.claude / "CLAUDE.md"))
                 self.assertFalse(entry_act["conflict"], entry_act["reason"])
                 skills = [a for a in data["actions"] if "/skills/" in a["target"] and a["conflict"]]
@@ -524,7 +526,7 @@ class TestEarlierKits(Scratch):
         self.assertEqual((self.claude / "CLAUDE.md").read_text(encoding="utf-8"), "# Mine\n\nKeep replies short.\n\n%s\n" % install.READ_LINE)
         side = (self.claude / install.ENTRY_SIDE).read_text(encoding="utf-8")
         self.assertIn("Call me Sam", side)
-        self.assertIn("Kit version 3.0.0", side)
+        self.assertIn("Kit version %s" % KIT_VERSION, side)
         self.assertEqual((self.claude / "builder-protocol.md").read_bytes(), (ROOT / "PROTOCOL.md").read_bytes())
 
 
